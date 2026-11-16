@@ -1,127 +1,211 @@
 // @ts-nocheck
-// NetConfig (owner, 16 Nov 2026): Secure Office's network admin app, laid out after the owner's mock-up of a
-// MobaXterm-style workspace — a sessions tree on the left, tabs on the right, a status bar — but every part works:
-// sessions per hotel, a terminal with the switch console cable (Web Serial), devices and the IP plan (VLANs,
-// subnets, next free address), config backups with versions and differences, tools (subnet calculator, VLSM,
-// MAC vendor), a config builder for Cisco, Aruba, MikroTik, Fortinet, Juniper and UniFi, an AI assistant (Claude)
-// and an encrypted password vault. Shared records live in netconfig/d/… (administrators only); the vault is in
-// each admin's own private records. A page in claude.ai can't open SSH or Telnet to a device, so those sessions
-// give the command to run in your own terminal and keep everything else here.
+// NetConfig (owner, 16–17 Nov 2026): Secure Office's network admin app, laid out exactly as the owner's mock-up of a
+// MobaXterm-style workspace: a text menu with the clock, a toolbar of large coloured icons, Quick connect, the
+// sessions sidebar with its footer tools, tabs, a welcome box, and a status bar; windows for AI Config, TFTP/FTP,
+// Session (SSH, Serial, SFTP, RDP, Telnet, FTP), the network Toolbox, Games and Help. Everything works for real:
+// the switch console cable over Web Serial, sessions per hotel, MultiExec to every connected console, split view,
+// devices, the IP plan, config backups, the config builder, Claude as the AI assistant and the encrypted vault.
+// What a web page can't do (open SSH/Telnet/RDP connections, run a TFTP or X server, ping from this computer)
+// is said plainly, with the command or file to do it from your own computer, or run from the switch over the cable.
+// Shared records live in netconfig/d/… (administrators only); the vault is in each admin's own private records.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
 import { S, bump } from "../lib/live";
 import { useCol, newId, put, del, me } from "../suite/data";
+import { saveDoc } from "../pdf/store";
 import * as C from "./nc";
-import { ArrowLeft, Network, TerminalSquare, Usb, Server, Router, Folder, FolderOpen, Plus, Search, X, Copy, Send, Bot, Calculator, Wrench, KeyRound, Lock, LockOpen, History, Globe, Trash2, Upload, Plug, Unplug, ListTree, HardDrive } from "lucide-react";
+import { TerminalSquare, Usb, Server, Folder, FolderOpen, Plus, Search, X, Copy, Send, Bot, Calculator, Wrench, KeyRound, Lock, LockOpen, History, Globe, Trash2, Upload, Plug, Unplug, ListTree, HardDrive,
+  Sparkles, Monitor, Toolbox, Gamepad2, FolderTree, Columns2, Network, ShieldHalf, Settings, CircleHelp, Power, Star, ChevronDown, ChevronRight, FileOutput, Cpu, House, Pencil, Download, BookOpen } from "lucide-react";
 
 export const openNetConfig = () => { S.netconfig = true; S.secureOffice = false; S.hub = false; bump(); };
 const closeNetConfig = () => { S.netconfig = false; S.secureOffice = true; bump(); };
-const COL = { sessions: "netconfig/d/sessions", devices: "netconfig/d/devices", vlans: "netconfig/d/vlans", prefixes: "netconfig/d/prefixes", ips: "netconfig/d/ips", configs: "netconfig/d/configs" };
+const COL = { sessions: "netconfig/d/sessions", devices: "netconfig/d/devices", vlans: "netconfig/d/vlans", prefixes: "netconfig/d/prefixes", ips: "netconfig/d/ips", configs: "netconfig/d/configs", firmware: "netconfig/d/firmware" };
 const hotelName = (i) => (S.HOTELS || [])[i] || "No hotel";
 const ago = (iso) => { if (!iso) return "never"; const h = (Date.now() - new Date(iso).getTime()) / 36e5; return h < 1 ? "within the hour" : h < 48 ? `${Math.round(h)} h ago` : `${Math.round(h / 24)} days ago`; };
 const ROLES = ["Core switch", "Access switch", "Router", "Firewall", "Wi-Fi controller", "Access point", "Server", "UPS", "Other"];
+// The mock-up's palette (dark, as drawn), whatever Talio's theme.
+const P = { bg: "#1e1e1e", panel: "#252526", line: "#334155", text: "#E2E8F0", muted: "#94A3B8", inp: "#1e1e1e", term: "#090d16" };
+const PROTO = { ssh: ["SSH", TerminalSquare, "#34D399"], serial: ["Serial", Cpu, "#FBBF24"], sftp: ["SFTP", FolderOpen, "#C084FC"], rdp: ["RDP", Monitor, "#60A5FA"], telnet: ["Telnet", Network, "#22D3EE"], ftp: ["FTP", Globe, "#F472B6"] };
+const PORT = { ssh: 22, sftp: 22, telnet: 23, rdp: 3389, ftp: 21 };
+const cmdOf = (s) => s.proto === "telnet" ? `telnet ${s.host}${s.port && +s.port !== 23 ? ` ${s.port}` : ""}` : s.proto === "sftp" ? `sftp ${s.port && +s.port !== 22 ? `-P ${s.port} ` : ""}${s.user ? `${s.user}@` : ""}${s.host}`
+  : s.proto === "ftp" ? `ftp ${s.host}${s.port && +s.port !== 21 ? ` ${s.port}` : ""}` : s.proto === "rdp" ? `mstsc /v:${s.host}${s.port && +s.port !== 3389 ? `:${s.port}` : ""}` : `ssh ${s.user ? `${s.user}@` : ""}${s.host}${s.port && +s.port !== 22 ? ` -p ${s.port}` : ""}`;
+const SET = "talio.netconfig.settings";
+const settings = () => { try { return { fontSize: 13, baud: 9600, tftp: "", root: "C:\\TFTP-Root", ...JSON.parse(localStorage.getItem(SET) || "{}") }; } catch (e) { return { fontSize: 13, baud: 9600, tftp: "", root: "C:\\TFTP-Root" }; } };
+const clock = () => { const d = new Date(); return `${d.toLocaleDateString("en-GB")} ${d.toLocaleTimeString("en-GB")}.${Math.floor(d.getMilliseconds() / 100)}`; };
 
 export function NetConfig() {
-  const night = S.theme === "dark";
-  const P = night ? { bg: "#0A1020", panel: "#10182A", line: "#22304A", text: "#E8EDF7", muted: "#9AA6BD", inp: "#0F172A", term: "#0B0F19" } : { bg: "#F4F6FA", panel: "#FFFFFF", line: "#E1E6EF", text: "#0F172A", muted: "#55607A", inp: "#FFFFFF", term: "#0B0F19" };
-  const sessions = useCol(COL.sessions), devices = useCol(COL.devices), vlans = useCol(COL.vlans), prefixes = useCol(COL.prefixes), ips = useCol(COL.ips), configs = useCol(COL.configs);
-  const [tabs, setTabs] = useState([{ k: "home", t: "Home" }]), [cur, setCur] = useState("home"), [q, setQ] = useState(""), [shut, setShut] = useState({}), [note, setNote] = useState(""), [edit, setEdit] = useState(null);
-  const [vault, setVault] = useState(undefined), [vkey, setVkey] = useState(null);
+  const sessions = useCol(COL.sessions), devices = useCol(COL.devices), vlans = useCol(COL.vlans), prefixes = useCol(COL.prefixes), ips = useCol(COL.ips), configs = useCol(COL.configs), firmware = useCol(COL.firmware);
+  const [tabs, setTabs] = useState([{ k: "home", t: "Home", I: House, c: "#60A5FA" }]), [cur, setCur] = useState("home"), [q, setQ] = useState(""), [qc, setQc] = useState(""), [shut, setShut] = useState({}), [note, setNote] = useState(""), [edit, setEdit] = useState(null);
+  const [vault, setVault] = useState(undefined), [vkey, setVkey] = useState(null), [modal, setModal] = useState(null), [side, setSide] = useState(true), [split, setSplit] = useState(null), [multi, setMulti] = useState(false), [now, setNow] = useState(clock()), [cfg, setCfg] = useState(settings);
   useEffect(() => { C.vaultLoad().then(v => setVault(v || null)).catch(() => setVault(null)); }, []);
-  // Esc belongs to the terminal (editors and pagers on the device use it), so it doesn't close NetConfig; Esc closes a dialog.
-  useEffect(() => { const k = (e) => { if (e.key === "Escape" && edit) setEdit(null); }; document.addEventListener("keydown", k); return () => document.removeEventListener("keydown", k); }, [edit]);
-  const openTab = (k, t) => { setTabs(ts => ts.some(x => x.k === k) ? ts : [...ts, { k, t }]); setCur(k); };
-  const closeTab = (k) => { setTabs(ts => { const n = ts.filter(x => x.k !== k); if (cur === k) setCur(n.length ? n[n.length - 1].k : "home"); return n.length ? n : [{ k: "home", t: "Home" }]; }); };
-  const consoles = useRef({});   // tab key → { write(text) } for Send to console
-  const sendTo = (text) => { const c = consoles.current[cur] || Object.values(consoles.current).find(x => x.live && x.live()); if (!c) return setNote("Open a console session (connected by cable) to send commands to it."); c.write(text); setNote("Sent to the console."); };
-  const shown = sessions.filter(s => !q.trim() || `${s.name} ${s.host} ${s.folder}`.toLowerCase().includes(q.trim().toLowerCase()));
-  const tree = useMemo(() => { const t = {}; for (const s of shown) { const h = hotelName(s.hotel), f = s.folder || "Sessions"; ((t[h] = t[h] || {})[f] = t[h][f] || []).push(s); } return t; }, [shown]);
-  const quick = () => { const m = q.trim().match(/^(?:(ssh|telnet):\/\/)?(?:([^@\s]+)@)?([\w.-]+)(?::(\d+))?$/i); if (!m) return setNote("Quick connect: type user@host or host:port.");
-    const s = { id: `q-${newId()}`, name: m[3], proto: (m[1] || "ssh").toLowerCase(), user: m[2] || "", host: m[3], port: m[4] || "" }; openTab(`s:${s.id}`, s.name); setQuickS(x => ({ ...x, [s.id]: s })); setQ(""); };
+  useEffect(() => { const t = setInterval(() => setNow(clock()), 100); return () => clearInterval(t); }, []);
+  // Esc belongs to the terminal (editors and pagers on the device use it), so it doesn't close NetConfig; Esc closes a window.
+  useEffect(() => { const k = (e) => { if (e.key === "Escape" && (edit || modal)) { setEdit(null); setModal(null); } }; document.addEventListener("keydown", k); return () => document.removeEventListener("keydown", k); }, [edit, modal]);
+  const openTab = (k, t, I = Wrench, c = "#94A3B8") => { setTabs(ts => ts.some(x => x.k === k) ? ts : [...ts, { k, t, I, c }]); setCur(k); };
+  const closeTab = (k) => { setTabs(ts => { const n = ts.filter(x => x.k !== k); if (cur === k) setCur(n.length ? n[n.length - 1].k : "home"); return n.length ? n : [{ k: "home", t: "Home", I: House, c: "#60A5FA" }]; }); if (split === k) setSplit(null); };
+  const consoles = useRef({});
+  const live = () => Object.entries(consoles.current).filter(([, c]) => c.live && c.live());
+  const sendTo = (text) => { const c = consoles.current[cur] && consoles.current[cur].live() ? consoles.current[cur] : (live()[0] || [])[1]; if (!c) return setNote("Connect a console cable session first, then send commands to it."); c.write(text); setNote("Sent to the console."); };
   const [quickS, setQuickS] = useState({});
   const sessOf = (id) => sessions.find(s => s.id === id) || quickS[id];
-  const btn = "nc2-btn inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-semibold", inp = "nc2-in h-8 rounded-md px-2 text-xs w-full";
-  const RIB = [["s", "Session", Plus, () => setEdit({ kind: "session", v: { proto: "serial", baud: 9600, hotel: S.adminScope ?? 0 } })], ["devices", "Devices", HardDrive], ["ipam", "IP plan", ListTree], ["backups", "Backups", History], ["builder", "Config builder", Wrench], ["ai", "AI assistant", Bot], ["tools", "Tools", Calculator], ["vault", "Vault", KeyRound]];
-  return <div className="shell fixed inset-0 z-50 flex flex-col" id="netConfig" role="dialog" aria-modal="true" aria-label="NetConfig" style={{ background: P.bg, color: P.text, fontFamily: "Manrope, Inter, system-ui, sans-serif" }}>
-    <style>{`#netConfig .nc2-in{background:${P.inp};border:1px solid ${P.line};color:${P.text}}#netConfig .nc2-btn{border:1px solid ${P.line};background:${P.panel};color:${P.text}}#netConfig .nc2-btn:hover{border-color:#4F6BF5}
-      #netConfig .nc2-btn:focus-visible,#netConfig .nc2-in:focus-visible,#netConfig .nc2-rib:focus-visible{outline:2px solid #4F6BF5;outline-offset:1px}#netConfig .nc2-rib:hover{background:${night ? "#18233B" : "#EEF2FF"}}
-      #netConfig table td,#netConfig table th{border-bottom:1px solid ${P.line};padding:6px 8px;text-align:left;vertical-align:top}#netConfig pre{white-space:pre-wrap;word-break:break-word}`}</style>
-    <header className="shrink-0 flex items-center gap-2 px-3 py-2" style={{ background: P.panel, borderBottom: `1px solid ${P.line}` }}>
-      <button type="button" id="ncfBack" onClick={closeNetConfig} className="inline-flex items-center gap-1.5 h-8 px-2 rounded-lg text-xs font-semibold" style={{ color: P.muted }}><ArrowLeft className="w-4 h-4" />Secure Office</button>
-      <span className="font-bold text-[15px] flex items-center gap-1.5"><TerminalSquare className="w-4 h-4" style={{ color: "#16A34A" }} />Net<span className="font-medium" style={{ color: P.muted }}>Config</span></span>
-      <nav className="ml-3 flex gap-0.5 overflow-x-auto" aria-label="NetConfig">{RIB.map(([k, l, I, f]) => <button key={k} type="button" data-rib={k} onClick={f || (() => openTab(k, l))} className="nc2-rib flex flex-col items-center justify-center w-[72px] h-12 rounded-lg text-[10.5px] font-semibold shrink-0"><I className="w-5 h-5 mb-0.5" style={{ color: "#4F6BF5" }} />{l}</button>)}</nav>
+  const launch = (s) => openTab(`s:${s.id}`, s.name, PROTO[s.proto || "ssh"][1], PROTO[s.proto || "ssh"][2]);
+  const quick = (val) => { const v = val.trim(); if (!v) return; const com = v.match(/^(com\d+|\/dev\/\S+)(?::(\d+))?$/i);
+    const s = com ? { id: `q-${newId()}`, name: `${com[1].toUpperCase()} console`, proto: "serial", baud: +(com[2] || cfg.baud) }
+      : (() => { const m = v.match(/^(?:(ssh|telnet|sftp|ftp|rdp)(?::\/\/|\s+))?(?:([^@\s]+)@)?([\w.-]+)(?::(\d+))?$/i); if (!m) return null; const proto = (m[1] || "ssh").toLowerCase(); return { id: `q-${newId()}`, name: `${m[3]}`, proto, user: m[2] || "", host: m[3], port: m[4] || PORT[proto] }; })();
+    if (!s) return setNote("Quick connect: type user@host, telnet host, sftp user@host, or com3:9600 for a console cable.");
+    setQuickS(x => ({ ...x, [s.id]: s })); launch(s); setQc(""); };
+  const shown = sessions.filter(s => !q.trim() || `${s.name} ${s.host || ""} ${s.folder || ""}`.toLowerCase().includes(q.trim().toLowerCase()));
+  const tree = useMemo(() => { const t = {}; for (const s of shown) { const h = hotelName(s.hotel), f = s.folder || ""; ((t[h] = t[h] || {})[f] = t[h][f] || []).push(s); } return t; }, [shown]);
+  const exportSessions = async () => { const data = JSON.stringify(sessions.map(({ id, cred, ...s }) => s), null, 1), name = `NetConfig sessions ${new Date().toISOString().slice(0, 10)}.json`;
+    try { await saveDoc(new File([data], name, { type: "application/json" }), { tool: "NetConfig" }); if (S.downloads) await S.downloads.save({ filename: name, data: new Blob([data], { type: "application/json" }) }).catch(() => {}); setNote(`${name} is saved in My Documents (passwords are never exported).`); } catch (e) { setNote((e && e.message) || "That couldn't be exported."); } };
+  const saveCfg = (c) => { setCfg(c); try { localStorage.setItem(SET, JSON.stringify(c)); } catch (e) {} };
+  const TB = [["ai", "AI Config", Sparkles, "#22D3EE", () => setModal("ai")], ["tftp", "TFTP/FTP", Server, "#FBBF24", () => setModal("tftp")], ["session", "Session", Monitor, "#60A5FA", () => setEdit({ kind: "session", v: { proto: "ssh", port: 22, baud: cfg.baud, hotel: S.adminScope ?? 0, user: "" } })],
+    ["tools", "Tools", Toolbox, "#F87171", () => setModal("tools")], ["games", "Games", Gamepad2, "#34D399", () => setModal("games")], ["sessions", "Sessions", FolderTree, "#FBBF24", () => setSide(x => !x)],
+    ["split", "Split", Columns2, "#93C5FD", () => { const other = [...tabs].reverse().find(t => t.k !== cur); if (split) return setSplit(null); if (!other) return setNote("Open a second tab to split the view."); setSplit(other.k); }],
+    ["multi", "MultiExec", Network, "#818CF8", () => setMulti(m => !m)], ["tunnel", "Tunneling", ShieldHalf, "#2DD4BF", () => setModal("tunnel")],
+    ["devices", "Devices", HardDrive, "#A78BFA", () => openTab("devices", "Devices", HardDrive, "#A78BFA")], ["ipam", "IP plan", ListTree, "#A78BFA", () => openTab("ipam", "IP plan", ListTree, "#A78BFA")],
+    ["backups", "Backups", History, "#A78BFA", () => openTab("backups", "Backups", History, "#A78BFA")], ["builder", "Builder", Wrench, "#A78BFA", () => openTab("builder", "Config builder", Wrench, "#A78BFA")],
+    ["vault", "Vault", KeyRound, "#A78BFA", () => openTab("vault", "Vault", KeyRound, "#A78BFA")], ["settings", "Settings", Settings, "#3B82F6", () => setModal("settings")], ["help", "Help", CircleHelp, "#67E8F9", () => setModal("help")]];
+  const tabView = (t) => <>
+    {t.k === "home" && <Welcome sessions={sessions} devices={devices} configs={configs} vault={vault} cfg={cfg} />}
+    {t.k.startsWith("s:") && sessOf(t.k.slice(2)) && <Session s={sessOf(t.k.slice(2))} reg={(api) => { consoles.current[t.k] = api; }} vault={vault} vkey={vkey} setNote={setNote} cfg={cfg} />}
+    {t.k.startsWith("g:") && <Game kind={t.k.slice(2)} />}
+    {t.k === "devices" && <Devices rows={devices} configs={configs} sessions={sessions} setEdit={setEdit} openTab={openTab} />}
+    {t.k === "ipam" && <Ipam vlans={vlans} prefixes={prefixes} ips={ips} setEdit={setEdit} />}
+    {t.k === "backups" && <Backups devices={devices} configs={configs} setNote={setNote} />}
+    {t.k === "builder" && <Builder vlans={vlans} prefixes={prefixes} sendTo={sendTo} setNote={setNote} />}
+    {t.k === "subnet" && <Tools />}
+    {t.k === "vault" && <Vault vault={vault} setVault={setVault} vkey={vkey} setVkey={setVkey} setNote={setNote} />}</>;
+  const rowBtn = "w-full flex items-center gap-2 px-2 py-1 rounded text-left hover:bg-slate-700";
+  return <div className="shell fixed inset-0 z-50 flex flex-col overflow-hidden select-none" id="netConfig" role="dialog" aria-modal="true" aria-label="NetConfig" style={{ background: P.bg, color: P.text, fontFamily: "Inter, system-ui, sans-serif" }}>
+    <style>{`#netConfig .nc2-in{background:${P.inp};border:1px solid ${P.line};color:${P.text}}#netConfig .nc2-btn{border:1px solid ${P.line};background:#334155;color:#E2E8F0}#netConfig .nc2-btn:hover{background:#475569}
+      #netConfig .nc2-pri{background:#2563EB;border-color:#2563EB;color:#fff}#netConfig .nc2-pri:hover{background:#3B82F6}#netConfig :focus-visible{outline:2px solid #3B82F6;outline-offset:1px}
+      #netConfig .nc2-tb:hover{background:#334155}#netConfig .nc2-tb:hover svg{transform:scale(1.1)}#netConfig .nc2-tb svg{transition:transform .15s}
+      #netConfig table td,#netConfig table th{border-bottom:1px solid #1e293b;padding:6px 8px;text-align:left;vertical-align:top}#netConfig pre{white-space:pre-wrap;word-break:break-word}
+      #netConfig ::-webkit-scrollbar{width:6px;height:6px}#netConfig ::-webkit-scrollbar-track{background:#1e1e1e}#netConfig ::-webkit-scrollbar-thumb{background:#334155;border-radius:3px}
+      #netConfig .mono{font-family:"JetBrains Mono",Menlo,Consolas,monospace}`}</style>
+    <header className="shrink-0 flex flex-col text-xs" style={{ background: P.panel, borderBottom: `1px solid ${P.line}` }}>
+      <div className="flex items-center justify-between px-3 py-1 text-[11px]" style={{ background: P.bg, borderBottom: `1px solid ${P.line}` }}>
+        <div className="flex items-center gap-4"><span className="flex items-center gap-1.5 font-bold text-slate-100"><span className="w-3.5 h-3.5 rounded bg-green-600 grid place-items-center text-[9px] text-white">N</span>NetConfig</span>
+          <nav className="hidden md:flex items-center gap-3 text-slate-300" aria-label="Menu">
+            <button type="button" className="hover:text-white px-1" onClick={() => setEdit({ kind: "session", v: { proto: "serial", baud: cfg.baud, hotel: S.adminScope ?? 0 } })}>Terminal</button>
+            <button type="button" className="hover:text-white px-1 text-cyan-400 font-semibold" onClick={() => setModal("ai")}><Sparkles className="w-3 h-3 inline mr-1" />AI NetConfig</button>
+            <button type="button" className="hover:text-white px-1 text-amber-400 font-semibold" onClick={() => setModal("tftp")}><Server className="w-3 h-3 inline mr-1" />TFTP Server</button>
+            {[["Sessions", () => setEdit({ kind: "session", v: { proto: "ssh", port: 22, baud: cfg.baud, hotel: S.adminScope ?? 0 } })], ["View", () => setSide(x => !x)], ["X server", () => setModal("x")], ["Tools", () => setModal("tools")], ["Games", () => setModal("games")], ["Settings", () => setModal("settings")], ["Help", () => setModal("help")]].map(([l, f]) => <button key={l} type="button" className="hover:text-white px-1" onClick={f}>{l}</button>)}</nav></div>
+        <div className="flex items-center gap-3 text-slate-400"><span className="mono text-[11px]" id="ncfClock">{now}</span><span className="text-emerald-400 font-semibold">[TALIO SECURE OFFICE]</span></div>
+      </div>
+      <div className="flex items-center px-3 py-2 gap-1 overflow-x-auto" role="toolbar" aria-label="NetConfig tools">
+        {TB.map(([k, l, I, c, f], i) => <span key={k} className="contents">{k === "devices" && <span className="h-8 w-px bg-slate-700 mx-1 shrink-0" />}{k === "settings" && <span className="h-8 w-px bg-slate-700 mx-1 shrink-0" />}
+          <button type="button" data-rib={k} onClick={f} aria-pressed={(k === "multi" && multi) || (k === "split" && !!split) || (k === "sessions" && !side) || undefined}
+            className="nc2-tb flex flex-col items-center px-3 py-1 rounded shrink-0 text-slate-300 hover:text-white" style={{ background: (k === "multi" && multi) || (k === "split" && split) ? "#334155" : undefined }}><I className="w-[18px] h-[18px] mb-1" style={{ color: c }} /><span className="text-[11px]">{l}</span></button></span>)}
+        <span className="h-8 w-px bg-slate-700 mx-1 shrink-0" />
+        <button type="button" data-rib="x" onClick={() => setModal("x")} className="nc2-tb flex flex-col items-center px-3 py-1 rounded shrink-0 text-slate-300"><X className="w-[18px] h-[18px] mb-1 text-red-500" strokeWidth={3} /><span className="text-[11px]">X server</span></button>
+        <button type="button" id="ncfBack" data-rib="exit" onClick={closeNetConfig} className="nc2-tb flex flex-col items-center px-3 py-1 rounded shrink-0 text-red-400"><Power className="w-[18px] h-[18px] mb-1 text-red-500" /><span className="text-[11px]">Exit</span></button>
+      </div>
+      <div className="flex items-center px-3 py-1" style={{ background: P.bg, borderTop: `1px solid ${P.line}` }}><span className="text-slate-400 mr-2 mono">Quick connect...</span>
+        <input id="ncfQuick" value={qc} onChange={(e) => setQc(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") quick(qc); }} placeholder="ssh user@host or com3:9600..." aria-label="Quick connect" className="flex-1 rounded px-2 py-0.5 text-xs mono nc2-in" style={{ background: P.panel }} /></div>
     </header>
-    {note && <div role="status" id="ncfNote" className="shrink-0 flex items-center justify-between px-3 py-1.5 text-xs" style={{ background: night ? "rgba(95,208,181,.14)" : "#E3F6F1", color: night ? "#6FD9BF" : "#0F7A62" }}><span>{note}</span><button type="button" aria-label="Dismiss" onClick={() => setNote("")}><X className="w-3.5 h-3.5" /></button></div>}
-    <div className="flex-1 min-h-0 flex">
-      <aside className="w-60 shrink-0 flex flex-col min-h-0" style={{ background: P.panel, borderRight: `1px solid ${P.line}` }}>
-        <div className="p-2 space-y-1.5"><div className="relative"><Search className="w-3.5 h-3.5 absolute left-2 top-1/2 -translate-y-1/2" style={{ color: P.muted }} />
-          <input id="ncfQuick" className={`${inp} pl-7`} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") quick(); }} placeholder="Find a session, or user@host + Enter" aria-label="Find a session or quick connect" /></div></div>
-        <div className="flex-1 overflow-y-auto px-1 pb-2 text-xs" id="ncfTree">
-          {!sessions.length && <p className="p-2" style={{ color: P.muted }}>No sessions yet. Session adds one: a console cable, SSH or Telnet.</p>}
-          {Object.entries(tree).map(([h, fs]) => <div key={h}><div className="px-2 pt-2 pb-1 font-bold" style={{ color: P.muted }}>{h}</div>
-            {Object.entries(fs).map(([f, ss]) => { const k = `${h}/${f}`, closed = shut[k]; return <div key={f}>
-              <button type="button" onClick={() => setShut({ ...shut, [k]: !closed })} className="w-full flex items-center gap-1.5 px-2 py-1 rounded-md text-left">{closed ? <Folder className="w-3.5 h-3.5" /> : <FolderOpen className="w-3.5 h-3.5" />}{f}</button>
-              {!closed && ss.map(s => { const I = s.proto === "serial" ? Usb : s.proto === "telnet" ? Globe : TerminalSquare; return <button key={s.id} type="button" data-session={s.name} onClick={() => openTab(`s:${s.id}`, s.name)} onContextMenu={(e) => { e.preventDefault(); setEdit({ kind: "session", v: s }); }} className="w-full flex items-center gap-1.5 pl-6 pr-2 py-1 rounded-md text-left hover:opacity-80" title={`${s.proto.toUpperCase()} ${s.host || s.baud || ""}`}>
-                <I className="w-3.5 h-3.5 shrink-0" style={{ color: s.proto === "serial" ? "#D97706" : "#16A34A" }} /><span className="truncate">{s.name}</span></button>; })}</div>; })}</div>)}
+    {multi && <MultiExec live={live} setNote={setNote} />}
+    {note && <div role="status" id="ncfNote" className="shrink-0 flex items-center justify-between px-3 py-1.5 text-xs" style={{ background: "#064E3B", color: "#A7F3D0" }}><span>{note}</span><button type="button" aria-label="Dismiss" onClick={() => setNote("")}><X className="w-3.5 h-3.5" /></button></div>}
+    <div className="flex flex-1 min-h-0 overflow-hidden">
+      {side && <aside className="w-72 shrink-0 flex flex-col min-h-0" style={{ background: P.panel, borderRight: `1px solid ${P.line}` }} aria-label="Sessions">
+        <div className="p-2.5 flex items-center gap-2 text-xs" style={{ background: P.bg, borderBottom: `1px solid ${P.line}` }}>
+          <div className="relative flex-1"><Search className="w-3 h-3 absolute left-2 top-1/2 -translate-y-1/2 text-slate-500" /><input id="ncfFilter" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search sessions..." aria-label="Search sessions" className="w-full rounded pl-7 pr-2 py-1 text-[11px] nc2-in" style={{ background: P.panel }} /></div>
+          <button type="button" title="New Session" aria-label="New session" onClick={() => setEdit({ kind: "session", v: { proto: "ssh", port: 22, baud: cfg.baud, hotel: S.adminScope ?? 0 } })} className="p-1 rounded bg-slate-700 hover:bg-slate-600 text-slate-300"><Plus className="w-3.5 h-3.5" /></button></div>
+        <div className="flex-1 overflow-y-auto p-2 space-y-2 text-xs" id="ncfTree">
+          <div className="space-y-1"><button type="button" onClick={() => setShut({ ...shut, __user: !shut.__user })} className="w-full flex items-center justify-between px-2 py-1 rounded font-semibold hover:bg-slate-700" style={{ background: P.bg }}>
+            <span className="flex items-center gap-2"><Star className="w-3.5 h-3.5 text-amber-400" fill="currentColor" />User sessions</span>{shut.__user ? <ChevronRight className="w-3 h-3 text-slate-400" /> : <ChevronDown className="w-3 h-3 text-slate-400" />}</button>
+            {!shut.__user && <div className="pl-3 space-y-1 mt-1">
+              {!sessions.length && <p className="px-2 py-1 text-slate-500">No sessions yet. Session adds a console cable, SSH, SFTP, RDP, Telnet or FTP session.</p>}
+              {Object.entries(tree).map(([h, fs]) => <div key={h}>{Object.keys(tree).length > 1 || Object.keys(fs).some(Boolean) ? null : null}
+                {Object.entries(fs).map(([f, ss]) => { const k = `${h}/${f}`, closed = shut[k], label = f ? `${h} · ${f}` : h;
+                  return <div key={k}><button type="button" onClick={() => setShut({ ...shut, [k]: !closed })} className={`${rowBtn} text-slate-200`}>{closed ? <Folder className="w-3.5 h-3.5 text-blue-400" /> : <FolderOpen className="w-3.5 h-3.5 text-blue-400" />}<span className="truncate">{label}</span></button>
+                    {!closed && <div className="pl-3">{ss.map(s => { const [, I, col] = PROTO[s.proto || "ssh"] || PROTO.ssh; return <div key={s.id} className="group flex items-center">
+                      <button type="button" data-session={s.name} onClick={() => launch(s)} className={`${rowBtn} text-slate-300 flex-1 min-w-0`} title={`${(PROTO[s.proto] || PROTO.ssh)[0]} ${s.host || `${s.baud} baud`}`}><I className="w-3.5 h-3.5 shrink-0" style={{ color: col }} /><span className="truncate">{s.name}</span></button>
+                      <button type="button" aria-label={`Edit ${s.name}`} onClick={() => setEdit({ kind: "session", v: s })} className="opacity-0 group-hover:opacity-100 focus:opacity-100 px-1 text-slate-400 hover:text-white"><Pencil className="w-3 h-3" /></button></div>; })}</div>}</div>; })}</div>)}
+            </div>}</div>
         </div>
-      </aside>
-      <main className="flex-1 min-w-0 flex flex-col min-h-0">
-        <div className="shrink-0 flex overflow-x-auto" role="tablist" style={{ background: P.panel, borderBottom: `1px solid ${P.line}` }}>
-          {tabs.map(t => <div key={t.k} className="flex items-center shrink-0" style={{ borderBottom: `2px solid ${cur === t.k ? "#4F6BF5" : "transparent"}` }}>
-            <button type="button" role="tab" aria-selected={cur === t.k} data-tabk={t.k} onClick={() => setCur(t.k)} className="pl-3 pr-1 py-2 text-xs font-semibold" style={{ color: cur === t.k ? P.text : P.muted }}>{t.t}</button>
-            {t.k !== "home" && <button type="button" aria-label={`Close ${t.t}`} onClick={() => closeTab(t.k)} className="px-1.5" style={{ color: P.muted }}><X className="w-3 h-3" /></button>}</div>)}
+        <div className="p-2 flex justify-around text-slate-400 text-xs" style={{ background: P.bg, borderTop: `1px solid ${P.line}` }}>
+          <button type="button" title="AI NetConfig Assistant" aria-label="AI NetConfig Assistant" onClick={() => setModal("ai")} className="hover:text-cyan-400"><Sparkles className="w-4 h-4" /></button>
+          <button type="button" title="TFTP Firmware Server" aria-label="TFTP firmware" onClick={() => setModal("tftp")} className="hover:text-amber-400"><Server className="w-4 h-4" /></button>
+          <button type="button" title="Network Tools" aria-label="Network tools" onClick={() => setModal("tools")} className="hover:text-white"><Network className="w-4 h-4" /></button>
+          <button type="button" title="Export sessions" aria-label="Export sessions" id="ncfExport" onClick={exportSessions} className="hover:text-white"><FileOutput className="w-4 h-4" /></button></div>
+      </aside>}
+      <main className="flex-1 min-w-0 flex flex-col min-h-0 relative" style={{ background: P.bg }}>
+        <div className="shrink-0 flex items-center overflow-x-auto h-9 px-2 gap-1 text-xs" role="tablist" style={{ background: P.panel, borderBottom: `1px solid ${P.line}` }}>
+          {tabs.map(t => <div key={t.k} role="tab" aria-selected={cur === t.k} data-tabk={t.k} onClick={() => setCur(t.k)} className="flex items-center gap-2 px-3 py-1.5 rounded-t cursor-pointer shrink-0"
+            style={{ background: cur === t.k ? P.bg : P.panel, color: cur === t.k ? "#fff" : "#94A3B8", border: `1px solid ${cur === t.k ? "#475569" : "transparent"}`, borderBottom: "none", fontWeight: cur === t.k ? 500 : 400 }}>
+            <t.I className="w-3.5 h-3.5" style={{ color: t.c }} /><span className="max-w-[130px] truncate">{t.t}</span>
+            {t.k !== "home" && <button type="button" aria-label={`Close ${t.t}`} onClick={(e) => { e.stopPropagation(); closeTab(t.k); }} className="hover:text-red-400"><X className="w-3 h-3" /></button>}</div>)}
+          <button type="button" title="New Session" aria-label="New session" onClick={() => setEdit({ kind: "session", v: { proto: "ssh", port: 22, baud: cfg.baud, hotel: S.adminScope ?? 0 } })} className="ml-1 px-2 py-1 text-slate-400 hover:text-white"><Plus className="w-3.5 h-3.5" /></button></div>
+        <div className="flex-1 min-h-0 flex" style={{ background: P.term }}>
+          {tabs.map(t => <div key={t.k} className="min-h-0 overflow-y-auto" style={{ display: cur === t.k || split === t.k ? "block" : "none", flex: 1, order: cur === t.k ? 0 : 1, borderLeft: split === t.k && cur !== t.k ? `2px solid ${P.line}` : "none" }}>{tabView(t)}</div>)}
         </div>
-        <div className="flex-1 min-h-0 overflow-y-auto">
-          {tabs.map(t => <div key={t.k} className="h-full" style={{ display: cur === t.k ? "block" : "none" }}>
-            {t.k === "home" && <Home P={P} openTab={openTab} sessions={sessions} devices={devices} configs={configs} vault={vault} />}
-            {t.k.startsWith("s:") && sessOf(t.k.slice(2)) && <Session P={P} s={sessOf(t.k.slice(2))} reg={(api) => { consoles.current[t.k] = api; }} vault={vault} vkey={vkey} setNote={setNote} btn={btn} inp={inp} />}
-            {t.k === "devices" && <Devices P={P} rows={devices} configs={configs} sessions={sessions} setEdit={setEdit} btn={btn} openTab={openTab} />}
-            {t.k === "ipam" && <Ipam P={P} vlans={vlans} prefixes={prefixes} ips={ips} setEdit={setEdit} btn={btn} inp={inp} />}
-            {t.k === "backups" && <Backups P={P} devices={devices} configs={configs} btn={btn} inp={inp} setNote={setNote} />}
-            {t.k === "builder" && <Builder P={P} vlans={vlans} prefixes={prefixes} btn={btn} inp={inp} sendTo={sendTo} setNote={setNote} />}
-            {t.k === "ai" && <Ai P={P} btn={btn} inp={inp} sendTo={sendTo} setNote={setNote} />}
-            {t.k === "tools" && <Tools P={P} btn={btn} inp={inp} />}
-            {t.k === "vault" && <Vault P={P} vault={vault} setVault={setVault} vkey={vkey} setVkey={setVkey} btn={btn} inp={inp} setNote={setNote} />}
-          </div>)}
-        </div>
-        <footer className="shrink-0 flex flex-wrap gap-x-4 gap-y-0.5 px-3 py-1 text-[11px]" style={{ background: P.panel, borderTop: `1px solid ${P.line}`, color: P.muted }} id="ncfStatus">
-          <span>{sessions.length} sessions · {devices.length} devices</span><span>Vault: {vault === undefined ? "…" : !vault ? "not set up" : vkey ? "unlocked" : "locked"}</span>
-          <span>Console cable: {"serial" in navigator ? "supported by this browser" : "not supported here (use Chrome or Edge on a computer)"}</span><span>Signed in as {me()}</span></footer>
       </main>
     </div>
-    {edit && <Editor P={P} edit={edit} setEdit={setEdit} vault={vault} btn={btn} inp={inp} sessions={sessions} setNote={setNote} />}
+    <footer className="shrink-0 flex flex-wrap justify-between items-center gap-x-4 px-3 py-1 text-[11px] text-slate-400" style={{ background: P.panel, borderTop: `1px solid ${P.line}` }} id="ncfStatus">
+      <div className="flex items-center gap-3"><span className="mono text-amber-400">{now}</span><span>|</span><span className="mono text-blue-300">{(() => { const t = tabs.find(x => x.k === cur), s = t && t.k.startsWith("s:") && sessOf(t.k.slice(2)); return s ? (s.proto === "serial" ? `/serial@${s.baud || 9600}` : `/${s.proto}@${s.host}`) : `/netconfig/${(t && t.t || "home").toLowerCase()}`; })()}</span></div>
+      <div className="flex items-center gap-4"><span className={"serial" in navigator ? "text-emerald-400" : "text-amber-400"}>Console cable: {"serial" in navigator ? "ready" : "use Chrome or Edge on a computer"}</span>
+        <span className="text-amber-400">TFTP: {cfg.tftp ? `your server ${cfg.tftp}` : "set your server in TFTP/FTP"}</span><span>{live().length} console{live().length === 1 ? "" : "s"} connected</span><span>Vault: {vault === undefined ? "…" : !vault ? "not set up" : vkey ? "unlocked" : "locked"}</span><span>{sessions.length} sessions · {devices.length} devices · {me()}</span></div>
+    </footer>
+    {modal === "ai" && <Modal title="AI NetConfig Assistant & Switch/Router Config Generator (Claude)" I={Sparkles} c="#22D3EE" wide onClose={() => setModal(null)}><Ai sendTo={sendTo} setNote={setNote} /></Modal>}
+    {modal === "tftp" && <Modal title="TFTP/FTP Firmware Library for Switch Upgrades" I={Server} c="#FBBF24" wide onClose={() => setModal(null)}><Tftp firmware={firmware} cfg={cfg} saveCfg={saveCfg} setNote={setNote} sendTo={sendTo} /></Modal>}
+    {modal === "tools" && <Modal title="NetConfig Network Toolbox" I={Toolbox} c="#F87171" onClose={() => setModal(null)}><Toolbox2 start="ping" sendTo={sendTo} live={live} openTab={(k, t) => { setModal(null); openTab(k, t, Calculator, "#F87171"); }} /></Modal>}
+    {modal === "tunnel" && <Modal title="NetConfig Network Toolbox" I={Toolbox} c="#F87171" onClose={() => setModal(null)}><Toolbox2 start="tunnel" sendTo={sendTo} live={live} openTab={(k, t) => { setModal(null); openTab(k, t, Calculator, "#F87171"); }} /></Modal>}
+    {modal === "games" && <Modal title="Mini Games for Maintenance Windows" I={Gamepad2} c="#34D399" onClose={() => setModal(null)} narrow>
+      <p className="text-slate-300">A break while a firmware upgrade copies. Each game opens in its own tab; the arrow keys play.</p>
+      <div className="grid grid-cols-3 gap-3">{[["tetris", "Blocks", "#34D399"], ["snake", "Snake", "#60A5FA"], ["matrix", "Matrix Rain", "#22D3EE"]].map(([k, l, c]) => <button key={k} type="button" data-game={k} onClick={() => { setModal(null); openTab(`g:${k}`, l, Gamepad2, c); }} className="p-3 rounded text-center border border-slate-700 hover:border-emerald-500" style={{ background: P.bg }}>
+        <Gamepad2 className="w-7 h-7 mx-auto mb-1" style={{ color: c }} /><div className="font-bold">{l}</div></button>)}</div></Modal>}
+    {modal === "x" && <Modal title="X server" I={X} c="#EF4444" onClose={() => setModal(null)} narrow><p className="text-slate-300">A web page can't run an X server, so remote graphical programs can't open here. Network devices don't need one: switches, routers and firewalls are managed from their console, SSH or web page.</p>
+      <p className="text-slate-400">If you need remote graphical programs, run an X server on your computer and connect with <span className="mono text-emerald-400">ssh -X user@host</span> from your own terminal.</p></Modal>}
+    {modal === "settings" && <Modal title="NetConfig Settings" I={Settings} c="#3B82F6" onClose={() => setModal(null)} narrow><SettingsBox cfg={cfg} saveCfg={saveCfg} /></Modal>}
+    {modal === "help" && <Modal title="NetConfig Help" I={BookOpen} c="#67E8F9" onClose={() => setModal(null)} ok="Got it"><Help /></Modal>}
+    {edit && edit.kind === "session" && <SessionModal v={edit.v} vault={vault} cfg={cfg} onClose={(s) => { setEdit(null); if (s) launch(s); }} setNote={setNote} />}
+    {edit && edit.kind !== "session" && <Editor edit={edit} setEdit={setEdit} vault={vault} sessions={sessions} setNote={setNote} />}
   </div>;
 }
 
-function Home({ P, openTab, sessions, devices, configs, vault }) {
+const btn = "nc2-btn inline-flex items-center gap-1.5 h-8 px-3 rounded text-xs font-medium", pri = "nc2-btn nc2-pri inline-flex items-center gap-1.5 h-8 px-3 rounded text-xs font-medium", inp = "nc2-in h-8 rounded px-2.5 text-xs w-full mono";
+function Modal({ title, I, c, children, onClose, wide, narrow, ok = "Close" }) {
+  return <div className="absolute inset-0 z-50 grid place-items-center p-4" style={{ background: "rgba(0,0,0,.7)", backdropFilter: "blur(4px)" }} role="dialog" aria-modal="true" aria-label={title} id="ncfModal">
+    <div className={`w-full ${wide ? "max-w-4xl" : narrow ? "max-w-xl" : "max-w-3xl"} rounded-xl overflow-hidden shadow-2xl flex flex-col max-h-[85vh] border border-slate-700`} style={{ background: P.panel }}>
+      <div className="px-5 py-3 flex items-center justify-between text-xs" style={{ background: P.bg, borderBottom: `1px solid ${P.line}` }}><h3 className="font-semibold flex items-center gap-2" style={{ color: c }}><I className="w-4 h-4" />{title}</h3>
+        <button type="button" aria-label="Close" onClick={onClose} className="text-slate-400 hover:text-white"><X className="w-4 h-4" /></button></div>
+      <div className="p-6 space-y-4 overflow-y-auto flex-1 text-xs text-slate-300">{children}</div>
+      <div className="px-5 py-3 flex justify-end text-xs" style={{ background: P.bg, borderTop: `1px solid ${P.line}` }}><button type="button" onClick={onClose} className={ok === "Close" ? btn : pri}>{ok}</button></div>
+    </div></div>;
+}
+
+function Welcome({ sessions, devices, configs, vault, cfg }) {
   const last = (id) => configs.filter(c => c.device === id).sort((a, b) => String(b.at).localeCompare(String(a.at)))[0];
-  const stale = devices.filter(d => { const l = last(d.id); return !l || (Date.now() - new Date(l.at).getTime()) > 7 * 864e5; });
-  const card = "rounded-xl p-4 text-left space-y-1", st = { background: P.panel, border: `1px solid ${P.line}` };
-  return <div className="p-5 max-w-5xl space-y-4" id="ncfHome">
-    <h1 className="text-lg font-bold">NetConfig</h1>
-    <p className="text-sm" style={{ color: P.muted }}>Sessions, devices, the IP plan and config backups for every hotel, with a console for the switch cable and tools that build configs.</p>
-    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-      {[["devices", "Devices", `${devices.length} recorded`, HardDrive], ["backups", "Backups", stale.length ? `${stale.length} not backed up this week` : "All backed up this week", History], ["builder", "Config builder", "VLANs, trunks, DHCP, upgrades", Wrench], ["vault", "Vault", vault ? `${Object.keys(vault.items || {}).length} passwords` : "Not set up yet", KeyRound]].map(([k, t, d, I]) =>
-        <button key={k} type="button" onClick={() => openTab(k, t)} className={card} style={st}><I className="w-5 h-5" style={{ color: "#4F6BF5" }} /><b className="block">{t}</b><span className="text-xs" style={{ color: stale.length && k === "backups" ? "#D97706" : P.muted }}>{d}</span></button>)}
-    </div>
-    <div className="rounded-xl p-4 text-xs space-y-1" style={st}><b className="text-sm">How sessions connect</b>
-      <p><b>Console cable</b> (USB serial): connects from this page in Chrome or Edge on a computer. Choose the port when asked; the default is 9600 baud, 8N1.</p>
-      <p><b>SSH and Telnet</b>: a page inside claude.ai can't open network connections to your devices, so the session shows the command to run in your own terminal, and copies its password from the vault. Paste a device's config into Backups to keep it.</p></div>
-  </div>;
+  const stale = devices.filter(d => { const l = last(d.id); return !l || (Date.now() - new Date(l.at).getTime()) > 7 * 864e5; }).length;
+  return <div className="h-full flex flex-col items-center justify-center p-6" style={{ background: "linear-gradient(#252526,#1e1e1e)" }} id="ncfHome">
+    <div className="rounded p-6 max-w-xl w-full shadow-2xl mono text-xs space-y-3 border border-slate-600" style={{ background: "rgba(30,30,30,.9)" }}>
+      <div className="text-center text-emerald-400 font-bold text-sm mb-4">• NetConfig for Talio Secure Office •<br /><span className="text-slate-400 text-xs font-normal">(console cable, sessions, IP plan, config backups and network tools)</span></div>
+      <div className="space-y-1.5 text-slate-300">
+        <div>▸ {sessions.length} saved session{sessions.length === 1 ? "" : "s"}; Quick connect takes <span className="text-blue-400">user@host</span> or <span className="text-blue-400">com3:9600</span></div>
+        <div>▸ The console cable connects from here at <span className="text-emerald-400">{cfg.baud}</span> baud (Chrome or Edge on a computer)</div>
+        <div>▸ Firmware upgrades use <span className="text-purple-400">your TFTP server</span>{cfg.tftp ? <> at <span className="text-emerald-400">{cfg.tftp}</span></> : " (set it in TFTP/FTP)"}</div>
+        <div>▸ {devices.length} device{devices.length === 1 ? "" : "s"}; {stale ? <span className="text-amber-300">{stale} not backed up this week</span> : <span className="text-emerald-400">all backed up this week</span>}</div>
+        <div>▸ Passwords: {vault ? <span className="text-emerald-400">{Object.keys(vault.items || {}).length} in the encrypted vault</span> : <span className="text-amber-300">set up the Vault to keep them encrypted</span>}</div>
+        <div>▸ Each check shows its result as <span className="text-emerald-400">✓</span> or <span className="text-red-400">✗</span></div>
+      </div>
+      <div className="pt-3 text-[11px] text-amber-300" style={{ borderTop: "1px solid #334155" }}><strong>• Important:</strong><br />A page inside claude.ai can't open SSH, Telnet, SFTP, RDP or FTP connections itself: those sessions give you the command or file to run on your computer, with the password from the vault. The console cable works from here.</div>
+    </div></div>;
 }
 
-// ---------- a session tab: the terminal ----------
-function Session({ P, s, reg, vault, vkey, setNote, btn, inp }) {
-  const box = useRef(null), term = useRef(null), port = useRef(null), writer = useRef(null), [live, setLive] = useState(false), [err, setErr] = useState(""), [baud, setBaud] = useState(Number(s.baud) || 9600);
-  useEffect(() => { const t = new Terminal({ fontSize: 13, fontFamily: "Menlo, Consolas, monospace", cursorBlink: true, theme: { background: P.term } }), fit = new FitAddon(); t.loadAddon(fit); t.open(box.current); term.current = t;
+// ---------- a session tab ----------
+function Session({ s, reg, vault, vkey, setNote, cfg }) {
+  const box = useRef(null), term = useRef(null), port = useRef(null), writer = useRef(null), [live, setLive] = useState(false), [err, setErr] = useState(""), [baud, setBaud] = useState(Number(s.baud) || cfg.baud || 9600);
+  const serial = s.proto === "serial", cmd = cmdOf(s);
+  useEffect(() => { const t = new Terminal({ fontSize: cfg.fontSize || 13, fontFamily: "JetBrains Mono, Menlo, Consolas, monospace", cursorBlink: true, theme: { background: P.term } }), fit = new FitAddon(); t.loadAddon(fit); t.open(box.current); term.current = t;
     const ro = new ResizeObserver(() => { try { fit.fit(); } catch (e) {} }); ro.observe(box.current);
-    if (s.proto === "serial") t.writeln(`\x1b[33m${s.name}\x1b[0m — console cable. Press Connect and choose the USB serial port.`);
-    else { const cmd = s.proto === "telnet" ? `telnet ${s.host}${s.port ? ` ${s.port}` : ""}` : `ssh ${s.user ? `${s.user}@` : ""}${s.host}${s.port && s.port !== "22" ? ` -p ${s.port}` : ""}`;
-      t.writeln(`\x1b[36m${s.name}\x1b[0m — ${s.proto.toUpperCase()} to ${s.host}`); t.writeln(""); t.writeln("A page inside claude.ai can't open SSH or Telnet connections itself."); t.writeln("Run this in your own terminal:"); t.writeln(""); t.writeln(`  \x1b[32m${cmd}\x1b[0m`); t.writeln(""); t.writeln("Copy command and Copy password are above."); }
+    if (serial) t.writeln(`\x1b[33m${s.name}\x1b[0m — console cable. Press Connect USB Hardware and choose the USB serial port.`);
+    else { t.writeln(`\x1b[36m${s.name}\x1b[0m — ${(PROTO[s.proto] || PROTO.ssh)[0]} to ${s.host}${s.port ? `:${s.port}` : ""}`); t.writeln(""); t.writeln("A page inside claude.ai can't open this connection itself."); t.writeln(s.proto === "rdp" ? "Download the .rdp file above, or run this on Windows:" : "Run this in your own terminal:"); t.writeln(""); t.writeln(`  \x1b[32m${cmd}\x1b[0m`); t.writeln(""); t.writeln("Copy command and Copy password are above."); }
     t.onData(d => { if (writer.current) writer.current.write(new TextEncoder().encode(d)).catch(() => {}); });
-    reg({ write: (text) => { if (writer.current) writer.current.write(new TextEncoder().encode(text.replace(/\n/g, "\r") + "\r")).catch(() => {}); else t.writeln("\r\n[not connected: commands weren't sent]"); }, live: () => !!writer.current });
+    reg({ write: (text) => { if (writer.current) writer.current.write(new TextEncoder().encode(text.replace(/\n/g, "\r") + "\r")).catch(() => {}); else t.writeln("\r\n[not connected: commands weren't sent]"); }, live: () => !!writer.current, name: s.name });
     return () => { ro.disconnect(); disconnect(); t.dispose(); }; }, []);
   const connect = async () => { setErr("");
     if (!("serial" in navigator)) return setErr("This browser can't use a console cable. Use Chrome or Edge on a computer.");
@@ -131,24 +215,173 @@ function Session({ P, s, reg, vault, vkey, setNote, btn, inp }) {
   const disconnect = async () => { try { if (port.current && port.current.reader) await port.current.reader.cancel(); } catch (e) {} try { writer.current && writer.current.releaseLock(); } catch (e) {} try { port.current && await port.current.close(); } catch (e) {} writer.current = null; port.current = null; setLive(false); };
   const cred = s.cred && vault && (vault.items || {})[s.cred];
   const secret = async () => { if (!cred) return null; if (!vkey) { setNote("Unlock the vault first (Vault)."); return null; } try { return await C.open(vkey, cred); } catch (e) { setNote("That password couldn't be read."); return null; } };
-  const cmd = s.proto === "telnet" ? `telnet ${s.host}${s.port ? ` ${s.port}` : ""}` : `ssh ${s.user ? `${s.user}@` : ""}${s.host}${s.port && s.port !== "22" ? ` -p ${s.port}` : ""}`;
-  return <div className="h-full flex flex-col" data-term={s.name}>
-    <div className="shrink-0 flex flex-wrap items-center gap-2 p-2" style={{ borderBottom: `1px solid ${P.line}` }}>
-      {s.proto === "serial" ? <>
-        <select aria-label="Baud rate" className={`${inp} !w-28`} value={baud} onChange={(e) => setBaud(+e.target.value)} disabled={live}>{[9600, 19200, 38400, 57600, 115200].map(b => <option key={b} value={b}>{b} baud</option>)}</select>
-        {!live ? <button type="button" className={btn} onClick={connect} data-connect><Plug className="w-4 h-4" />Connect</button> : <button type="button" className={btn} onClick={disconnect}><Unplug className="w-4 h-4" />Disconnect</button>}
-        {cred && <button type="button" className={btn} onClick={async () => { const p = await secret(); if (p && writer.current) writer.current.write(new TextEncoder().encode(p + "\r")); }} disabled={!live}><KeyRound className="w-4 h-4" />Type password</button>}</>
-        : <><button type="button" className={btn} onClick={() => { navigator.clipboard && navigator.clipboard.writeText(cmd); setNote("The command is copied."); }}><Copy className="w-4 h-4" />Copy command</button>
-          {cred && <button type="button" className={btn} onClick={async () => { const p = await secret(); if (p) { navigator.clipboard && navigator.clipboard.writeText(p); setNote("The password is copied. Paste it when asked."); } }}><KeyRound className="w-4 h-4" />Copy password</button>}</>}
-      <span className="text-xs" style={{ color: live ? "#16A34A" : P.muted }}>{s.proto === "serial" ? (live ? "Connected" : "Not connected") : `${s.proto.toUpperCase()} · ${s.host}${s.port ? `:${s.port}` : ""}`}</span>
-      {err && <span role="alert" className="text-xs font-semibold" style={{ color: "#DC2626" }}>{err}</span>}
+  const rdpFile = async () => { const txt = `full address:s:${s.host}${s.port && +s.port !== 3389 ? `:${s.port}` : ""}\r\nusername:s:${s.user || ""}\r\nprompt for credentials:i:1\r\nadministrative session:i:1\r\n`, name = `${s.name}.rdp`;
+    try { await saveDoc(new File([txt], name, { type: "application/x-rdp" }), { tool: "NetConfig" }); if (S.downloads) await S.downloads.save({ filename: name, data: new Blob([txt], { type: "application/x-rdp" }) }).catch(() => {}); setNote(`${name} is saved in My Documents; open it to connect.`); } catch (e) { setNote((e && e.message) || "The .rdp file couldn't be made."); } };
+  const [, I, col] = PROTO[s.proto] || PROTO.ssh;
+  return <div className="h-full flex flex-col mono text-xs" data-term={s.name}>
+    <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 text-[11px]" style={{ background: P.panel, borderBottom: `1px solid ${P.line}` }}>
+      <span style={{ color: col }} className="flex items-center gap-1.5"><I className="w-3.5 h-3.5" />{serial ? `Serial Console Cable (${baud} baud)` : `${s.user ? `${s.user}@` : ""}${s.host}:${s.port || PORT[s.proto]} (${(PROTO[s.proto] || PROTO.ssh)[0]})`}{serial && <span className={live ? "text-emerald-400" : "text-slate-500"}>· {live ? "connected" : "not connected"}</span>}</span>
+      <span className="flex items-center gap-1.5">
+        {serial ? <><select aria-label="Baud rate" className="nc2-in h-6 rounded px-1 text-[10px]" value={baud} onChange={(e) => setBaud(+e.target.value)} disabled={live}>{[9600, 19200, 38400, 57600, 115200].map(b => <option key={b} value={b}>{b}</option>)}</select>
+          {!live ? <button type="button" data-connect onClick={connect} className="px-2 py-0.5 rounded text-[10px] text-white bg-amber-600 hover:bg-amber-500 flex items-center gap-1"><Usb className="w-3 h-3" />Connect USB Hardware</button> : <button type="button" onClick={disconnect} className="px-2 py-0.5 rounded text-[10px] bg-slate-700 flex items-center gap-1"><Unplug className="w-3 h-3" />Disconnect</button>}
+          {cred && <button type="button" disabled={!live} onClick={async () => { const p = await secret(); if (p && writer.current) writer.current.write(new TextEncoder().encode(p + "\r")); }} className="px-2 py-0.5 rounded text-[10px] bg-slate-700 flex items-center gap-1 disabled:opacity-50"><KeyRound className="w-3 h-3" />Type password</button>}</>
+        : <>{s.proto === "rdp" && <button type="button" onClick={rdpFile} className="px-2 py-0.5 rounded text-[10px] text-white bg-blue-600 flex items-center gap-1"><Download className="w-3 h-3" />.rdp file</button>}
+          <button type="button" onClick={() => { navigator.clipboard && navigator.clipboard.writeText(cmd); setNote("The command is copied."); }} className="px-2 py-0.5 rounded text-[10px] bg-slate-700 flex items-center gap-1"><Copy className="w-3 h-3" />Copy command</button>
+          {cred && <button type="button" onClick={async () => { const p = await secret(); if (p) { navigator.clipboard && navigator.clipboard.writeText(p); setNote("The password is copied. Paste it when asked."); } }} className="px-2 py-0.5 rounded text-[10px] bg-slate-700 flex items-center gap-1"><KeyRound className="w-3 h-3" />Copy password</button>}
+          <span className="text-slate-500">xterm-256color</span></>}</span>
+      {err && <span role="alert" className="w-full text-[11px] font-semibold text-red-400">{err}</span>}
     </div>
     <div ref={box} className="flex-1 min-h-[300px] p-1" style={{ background: P.term }} />
   </div>;
 }
 
+// ---------- MultiExec: one command to every connected console ----------
+function MultiExec({ live, setNote }) {
+  const [t, setT] = useState(""), n = live().length;
+  return <div className="shrink-0 flex items-center gap-2 px-3 py-1.5 text-xs" style={{ background: "#1e1b4b", borderBottom: "1px solid #3730a3" }} id="ncfMulti">
+    <Network className="w-4 h-4 text-indigo-300" /><span className="text-indigo-200 font-semibold">MultiExec</span><span className="text-indigo-300">{n ? `types into ${n} connected console${n === 1 ? "" : "s"}: ${live().map(([, c]) => c.name).join(", ")}` : "connect console sessions to type into all of them at once"}</span>
+    <input aria-label="Command for every console" className="flex-1 rounded px-2 py-1 mono nc2-in" value={t} onChange={(e) => setT(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && t.trim()) { const l = live(); if (!l.length) return setNote("No console is connected."); for (const [, c] of l) c.write(t); setNote(`Sent to ${l.length} console${l.length === 1 ? "" : "s"}.`); setT(""); } }} placeholder="show version, then Enter" /></div>;
+}
+
+// ---------- TFTP/FTP: the firmware library and upgrade commands ----------
+function Tftp({ firmware, cfg, saveCfg, setNote, sendTo }) {
+  const [vendor, setVendor] = useState("ios"), [file, setFile] = useState(""), [out, setOut] = useState("// Choose a vendor and a firmware file, then Generate Upgrade Script for the copy-paste commands.");
+  const add = async (f) => { if (!f) return; const model = (/^c9[0-9]{3}|cat9k/i.test(f.name) ? "Cisco Catalyst 9000" : /^c2960|c3850/i.test(f.name) ? "Cisco Catalyst" : /junos|jinstall/i.test(f.name) ? "Juniper EX/SRX" : /\.swi$/i.test(f.name) ? "Aruba CX" : /\.npk$/i.test(f.name) ? "MikroTik" : /^fgt|\.out$/i.test(f.name) ? "FortiGate" : "");
+    await put(COL.firmware, newId(), { name: f.name, size: f.size, model, by: me(), at: new Date().toISOString() }, `NetConfig firmware ${f.name}`); setFile(f.name); setNote(`${f.name} is listed. Copy the file into your TFTP server's folder (${cfg.root}).`); };
+  const fmt = (n) => n > 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n > 1e6 ? `${Math.round(n / 1e6)} MB` : `${Math.round(n / 1e3)} KB`;
+  const gen = () => setOut(C.generate(vendor, "upgrade", { tftp: cfg.tftp || "10.99.0.5", file: file || (firmware[0] || {}).name || "image.bin" }));
+  return <>
+    <div className="grid gap-4 md:grid-cols-3">
+      <div className="rounded p-4 space-y-3 border border-slate-700" style={{ background: P.bg }} id="ncfTftpServer">
+        <div className="flex items-center justify-between"><span className="font-bold text-slate-200">Your TFTP server</span><span className={`px-2 py-0.5 rounded text-[10px] ${cfg.tftp ? "bg-emerald-900 text-emerald-300" : "bg-amber-900 text-amber-300"}`}>{cfg.tftp ? "SET" : "NOT SET"}</span></div>
+        <p className="text-[11px] text-slate-400">A web page can't run a TFTP server. Run one on a computer in the management VLAN (Windows: Tftpd64; Linux: tftpd-hpa) and put its address here; the commands below use it.</p>
+        <label className="block space-y-1 text-[11px]"><span className="text-slate-400">Server IP</span><input id="ncfTftpIp" className={inp} value={cfg.tftp} placeholder="10.99.0.5" onChange={(e) => saveCfg({ ...cfg, tftp: e.target.value.trim() })} /></label>
+        <label className="block space-y-1 text-[11px]"><span className="text-slate-400">Root folder</span><input className={inp} value={cfg.root} onChange={(e) => saveCfg({ ...cfg, root: e.target.value })} /></label>
+        <p className="text-[11px] text-slate-400">Port: <span className="mono text-slate-200">69 (UDP)</span></p></div>
+      <div className="md:col-span-2 rounded p-4 space-y-3 flex flex-col border border-slate-700" style={{ background: P.bg }}>
+        <div className="flex justify-between items-center"><h4 className="font-bold text-slate-200">Firmware & Config Images</h4><label className="px-3 py-1 rounded cursor-pointer text-[11px] text-white bg-blue-600 hover:bg-blue-500 flex items-center gap-1"><Upload className="w-3 h-3" />Add Firmware File<input type="file" hidden onChange={(e) => add(e.target.files[0])} /></label></div>
+        <div className="flex-1 overflow-y-auto border border-slate-700 rounded p-2 mono text-[11px]"><table className="w-full" id="ncfFirmware"><thead><tr className="text-slate-400"><th>Filename</th><th>Size</th><th>Switch Model</th><th>Action</th></tr></thead>
+          <tbody>{!firmware.length && <tr><td colSpan={4} className="text-slate-500">No files listed yet. Add Firmware File records a file you keep on the TFTP server (only its name and size are kept here).</td></tr>}
+            {firmware.map(f => <tr key={f.id}><td className="text-blue-400">{f.name}</td><td>{fmt(f.size)}</td><td>{f.model}</td><td className="whitespace-nowrap"><button type="button" className="text-cyan-400 hover:underline" onClick={() => { setFile(f.name); setOut(C.generate(vendor, "upgrade", { tftp: cfg.tftp || "10.99.0.5", file: f.name })); }}>Use</button> · <button type="button" className="text-slate-400 hover:text-red-400" onClick={() => del(COL.firmware, f.id, `NetConfig firmware ${f.name}`)}>Remove</button></td></tr>)}</tbody></table></div></div>
+    </div>
+    <div className="rounded p-4 space-y-2 border border-slate-700" style={{ background: P.bg }}><h4 className="font-bold text-slate-200">Switch Upgrade Command Generator</h4>
+      <div className="flex gap-2"><select id="ncfUpVendor" className="nc2-in rounded px-3 py-1 mono flex-1" value={vendor} onChange={(e) => setVendor(e.target.value)}>{Object.entries(C.VENDORS).filter(([k]) => k !== "unifi").map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+        <button type="button" id="ncfUpGo" onClick={gen} className="px-4 py-1 rounded text-white font-medium bg-emerald-600 hover:bg-emerald-500">Generate Upgrade Script</button></div>
+      <pre id="ncfUpOut" className="rounded p-3 mono text-[11px] text-emerald-400 h-28 overflow-y-auto border border-slate-700" style={{ background: P.bg }}>{out}</pre>
+      <div className="flex justify-end gap-2"><button type="button" className={btn} onClick={() => { navigator.clipboard && navigator.clipboard.writeText(out); setNote("The upgrade script is copied."); }}><Copy className="w-3.5 h-3.5" />Copy CLI</button><button type="button" className={pri} onClick={() => sendTo(out.split("\n").filter(l => !/^[!#]/.test(l.trim())).join("\n"))}><TerminalSquare className="w-3.5 h-3.5" />Send to Console</button></div></div>
+  </>;
+}
+
+// ---------- the network toolbox ----------
+function Toolbox2({ start, sendTo, live, openTab }) {
+  const [t, setT] = useState(start), [h, setH] = useState({ ping: "8.8.8.8", traceroute: "1.1.1.1", portscanner: "192.168.1.1" }), [out, setOut] = useState({}), [tn, setTn] = useState({ type: "L", lport: "8080", rhost: "10.99.0.11", rport: "443", user: "admin", jump: "" });
+  const n = live().length;
+  const CMD = { ping: (x) => `ping ${x}`, traceroute: (x) => `traceroute ${x}`, portscanner: (x) => `nmap -Pn -p 22,23,80,443,161,3389,8291 ${x}` };
+  const run = (k) => { const x = String(h[k] || "").trim(); if (!x) return; const c = CMD[k](x);
+    if (k !== "portscanner" && n) { sendTo(c); setOut({ ...out, [k]: `▸ Sent to the connected console: ${c}\n  The device answers in its session tab.` }); }
+    else setOut({ ...out, [k]: `▸ A web page can't send ${k === "ping" ? "ping (ICMP)" : k === "traceroute" ? "traceroute" : "port scans"} from this computer.\n${k !== "portscanner" ? "  Connect a console cable session to run it from the switch, or run" : "  Run"} this on your computer:\n\n  ${c}${k === "ping" ? `\n  (Windows: ping -n 4 ${x})` : k === "traceroute" ? `\n  (Windows: tracert ${x})` : ""}` }); };
+  const tunnel = tn.type === "D" ? `ssh -N -D ${tn.lport}${tn.jump ? ` -J ${tn.jump}` : ""} ${tn.user}@${tn.rhost}` : `ssh -N -${tn.type} ${tn.lport}:${tn.type === "L" ? `${tn.rhost}:${tn.rport}` : `localhost:${tn.rport}`}${tn.jump ? ` -J ${tn.jump}` : ""} ${tn.user}@${tn.type === "L" ? tn.jump ? tn.rhost : tn.rhost : tn.rhost}`;
+  const tabs = [["ping", "Ping"], ["traceroute", "Traceroute"], ["portscanner", "Port Scanner"], ["tunnel", "Tunneling"], ["subnet", "Subnet, VLSM, MAC"]];
+  return <div id="ncfToolbox"><div className="flex gap-2 -mx-6 -mt-6 mb-4 px-4 pt-2 text-xs" style={{ background: P.bg, borderBottom: `1px solid ${P.line}` }}>
+    {tabs.map(([k, l]) => <button key={k} type="button" data-tool={k} onClick={() => k === "subnet" ? openTab("subnet", "Subnet tools") : setT(k)} className="px-3 py-2 rounded-t" style={t === k ? { background: P.panel, border: `1px solid ${P.line}`, borderBottom: "none", color: "#60A5FA", fontWeight: 500 } : { color: "#94A3B8" }}>{l}</button>)}</div>
+    {t !== "tunnel" ? <div className="space-y-3"><div className="flex gap-2"><input aria-label="Target" className="flex-1 nc2-in rounded px-3 py-1.5 mono" value={h[t]} onChange={(e) => setH({ ...h, [t]: e.target.value })} onKeyDown={(e) => { if (e.key === "Enter") run(t); }} />
+        <button type="button" data-run={t} onClick={() => run(t)} className={`px-4 py-1.5 rounded text-white font-medium ${t === "ping" ? "bg-blue-600 hover:bg-blue-500" : t === "traceroute" ? "bg-purple-600 hover:bg-purple-500" : "bg-emerald-600 hover:bg-emerald-500"}`}>{t === "ping" ? "Run Ping" : t === "traceroute" ? "Start Trace" : "Scan Ports"}</button></div>
+      <pre id="ncfToolOut" className={`rounded p-3 mono text-[11px] h-44 overflow-y-auto border border-slate-700 ${t === "ping" ? "text-emerald-400" : t === "traceroute" ? "text-blue-300" : "text-slate-300"}`} style={{ background: P.bg }}>{out[t] || (t === "ping" ? `Ready to ping target... ${n ? `(it runs on the ${n === 1 ? "connected switch" : "first connected switch"})` : ""}` : t === "traceroute" ? "Ready for traceroute..." : "Ready for port scanning...")}</pre></div>
+    : <div className="rounded p-3 space-y-3 border border-slate-700" style={{ background: P.bg }}><h4 className="font-bold text-slate-200">Port Forwarding Tunnels (-L / -R / -D)</h4>
+      <div className="grid grid-cols-2 md:grid-cols-3 gap-2 text-[11px]">
+        <label className="space-y-1"><span className="text-slate-400">Type</span><select className={inp} value={tn.type} onChange={(e) => setTn({ ...tn, type: e.target.value })}><option value="L">Local (-L): reach a device's port from your computer</option><option value="R">Remote (-R)</option><option value="D">Dynamic (-D): SOCKS proxy</option></select></label>
+        <label className="space-y-1"><span className="text-slate-400">Local port</span><input className={inp} value={tn.lport} onChange={(e) => setTn({ ...tn, lport: e.target.value })} /></label>
+        <label className="space-y-1"><span className="text-slate-400">SSH user</span><input className={inp} value={tn.user} onChange={(e) => setTn({ ...tn, user: e.target.value })} /></label>
+        <label className="space-y-1"><span className="text-slate-400">Through host</span><input className={inp} value={tn.rhost} onChange={(e) => setTn({ ...tn, rhost: e.target.value })} /></label>
+        {tn.type !== "D" && <label className="space-y-1"><span className="text-slate-400">Remote port</span><input className={inp} value={tn.rport} onChange={(e) => setTn({ ...tn, rport: e.target.value })} /></label>}
+        <label className="space-y-1"><span className="text-slate-400">Jump host (optional)</span><input className={inp} value={tn.jump} placeholder="user@bastion" onChange={(e) => setTn({ ...tn, jump: e.target.value })} /></label></div>
+      <pre id="ncfTunnel" className="rounded p-3 mono text-[11px] text-emerald-400 border border-slate-700" style={{ background: P.panel }}>{tunnel}</pre>
+      <p className="text-[11px] text-slate-400">Run it in your own terminal; while it runs, {tn.type === "L" ? `http://localhost:${tn.lport} reaches ${tn.rhost}:${tn.rport}` : tn.type === "D" ? `set your browser's SOCKS proxy to localhost:${tn.lport}` : `${tn.rhost} reaches your computer's port ${tn.rport} on its port ${tn.lport}`}.</p>
+      <button type="button" className={btn} onClick={() => navigator.clipboard && navigator.clipboard.writeText(tunnel)}><Copy className="w-3.5 h-3.5" />Copy command</button></div>}
+  </div>;
+}
+
+function SettingsBox({ cfg, saveCfg }) {
+  return <div className="space-y-3" id="ncfSettings">
+    <label className="block space-y-1"><span className="text-slate-400">Terminal font size</span><input type="number" min={9} max={24} className={inp} value={cfg.fontSize} onChange={(e) => saveCfg({ ...cfg, fontSize: Math.max(9, Math.min(24, +e.target.value || 13)) })} /></label>
+    <label className="block space-y-1"><span className="text-slate-400">Default console baud rate</span><select className={inp} value={cfg.baud} onChange={(e) => saveCfg({ ...cfg, baud: +e.target.value })}>{[9600, 19200, 38400, 57600, 115200].map(b => <option key={b} value={b}>{b}{b === 9600 ? " (Cisco, Aruba, Juniper)" : b === 115200 ? " (MikroTik, many FortiGates)" : ""}</option>)}</select></label>
+    <p className="text-slate-500">Kept in this browser. New terminal tabs use them.</p></div>;
+}
+function Help() {
+  return <div className="space-y-3 leading-relaxed" id="ncfHelp">
+    <div className="rounded p-4 border border-slate-700" style={{ background: P.bg }}><h4 className="font-bold text-blue-400 mb-1">What works from here</h4>
+      <ul className="list-disc list-inside space-y-1 text-slate-400"><li><b className="text-slate-200">Console cable</b> (Web Serial) for Cisco, Aruba, Juniper, MikroTik and Fortinet consoles, in Chrome or Edge on a computer; MultiExec types into every connected console.</li>
+        <li><b className="text-slate-200">Sessions</b> by hotel and folder; Quick connect; SSH, Telnet, SFTP and FTP give the command to run, RDP gives a .rdp file; passwords come from the vault.</li>
+        <li><b className="text-slate-200">Devices, IP plan and Backups</b>: VLANs and subnets with the next free address, and config versions with what changed.</li>
+        <li><b className="text-slate-200">Config builder and AI Config</b>: commands for Cisco, Aruba CX, MikroTik, FortiGate, Juniper and UniFi, and Claude's step-by-step guides.</li>
+        <li><b className="text-slate-200">TFTP/FTP</b>: the firmware list and upgrade commands for your own TFTP server.</li></ul></div>
+    <div className="rounded p-4 border border-slate-700" style={{ background: P.bg }}><h4 className="font-bold text-amber-400 mb-1">What a web page can't do</h4>
+      <p className="text-slate-400">Open SSH, Telnet, SFTP, RDP or FTP connections, run a TFTP or X server, or send ping and port scans from your computer. NetConfig gives the command to run instead, or runs ping and traceroute on a switch through the console cable.</p></div>
+    <p className="text-slate-500">Layout after the classic remote-session managers; NetConfig is Talio's own and isn't related to any of them.</p></div>;
+}
+
+// ---------- the session window ----------
+function SessionModal({ v, vault, cfg, onClose, setNote }) {
+  const [s, setS] = useState({ proto: "ssh", ...v, port: v.port ?? PORT[v.proto || "ssh"] }), [err, setErr] = useState(""), isNew = !v.id;
+  const F = (k, l, ph = "", cls = "") => <div className={cls}><label className="block font-medium text-slate-400 mb-1">{l}</label><input aria-label={l} className="w-full nc2-in rounded px-3 py-1.5 mono" value={s[k] ?? ""} placeholder={ph} onChange={(e) => setS({ ...s, [k]: e.target.value })} /></div>;
+  const save = async (launch) => { setErr(""); if (!String(s.name || "").trim()) return setErr("Give the session a name."); if (s.proto !== "serial" && !String(s.host || "").trim()) return setErr("Type the host or IP address.");
+    const { id, ...d } = s, key = id || newId(), rec = { ...d, name: String(d.name).trim().slice(0, 60), port: s.proto === "serial" ? null : Number(d.port) || PORT[s.proto], baud: Number(d.baud) || cfg.baud, updatedAt: new Date().toISOString() };
+    await put(COL.sessions, key, rec, `NetConfig session ${rec.name}`); setNote("Saved."); onClose(launch ? { id: key, ...rec } : null); };
+  const hw = async () => { if (!("serial" in navigator)) return setErr("This browser can't use a console cable. Use Chrome or Edge on a computer."); try { await navigator.serial.requestPort(); setNote("The cable is allowed; Save & Launch, then Connect."); } catch (e) { if (e && e.name !== "NotFoundError") setErr((e && e.message) || "The port couldn't be chosen."); } };
+  return <div className="absolute inset-0 z-50 grid place-items-center p-4" style={{ background: "rgba(0,0,0,.7)", backdropFilter: "blur(4px)" }} role="dialog" aria-modal="true" aria-label="Session" id="ncfEdit">
+    <form className="w-full max-w-2xl rounded-xl overflow-hidden shadow-2xl flex flex-col border border-slate-700 text-xs" style={{ background: P.panel }} onSubmit={(e) => { e.preventDefault(); save(true); }}>
+      <div className="px-5 py-3 flex items-center justify-between" style={{ background: P.bg, borderBottom: `1px solid ${P.line}` }}><h3 className="font-semibold text-slate-200 flex items-center gap-2"><Monitor className="w-4 h-4 text-blue-400" />NetConfig Session Configuration</h3><button type="button" aria-label="Close" onClick={() => onClose(null)} className="text-slate-400 hover:text-white"><X className="w-4 h-4" /></button></div>
+      <div className="p-6 space-y-4 overflow-y-auto max-h-[75vh]">
+        <div><label className="block font-medium text-slate-400 mb-2">Select Connection Protocol</label><div className="grid grid-cols-6 gap-2" role="radiogroup" aria-label="Protocol">
+          {Object.entries(PROTO).map(([k, [l, I, c]]) => <label key={k} data-proto={k} className="flex flex-col items-center justify-center p-2 rounded cursor-pointer hover:bg-slate-700" style={{ background: s.proto === k ? "#334155" : P.bg, border: `1px solid ${s.proto === k ? "#3B82F6" : P.line}` }}>
+            <input type="radio" name="ncfProto" className="sr-only" checked={s.proto === k} onChange={() => setS({ ...s, proto: k, port: PORT[k] ?? s.port })} /><I className="w-4 h-4 mb-1" style={{ color: c }} /><span className="text-[10px]">{l}</span></label>)}</div></div>
+        {s.proto !== "serial" ? <div className="grid grid-cols-3 gap-3">{F("host", "Remote Host / IP Address *", "e.g. 192.168.1.10", "col-span-2")}{F("port", "Port", String(PORT[s.proto]))}</div>
+          : <div className="space-y-3 p-3 rounded border border-slate-700" style={{ background: P.bg }}><div className="flex items-center justify-between pb-2" style={{ borderBottom: `1px solid ${P.line}` }}><span className="font-bold text-amber-400 flex items-center gap-2"><Cpu className="w-4 h-4" />Console Cable COM Port Settings</span>
+              <button type="button" onClick={hw} className="px-2.5 py-1 rounded text-white text-[11px] font-medium bg-amber-600 hover:bg-amber-500 flex items-center gap-1"><Usb className="w-3.5 h-3.5" />Connect Hardware USB</button></div>
+            <div className="grid grid-cols-2 gap-3"><div><label className="block font-medium text-slate-400 mb-1">COM Port / Device</label><p className="nc2-in rounded px-2.5 py-1.5 mono text-slate-400" style={{ background: P.panel }}>Chosen when you connect (the browser lists the USB serial ports)</p></div>
+              <div><label className="block font-medium text-slate-400 mb-1">Baud Rate</label><select aria-label="Baud rate" className="w-full nc2-in rounded px-2.5 py-1.5 mono" style={{ background: P.panel }} value={s.baud || 9600} onChange={(e) => setS({ ...s, baud: +e.target.value })}>{[[9600, "9600 (Standard Cisco)"], [19200, "19200"], [38400, "38400"], [57600, "57600"], [115200, "115200 (High Speed)"]].map(([b, l]) => <option key={b} value={b}>{l}</option>)}</select></div></div></div>}
+        <div className="grid grid-cols-2 gap-3">{F("name", "Session Name / Label *", "e.g. Core Switch")}{s.proto !== "serial" ? F("user", "Username", "admin") : <span />}
+          <div><label className="block font-medium text-slate-400 mb-1">Hotel</label><select aria-label="Hotel" className="w-full nc2-in rounded px-3 py-1.5" value={s.hotel ?? 0} onChange={(e) => setS({ ...s, hotel: +e.target.value })}>{(S.HOTELS || []).map((x, i) => <option key={i} value={i}>{x}</option>)}</select></div>
+          {F("folder", "Folder", "Core, Floor 3, Firewalls…")}
+          <div className="col-span-2"><label className="block font-medium text-slate-400 mb-1">Password from the vault</label><select aria-label="Password from the vault" className="w-full nc2-in rounded px-3 py-1.5" value={s.cred || ""} onChange={(e) => setS({ ...s, cred: e.target.value })}><option value="">None</option>{Object.entries((vault && vault.items) || {}).map(([id, c]) => <option key={id} value={id}>{c.label}{c.user ? ` (${c.user})` : ""}</option>)}</select>{!vault && <p className="text-slate-500 mt-1">Set up the Vault (toolbar) to keep device passwords encrypted.</p>}</div></div>
+        {err && <p role="alert" className="font-semibold text-red-400">{err}</p>}
+        <div className="pt-3 flex justify-between gap-2" style={{ borderTop: `1px solid ${P.line}` }}>{!isNew ? <button type="button" className={btn} onClick={async () => { await del(COL.sessions, s.id, `NetConfig session ${s.name}`); onClose(null); }}><Trash2 className="w-3.5 h-3.5" />Remove</button> : <span />}
+          <span className="flex gap-2"><button type="button" className={btn} onClick={() => onClose(null)}>Cancel</button>{!isNew && <button type="button" className={btn} onClick={() => save(false)}>Save</button>}<button type="submit" id="ncfSave" className={pri}>Save & Launch</button></span></div>
+      </div></form></div>;
+}
+
+// ---------- games: real, small, for a break ----------
+function Game({ kind }) {
+  const cv = useRef(null);
+  useEffect(() => { const c = cv.current, g = c.getContext("2d"); let raf = 0, timer = 0, keys = []; const kd = (e) => { if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(e.key)) { e.preventDefault(); keys.push(e.key); } }; c.addEventListener("keydown", kd); c.focus();
+    const W = c.width, H = c.height;
+    if (kind === "matrix") { const cols = Math.floor(W / 14), y = Array(cols).fill(0); const tick = () => { g.fillStyle = "rgba(0,0,0,.08)"; g.fillRect(0, 0, W, H); g.fillStyle = "#22C55E"; g.font = "14px monospace";
+        y.forEach((v, i) => { g.fillText(String.fromCharCode(0x30A0 + Math.random() * 96), i * 14, v * 14); y[i] = v * 14 > H && Math.random() > 0.975 ? 0 : v + 1; }); raf = requestAnimationFrame(tick); }; g.fillStyle = "#000"; g.fillRect(0, 0, W, H); tick(); }
+    if (kind === "snake") { const N = 24, sz = W / N; let s = [[12, 12]], d = [1, 0], food = [5, 5], score = 0, dead = false;
+      const step = () => { const k = keys.shift(); if (k === "ArrowUp" && d[1] !== 1) d = [0, -1]; if (k === "ArrowDown" && d[1] !== -1) d = [0, 1]; if (k === "ArrowLeft" && d[0] !== 1) d = [-1, 0]; if (k === "ArrowRight" && d[0] !== -1) d = [1, 0]; if (k === " " && dead) { s = [[12, 12]]; d = [1, 0]; score = 0; dead = false; }
+        if (!dead) { const h = [(s[0][0] + d[0] + N) % N, (s[0][1] + d[1] + N) % N]; if (s.some(p => p[0] === h[0] && p[1] === h[1])) dead = true; else { s.unshift(h); if (h[0] === food[0] && h[1] === food[1]) { score++; food = [Math.floor(Math.random() * N), Math.floor(Math.random() * N)]; } else s.pop(); } }
+        g.fillStyle = "#090d16"; g.fillRect(0, 0, W, H); g.fillStyle = "#F87171"; g.fillRect(food[0] * sz + 2, food[1] * sz + 2, sz - 4, sz - 4); g.fillStyle = "#60A5FA"; s.forEach(p => g.fillRect(p[0] * sz + 1, p[1] * sz + 1, sz - 2, sz - 2));
+        g.fillStyle = "#E2E8F0"; g.font = "14px monospace"; g.fillText(`Score ${score}${dead ? "   Game over: Space to play again" : ""}`, 8, 18); };
+      timer = setInterval(step, 110); }
+    if (kind === "tetris") { const Wc = 10, Hc = 20, sz = Math.floor(H / Hc), ox = (W - Wc * sz) / 2, grid = Array.from({ length: Hc }, () => Array(Wc).fill(0)), CL = ["", "#22D3EE", "#FBBF24", "#A78BFA", "#34D399", "#F87171", "#60A5FA", "#FB923C"];
+      const SH = [[[1, 1, 1, 1]], [[2, 2], [2, 2]], [[0, 3, 0], [3, 3, 3]], [[0, 4, 4], [4, 4, 0]], [[5, 5, 0], [0, 5, 5]], [[6, 0, 0], [6, 6, 6]], [[0, 0, 7], [7, 7, 7]]];
+      let p, x, y, score = 0, over = false, t = 0; const fits = (m, px, py) => m.every((r, j) => r.every((v, i) => !v || (px + i >= 0 && px + i < Wc && py + j < Hc && (py + j < 0 || !grid[py + j][px + i]))));
+      const spawn = () => { p = SH[Math.floor(Math.random() * 7)].map(r => [...r]); x = 3; y = -1; if (!fits(p, x, y + 1)) over = true; }; spawn();
+      const rot = (m) => m[0].map((_, i) => m.map(r => r[i]).reverse());
+      const lock = () => { p.forEach((r, j) => r.forEach((v, i) => { if (v && y + j >= 0) grid[y + j][x + i] = v; })); for (let j = Hc - 1; j >= 0; j--) if (grid[j].every(Boolean)) { grid.splice(j, 1); grid.unshift(Array(Wc).fill(0)); score += 100; j++; } spawn(); };
+      const step = () => { let k; while ((k = keys.shift())) { if (over && k === " ") { grid.forEach(r => r.fill(0)); score = 0; over = false; spawn(); } if (over) continue; if (k === "ArrowLeft" && fits(p, x - 1, y)) x--; if (k === "ArrowRight" && fits(p, x + 1, y)) x++; if (k === "ArrowUp") { const r = rot(p); if (fits(r, x, y)) p = r; } if (k === "ArrowDown" && fits(p, x, y + 1)) y++; if (k === " ") { while (fits(p, x, y + 1)) y++; lock(); } }
+        if (!over && ++t % 8 === 0) { if (fits(p, x, y + 1)) y++; else lock(); }
+        g.fillStyle = "#090d16"; g.fillRect(0, 0, W, H); g.strokeStyle = "#334155"; g.strokeRect(ox - 1, 0, Wc * sz + 2, Hc * sz);
+        grid.forEach((r, j) => r.forEach((v, i) => { if (v) { g.fillStyle = CL[v]; g.fillRect(ox + i * sz + 1, j * sz + 1, sz - 2, sz - 2); } }));
+        if (!over) p.forEach((r, j) => r.forEach((v, i) => { if (v && y + j >= 0) { g.fillStyle = CL[v]; g.fillRect(ox + (x + i) * sz + 1, (y + j) * sz + 1, sz - 2, sz - 2); } }));
+        g.fillStyle = "#E2E8F0"; g.font = "14px monospace"; g.fillText(`Score ${score}`, 8, 18); if (over) g.fillText("Game over: Space to play again", 8, 38); };
+      timer = setInterval(step, 50); }
+    return () => { cancelAnimationFrame(raf); clearInterval(timer); c.removeEventListener("keydown", kd); }; }, [kind]);
+  return <div className="h-full grid place-items-center p-4" data-game-tab={kind}><canvas ref={cv} width={480} height={480} tabIndex={0} aria-label={`${kind} game: arrow keys to play, Space to drop or restart`} className="rounded border border-slate-700 outline-none" style={{ background: "#000" }} /></div>;
+}
+
 // ---------- devices ----------
-function Devices({ P, rows, configs, sessions, setEdit, btn, openTab }) {
+function Devices({ rows, configs, sessions, setEdit, openTab }) {
   const last = (id) => configs.filter(c => c.device === id).sort((a, b) => String(b.at).localeCompare(String(a.at)))[0];
   const [h, setH] = useState("");
   const list = rows.filter(d => h === "" || String(d.hotel) === h).sort((a, b) => `${a.hotel}${a.name}`.localeCompare(`${b.hotel}${b.name}`));
@@ -163,7 +396,7 @@ function Devices({ P, rows, configs, sessions, setEdit, btn, openTab }) {
 }
 
 // ---------- IP plan ----------
-function Ipam({ P, vlans, prefixes, ips, setEdit, btn, inp }) {
+function Ipam({ vlans, prefixes, ips, setEdit }) {
   const [h, setH] = useState(String(S.adminScope ?? 0)), V = vlans.filter(v => String(v.hotel) === h).sort((a, b) => a.vid - b.vid), PF = prefixes.filter(p => String(p.hotel) === h), IP = ips.filter(i => String(i.hotel) === h);
   const used = (p) => IP.filter(i => C.contains(p.cidr, i.ip)), [free, setFree] = useState({});
   const starter = async () => { const plan = [[10, "Staff", "10.10.0.0/24"], [20, "Guest Wi-Fi", "10.20.0.0/22"], [30, "POS", "10.30.0.0/24"], [40, "PMS", "10.40.0.0/24"], [50, "Voice", "10.50.0.0/24"], [60, "IPTV", "10.60.0.0/23"], [70, "CCTV", "10.70.0.0/24"], [80, "Building / IoT", "10.80.0.0/24"], [99, "Management", "10.99.0.0/24"]];
@@ -186,7 +419,7 @@ function Ipam({ P, vlans, prefixes, ips, setEdit, btn, inp }) {
 }
 
 // ---------- config backups ----------
-function Backups({ P, devices, configs, btn, inp, setNote }) {
+function Backups({ devices, configs, setNote }) {
   const [dev, setDev] = useState(devices[0] ? devices[0].id : ""), [text, setText] = useState(""), [a, setA] = useState(null), [b, setB] = useState(null);
   const vers = configs.filter(c => c.device === dev).sort((x, y) => String(y.at).localeCompare(String(x.at)));
   const D = devices.find(d => d.id === dev);
@@ -212,7 +445,7 @@ function Backups({ P, devices, configs, btn, inp, setNote }) {
 }
 
 // ---------- config builder ----------
-function Builder({ P, vlans, prefixes, btn, inp, sendTo, setNote }) {
+function Builder({ vlans, prefixes, sendTo, setNote }) {
   const [o, setO] = useState({ vendor: "ios", task: "vlans", hotel: String(S.adminScope ?? 0), vlan: "", port: "", native: 1, allowed: "", network: "", gateway: "", dns: "8.8.8.8", tftp: "", file: "", hostname: "", user: "" });
   const V = vlans.filter(v => String(v.hotel) === o.hotel).sort((a, b) => a.vid - b.vid).map(v => ({ id: v.vid, name: v.name }));
   const pf = prefixes.find(p => String(p.hotel) === o.hotel && String(p.vlan) === String(o.vlan || (V[0] || {}).id));
@@ -236,7 +469,7 @@ function Builder({ P, vlans, prefixes, btn, inp, sendTo, setNote }) {
 }
 
 // ---------- AI assistant (Claude) ----------
-function Ai({ P, btn, inp, sendTo, setNote }) {
+function Ai({ sendTo, setNote }) {
   const [o, setO] = useState({ vendor: "Cisco Catalyst 9300", task: "Initial setup and VLAN trunking", extra: "", out: "", busy: false });
   const go = async () => { if (!S.sample) return setNote("AI isn't available in this view. Open Talio inside claude.ai to use it.");
     setO(x => ({ ...x, busy: true, out: "" }));
@@ -257,7 +490,7 @@ function Ai({ P, btn, inp, sendTo, setNote }) {
 }
 
 // ---------- tools ----------
-function Tools({ P, btn, inp }) {
+function Tools({  }) {
   const [c, setC] = useState("10.10.0.25/24"), s = C.subnet(c), [base, setBase] = useState("10.0.0.0/16"), [needs, setNeeds] = useState("Guest Wi-Fi 600\nStaff 120\nIPTV 300\nPOS 30\nManagement 20"), [mac, setMac] = useState(""), [mv, setMv] = useState(null);
   const plan = C.vlsm(base, needs.split("\n").map(l => { const m = l.trim().match(/^(.*?)\s+(\d+)$/); return m ? { name: m[1], hosts: +m[2] } : null; }).filter(Boolean));
   const card = { background: P.panel, border: `1px solid ${P.line}` };
@@ -277,7 +510,7 @@ function Tools({ P, btn, inp }) {
 }
 
 // ---------- vault ----------
-function Vault({ P, vault, setVault, vkey, setVkey, btn, inp, setNote }) {
+function Vault({ vault, setVault, vkey, setVkey, setNote }) {
   const [pass, setPass] = useState(""), [pass2, setPass2] = useState(""), [busy, setBusy] = useState(false), [err, setErr] = useState(""), [n, setN] = useState({ label: "", user: "", secret: "" });
   const run = async (f) => { setErr(""); setBusy(true); try { await f(); } catch (e) { setErr((e && e.message) || "That didn't work."); } setBusy(false); };
   if (vault === undefined) return <p className="p-4 text-xs">Loading…</p>;
@@ -299,7 +532,7 @@ function Vault({ P, vault, setVault, vkey, setVkey, btn, inp, setNote }) {
 }
 
 // ---------- add / edit dialog ----------
-function Editor({ P, edit, setEdit, vault, btn, inp, sessions, setNote }) {
+function Editor({ edit, setEdit, vault, sessions, setNote }) {
   const [v, setV] = useState({ ...edit.v }), [err, setErr] = useState(""), k = edit.kind, isNew = !edit.v.id;
   const F = (key, label, ph = "", type = "text") => <label className="block space-y-1"><span>{label}</span><input aria-label={label} type={type} className={inp} value={v[key] ?? ""} placeholder={ph} onChange={(e) => setV({ ...v, [key]: e.target.value })} /></label>;
   const H = <label className="block space-y-1"><span>Hotel</span><select aria-label="Hotel" className={inp} value={v.hotel ?? ""} onChange={(e) => setV({ ...v, hotel: e.target.value === "" ? "" : +e.target.value })}>{(S.HOTELS || []).map((x, i) => <option key={i} value={i}>{x}</option>)}</select></label>;
