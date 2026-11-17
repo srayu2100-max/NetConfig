@@ -16,8 +16,10 @@ import { S, bump } from "../lib/live";
 import { useCol, newId, put, del, me } from "../suite/data";
 import { saveDoc } from "../pdf/store";
 import * as C from "./nc";
+import { MORE_NEED, MORE_LABELS } from "./more";
 import { serialAllowed, consoleHtml, consoleName } from "./console";
 import { Guide } from "./Guide";
+import { Scanner, MoreTools } from "./Tools2";
 import { MODEL_NAMES } from "./models";
 import { TerminalSquare, Usb, Server, Folder, FolderOpen, Plus, Search, X, Copy, Send, Bot, Calculator, Wrench, KeyRound, Lock, LockOpen, History, Globe, Trash2, Upload, Plug, Unplug, ListTree, HardDrive,
   Sparkles, Monitor, Toolbox, Gamepad2, FolderTree, Columns2, Network, ShieldHalf, Settings, CircleHelp, Power, Star, ChevronDown, ChevronRight, FileOutput, Cpu, House, Pencil, Download, BookOpen } from "lucide-react";
@@ -173,8 +175,8 @@ export function NetConfig() {
     </footer>
     {modal === "ai" && <Modal title="AI NetConfig Assistant & Switch/Router Config Generator (Claude)" I={Sparkles} c="#22D3EE" wide onClose={() => { setModal(null); setAiPreset(""); }}><Ai key={aiPreset} preset={aiPreset} sendTo={sendTo} setNote={setNote} /></Modal>}
     {modal === "tftp" && <Modal title="TFTP/FTP Firmware Library for Switch Upgrades" I={Server} c="#FBBF24" wide onClose={() => setModal(null)}><Tftp firmware={firmware} cfg={cfg} saveCfg={saveCfg} setNote={setNote} sendTo={sendTo} /></Modal>}
-    {modal === "tools" && <Modal title="NetConfig Network Toolbox" I={Toolbox} c="#F87171" onClose={() => setModal(null)}><Toolbox2 start="ping" sendTo={sendTo} live={live} openTab={(k, t) => { setModal(null); openTab(k, t, Calculator, "#F87171"); }} /></Modal>}
-    {modal === "tunnel" && <Modal title="NetConfig Network Toolbox" I={Toolbox} c="#F87171" onClose={() => setModal(null)}><Toolbox2 start="tunnel" sendTo={sendTo} live={live} openTab={(k, t) => { setModal(null); openTab(k, t, Calculator, "#F87171"); }} /></Modal>}
+    {modal === "tools" && <Modal title="NetConfig Network Toolbox" I={Toolbox} c="#F87171" wide onClose={() => setModal(null)}><Toolbox2 start="ping" sendTo={sendTo} live={live} setNote={setNote} openTab={(k, t) => { setModal(null); openTab(k, t, Calculator, "#F87171"); }} /></Modal>}
+    {modal === "tunnel" && <Modal title="NetConfig Network Toolbox" I={Toolbox} c="#F87171" wide onClose={() => setModal(null)}><Toolbox2 start="tunnel" sendTo={sendTo} live={live} setNote={setNote} openTab={(k, t) => { setModal(null); openTab(k, t, Calculator, "#F87171"); }} /></Modal>}
     {modal === "games" && <Modal title="Mini Games for Maintenance Windows" I={Gamepad2} c="#34D399" onClose={() => setModal(null)} narrow>
       <p className="text-slate-300">A break while a firmware upgrade copies. Each game opens in its own tab; the arrow keys play.</p>
       <div className="grid grid-cols-3 gap-3">{[["tetris", "Blocks", "#34D399"], ["snake", "Snake", "#60A5FA"], ["matrix", "Matrix Rain", "#22D3EE"]].map(([k, l, c]) => <button key={k} type="button" data-game={k} onClick={() => { setModal(null); openTab(`g:${k}`, l, Gamepad2, c); }} className="p-3 rounded text-center border border-slate-700 hover:border-emerald-500" style={{ background: P.bg }}>
@@ -242,7 +244,7 @@ function Session({ s, reg, vault, vkey, setNote, cfg }) {
     if (serial) t.writeln(`\x1b[33m${s.name}\x1b[0m — console cable. Press Connect USB Hardware and choose the USB serial port.`);
     else { t.writeln(`\x1b[36m${s.name}\x1b[0m — ${(PROTO[s.proto] || PROTO.ssh)[0]} to ${s.host}${s.port ? `:${s.port}` : ""}`); t.writeln(""); t.writeln("A page inside claude.ai can't open this connection itself."); t.writeln(s.proto === "rdp" ? "Download the .rdp file above, or run this on Windows:" : "Run this in your own terminal:"); t.writeln(""); t.writeln(`  \x1b[32m${cmd}\x1b[0m`); t.writeln(""); t.writeln("Copy command and Copy password are above."); }
     t.onData(d => { if (!writer.current) return; if (d === "\r") d = EOL[optR.current.eol]; out(d); if (optR.current.echo) t.write(d.replace(/\r(?!\n)/g, "\r\n")); });
-    reg({ write: (text) => { if (writer.current) out(text.replace(/\n/g, "\r") + "\r"); else t.writeln("\r\n[not connected: commands weren't sent]"); }, live: () => !!writer.current, name: s.name });
+    reg({ log: () => stat.current.log, write: (text) => { if (writer.current) out(text.replace(/\n/g, "\r") + "\r"); else t.writeln("\r\n[not connected: commands weren't sent]"); }, live: () => !!writer.current, name: s.name });
     const el = box.current; return () => { ro.disconnect(); el.removeEventListener("contextmenu", cm); disconnect(); t.dispose(); }; }, []);
   const connect = async () => { setErr("");
     if (!("serial" in navigator)) return setErr("This browser can't use a console cable. Press Terminal app and open it in Chrome or Edge on a computer.");
@@ -353,7 +355,7 @@ function Tftp({ firmware, cfg, saveCfg, setNote, sendTo }) {
 }
 
 // ---------- the network toolbox ----------
-function Toolbox2({ start, sendTo, live, openTab }) {
+function Toolbox2({ start, sendTo, live, openTab, setNote = () => {} }) {
   const [t, setT] = useState(start), [h, setH] = useState({ ping: "8.8.8.8", traceroute: "1.1.1.1", portscanner: "192.168.1.1" }), [out, setOut] = useState({}), [tn, setTn] = useState({ type: "L", lport: "8080", rhost: "10.99.0.11", rport: "443", user: "admin", jump: "" });
   const n = live().length;
   const CMD = { ping: (x) => `ping ${x}`, traceroute: (x) => `traceroute ${x}`, portscanner: (x) => `nmap -Pn -p 22,23,80,443,161,3389,8291 ${x}` };
@@ -361,10 +363,10 @@ function Toolbox2({ start, sendTo, live, openTab }) {
     if (k !== "portscanner" && n) { sendTo(c); setOut({ ...out, [k]: `▸ Sent to the connected console: ${c}\n  The device answers in its session tab.` }); }
     else setOut({ ...out, [k]: `▸ A web page can't send ${k === "ping" ? "ping (ICMP)" : k === "traceroute" ? "traceroute" : "port scans"} from this computer.\n${k !== "portscanner" ? "  Connect a console cable session to run it from the switch, or run" : "  Run"} this on your computer:\n\n  ${c}${k === "ping" ? `\n  (Windows: ping -n 4 ${x})` : k === "traceroute" ? `\n  (Windows: tracert ${x})` : ""}` }); };
   const tunnel = tn.type === "D" ? `ssh -N -D ${tn.lport}${tn.jump ? ` -J ${tn.jump}` : ""} ${tn.user}@${tn.rhost}` : `ssh -N -${tn.type} ${tn.lport}:${tn.type === "L" ? `${tn.rhost}:${tn.rport}` : `localhost:${tn.rport}`}${tn.jump ? ` -J ${tn.jump}` : ""} ${tn.user}@${tn.type === "L" ? tn.jump ? tn.rhost : tn.rhost : tn.rhost}`;
-  const tabs = [["ping", "Ping"], ["traceroute", "Traceroute"], ["portscanner", "Port Scanner"], ["tunnel", "Tunneling"], ["subnet", "Subnet, VLSM, MAC"]];
+  const tabs = [["ping", "Ping"], ["traceroute", "Traceroute"], ["scanner", "Network Scanner"], ["portscanner", "Port Scanner"], ["tunnel", "Tunneling"], ["more", "More tools"], ["subnet", "Subnet, VLSM, MAC"]];
   return <div id="ncfToolbox"><div className="flex gap-2 -mx-6 -mt-6 mb-4 px-4 pt-2 text-xs" style={{ background: P.bg, borderBottom: `1px solid ${P.line}` }}>
     {tabs.map(([k, l]) => <button key={k} type="button" data-tool={k} onClick={() => k === "subnet" ? openTab("subnet", "Subnet tools") : setT(k)} className="px-3 py-2 rounded-t" style={t === k ? { background: P.panel, border: `1px solid ${P.line}`, borderBottom: "none", color: "#60A5FA", fontWeight: 500 } : { color: "#94A3B8" }}>{l}</button>)}</div>
-    {t !== "tunnel" ? <div className="space-y-3"><div className="flex gap-2"><input aria-label="Target" className="flex-1 nc2-in rounded px-3 py-1.5 mono" value={h[t]} onChange={(e) => setH({ ...h, [t]: e.target.value })} onKeyDown={(e) => { if (e.key === "Enter") run(t); }} />
+    {t === "scanner" ? <Scanner live={live} setNote={setNote} /> : t === "more" ? <MoreTools setNote={setNote} /> : t !== "tunnel" ? <div className="space-y-3"><div className="flex gap-2"><input aria-label="Target" className="flex-1 nc2-in rounded px-3 py-1.5 mono" value={h[t]} onChange={(e) => setH({ ...h, [t]: e.target.value })} onKeyDown={(e) => { if (e.key === "Enter") run(t); }} />
         <button type="button" data-run={t} onClick={() => run(t)} className={`px-4 py-1.5 rounded text-white font-medium ${t === "ping" ? "bg-blue-600 hover:bg-blue-500" : t === "traceroute" ? "bg-purple-600 hover:bg-purple-500" : "bg-emerald-600 hover:bg-emerald-500"}`}>{t === "ping" ? "Run Ping" : t === "traceroute" ? "Start Trace" : "Scan Ports"}</button></div>
       <pre id="ncfToolOut" className={`rounded p-3 mono text-[11px] h-44 overflow-y-auto border border-slate-700 ${t === "ping" ? "text-emerald-400" : t === "traceroute" ? "text-blue-300" : "text-slate-300"}`} style={{ background: P.bg }}>{out[t] || (t === "ping" ? `Ready to ping target... ${n ? `(it runs on the ${n === 1 ? "connected switch" : "first connected switch"})` : ""}` : t === "traceroute" ? "Ready for traceroute..." : "Ready for port scanning...")}</pre></div>
     : <div className="rounded p-3 space-y-3 border border-slate-700" style={{ background: P.bg }}><h4 className="font-bold text-slate-200">Port Forwarding Tunnels (-L / -R / -D)</h4>
@@ -529,13 +531,13 @@ function Backups({ devices, configs, setNote }) {
 
 // ---------- config builder ----------
 function Builder({ vlans, prefixes, sendTo, setNote }) {
-  const [o, setO] = useState({ vendor: "ios", task: "vlans", mgmtVlan: "99", mgmtIp: "10.99.0.11/24", mgmtGw: "", hotel: String(S.adminScope ?? 0), vlan: "", port: "", native: 1, allowed: "", network: "", gateway: "", dns: "8.8.8.8", tftp: "", file: "", hostname: "", user: "" });
+  const [o, setO] = useState({ vendor: "ios", task: "vlans", mgmtVlan: "99", mgmtIp: "10.99.0.11/24", mgmtGw: "", voiceVlan: "", port2: "", priority: "", ntp: "", syslog: "", community: "", maxMac: "", nexthop: "", hotel: String(S.adminScope ?? 0), vlan: "", port: "", native: 1, allowed: "", network: "", gateway: "", dns: "8.8.8.8", tftp: "", file: "", hostname: "", user: "" });
   const V = vlans.filter(v => String(v.hotel) === o.hotel).sort((a, b) => a.vid - b.vid).map(v => ({ id: v.vid, name: v.name }));
   const pf = prefixes.find(p => String(p.hotel) === o.hotel && String(p.vlan) === String(o.vlan || (V[0] || {}).id));
   const out = C.generate(o.vendor, o.task, { ...o, vlans: V.length ? V : [{ id: 10, name: "Staff" }, { id: 20, name: "Guest" }], allowed: String(o.allowed).split(/[ ,]+/).map(Number).filter(Boolean), gateway: o.gateway || (pf ? `${pf.gateway}/${pf.cidr.split("/")[1]}` : ""), network: o.network || (pf ? pf.cidr : ""), router: pf && pf.gateway });
   const f = (k, label, ph = "") => <label className="block space-y-1"><span>{label}</span><input aria-label={label} className={inp} value={o[k]} placeholder={ph} onChange={(e) => setO({ ...o, [k]: e.target.value })} /></label>;
-  const need = { vlans: [], trunk: ["port", "allowed", "native"], access: ["port", "vlan"], svi: ["vlan", "gateway"], dhcp: ["vlan", "network", "dns"], upgrade: ["tftp", "file"], harden: ["hostname", "user"], mgmt: ["mgmtVlan", "mgmtIp", "mgmtGw"], save: [] }[o.task];
-  const LBL = { port: ["Port", "Gi1/0/1, 1/1/1, ether2…"], allowed: ["Allowed VLANs", "empty: every VLAN of the hotel"], native: ["Native VLAN", "1"], vlan: ["VLAN", ""], gateway: ["Gateway address/prefix", "10.10.0.1/24"], network: ["Pool network", "10.10.0.0/24"], dns: ["DNS server", "8.8.8.8"], tftp: ["TFTP server", "10.99.0.5"], file: ["Firmware file", "image.bin"], hostname: ["Hostname", "SW1"], user: ["Admin user", "netadmin"], mgmtVlan: ["Management VLAN", "99"], mgmtIp: ["Management address/prefix", "10.99.0.11/24"], mgmtGw: ["Gateway", "first address if empty"] };
+  const need = { vlans: [], trunk: ["port", "allowed", "native"], access: ["port", "vlan"], svi: ["vlan", "gateway"], dhcp: ["vlan", "network", "dns"], upgrade: ["tftp", "file"], harden: ["hostname", "user"], mgmt: ["mgmtVlan", "mgmtIp", "mgmtGw"], save: [], ...MORE_NEED }[o.task];
+  const LBL = { port: ["Port", "Gi1/0/1, 1/1/1, ether2…"], allowed: ["Allowed VLANs", "empty: every VLAN of the hotel"], native: ["Native VLAN", "1"], vlan: ["VLAN", ""], gateway: ["Gateway address/prefix", "10.10.0.1/24"], network: ["Pool network", "10.10.0.0/24"], dns: ["DNS server", "8.8.8.8"], tftp: ["TFTP server", "10.99.0.5"], file: ["Firmware file", "image.bin"], hostname: ["Hostname", "SW1"], user: ["Admin user", "netadmin"], mgmtVlan: ["Management VLAN", "99"], mgmtIp: ["Management address/prefix", "10.99.0.11/24"], mgmtGw: ["Gateway", "first address if empty"], ...MORE_LABELS };
   return <div className="p-4 grid gap-4 lg:grid-cols-[18rem_1fr]" id="ncfBuilder">
     <div className="space-y-2 text-xs"><h2 className="font-bold text-sm">Config builder</h2>
       <label className="block space-y-1"><span>Vendor</span><select id="ncfVendor" className={inp} value={o.vendor} onChange={(e) => setO({ ...o, vendor: e.target.value })}>{Object.entries(C.VENDORS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
@@ -544,7 +546,7 @@ function Builder({ vlans, prefixes, sendTo, setNote }) {
       {!V.length && <p style={{ color: P.muted }}>This hotel has no VLANs in the IP plan yet, so an example (10 Staff, 20 Guest) is used.</p>}
       {need.map(k => k === "vlan" ? <label key={k} className="block space-y-1"><span>VLAN</span><select className={inp} value={o.vlan} onChange={(e) => setO({ ...o, vlan: e.target.value })}>{(V.length ? V : [{ id: 10, name: "Staff" }]).map(v => <option key={v.id} value={v.id}>{v.id} {v.name}</option>)}</select></label> : <div key={k}>{f(k, ...LBL[k])}</div>)}
     </div>
-    <div className="space-y-2 min-w-0"><pre id="ncfOut" className="text-xs font-mono rounded-lg p-3 min-h-[12rem]" style={{ background: P.term, color: "#D1FAE5" }}>{out}</pre>
+    <div className="space-y-2 min-w-0"><pre id="ncfOut" className="text-xs font-mono rounded-lg p-3 min-h-[12rem] whitespace-pre-wrap break-words overflow-x-auto" style={{ background: P.term, color: "#D1FAE5" }}>{out}</pre>
       <div className="flex flex-wrap gap-2"><button type="button" className={btn} onClick={() => { navigator.clipboard && navigator.clipboard.writeText(out); setNote("The config is copied."); }}><Copy className="w-4 h-4" />Copy</button>
         <button type="button" className={btn} onClick={() => sendTo(out)}><Send className="w-4 h-4" />Send to console</button></div>
       <p className="text-xs" style={{ color: P.muted }}>Follows each vendor's documented commands. Check them against the firmware on your device, and try them on one port first.</p></div>

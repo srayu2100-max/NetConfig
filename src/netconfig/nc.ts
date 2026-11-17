@@ -6,6 +6,7 @@
 import { S } from "../lib/live";
 import { diffLines } from "diff";
 import { ipInt, intIp } from "../netcraft/net";
+import { MORE_TASKS, more } from "./more";
 
 // ---------- subnets ----------
 const mask = (p) => (p <= 0 ? 0 : (0xFFFFFFFF << (32 - p)) >>> 0);
@@ -42,7 +43,7 @@ export const VENDORS = { ios: "Cisco IOS / IOS-XE (Catalyst, ISR, Secure Router)
   junos: "HPE Juniper EX / SRX (Junos)", huawei: "Huawei S / AR (VRP)", fortios: "Fortinet FortiGate (FortiOS)", mikrotik: "MikroTik RouterOS 7", unifi: "Ubiquiti UniFi (Network app)", meraki: "Cisco Meraki (dashboard)", instanton: "HPE Aruba Instant On (app)", omada: "TP-Link Omada (controller)" };
 // Changes made in an app (no command line): the builder gives the steps in that app instead.
 export const APP_VENDORS = ["unifi", "meraki", "instanton", "omada"];
-export const TASKS = { mgmt: "Management address and gateway", vlans: "Create VLANs", trunk: "Trunk port (uplink)", access: "Access port (device)", svi: "VLAN interface and gateway", dhcp: "DHCP pool", upgrade: "Firmware upgrade from TFTP", harden: "Management hardening", save: "Save the configuration" };
+export const TASKS = { mgmt: "Management address and gateway", vlans: "Create VLANs", trunk: "Trunk port (uplink)", access: "Access port (device)", svi: "VLAN interface and gateway", dhcp: "DHCP pool", upgrade: "Firmware upgrade from TFTP", harden: "Management hardening", save: "Save the configuration", ...MORE_TASKS };
 const csv = (a) => a.join(",");
 export function generate(vendor, task, o) {
   const v = o.vlans || [], vid = Number(o.vlan) || (v[0] && v[0].id) || 10, vn = (v.find(x => x.id === vid) || {}).name || `VLAN${vid}`, nm = (s) => String(s || "").replace(/[^A-Za-z0-9_-]+/g, "_").toUpperCase() || `VLAN${vid}`;
@@ -150,6 +151,7 @@ export function generate(vendor, task, o) {
     }[vendor];
     L.push(...(W[task] || []).map((x, i) => `${i + 1}. ${x}`));
   }
+  if (!L.length && MORE_TASKS[task]) L.push(...more(vendor, task, o, { v, vid, vn, nm, allowed, port, subnet, intIp, ipInt }));
   if (!L.length) L.push(task === "dhcp" ? "Type the network for the pool (like 10.10.0.0/24)." : "Nothing to make for this choice.");
   return L.join("\n");
 }
