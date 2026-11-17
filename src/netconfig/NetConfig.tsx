@@ -299,6 +299,8 @@ function Session({ s, reg, vault, vkey, setNote, cfg }) {
   </div>;
 }
 
+// Talio Terminal's website (GitHub Pages, branch gh-pages, built by scripts/terminal-pages.mjs): only the terminal.
+const TERM_SITE = "https://srayu2100-max.github.io/Talio-Enterprise-Suite/";
 // ---------- Install Talio Terminal (owner, 17 Nov 2026): download it, then keep it as an app with its own window ----------
 function TermInstall({ cfg, setNote }) {
   const [got, setGot] = useState(false);
@@ -313,7 +315,8 @@ function TermInstall({ cfg, setNote }) {
       {step(3, "Make it an app with its own window", <>Chrome: <b>⋮</b> menu › <b>Cast, save and share</b> › <b>Create shortcut…</b> › tick <b>Open as window</b> if it's offered › <b>Create</b>. Edge: <b>⋯</b> menu › <b>More tools</b> › <b>Pin to taskbar</b> (Windows) or <b>Create shortcut</b>.</>)}
       {step(4, "Open it from the desktop or the taskbar", "Plug in the console cable, press Connect and choose the port. It remembers your speed, Enter setting and text size.")}
     </ol>
-    <p className="text-slate-400">A full install, with the Install button in the address bar and automatic updates, needs Talio Terminal on an https website. Ask for it to be published, and the Install button inside Talio Terminal will install it in one click.</p>
+    <div className="rounded-lg p-3 border border-emerald-700/60 space-y-1" id="ncfTermWeb"><b>Or install it from its website, in one click</b>
+      <p className="text-slate-400">Open <a href={TERM_SITE} target="_blank" rel="noopener noreferrer" className="text-emerald-400 underline mono">{TERM_SITE.replace(/^https:\/\//, "")}</a> in Chrome or Edge and press <b>Install</b> (in Talio Terminal, or the install icon in the address bar). It then opens from the Start menu, Dock or desktop in its own window, works offline and updates itself.</p></div>
   </div>;
 }
 
