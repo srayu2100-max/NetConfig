@@ -1,0 +1,38 @@
+// NetCraft › Add a device by model (owner, 17 Nov 2026): vendor and model dropdowns from the catalogue; the device
+// gets the model's type, name and vendor-style ports; the model shows on the drawing and can be changed.
+import { chromium } from "playwright"; import fs from "fs"; import path from "path"; import { SEED } from "./seed.mjs";
+const DIR = import.meta.dirname, ROOT = path.resolve(DIR, "..");
+const errors = [], ok = (m) => console.log("  ✓ " + m), bad = (m) => { errors.push(m); console.log("  ✗ " + m); };
+const b = await chromium.launch({ executablePath: process.env.CHROME || "/opt/pw-browsers/chromium-1194/chrome-linux/chrome" });
+const p = await (await b.newContext({ viewport: { width: 1500, height: 920 } })).newPage();
+await p.route(/cdnjs|jsdelivr|fonts\.(googleapis|gstatic)/, r => r.abort());
+await p.addInitScript(`window.__SEED=${JSON.stringify(SEED)};window.__EDIT=true;window.__UID="uid-admin";` + fs.readFileSync(`${DIR}/mock.js`, "utf8"));
+p.on("pageerror", e => bad("pageerror: " + e.message));
+await p.goto("file://" + path.join(ROOT, "bundle.html")); await p.waitForTimeout(2500);
+const W = (ms = 300) => p.waitForTimeout(ms);
+await p.evaluate(() => window.__enterSystem("secureoffice")); await W();
+await p.click('#secureOffice [data-open="NetCraft"]'); await W(700);
+const vendors = await p.locator("#ncModelVendor option").allInnerTexts(), all = await p.locator("#ncModel option").count();
+if (vendors.includes("Cisco") && vendors.includes("HPE") && vendors.length >= 14 && all > 200) ok(`the model list has ${all - 1} models from ${vendors.length - 1} vendors`); else bad("lists " + vendors.length + " " + all);
+const add = async (vendor, label) => { await p.selectOption("#ncModelVendor", vendor); await W(100); const v = await p.locator("#ncModel option").evaluateAll((xs, l) => (xs.find(x => x.textContent === l) || {}).value, label); await p.selectOption("#ncModel", v); await W(100); await p.click("#ncAddModelGo"); await W(400); };
+const dev = (name) => p.evaluate((n) => { const x = JSON.parse(JSON.stringify(window.__ncNet ? window.__ncNet() : null)); return x; }, name);
+await add("Cisco", "C9300-48P");
+let insp = await p.locator("#ncDevName").inputValue(), model = await p.locator("#ncDevModel").inputValue();
+const ports = await p.locator('[data-node="C9300-48P"]').count();
+if (insp === "C9300-48P" && model === "Cisco C9300-48P" && ports) ok("Cisco C9300-48P is added as a switch named C9300-48P, with its model set"); else bad(`c9300 ${insp} ${model} ${ports}`);
+const note = await p.locator("#ncNote").innerText(); if (/48 ports/.test(note)) ok("it gets 48 ports (from the model name)"); else bad("note " + note);
+const portNames = await p.locator("#ncInspector, aside").last().innerText().catch(() => "");
+await add("HPE", "6100 48G CL4"); if (/6100 48G CL4 added \(48 ports\)/.test(await p.locator("#ncNote").innerText())) ok("HPE Aruba CX 6100 48G CL4: 48 ports"); else bad("cx " + await p.locator("#ncNote").innerText());
+await add("MikroTik", "CRS328-24P-4S+"); if (/28 ports/.test(await p.locator("#ncNote").innerText())) ok("MikroTik CRS328-24P-4S+: 24 ports and 4 uplinks"); else bad("mikrotik " + await p.locator("#ncNote").innerText());
+await add("Fortinet", "FG-60F");
+const fg = await p.locator('[data-node="FG-60F"]').count(); if (fg) ok("a FortiGate is added as a firewall"); else bad("fortigate");
+await add("Cisco", "C9300-48P");
+if (await p.locator('[data-node="C9300-48P-2"]').count()) ok("a second one of the same model is named C9300-48P-2"); else bad("second");
+await p.fill("#ncDevName", "IDF1-SW1"); await W(200);
+if (/Cisco C9300-48P/.test(await p.locator('[data-node="IDF1-SW1"]').innerText())) ok("after renaming, the drawing shows the model under the name"); else bad("model label");
+await p.click('[data-add="switch"]'); await W(300);
+const opts = await p.locator("#ncDevModel option").count(); await p.selectOption("#ncDevModel", "HPE 2930F 24G PoE+ 4SFP+"); await W(200);
+if (opts > 50 && /HPE 2930F 24G PoE\+ 4SFP\+/.test(await p.locator(".react-flow__node").last().innerText())) ok("a plain switch can be given a model from the dropdown later"); else bad("set model " + opts);
+await b.close();
+console.log(errors.length ? `\nFAIL — ${errors.length} problem(s)` : "\nOK — NetCraft devices by model");
+process.exit(errors.length ? 1 : 0);

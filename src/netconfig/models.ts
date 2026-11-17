@@ -59,6 +59,14 @@ const ROWS = [
   ["HPE", "Juniper EX4100 / EX4400 / EX2300 / EX3400", "EX4100-48MP, EX4100-F-24P, EX4400-48MP, EX2300-24P, EX3400-48P", "Access switch", "junos", "RJ45 or USB", 9600, "junos", "Juniper Networking is part of HPE since July 2025; Junos commands, or Mist cloud.", false],
   ["HPE", "Juniper SRX300 / SRX1500 / SRX2300", "SRX300, SRX320, SRX345, SRX380, SRX1600, SRX2300", "Firewall", "junos", "RJ45 or USB", 9600, "junos", "Branch and campus firewalls (Junos).", false],
   ["HPE", "Aruba EdgeConnect / 9000 gateways", "9004, 9012, 9106, 9240", "Gateway", null, "USB-C", 9600, "label", "SD-WAN and campus gateways, set up in HPE Aruba Networking Central: ask Claude for the steps.", false],
+  // ---- Wi-Fi access points ----
+  ["Cisco", "Wi-Fi 7 / 6E access points", "CW9172I, CW9176I, CW9178I, CW9164I, CW9166I", "Wi-Fi access point", null, "RJ45 or USB-C", 9600, "label", "Catalyst or Meraki managed (the same hardware): join a 9800 controller or the Meraki dashboard.", false],
+  ["HPE", "Aruba 700 / 600 / 500 series access points", "720 series, 740 series, 760 series (Wi-Fi 7), AP-635, AP-655, AP-535", "Wi-Fi access point", null, "USB-C or micro-USB", 9600, "label", "Wi-Fi 7 (700 series, 2025) and Wi-Fi 6E; managed in HPE Aruba Networking Central or a gateway.", true],
+  ["HPE", "Aruba Instant On access points", "AP22, AP25, AP32, AP27 (outdoor)", "Wi-Fi access point", "instanton", "none", null, "app", "Small-business access points in the Instant On app.", false],
+  ["Ubiquiti", "UniFi access points", "U7-Pro, U7-Pro-Max, U7-Lite, U6+, U6-Pro, U6-Mesh", "Wi-Fi access point", "unifi", "none", null, "app", "Adopted in the UniFi Network application.", false],
+  ["TP-Link", "Omada access points", "EAP773, EAP650, EAP670, EAP610-Outdoor", "Wi-Fi access point", "omada", "none", null, "app", "Adopted in the Omada controller.", false],
+  ["Fortinet", "FortiAP", "FAP-231G, FAP-431G, FAP-231F, FAP-431F", "Wi-Fi access point", null, "RJ45", 9600, "fortios", "Managed by the FortiGate (WiFi & Switch Controller).", false],
+  ["Huawei", "AirEngine access points", "AirEngine 5776-26, AirEngine 6776-57T", "Wi-Fi access point", null, "RJ45", 9600, "huawei", "Fit APs on an AC, or cloud-managed.", false],
   // ---- other popular vendors ----
   ["Fortinet", "FortiGate 40F / 60F / 70G / 90G / 100F / 120G / 200G", "FG-40F, FG-60F, FG-70G, FG-90G, FG-100F, FG-120G, FG-200G", "Firewall", "fortios", "RJ45 or USB-C", 9600, "fortios", "Hotel firewall and router (FortiOS). The G models are the current line.", false],
   ["Fortinet", "FortiSwitch 100 / 200 / 400 series", "FS-108F-FPOE, FS-124F-POE, FS-148F-FPOE, FS-224E-POE, FS-448E-FPOE", "Access switch", "fortios", "RJ45", 9600, "fortios", "Usually managed from the FortiGate (FortiLink): WiFi & Switch Controller.", false],
