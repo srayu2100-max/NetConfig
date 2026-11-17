@@ -14,8 +14,12 @@ await p.evaluate(() => window.__enterSystem("secureoffice")); await W();
 await p.click('#secureOffice [data-open="NetCraft"]'); await W(700);
 await p.fill("#ncName", "Lobby net"); await W(100);
 // Save one to a Workspace library, one to My Documents.
-await p.click("#ncSaveAs"); await W(200); await p.fill("#saFile", "WS lobby"); await p.check("#saWs"); await p.selectOption("#saSite", "public"); await p.fill("#saFolder", "IT"); await p.click("#saGo"); await W(1500);
 await p.click("#ncSave"); await W(1200);
+await p.click("#ncSaveAs"); await W(200); await p.fill("#saFile", "WS lobby"); await p.check("#saWs"); await p.selectOption("#saSite", "public"); await p.fill("#saFolder", "IT"); await p.click("#saGo"); await W(1500);
+// Save now writes back where the drawing lives (the Workspace file), replacing it: no new file.
+const wsCount = async () => p.evaluate(() => [...window.__store.entries()].filter(([k, v]) => /pl_docs\/workspace\/files\//.test(k) && v && v.name === "WS lobby.vsdx" && !v.deletedAt).length);
+await p.click("#ncSave"); await W(1500);
+if ((await wsCount()) === 1 && /WS lobby\.vsdx is saved in Workspace › Public › IT \(replaced the earlier version\)/.test(await p.locator("#ncNote").innerText())) ok("after Save As to a library, Save replaces that same file there (still one WS lobby.vsdx)"); else bad("save back " + await wsCount() + " " + await p.locator("#ncNote").innerText());
 await p.click("#ncOpen"); await W(300);
 const menu = await p.locator("#ncFiles").innerText();
 if (/My Documents \(Document Suitcase\)/.test(menu) && /A Workspace library/.test(menu)) ok("Open shows My Documents (Document Suitcase) and A Workspace library"); else bad("menu: " + menu);
