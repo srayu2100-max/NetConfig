@@ -18,7 +18,7 @@ await p.evaluate(() => window.__enterSystem("secureoffice")); await W();
 await p.click('#secureOffice [data-open="NetConfig"]'); await W(600);
 const c1 = await p.locator("#ncfClock").innerText(); await W(2200); const c2 = await p.locator("#ncfClock").innerText();
 if (/^Open 00:00:0[0-1]$/.test(c1) && /^Open 00:00:0[2-4]$/.test(c2)) ok(`the timer starts at 00:00:00 when NetConfig opens and counts (${c1} → ${c2})`); else bad("timer " + c1 + " / " + c2);
-if (/Download console/.test(await p.locator("body").innerText())) ok("the status bar says the cable needs Download console here"); else bad("status bar");
+if (/use Terminal app/.test(await p.locator("body").innerText())) ok("the status bar says the cable needs the Terminal app here"); else bad("status bar");
 await p.click('[data-rib="session"]'); await W(); await p.click('#ncfEdit [data-proto="serial"]'); await p.fill('#ncfEdit [aria-label="Session Name / Label *"]', "Core console");
 await p.selectOption('#ncfEdit [aria-label="Baud rate"]', "115200");
 await p.click('#ncfEdit button:has-text("Connect Hardware USB")'); await W(300);

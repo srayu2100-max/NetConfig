@@ -36,10 +36,16 @@ const cmdOf = (s) => s.proto === "telnet" ? `telnet ${s.host}${s.port && +s.port
   : s.proto === "ftp" ? `ftp ${s.host}${s.port && +s.port !== 21 ? ` ${s.port}` : ""}` : s.proto === "rdp" ? `mstsc /v:${s.host}${s.port && +s.port !== 3389 ? `:${s.port}` : ""}` : `ssh ${s.user ? `${s.user}@` : ""}${s.host}${s.port && +s.port !== 22 ? ` -p ${s.port}` : ""}`;
 // The console cable from inside claude.ai (owner, 17 Nov 2026): claude.ai blocks USB serial ports for the pages it shows,
 // so NetConfig gives a small console page (Talio Console) to open in Chrome or Edge on this computer.
-const BLOCKED = "claude.ai doesn't let pages inside it use USB serial ports. Press Download console: open the file on this computer in Chrome or Edge, and the console cable works there.";
-async function getConsole(name, baud, setNote) { const fn = consoleName(name), html = consoleHtml(name, baud), data = new Blob([html], { type: "text/html" });
+const BLOCKED = "claude.ai doesn't let pages inside it use USB serial ports. Press Terminal app: open the file on this computer in Chrome or Edge, and the console cable works there.";
+// Talio Terminal (netconfig/terminal.html, built beside the page): the full serial terminal, with this session's name and
+// speed filled in. If it can't be fetched, the small console page is handed over instead.
+async function getConsole(name, baud, setNote) {
+  let html = null, fn = `Talio Terminal${name ? ` - ${String(name).replace(/[\\/:*?"<>|\u0000-\u001f]+/g, "_").slice(0, 50)}` : ""}.html`;
+  try { const r = await fetch("netconfig/terminal.html"); if (r.ok) { const t = await r.text(); if (t.includes("/*CFG*/") || t.includes('id="cfg"')) html = t.replace('<script id="cfg" type="application/json">{}</script>', () => `<script id="cfg" type="application/json">${JSON.stringify({ name: String(name || "").slice(0, 60), baud: Number(baud) || 9600 }).replace(/</g, "\\u003c")}</script>`); } } catch (e) {}
+  if (!html) { html = consoleHtml(name, baud); fn = consoleName(name); }
+  const data = new Blob([html], { type: "text/html" });
   try { if (S.downloads) await S.downloads.save({ filename: fn, data }); else { const a = document.createElement("a"); a.href = URL.createObjectURL(data); a.download = fn; a.click(); }
-    setNote(`${fn} is in your downloads. Open it in Chrome or Edge, plug in the cable and press Connect USB cable.`); } catch (e) { setNote("The download was cancelled."); } }
+    setNote(`${fn} is in your downloads. Open it in Chrome or Edge, plug in the cable and press Connect.`); } catch (e) { setNote("The download was cancelled."); } }
 // Open in my terminal app: ssh://, telnet://, sftp:// and ftp:// links open the program this computer uses for them.
 const urlOf = (s) => s.proto === "rdp" ? null : `${s.proto}://${s.user && s.proto !== "telnet" ? `${encodeURIComponent(s.user)}@` : ""}${s.host}${s.port && +s.port !== PORT[s.proto] ? `:${s.port}` : ""}`;
 const SET = "talio.netconfig.settings";
@@ -78,7 +84,7 @@ export function NetConfig() {
     ["tools", "Tools", Toolbox, "#F87171", () => setModal("tools")], ["games", "Games", Gamepad2, "#34D399", () => setModal("games")], ["sessions", "Sessions", FolderTree, "#FBBF24", () => setSide(x => !x)],
     ["split", "Split", Columns2, "#93C5FD", () => { const other = [...tabs].reverse().find(t => t.k !== cur); if (split) return setSplit(null); if (!other) return setNote("Open a second tab to split the view."); setSplit(other.k); }],
     ["multi", "MultiExec", Network, "#818CF8", () => setMulti(m => !m)], ["tunnel", "Tunneling", ShieldHalf, "#2DD4BF", () => setModal("tunnel")],
-    ["devices", "Devices", HardDrive, "#A78BFA", () => openTab("devices", "Devices", HardDrive, "#A78BFA")], ["ipam", "IP plan", ListTree, "#A78BFA", () => openTab("ipam", "IP plan", ListTree, "#A78BFA")],
+    ["termapp", "Terminal app", TerminalSquare, "#34D399", () => getConsole("", cfg.baud, setNote)], ["devices", "Devices", HardDrive, "#A78BFA", () => openTab("devices", "Devices", HardDrive, "#A78BFA")], ["ipam", "IP plan", ListTree, "#A78BFA", () => openTab("ipam", "IP plan", ListTree, "#A78BFA")],
     ["backups", "Backups", History, "#A78BFA", () => openTab("backups", "Backups", History, "#A78BFA")], ["builder", "Builder", Wrench, "#A78BFA", () => openTab("builder", "Config builder", Wrench, "#A78BFA")], ["guide", "Setup guide", BookOpen, "#22D3EE", () => openTab("guide", "Setup guide", BookOpen, "#22D3EE")],
     ["vault", "Vault", KeyRound, "#A78BFA", () => openTab("vault", "Vault", KeyRound, "#A78BFA")], ["settings", "Settings", Settings, "#3B82F6", () => setModal("settings")], ["help", "Help", CircleHelp, "#67E8F9", () => setModal("help")]];
   const tabView = (t) => <>
@@ -162,7 +168,7 @@ export function NetConfig() {
     </div>
     <footer className="shrink-0 flex flex-wrap justify-between items-center gap-x-4 px-3 py-1 text-[11px] text-slate-400" style={{ background: P.panel, borderTop: `1px solid ${P.line}` }} id="ncfStatus">
       <div className="flex items-center gap-3"><span className="mono text-amber-400">{now}</span><span>|</span><span className="mono text-blue-300">{(() => { const t = tabs.find(x => x.k === cur), s = t && t.k.startsWith("s:") && sessOf(t.k.slice(2)); return s ? (s.proto === "serial" ? `/serial@${s.baud || 9600}` : `/${s.proto}@${s.host}`) : `/netconfig/${(t && t.t || "home").toLowerCase()}`; })()}</span></div>
-      <div className="flex items-center gap-4"><span className={serialAllowed() ? "text-emerald-400" : "text-amber-400"}>Console cable: {serialAllowed() ? "ready" : "serial" in navigator ? "use Download console (claude.ai blocks the port here)" : "use Chrome or Edge on a computer"}</span>
+      <div className="flex items-center gap-4"><span className={serialAllowed() ? "text-emerald-400" : "text-amber-400"}>Console cable: {serialAllowed() ? "ready" : "serial" in navigator ? "use Terminal app (claude.ai blocks the port here)" : "use Chrome or Edge on a computer"}</span>
         <span className="text-amber-400">TFTP: {cfg.tftp ? `your server ${cfg.tftp}` : "set your server in TFTP/FTP"}</span><span>{live().length} console{live().length === 1 ? "" : "s"} connected</span><span>Vault: {vault === undefined ? "…" : !vault ? "not set up" : vkey ? "unlocked" : "locked"}</span><span>{sessions.length} sessions · {devices.length} devices · {me()}</span></div>
     </footer>
     {modal === "ai" && <Modal title="AI NetConfig Assistant & Switch/Router Config Generator (Claude)" I={Sparkles} c="#22D3EE" wide onClose={() => { setModal(null); setAiPreset(""); }}><Ai key={aiPreset} preset={aiPreset} sendTo={sendTo} setNote={setNote} /></Modal>}
@@ -223,7 +229,7 @@ function Session({ s, reg, vault, vkey, setNote, cfg }) {
     reg({ write: (text) => { if (writer.current) writer.current.write(new TextEncoder().encode(text.replace(/\n/g, "\r") + "\r")).catch(() => {}); else t.writeln("\r\n[not connected: commands weren't sent]"); }, live: () => !!writer.current, name: s.name });
     return () => { ro.disconnect(); disconnect(); t.dispose(); }; }, []);
   const connect = async () => { setErr("");
-    if (!("serial" in navigator)) return setErr("This browser can't use a console cable. Press Download console and open it in Chrome or Edge on a computer.");
+    if (!("serial" in navigator)) return setErr("This browser can't use a console cable. Press Terminal app and open it in Chrome or Edge on a computer.");
     if (!serialAllowed()) return setErr(BLOCKED);
     try { const p = await navigator.serial.requestPort(); await p.open({ baudRate: baud, dataBits: 8, stopBits: 1, parity: "none", flowControl: "none" }); port.current = p; writer.current = p.writable.getWriter(); setLive(true); term.current.writeln(`\r\n[connected at ${baud} baud]`);
       (async () => { const r = p.readable.getReader(); port.current.reader = r; try { for (;;) { const { value, done } = await r.read(); if (done) break; term.current.write(value); } } catch (e) {} finally { try { r.releaseLock(); } catch (e) {} } })(); }
@@ -240,7 +246,7 @@ function Session({ s, reg, vault, vkey, setNote, cfg }) {
       <span className="flex items-center gap-1.5">
         {serial ? <><select aria-label="Baud rate" className="nc2-in h-6 rounded px-1 text-[10px]" value={baud} onChange={(e) => setBaud(+e.target.value)} disabled={live}>{[9600, 19200, 38400, 57600, 115200].map(b => <option key={b} value={b}>{b}</option>)}</select>
           {!live ? <button type="button" data-connect onClick={connect} className="px-2 py-0.5 rounded text-[10px] text-white bg-amber-600 hover:bg-amber-500 flex items-center gap-1"><Usb className="w-3 h-3" />Connect USB Hardware</button> : <button type="button" onClick={disconnect} className="px-2 py-0.5 rounded text-[10px] bg-slate-700 flex items-center gap-1"><Unplug className="w-3 h-3" />Disconnect</button>}
-          {!live && <button type="button" data-console onClick={() => getConsole(s.name, baud, setNote)} title="A console page to open in Chrome or Edge on this computer" className="px-2 py-0.5 rounded text-[10px] text-white bg-emerald-700 hover:bg-emerald-600 flex items-center gap-1"><Download className="w-3 h-3" />Download console</button>}
+          {!live && <button type="button" data-console onClick={() => getConsole(s.name, baud, setNote)} title="A console page to open in Chrome or Edge on this computer" className="px-2 py-0.5 rounded text-[10px] text-white bg-emerald-700 hover:bg-emerald-600 flex items-center gap-1"><Download className="w-3 h-3" />Terminal app</button>}
           {cred && <button type="button" disabled={!live} onClick={async () => { const p = await secret(); if (p && writer.current) writer.current.write(new TextEncoder().encode(p + "\r")); }} className="px-2 py-0.5 rounded text-[10px] bg-slate-700 flex items-center gap-1 disabled:opacity-50"><KeyRound className="w-3 h-3" />Type password</button>}</>
         : <>{s.proto === "rdp" && <button type="button" onClick={rdpFile} className="px-2 py-0.5 rounded text-[10px] text-white bg-blue-600 flex items-center gap-1"><Download className="w-3 h-3" />.rdp file</button>}
           {urlOf(s) && <a data-openapp href={urlOf(s)} target="_blank" rel="noopener noreferrer" title={`Opens ${urlOf(s)} in the program this computer uses for ${(PROTO[s.proto] || PROTO.ssh)[0]} (Terminal, PuTTY, FileZilla, WinSCP…)`} className="px-2 py-0.5 rounded text-[10px] text-white bg-emerald-700 hover:bg-emerald-600 flex items-center gap-1"><Plug className="w-3 h-3" />Open in my terminal app</a>}
@@ -346,7 +352,7 @@ function SessionModal({ v, vault, cfg, onClose, setNote }) {
     const { id, ...d } = s, key = id || newId(), rec = { ...d, name: String(d.name).trim().slice(0, 60), port: s.proto === "serial" ? null : Number(d.port) || PORT[s.proto], baud: Number(d.baud) || cfg.baud, updatedAt: new Date().toISOString() };
     await put(COL.sessions, key, rec, `NetConfig session ${rec.name}`); setNote("Saved."); onClose(launch ? { id: key, ...rec } : null); };
   const [blocked, setBlocked] = useState(false);
-  const hw = async () => { setErr(""); if (!("serial" in navigator) || !serialAllowed()) { setBlocked(true); return setErr("serial" in navigator ? BLOCKED : "This browser can't use a console cable. Press Download console and open it in Chrome or Edge on a computer."); }
+  const hw = async () => { setErr(""); if (!("serial" in navigator) || !serialAllowed()) { setBlocked(true); return setErr("serial" in navigator ? BLOCKED : "This browser can't use a console cable. Press Terminal app and open it in Chrome or Edge on a computer."); }
     try { await navigator.serial.requestPort(); setNote("The cable is allowed; Save & Launch, then Connect."); } catch (e) { if (e && (e.name === "SecurityError" || /permissions policy/i.test(e.message || ""))) { setBlocked(true); setErr(BLOCKED); } else if (e && e.name !== "NotFoundError") setErr((e && e.message) || "The port couldn't be chosen."); } };
   return <div className="absolute inset-0 z-50 grid place-items-center p-4" style={{ background: "rgba(0,0,0,.7)", backdropFilter: "blur(4px)" }} role="dialog" aria-modal="true" aria-label="Session" id="ncfEdit">
     <form className="w-full max-w-2xl rounded-xl overflow-hidden shadow-2xl flex flex-col border border-slate-700 text-xs" style={{ background: P.panel }} onSubmit={(e) => { e.preventDefault(); save(true); }}>
@@ -365,7 +371,7 @@ function SessionModal({ v, vault, cfg, onClose, setNote }) {
           {F("folder", "Folder", "Core, Floor 3, Firewalls…")}
           <div className="col-span-2"><label className="block font-medium text-slate-400 mb-1">Password from the vault</label><select aria-label="Password from the vault" className="w-full nc2-in rounded px-3 py-1.5" value={s.cred || ""} onChange={(e) => setS({ ...s, cred: e.target.value })}><option value="">None</option>{Object.entries((vault && vault.items) || {}).map(([id, c]) => <option key={id} value={id}>{c.label}{c.user ? ` (${c.user})` : ""}</option>)}</select>{!vault && <p className="text-slate-500 mt-1">Set up the Vault (toolbar) to keep device passwords encrypted.</p>}</div></div>
         {err && <p role="alert" className="font-semibold text-red-400">{err}</p>}
-        {s.proto === "serial" && blocked && <button type="button" id="ncfGetConsole" onClick={() => getConsole(String(s.name || "").trim() || "Console", s.baud || 9600, setNote)} className="px-3 py-1.5 rounded text-white font-semibold bg-emerald-700 hover:bg-emerald-600 inline-flex items-center gap-1.5"><Download className="w-3.5 h-3.5" />Download console ({s.baud || 9600} baud)</button>}
+        {s.proto === "serial" && blocked && <button type="button" id="ncfGetConsole" onClick={() => getConsole(String(s.name || "").trim() || "Console", s.baud || 9600, setNote)} className="px-3 py-1.5 rounded text-white font-semibold bg-emerald-700 hover:bg-emerald-600 inline-flex items-center gap-1.5"><Download className="w-3.5 h-3.5" />Download the terminal app ({s.baud || 9600} baud)</button>}
         <div className="pt-3 flex justify-between gap-2" style={{ borderTop: `1px solid ${P.line}` }}>{!isNew ? <button type="button" className={btn} onClick={async () => { await del(COL.sessions, s.id, `NetConfig session ${s.name}`); onClose(null); }}><Trash2 className="w-3.5 h-3.5" />Remove</button> : <span />}
           <span className="flex gap-2"><button type="button" className={btn} onClick={() => onClose(null)}>Cancel</button>{!isNew && <button type="button" className={btn} onClick={() => save(false)}>Save</button>}<button type="submit" id="ncfSave" className={pri}>Save & Launch</button></span></div>
       </div></form></div>;
