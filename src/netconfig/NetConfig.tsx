@@ -16,6 +16,7 @@ import { S, bump } from "../lib/live";
 import { useCol, newId, put, del, me } from "../suite/data";
 import { saveDoc } from "../pdf/store";
 import * as C from "./nc";
+import { serialAllowed, consoleHtml, consoleName } from "./console";
 import { TerminalSquare, Usb, Server, Folder, FolderOpen, Plus, Search, X, Copy, Send, Bot, Calculator, Wrench, KeyRound, Lock, LockOpen, History, Globe, Trash2, Upload, Plug, Unplug, ListTree, HardDrive,
   Sparkles, Monitor, Toolbox, Gamepad2, FolderTree, Columns2, Network, ShieldHalf, Settings, CircleHelp, Power, Star, ChevronDown, ChevronRight, FileOutput, Cpu, House, Pencil, Download, BookOpen } from "lucide-react";
 
@@ -31,6 +32,14 @@ const PROTO = { ssh: ["SSH", TerminalSquare, "#34D399"], serial: ["Serial", Cpu,
 const PORT = { ssh: 22, sftp: 22, telnet: 23, rdp: 3389, ftp: 21 };
 const cmdOf = (s) => s.proto === "telnet" ? `telnet ${s.host}${s.port && +s.port !== 23 ? ` ${s.port}` : ""}` : s.proto === "sftp" ? `sftp ${s.port && +s.port !== 22 ? `-P ${s.port} ` : ""}${s.user ? `${s.user}@` : ""}${s.host}`
   : s.proto === "ftp" ? `ftp ${s.host}${s.port && +s.port !== 21 ? ` ${s.port}` : ""}` : s.proto === "rdp" ? `mstsc /v:${s.host}${s.port && +s.port !== 3389 ? `:${s.port}` : ""}` : `ssh ${s.user ? `${s.user}@` : ""}${s.host}${s.port && +s.port !== 22 ? ` -p ${s.port}` : ""}`;
+// The console cable from inside claude.ai (owner, 17 Nov 2026): claude.ai blocks USB serial ports for the pages it shows,
+// so NetConfig gives a small console page (Talio Console) to open in Chrome or Edge on this computer.
+const BLOCKED = "claude.ai doesn't let pages inside it use USB serial ports. Press Download console: open the file on this computer in Chrome or Edge, and the console cable works there.";
+async function getConsole(name, baud, setNote) { const fn = consoleName(name), html = consoleHtml(name, baud), data = new Blob([html], { type: "text/html" });
+  try { if (S.downloads) await S.downloads.save({ filename: fn, data }); else { const a = document.createElement("a"); a.href = URL.createObjectURL(data); a.download = fn; a.click(); }
+    setNote(`${fn} is in your downloads. Open it in Chrome or Edge, plug in the cable and press Connect USB cable.`); } catch (e) { setNote("The download was cancelled."); } }
+// Open in my terminal app: ssh://, telnet://, sftp:// and ftp:// links open the program this computer uses for them.
+const urlOf = (s) => s.proto === "rdp" ? null : `${s.proto}://${s.user && s.proto !== "telnet" ? `${encodeURIComponent(s.user)}@` : ""}${s.host}${s.port && +s.port !== PORT[s.proto] ? `:${s.port}` : ""}`;
 const SET = "talio.netconfig.settings";
 const settings = () => { try { return { fontSize: 13, baud: 9600, tftp: "", root: "C:\\TFTP-Root", ...JSON.parse(localStorage.getItem(SET) || "{}") }; } catch (e) { return { fontSize: 13, baud: 9600, tftp: "", root: "C:\\TFTP-Root" }; } };
 const clock = () => { const d = new Date(); return `${d.toLocaleDateString("en-GB")} ${d.toLocaleTimeString("en-GB")}.${Math.floor(d.getMilliseconds() / 100)}`; };
@@ -41,6 +50,8 @@ export function NetConfig() {
   const [vault, setVault] = useState(undefined), [vkey, setVkey] = useState(null), [modal, setModal] = useState(null), [side, setSide] = useState(true), [split, setSplit] = useState(null), [multi, setMulti] = useState(false), [now, setNow] = useState(clock()), [cfg, setCfg] = useState(settings);
   useEffect(() => { C.vaultLoad().then(v => setVault(v || null)).catch(() => setVault(null)); }, []);
   useEffect(() => { const t = setInterval(() => setNow(clock()), 100); return () => clearInterval(t); }, []);
+  // Time open (owner, 17 Nov 2026): starts at 00:00:00 when NetConfig opens and stops when it's closed.
+  const opened = useRef(Date.now()), up = Math.max(0, Math.floor((Date.now() - opened.current) / 1000)), upTxt = [Math.floor(up / 3600), Math.floor(up / 60) % 60, up % 60].map(n => String(n).padStart(2, "0")).join(":");
   // Esc belongs to the terminal (editors and pagers on the device use it), so it doesn't close NetConfig; Esc closes a window.
   useEffect(() => { const k = (e) => { if (e.key === "Escape" && (edit || modal)) { setEdit(null); setModal(null); } }; document.addEventListener("keydown", k); return () => document.removeEventListener("keydown", k); }, [edit, modal]);
   const openTab = (k, t, I = Wrench, c = "#94A3B8") => { setTabs(ts => ts.some(x => x.k === k) ? ts : [...ts, { k, t, I, c }]); setCur(k); };
@@ -94,7 +105,7 @@ export function NetConfig() {
             <button type="button" className="hover:text-white px-1 text-cyan-400 font-semibold" onClick={() => setModal("ai")}><Sparkles className="w-3 h-3 inline mr-1" />AI NetConfig</button>
             <button type="button" className="hover:text-white px-1 text-amber-400 font-semibold" onClick={() => setModal("tftp")}><Server className="w-3 h-3 inline mr-1" />TFTP Server</button>
             {[["Sessions", () => setEdit({ kind: "session", v: { proto: "ssh", port: 22, baud: cfg.baud, hotel: S.adminScope ?? 0 } })], ["View", () => setSide(x => !x)], ["X server", () => setModal("x")], ["Tools", () => setModal("tools")], ["Games", () => setModal("games")], ["Settings", () => setModal("settings")], ["Help", () => setModal("help")]].map(([l, f]) => <button key={l} type="button" className="hover:text-white px-1" onClick={f}>{l}</button>)}</nav></div>
-        <div className="flex items-center gap-3 text-slate-400"><span className="mono text-[11px]" id="ncfClock">{now}</span><span className="text-emerald-400 font-semibold">[TALIO SECURE OFFICE]</span></div>
+        <div className="flex items-center gap-3 text-slate-400"><span className="mono text-[11px]" id="ncfClock" title={`NetConfig has been open since ${new Date(opened.current).toLocaleTimeString("en-GB")}`}>Open {upTxt}</span><span className="text-emerald-400 font-semibold">[TALIO SECURE OFFICE]</span></div>
       </div>
       <div className="flex items-center px-3 py-2 gap-1 overflow-x-auto" role="toolbar" aria-label="NetConfig tools">
         {TB.map(([k, l, I, c, f], i) => <span key={k} className="contents">{k === "devices" && <span className="h-8 w-px bg-slate-700 mx-1 shrink-0" />}{k === "settings" && <span className="h-8 w-px bg-slate-700 mx-1 shrink-0" />}
@@ -147,7 +158,7 @@ export function NetConfig() {
     </div>
     <footer className="shrink-0 flex flex-wrap justify-between items-center gap-x-4 px-3 py-1 text-[11px] text-slate-400" style={{ background: P.panel, borderTop: `1px solid ${P.line}` }} id="ncfStatus">
       <div className="flex items-center gap-3"><span className="mono text-amber-400">{now}</span><span>|</span><span className="mono text-blue-300">{(() => { const t = tabs.find(x => x.k === cur), s = t && t.k.startsWith("s:") && sessOf(t.k.slice(2)); return s ? (s.proto === "serial" ? `/serial@${s.baud || 9600}` : `/${s.proto}@${s.host}`) : `/netconfig/${(t && t.t || "home").toLowerCase()}`; })()}</span></div>
-      <div className="flex items-center gap-4"><span className={"serial" in navigator ? "text-emerald-400" : "text-amber-400"}>Console cable: {"serial" in navigator ? "ready" : "use Chrome or Edge on a computer"}</span>
+      <div className="flex items-center gap-4"><span className={serialAllowed() ? "text-emerald-400" : "text-amber-400"}>Console cable: {serialAllowed() ? "ready" : "serial" in navigator ? "use Download console (claude.ai blocks the port here)" : "use Chrome or Edge on a computer"}</span>
         <span className="text-amber-400">TFTP: {cfg.tftp ? `your server ${cfg.tftp}` : "set your server in TFTP/FTP"}</span><span>{live().length} console{live().length === 1 ? "" : "s"} connected</span><span>Vault: {vault === undefined ? "…" : !vault ? "not set up" : vkey ? "unlocked" : "locked"}</span><span>{sessions.length} sessions · {devices.length} devices · {me()}</span></div>
     </footer>
     {modal === "ai" && <Modal title="AI NetConfig Assistant & Switch/Router Config Generator (Claude)" I={Sparkles} c="#22D3EE" wide onClose={() => setModal(null)}><Ai sendTo={sendTo} setNote={setNote} /></Modal>}
@@ -208,10 +219,11 @@ function Session({ s, reg, vault, vkey, setNote, cfg }) {
     reg({ write: (text) => { if (writer.current) writer.current.write(new TextEncoder().encode(text.replace(/\n/g, "\r") + "\r")).catch(() => {}); else t.writeln("\r\n[not connected: commands weren't sent]"); }, live: () => !!writer.current, name: s.name });
     return () => { ro.disconnect(); disconnect(); t.dispose(); }; }, []);
   const connect = async () => { setErr("");
-    if (!("serial" in navigator)) return setErr("This browser can't use a console cable. Use Chrome or Edge on a computer.");
+    if (!("serial" in navigator)) return setErr("This browser can't use a console cable. Press Download console and open it in Chrome or Edge on a computer.");
+    if (!serialAllowed()) return setErr(BLOCKED);
     try { const p = await navigator.serial.requestPort(); await p.open({ baudRate: baud, dataBits: 8, stopBits: 1, parity: "none", flowControl: "none" }); port.current = p; writer.current = p.writable.getWriter(); setLive(true); term.current.writeln(`\r\n[connected at ${baud} baud]`);
       (async () => { const r = p.readable.getReader(); port.current.reader = r; try { for (;;) { const { value, done } = await r.read(); if (done) break; term.current.write(value); } } catch (e) {} finally { try { r.releaseLock(); } catch (e) {} } })(); }
-    catch (e) { setErr(e && e.name === "NotFoundError" ? "No port was chosen." : e && e.name === "SecurityError" ? "This page isn't allowed to use serial ports here. Open Talio in its own browser tab (Chrome or Edge) to use the console cable." : (e && e.message) || "The port couldn't be opened."); } };
+    catch (e) { setErr(e && e.name === "NotFoundError" ? "No port was chosen." : e && (e.name === "SecurityError" || /permissions policy/i.test(e.message || "")) ? BLOCKED : (e && e.message) || "The port couldn't be opened."); } };
   const disconnect = async () => { try { if (port.current && port.current.reader) await port.current.reader.cancel(); } catch (e) {} try { writer.current && writer.current.releaseLock(); } catch (e) {} try { port.current && await port.current.close(); } catch (e) {} writer.current = null; port.current = null; setLive(false); };
   const cred = s.cred && vault && (vault.items || {})[s.cred];
   const secret = async () => { if (!cred) return null; if (!vkey) { setNote("Unlock the vault first (Vault)."); return null; } try { return await C.open(vkey, cred); } catch (e) { setNote("That password couldn't be read."); return null; } };
@@ -224,8 +236,10 @@ function Session({ s, reg, vault, vkey, setNote, cfg }) {
       <span className="flex items-center gap-1.5">
         {serial ? <><select aria-label="Baud rate" className="nc2-in h-6 rounded px-1 text-[10px]" value={baud} onChange={(e) => setBaud(+e.target.value)} disabled={live}>{[9600, 19200, 38400, 57600, 115200].map(b => <option key={b} value={b}>{b}</option>)}</select>
           {!live ? <button type="button" data-connect onClick={connect} className="px-2 py-0.5 rounded text-[10px] text-white bg-amber-600 hover:bg-amber-500 flex items-center gap-1"><Usb className="w-3 h-3" />Connect USB Hardware</button> : <button type="button" onClick={disconnect} className="px-2 py-0.5 rounded text-[10px] bg-slate-700 flex items-center gap-1"><Unplug className="w-3 h-3" />Disconnect</button>}
+          {!live && <button type="button" data-console onClick={() => getConsole(s.name, baud, setNote)} title="A console page to open in Chrome or Edge on this computer" className="px-2 py-0.5 rounded text-[10px] text-white bg-emerald-700 hover:bg-emerald-600 flex items-center gap-1"><Download className="w-3 h-3" />Download console</button>}
           {cred && <button type="button" disabled={!live} onClick={async () => { const p = await secret(); if (p && writer.current) writer.current.write(new TextEncoder().encode(p + "\r")); }} className="px-2 py-0.5 rounded text-[10px] bg-slate-700 flex items-center gap-1 disabled:opacity-50"><KeyRound className="w-3 h-3" />Type password</button>}</>
         : <>{s.proto === "rdp" && <button type="button" onClick={rdpFile} className="px-2 py-0.5 rounded text-[10px] text-white bg-blue-600 flex items-center gap-1"><Download className="w-3 h-3" />.rdp file</button>}
+          {urlOf(s) && <a data-openapp href={urlOf(s)} target="_blank" rel="noopener noreferrer" title={`Opens ${urlOf(s)} in the program this computer uses for ${(PROTO[s.proto] || PROTO.ssh)[0]} (Terminal, PuTTY, FileZilla, WinSCP…)`} className="px-2 py-0.5 rounded text-[10px] text-white bg-emerald-700 hover:bg-emerald-600 flex items-center gap-1"><Plug className="w-3 h-3" />Open in my terminal app</a>}
           <button type="button" onClick={() => { navigator.clipboard && navigator.clipboard.writeText(cmd); setNote("The command is copied."); }} className="px-2 py-0.5 rounded text-[10px] bg-slate-700 flex items-center gap-1"><Copy className="w-3 h-3" />Copy command</button>
           {cred && <button type="button" onClick={async () => { const p = await secret(); if (p) { navigator.clipboard && navigator.clipboard.writeText(p); setNote("The password is copied. Paste it when asked."); } }} className="px-2 py-0.5 rounded text-[10px] bg-slate-700 flex items-center gap-1"><KeyRound className="w-3 h-3" />Copy password</button>}
           <span className="text-slate-500">xterm-256color</span></>}</span>
@@ -327,7 +341,9 @@ function SessionModal({ v, vault, cfg, onClose, setNote }) {
   const save = async (launch) => { setErr(""); if (!String(s.name || "").trim()) return setErr("Give the session a name."); if (s.proto !== "serial" && !String(s.host || "").trim()) return setErr("Type the host or IP address.");
     const { id, ...d } = s, key = id || newId(), rec = { ...d, name: String(d.name).trim().slice(0, 60), port: s.proto === "serial" ? null : Number(d.port) || PORT[s.proto], baud: Number(d.baud) || cfg.baud, updatedAt: new Date().toISOString() };
     await put(COL.sessions, key, rec, `NetConfig session ${rec.name}`); setNote("Saved."); onClose(launch ? { id: key, ...rec } : null); };
-  const hw = async () => { if (!("serial" in navigator)) return setErr("This browser can't use a console cable. Use Chrome or Edge on a computer."); try { await navigator.serial.requestPort(); setNote("The cable is allowed; Save & Launch, then Connect."); } catch (e) { if (e && e.name !== "NotFoundError") setErr((e && e.message) || "The port couldn't be chosen."); } };
+  const [blocked, setBlocked] = useState(false);
+  const hw = async () => { setErr(""); if (!("serial" in navigator) || !serialAllowed()) { setBlocked(true); return setErr("serial" in navigator ? BLOCKED : "This browser can't use a console cable. Press Download console and open it in Chrome or Edge on a computer."); }
+    try { await navigator.serial.requestPort(); setNote("The cable is allowed; Save & Launch, then Connect."); } catch (e) { if (e && (e.name === "SecurityError" || /permissions policy/i.test(e.message || ""))) { setBlocked(true); setErr(BLOCKED); } else if (e && e.name !== "NotFoundError") setErr((e && e.message) || "The port couldn't be chosen."); } };
   return <div className="absolute inset-0 z-50 grid place-items-center p-4" style={{ background: "rgba(0,0,0,.7)", backdropFilter: "blur(4px)" }} role="dialog" aria-modal="true" aria-label="Session" id="ncfEdit">
     <form className="w-full max-w-2xl rounded-xl overflow-hidden shadow-2xl flex flex-col border border-slate-700 text-xs" style={{ background: P.panel }} onSubmit={(e) => { e.preventDefault(); save(true); }}>
       <div className="px-5 py-3 flex items-center justify-between" style={{ background: P.bg, borderBottom: `1px solid ${P.line}` }}><h3 className="font-semibold text-slate-200 flex items-center gap-2"><Monitor className="w-4 h-4 text-blue-400" />NetConfig Session Configuration</h3><button type="button" aria-label="Close" onClick={() => onClose(null)} className="text-slate-400 hover:text-white"><X className="w-4 h-4" /></button></div>
@@ -345,6 +361,7 @@ function SessionModal({ v, vault, cfg, onClose, setNote }) {
           {F("folder", "Folder", "Core, Floor 3, Firewalls…")}
           <div className="col-span-2"><label className="block font-medium text-slate-400 mb-1">Password from the vault</label><select aria-label="Password from the vault" className="w-full nc2-in rounded px-3 py-1.5" value={s.cred || ""} onChange={(e) => setS({ ...s, cred: e.target.value })}><option value="">None</option>{Object.entries((vault && vault.items) || {}).map(([id, c]) => <option key={id} value={id}>{c.label}{c.user ? ` (${c.user})` : ""}</option>)}</select>{!vault && <p className="text-slate-500 mt-1">Set up the Vault (toolbar) to keep device passwords encrypted.</p>}</div></div>
         {err && <p role="alert" className="font-semibold text-red-400">{err}</p>}
+        {s.proto === "serial" && blocked && <button type="button" id="ncfGetConsole" onClick={() => getConsole(String(s.name || "").trim() || "Console", s.baud || 9600, setNote)} className="px-3 py-1.5 rounded text-white font-semibold bg-emerald-700 hover:bg-emerald-600 inline-flex items-center gap-1.5"><Download className="w-3.5 h-3.5" />Download console ({s.baud || 9600} baud)</button>}
         <div className="pt-3 flex justify-between gap-2" style={{ borderTop: `1px solid ${P.line}` }}>{!isNew ? <button type="button" className={btn} onClick={async () => { await del(COL.sessions, s.id, `NetConfig session ${s.name}`); onClose(null); }}><Trash2 className="w-3.5 h-3.5" />Remove</button> : <span />}
           <span className="flex gap-2"><button type="button" className={btn} onClick={() => onClose(null)}>Cancel</button>{!isNew && <button type="button" className={btn} onClick={() => save(false)}>Save</button>}<button type="submit" id="ncfSave" className={pri}>Save & Launch</button></span></div>
       </div></form></div>;

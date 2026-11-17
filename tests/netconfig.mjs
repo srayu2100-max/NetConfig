@@ -105,7 +105,7 @@ await p.keyboard.press("Escape"); await W();
 console.log("\nMock-up layout and its tools");
 const tb = await p.locator("#netConfig [data-rib]").evaluateAll(xs => xs.map(x => x.dataset.rib).join());
 if (tb.startsWith("ai,tftp,session,tools,games,sessions,split,multi,tunnel") && tb.endsWith("settings,help,x,exit")) ok("toolbar in the mock-up's order: AI Config, TFTP/FTP, Session, Tools, Games, Sessions, Split, MultiExec, Tunneling … Settings, Help, X server, Exit"); else bad("toolbar: " + tb);
-if (/\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}:\d{2}\.\d/.test(await p.locator("#ncfClock").innerText()) && /Console cable: ready/.test(await p.locator("#ncfStatus").innerText())) ok("clock in the menu line, and a status bar that says what is true (console cable ready)"); else bad("status: " + await p.locator("#ncfStatus").innerText());
+if (/^Open \d{2}:\d{2}:\d{2}$/.test(await p.locator("#ncfClock").innerText()) && /Console cable: ready/.test(await p.locator("#ncfStatus").innerText())) ok("clock in the menu line, and a status bar that says what is true (console cable ready)"); else bad("status: " + await p.locator("#ncfStatus").innerText());
 await p.fill("#ncfQuick", "netops@10.99.0.20:2222"); await p.press("#ncfQuick", "Enter"); await W(700);
 if (/ssh netops@10\.99\.0\.20 -p 2222/.test(await p.locator('[data-term="10.99.0.20"] .xterm-rows').innerText().catch(() => ""))) ok("Quick connect netops@10.99.0.20:2222 opens a tab with ssh netops@10.99.0.20 -p 2222"); else bad("quick connect");
 await p.click('[data-rib="tftp"]'); await W(); await p.fill("#ncfTftpIp", "10.99.0.5");
