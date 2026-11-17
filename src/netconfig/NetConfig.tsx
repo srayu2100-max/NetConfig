@@ -14,7 +14,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
 import { S, bump } from "../lib/live";
 import { useCol, newId, put, del, me } from "../suite/data";
-import { saveDoc } from "../pdf/store";
+import { saveDoc, saveDocAsk } from "../pdf/store";
 import * as C from "./nc";
 import { MORE_NEED, MORE_LABELS } from "./more";
 import { serialAllowed, consoleHtml, consoleName } from "./console";
@@ -91,7 +91,7 @@ export function NetConfig() {
   const shown = sessions.filter(s => !q.trim() || `${s.name} ${s.host || ""} ${s.folder || ""}`.toLowerCase().includes(q.trim().toLowerCase()));
   const tree = useMemo(() => { const t = {}; for (const s of shown) { const h = hotelName(s.hotel), f = s.folder || ""; ((t[h] = t[h] || {})[f] = t[h][f] || []).push(s); } return t; }, [shown]);
   const exportSessions = async () => { const data = JSON.stringify(sessions.map(({ id, cred, ...s }) => s), null, 1), name = `NetConfig sessions ${new Date().toISOString().slice(0, 10)}.json`;
-    try { await saveDoc(new File([data], name, { type: "application/json" }), { tool: "NetConfig" }); if (S.downloads) await S.downloads.save({ filename: name, data: new Blob([data], { type: "application/json" }) }).catch(() => {}); setNote(`${name} is saved in My Documents (passwords are never exported).`); } catch (e) { setNote((e && e.message) || "That couldn't be exported."); } };
+    try { const r = await saveDocAsk(new File([data], name, { type: "application/json" }), { tool: "NetConfig" }); if (!r) return setNote(`${name} wasn't saved.`); if (S.downloads) await S.downloads.save({ filename: name, data: new Blob([data], { type: "application/json" }) }).catch(() => {}); setNote(`${r.name} is saved in My Documents (passwords are never exported).`); } catch (e) { setNote((e && e.message) || "That couldn't be exported."); } };
   const saveCfg = (c) => { setCfg(c); try { localStorage.setItem(SET, JSON.stringify(c)); } catch (e) {} };
   const TB = [["ai", "AI Config", Sparkles, "#22D3EE", () => setModal("ai")], ["tftp", "TFTP/FTP", Server, "#FBBF24", () => setModal("tftp")], ["session", "Session", Monitor, "#60A5FA", () => setEdit({ kind: "session", v: { proto: "ssh", port: 22, baud: cfg.baud, hotel: S.adminScope ?? 0, user: "" } })],
     ["tools", "Tools", Toolbox, "#F87171", () => setModal("tools")], ["games", "Games", Gamepad2, "#34D399", () => setModal("games")], ["sessions", "Sessions", FolderTree, "#FBBF24", () => setSide(x => !x)],
@@ -275,7 +275,7 @@ function Session({ s, reg, vault, vkey, setNote, cfg }) {
   const cred = s.cred && vault && (vault.items || {})[s.cred];
   const secret = async () => { if (!cred) return null; if (!vkey) { setNote("Unlock the vault first (Vault)."); return null; } try { return await C.open(vkey, cred); } catch (e) { setNote("That password couldn't be read."); return null; } };
   const rdpFile = async () => { const txt = `full address:s:${s.host}${s.port && +s.port !== 3389 ? `:${s.port}` : ""}\r\nusername:s:${s.user || ""}\r\nprompt for credentials:i:1\r\nadministrative session:i:1\r\n`, name = `${s.name}.rdp`;
-    try { await saveDoc(new File([txt], name, { type: "application/x-rdp" }), { tool: "NetConfig" }); if (S.downloads) await S.downloads.save({ filename: name, data: new Blob([txt], { type: "application/x-rdp" }) }).catch(() => {}); setNote(`${name} is saved in My Documents; open it to connect.`); } catch (e) { setNote((e && e.message) || "The .rdp file couldn't be made."); } };
+    try { const r = await saveDocAsk(new File([txt], name, { type: "application/x-rdp" }), { tool: "NetConfig" }); if (!r) return setNote(`${name} wasn't saved.`); if (S.downloads) await S.downloads.save({ filename: name, data: new Blob([txt], { type: "application/x-rdp" }) }).catch(() => {}); setNote(`${r.name} is saved in My Documents; open it to connect.`); } catch (e) { setNote((e && e.message) || "The .rdp file couldn't be made."); } };
   const [, I, col] = PROTO[s.proto] || PROTO.ssh;
   return <div className="h-full flex flex-col mono text-xs" data-term={s.name}>
     <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 text-[11px]" style={{ background: P.panel, borderBottom: `1px solid ${P.line}` }}>
