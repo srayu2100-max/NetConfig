@@ -17,6 +17,8 @@ import { useCol, newId, put, del, me } from "../suite/data";
 import { saveDoc } from "../pdf/store";
 import * as C from "./nc";
 import { serialAllowed, consoleHtml, consoleName } from "./console";
+import { Guide } from "./Guide";
+import { MODEL_NAMES } from "./models";
 import { TerminalSquare, Usb, Server, Folder, FolderOpen, Plus, Search, X, Copy, Send, Bot, Calculator, Wrench, KeyRound, Lock, LockOpen, History, Globe, Trash2, Upload, Plug, Unplug, ListTree, HardDrive,
   Sparkles, Monitor, Toolbox, Gamepad2, FolderTree, Columns2, Network, ShieldHalf, Settings, CircleHelp, Power, Star, ChevronDown, ChevronRight, FileOutput, Cpu, House, Pencil, Download, BookOpen } from "lucide-react";
 
@@ -47,7 +49,7 @@ const clock = () => { const d = new Date(); return `${d.toLocaleDateString("en-G
 export function NetConfig() {
   const sessions = useCol(COL.sessions), devices = useCol(COL.devices), vlans = useCol(COL.vlans), prefixes = useCol(COL.prefixes), ips = useCol(COL.ips), configs = useCol(COL.configs), firmware = useCol(COL.firmware);
   const [tabs, setTabs] = useState([{ k: "home", t: "Home", I: House, c: "#60A5FA" }]), [cur, setCur] = useState("home"), [q, setQ] = useState(""), [qc, setQc] = useState(""), [shut, setShut] = useState({}), [note, setNote] = useState(""), [edit, setEdit] = useState(null);
-  const [vault, setVault] = useState(undefined), [vkey, setVkey] = useState(null), [modal, setModal] = useState(null), [side, setSide] = useState(true), [split, setSplit] = useState(null), [multi, setMulti] = useState(false), [now, setNow] = useState(clock()), [cfg, setCfg] = useState(settings);
+  const [vault, setVault] = useState(undefined), [vkey, setVkey] = useState(null), [modal, setModal] = useState(null), [aiPreset, setAiPreset] = useState(""), [side, setSide] = useState(true), [split, setSplit] = useState(null), [multi, setMulti] = useState(false), [now, setNow] = useState(clock()), [cfg, setCfg] = useState(settings);
   useEffect(() => { C.vaultLoad().then(v => setVault(v || null)).catch(() => setVault(null)); }, []);
   useEffect(() => { const t = setInterval(() => setNow(clock()), 100); return () => clearInterval(t); }, []);
   // Time open (owner, 17 Nov 2026): starts at 00:00:00 when NetConfig opens and stops when it's closed.
@@ -77,7 +79,7 @@ export function NetConfig() {
     ["split", "Split", Columns2, "#93C5FD", () => { const other = [...tabs].reverse().find(t => t.k !== cur); if (split) return setSplit(null); if (!other) return setNote("Open a second tab to split the view."); setSplit(other.k); }],
     ["multi", "MultiExec", Network, "#818CF8", () => setMulti(m => !m)], ["tunnel", "Tunneling", ShieldHalf, "#2DD4BF", () => setModal("tunnel")],
     ["devices", "Devices", HardDrive, "#A78BFA", () => openTab("devices", "Devices", HardDrive, "#A78BFA")], ["ipam", "IP plan", ListTree, "#A78BFA", () => openTab("ipam", "IP plan", ListTree, "#A78BFA")],
-    ["backups", "Backups", History, "#A78BFA", () => openTab("backups", "Backups", History, "#A78BFA")], ["builder", "Builder", Wrench, "#A78BFA", () => openTab("builder", "Config builder", Wrench, "#A78BFA")],
+    ["backups", "Backups", History, "#A78BFA", () => openTab("backups", "Backups", History, "#A78BFA")], ["builder", "Builder", Wrench, "#A78BFA", () => openTab("builder", "Config builder", Wrench, "#A78BFA")], ["guide", "Setup guide", BookOpen, "#22D3EE", () => openTab("guide", "Setup guide", BookOpen, "#22D3EE")],
     ["vault", "Vault", KeyRound, "#A78BFA", () => openTab("vault", "Vault", KeyRound, "#A78BFA")], ["settings", "Settings", Settings, "#3B82F6", () => setModal("settings")], ["help", "Help", CircleHelp, "#67E8F9", () => setModal("help")]];
   const tabView = (t) => <>
     {t.k === "home" && <Welcome sessions={sessions} devices={devices} configs={configs} vault={vault} cfg={cfg} />}
@@ -87,6 +89,8 @@ export function NetConfig() {
     {t.k === "ipam" && <Ipam vlans={vlans} prefixes={prefixes} ips={ips} setEdit={setEdit} />}
     {t.k === "backups" && <Backups devices={devices} configs={configs} setNote={setNote} />}
     {t.k === "builder" && <Builder vlans={vlans} prefixes={prefixes} sendTo={sendTo} setNote={setNote} />}
+    {t.k === "guide" && <Guide vlans={vlans} prefixes={prefixes} sendTo={sendTo} setNote={setNote} onConsole={(name, baud) => setEdit({ kind: "session", v: { proto: "serial", baud, name, hotel: S.adminScope ?? 0, port: null } })}
+      onAsk={(m) => { setAiPreset(m); setModal("ai"); }} onDownloadConsole={(name, baud) => getConsole(name, baud, setNote)} />}
     {t.k === "subnet" && <Tools />}
     {t.k === "vault" && <Vault vault={vault} setVault={setVault} vkey={vkey} setVkey={setVkey} setNote={setNote} />}</>;
   const rowBtn = "w-full flex items-center gap-2 px-2 py-1 rounded text-left hover:bg-slate-700";
@@ -161,7 +165,7 @@ export function NetConfig() {
       <div className="flex items-center gap-4"><span className={serialAllowed() ? "text-emerald-400" : "text-amber-400"}>Console cable: {serialAllowed() ? "ready" : "serial" in navigator ? "use Download console (claude.ai blocks the port here)" : "use Chrome or Edge on a computer"}</span>
         <span className="text-amber-400">TFTP: {cfg.tftp ? `your server ${cfg.tftp}` : "set your server in TFTP/FTP"}</span><span>{live().length} console{live().length === 1 ? "" : "s"} connected</span><span>Vault: {vault === undefined ? "…" : !vault ? "not set up" : vkey ? "unlocked" : "locked"}</span><span>{sessions.length} sessions · {devices.length} devices · {me()}</span></div>
     </footer>
-    {modal === "ai" && <Modal title="AI NetConfig Assistant & Switch/Router Config Generator (Claude)" I={Sparkles} c="#22D3EE" wide onClose={() => setModal(null)}><Ai sendTo={sendTo} setNote={setNote} /></Modal>}
+    {modal === "ai" && <Modal title="AI NetConfig Assistant & Switch/Router Config Generator (Claude)" I={Sparkles} c="#22D3EE" wide onClose={() => { setModal(null); setAiPreset(""); }}><Ai key={aiPreset} preset={aiPreset} sendTo={sendTo} setNote={setNote} /></Modal>}
     {modal === "tftp" && <Modal title="TFTP/FTP Firmware Library for Switch Upgrades" I={Server} c="#FBBF24" wide onClose={() => setModal(null)}><Tftp firmware={firmware} cfg={cfg} saveCfg={saveCfg} setNote={setNote} sendTo={sendTo} /></Modal>}
     {modal === "tools" && <Modal title="NetConfig Network Toolbox" I={Toolbox} c="#F87171" onClose={() => setModal(null)}><Toolbox2 start="ping" sendTo={sendTo} live={live} openTab={(k, t) => { setModal(null); openTab(k, t, Calculator, "#F87171"); }} /></Modal>}
     {modal === "tunnel" && <Modal title="NetConfig Network Toolbox" I={Toolbox} c="#F87171" onClose={() => setModal(null)}><Toolbox2 start="tunnel" sendTo={sendTo} live={live} openTab={(k, t) => { setModal(null); openTab(k, t, Calculator, "#F87171"); }} /></Modal>}
@@ -279,7 +283,7 @@ function Tftp({ firmware, cfg, saveCfg, setNote, sendTo }) {
             {firmware.map(f => <tr key={f.id}><td className="text-blue-400">{f.name}</td><td>{fmt(f.size)}</td><td>{f.model}</td><td className="whitespace-nowrap"><button type="button" className="text-cyan-400 hover:underline" onClick={() => { setFile(f.name); setOut(C.generate(vendor, "upgrade", { tftp: cfg.tftp || "10.99.0.5", file: f.name })); }}>Use</button> · <button type="button" className="text-slate-400 hover:text-red-400" onClick={() => del(COL.firmware, f.id, `NetConfig firmware ${f.name}`)}>Remove</button></td></tr>)}</tbody></table></div></div>
     </div>
     <div className="rounded p-4 space-y-2 border border-slate-700" style={{ background: P.bg }}><h4 className="font-bold text-slate-200">Switch Upgrade Command Generator</h4>
-      <div className="flex gap-2"><select id="ncfUpVendor" className="nc2-in rounded px-3 py-1 mono flex-1" value={vendor} onChange={(e) => setVendor(e.target.value)}>{Object.entries(C.VENDORS).filter(([k]) => k !== "unifi").map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+      <div className="flex gap-2"><select id="ncfUpVendor" className="nc2-in rounded px-3 py-1 mono flex-1" value={vendor} onChange={(e) => setVendor(e.target.value)}>{Object.entries(C.VENDORS).filter(([k]) => !C.APP_VENDORS.includes(k)).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
         <button type="button" id="ncfUpGo" onClick={gen} className="px-4 py-1 rounded text-white font-medium bg-emerald-600 hover:bg-emerald-500">Generate Upgrade Script</button></div>
       <pre id="ncfUpOut" className="rounded p-3 mono text-[11px] text-emerald-400 h-28 overflow-y-auto border border-slate-700" style={{ background: P.bg }}>{out}</pre>
       <div className="flex justify-end gap-2"><button type="button" className={btn} onClick={() => { navigator.clipboard && navigator.clipboard.writeText(out); setNote("The upgrade script is copied."); }}><Copy className="w-3.5 h-3.5" />Copy CLI</button><button type="button" className={pri} onClick={() => sendTo(out.split("\n").filter(l => !/^[!#]/.test(l.trim())).join("\n"))}><TerminalSquare className="w-3.5 h-3.5" />Send to Console</button></div></div>
@@ -463,13 +467,13 @@ function Backups({ devices, configs, setNote }) {
 
 // ---------- config builder ----------
 function Builder({ vlans, prefixes, sendTo, setNote }) {
-  const [o, setO] = useState({ vendor: "ios", task: "vlans", hotel: String(S.adminScope ?? 0), vlan: "", port: "", native: 1, allowed: "", network: "", gateway: "", dns: "8.8.8.8", tftp: "", file: "", hostname: "", user: "" });
+  const [o, setO] = useState({ vendor: "ios", task: "vlans", mgmtVlan: "99", mgmtIp: "10.99.0.11/24", mgmtGw: "", hotel: String(S.adminScope ?? 0), vlan: "", port: "", native: 1, allowed: "", network: "", gateway: "", dns: "8.8.8.8", tftp: "", file: "", hostname: "", user: "" });
   const V = vlans.filter(v => String(v.hotel) === o.hotel).sort((a, b) => a.vid - b.vid).map(v => ({ id: v.vid, name: v.name }));
   const pf = prefixes.find(p => String(p.hotel) === o.hotel && String(p.vlan) === String(o.vlan || (V[0] || {}).id));
   const out = C.generate(o.vendor, o.task, { ...o, vlans: V.length ? V : [{ id: 10, name: "Staff" }, { id: 20, name: "Guest" }], allowed: String(o.allowed).split(/[ ,]+/).map(Number).filter(Boolean), gateway: o.gateway || (pf ? `${pf.gateway}/${pf.cidr.split("/")[1]}` : ""), network: o.network || (pf ? pf.cidr : ""), router: pf && pf.gateway });
   const f = (k, label, ph = "") => <label className="block space-y-1"><span>{label}</span><input aria-label={label} className={inp} value={o[k]} placeholder={ph} onChange={(e) => setO({ ...o, [k]: e.target.value })} /></label>;
-  const need = { vlans: [], trunk: ["port", "allowed", "native"], access: ["port", "vlan"], svi: ["vlan", "gateway"], dhcp: ["vlan", "network", "dns"], upgrade: ["tftp", "file"], harden: ["hostname", "user"] }[o.task];
-  const LBL = { port: ["Port", "Gi1/0/1, 1/1/1, ether2…"], allowed: ["Allowed VLANs", "empty: every VLAN of the hotel"], native: ["Native VLAN", "1"], vlan: ["VLAN", ""], gateway: ["Gateway address/prefix", "10.10.0.1/24"], network: ["Pool network", "10.10.0.0/24"], dns: ["DNS server", "8.8.8.8"], tftp: ["TFTP server", "10.99.0.5"], file: ["Firmware file", "image.bin"], hostname: ["Hostname", "SW1"], user: ["Admin user", "netadmin"] };
+  const need = { vlans: [], trunk: ["port", "allowed", "native"], access: ["port", "vlan"], svi: ["vlan", "gateway"], dhcp: ["vlan", "network", "dns"], upgrade: ["tftp", "file"], harden: ["hostname", "user"], mgmt: ["mgmtVlan", "mgmtIp", "mgmtGw"], save: [] }[o.task];
+  const LBL = { port: ["Port", "Gi1/0/1, 1/1/1, ether2…"], allowed: ["Allowed VLANs", "empty: every VLAN of the hotel"], native: ["Native VLAN", "1"], vlan: ["VLAN", ""], gateway: ["Gateway address/prefix", "10.10.0.1/24"], network: ["Pool network", "10.10.0.0/24"], dns: ["DNS server", "8.8.8.8"], tftp: ["TFTP server", "10.99.0.5"], file: ["Firmware file", "image.bin"], hostname: ["Hostname", "SW1"], user: ["Admin user", "netadmin"], mgmtVlan: ["Management VLAN", "99"], mgmtIp: ["Management address/prefix", "10.99.0.11/24"], mgmtGw: ["Gateway", "first address if empty"] };
   return <div className="p-4 grid gap-4 lg:grid-cols-[18rem_1fr]" id="ncfBuilder">
     <div className="space-y-2 text-xs"><h2 className="font-bold text-sm">Config builder</h2>
       <label className="block space-y-1"><span>Vendor</span><select id="ncfVendor" className={inp} value={o.vendor} onChange={(e) => setO({ ...o, vendor: e.target.value })}>{Object.entries(C.VENDORS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
@@ -486,8 +490,8 @@ function Builder({ vlans, prefixes, sendTo, setNote }) {
 }
 
 // ---------- AI assistant (Claude) ----------
-function Ai({ sendTo, setNote }) {
-  const [o, setO] = useState({ vendor: "Cisco Catalyst 9300", task: "Initial setup and VLAN trunking", extra: "", out: "", busy: false });
+function Ai({ sendTo, setNote, preset = "" }) {
+  const [o, setO] = useState({ vendor: preset || "Cisco Catalyst 9300", task: "Initial setup and VLAN trunking", extra: "", out: "", busy: false });
   const go = async () => { if (!S.sample) return setNote("AI isn't available in this view. Open Talio inside claude.ai to use it.");
     setO(x => ({ ...x, busy: true, out: "" }));
     try { const r = await S.sample(`You are a senior network engineer for a hotel group in Laos. Device: ${o.vendor}. Task: ${o.task}. ${o.extra ? `Requirements: ${o.extra}.` : ""}\nGive: 1) a short step-by-step guide, 2) the complete CLI in one code block, 3) the commands to verify it. Use the vendor's current CLI syntax, keep management on its own VLAN, and say what to check before applying it in production.`, { modelTier: "default", cache: false, onText: ({ text }) => setO(x => ({ ...x, out: text })) });
@@ -496,7 +500,7 @@ function Ai({ sendTo, setNote }) {
   const code = (o.out.match(/```[a-z]*\n([\s\S]*?)```/) || [])[1] || "";
   return <div className="p-4 grid gap-4 lg:grid-cols-[18rem_1fr]" id="ncfAi">
     <div className="space-y-2 text-xs"><h2 className="font-bold text-sm">AI assistant</h2>
-      <label className="block space-y-1"><span>Switch, router or firewall</span><input list="ncfModels" className={inp} value={o.vendor} onChange={(e) => setO({ ...o, vendor: e.target.value })} /><datalist id="ncfModels">{["Cisco Catalyst 9300", "Cisco Catalyst 2960-X", "Cisco ISR 1100", "Aruba CX 6300", "Aruba Instant On 1930", "HPE 2930F", "MikroTik CRS326", "MikroTik hEX S", "FortiGate 60F", "FortiSwitch 124F", "Juniper EX2300", "Ubiquiti UniFi USW-Pro-24", "TP-Link Omada SG3428", "Huawei S5735"].map(m => <option key={m} value={m} />)}</datalist></label>
+      <label className="block space-y-1"><span>Switch, router or firewall</span><input list="ncfModels" className={inp} value={o.vendor} onChange={(e) => setO({ ...o, vendor: e.target.value })} /><datalist id="ncfModels">{MODEL_NAMES.map(m => <option key={m} value={m} />)}</datalist></label>
       <label className="block space-y-1"><span>Task</span><input list="ncfAiTasks" className={inp} value={o.task} onChange={(e) => setO({ ...o, task: e.target.value })} /><datalist id="ncfAiTasks">{["Initial setup and VLAN trunking", "Access ports with spanning tree protection", "Inter-VLAN routing and default gateway", "DHCP pools for staff and guest", "Guest Wi-Fi isolated from POS and PMS (PCI)", "Firmware upgrade from a TFTP server", "OSPF between core and firewall", "Access lists for the management VLAN", "IPTV multicast (IGMP snooping and querier)", "Syslog and NTP to the management server"].map(m => <option key={m} value={m} />)}</datalist></label>
       <label className="block space-y-1"><span>Anything else</span><textarea className="nc2-in w-full h-24 rounded-md p-2 text-xs" value={o.extra} onChange={(e) => setO({ ...o, extra: e.target.value.slice(0, 1500) })} placeholder="VLAN numbers, port ranges, addresses…" /></label>
       <button type="button" id="ncfAiGo" className={btn} disabled={o.busy} onClick={go} style={{ background: "#4F6BF5", color: "#fff", borderColor: "#4F6BF5" }}><Bot className="w-4 h-4" />{o.busy ? "Working…" : "Ask Claude"}</button></div>

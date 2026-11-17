@@ -1,0 +1,102 @@
+// @ts-nocheck
+// NetConfig model catalogue (owner, 17 Nov 2026): the switches, routers, firewalls and gateways hotels buy, by vendor,
+// with how each is configured (its command family, or its app), the console port and speed, and the first login.
+// Model families as published by each vendor in 2025-2026; "new" marks lines announced in 2025-2026. Check the
+// exact model on the label: some features differ between models of one family.
+// cli: the command family the config builder writes for (see nc.ts VENDORS); null = no builder yet, ask Claude.
+
+export const LOGIN = {
+  iosxe: "No default password: on first boot it offers the setup dialog. Answer no, then type enable and set an enable secret (step Harden).",
+  cbs: "cisco / cisco on first login; it makes you choose a new user and password.",
+  cx: "admin with no password; it asks you to set one at the first login.",
+  aoss: "manager with no password (press Enter). Set one straight away.",
+  comware: "On first console login it asks you to set a password (older software: admin with no password).",
+  huawei: "On first console login it asks you to set a password (older software: admin / admin@huawei.com).",
+  junos: "root with no password. Set one (step Harden) before the first commit.",
+  fortios: "admin with an empty password; it asks for a new one at once.",
+  mikrotik: "admin; the password is on the sticker (older models: empty).",
+  app: "No console setup: the device is adopted in the vendor's app, which sets the password.",
+  dellos6: "No default: the first boot runs the setup wizard that makes the admin user.",
+  label: "See the quick start guide or the label on the device.",
+};
+
+// [vendor, family, models, type, cli, console, baud, login, note, isNew]
+const ROWS = [
+  // ---- Cisco (switches) ----
+  ["Cisco", "Catalyst 9350 Smart Switch", "C9350 24- and 48-port PoE models", "Access switch", "ios", "RJ45 or USB-C", 9600, "iosxe", "Cisco's 2025 \"smart switch\" for campus access (IOS-XE).", true],
+  ["Cisco", "Catalyst 9610 Smart Switch", "C9610 (modular chassis)", "Core switch", "ios", "RJ45 or USB-C", 9600, "iosxe", "2025 modular core for large campuses.", true],
+  ["Cisco", "Catalyst 9200 / 9200L / 9200CX", "C9200-24P, C9200-48P, C9200L-24P-4G, C9200L-48P-4X, C9200CX-12P-2X2G", "Access switch", "ios", "RJ45 or USB mini-B", 9600, "iosxe", "Branch and hotel floor switches.", false],
+  ["Cisco", "Catalyst 9300 / 9300L / 9300X", "C9300-24P, C9300-48P, C9300-48UXM, C9300L-48P-4X, C9300X-48HX", "Access switch", "ios", "RJ45 or USB mini-B", 9600, "iosxe", "Stackable campus access; the usual hotel IDF switch.", false],
+  ["Cisco", "Catalyst 9400", "C9404R, C9407R, C9410R", "Core switch", "ios", "RJ45 or USB", 9600, "iosxe", "Modular chassis, high-density PoE.", false],
+  ["Cisco", "Catalyst 9500", "C9500-24Y4C, C9500-48Y4C, C9500-32C", "Core switch", "ios", "RJ45 or USB", 9600, "iosxe", "Fixed core and distribution.", false],
+  ["Cisco", "Catalyst 9600", "C9606R", "Core switch", "ios", "RJ45 or USB", 9600, "iosxe", "Modular campus core.", false],
+  ["Cisco", "Catalyst 1300", "C1300-8FP-2G, C1300-24P-4X, C1300-48P-4X, C1300-24MGP-4X", "Access switch", "cbs", "USB-C or RJ45", 115200, "cbs", "Small-business managed switch with CLI (replaces CBS350). Older units: 9600.", false],
+  ["Cisco", "Catalyst 1200", "C1200-8P-E-2G, C1200-24P-4G, C1200-48P-4G", "Access switch", "web", "none", null, "cbs", "Small-business switch managed from its web page (replaces CBS250).", false],
+  ["Cisco", "Catalyst 1000", "C1000-24P-4G-L, C1000-48P-4G-L, C1000-24FP-4X-L", "Access switch", "ios", "RJ45 or USB mini-B", 9600, "iosxe", "Fixed switch running IOS (classic). End-of-sale announced; still widely installed.", false],
+  ["Cisco", "Catalyst 2960-X / 2960-L / 2960-Plus", "WS-C2960X-24PS-L, WS-C2960X-48FPD-L, WS-C2960L-24PS", "Access switch", "ios", "RJ45 or USB mini-B", 9600, "iosxe", "End of sale: replace with Catalyst 9200 or 1000. Same IOS commands.", false],
+  ["Cisco", "Catalyst 3650 / 3850", "WS-C3650-48PD, WS-C3850-24P", "Access switch", "ios", "RJ45 or USB mini-B", 9600, "iosxe", "End of sale: replace with Catalyst 9300.", false],
+  ["Cisco", "Business 350 / 250 / 220 / 110", "CBS350-24P-4G, CBS350-48P-4X, CBS250-24P-4G, CBS220-24P-4G, CBS110-24", "Access switch", "cbs", "USB-C or RJ45", 115200, "cbs", "End of sale (replaced by Catalyst 1200/1300). CBS350 has CLI; 250/220 web; 110 unmanaged.", false],
+  ["Cisco", "Meraki MS130 / MS150 / MS390 / MS355", "MS130-24P, MS130-48P, MS150-24P-4X, MS150-48FP-4G, MS390-48UX", "Access switch", "meraki", "none", null, "app", "Managed in the Meraki dashboard (cloud).", false],
+  ["Cisco", "Nexus 9300 / 9300 Smart Switch", "Nexus 93180YC-FX3, 9348GC-FXP, N9300 Smart Switch (2025)", "Data centre switch", null, "RJ45", 9600, "label", "NX-OS for data centres: ask Claude for its commands.", false],
+  // ---- Cisco (routers, firewalls, wireless) ----
+  ["Cisco", "Secure Router 8100 / 8200 / 8300 / 8400 / 8500", "Secure Router 8100, 8200, 8300, 8400, 8500; Catalyst C8200-1N-4T, C8300-1N1S-4T2X", "Router", "ios", "RJ45 or USB-C", 9600, "iosxe", "Cisco's 2025 branch routers with built-in firewall (IOS-XE). Earlier: Catalyst 8200/8300 Edge.", true],
+  ["Cisco", "ISR 1000 / ISR 4000", "C1111-8P, C1121-8P, ISR4331, ISR4351", "Router", "ios", "RJ45 or USB mini-B", 9600, "iosxe", "Branch routers (IOS-XE). ISR 4000: end of sale, replaced by Catalyst 8000 / Secure Router.", false],
+  ["Cisco", "Secure Firewall 200 / 1200 / 3100 / 4200", "Secure Firewall 200 Series, 1210CE, 1220CX, 3105, 4215", "Firewall", null, "RJ45 or USB-C", 9600, "label", "Firewall Threat Defense, set up in Firewall Manager (FMC/cdFMC): ask Claude for the steps. 200 Series announced 2025.", true],
+  ["Cisco", "Meraki MX / Z", "MX67, MX68, MX75, MX85, MX95, MX105, Z4", "Firewall", "meraki", "none", null, "app", "Security appliance managed in the Meraki dashboard.", false],
+  ["Cisco", "Catalyst 9800 Wireless Controller", "C9800-L, C9800-40, C9800-CL", "Wi-Fi controller", "ios", "RJ45 or USB", 9600, "iosxe", "IOS-XE wireless controller for Catalyst / Wi-Fi 7 access points.", false],
+  // ---- HPE (Aruba Networking, Instant On, legacy ProCurve and Comware, Juniper) ----
+  ["HPE", "Aruba CX 6300M (2025 models) / 6300F / 6300M", "6300M 48SR5 CL6 (JL659A), 6300M 48G CL4 (JL661A), 6300F 24G CL4 (JL665A), 6300M compact models (2025)", "Access switch", "aruba", "USB-C or RJ45", 115200, "cx", "Stackable campus access (VSF); four compact 6300M models added in 2025.", true],
+  ["HPE", "Aruba CX 6200F / 6200M", "6200F 24G CL4 (JL724A), 6200F 48G CL4 (JL727A), 6200M 24G CL4", "Access switch", "aruba", "USB-C or RJ45", 115200, "cx", "Small and mid-size access, PoE.", false],
+  ["HPE", "Aruba CX 6100 / 6000", "6100 24G CL4 (JL678A), 6100 48G CL4 (JL676A), 6000 24G CL4, 6000 48G CL4", "Access switch", "aruba", "USB-C or RJ45", 115200, "cx", "Entry access switches, not stackable.", false],
+  ["HPE", "Aruba CX 6400", "6405, 6410", "Core switch", "aruba", "USB-C or RJ45", 115200, "cx", "Modular chassis, access or core.", false],
+  ["HPE", "Aruba CX 8100 / 8325 / 8360", "8100 40XF8C, 8325-32C, 8360-32Y4C", "Core switch", "aruba", "USB-C or RJ45", 115200, "cx", "Aggregation, core and data-centre leaf (VSX pairs).", false],
+  ["HPE", "Aruba CX 10040 / 10000 / 9300", "CX 10040 (2025), CX 10000-48Y6C, CX 9300-32D", "Data centre switch", "aruba", "USB-C or RJ45", 115200, "cx", "Data-centre switches; the CX 10040 (2025) has a built-in DPU for security services.", true],
+  ["HPE", "Aruba Instant On 1960 / 1930 / 1830", "1960 24G 2XGT 2SFP+, 1930 24G CL4 (JL684A), 1830 24G CL4", "Access switch", "instanton", "none", null, "app", "Small-business switches managed in the Instant On app or their web page.", false],
+  ["HPE", "Aruba 2930F / 2930M / 2540 / 2530 (AOS-S)", "2930F 24G PoE+ 4SFP+ (JL255A), 2930M 48G PoE+, 2540 24G PoE+ 4SFP+, 2530 48G PoE+ (J9772A)", "Access switch", "aoss", "RJ45 or USB micro-B", 9600, "aoss", "The ProCurve family: still in many hotels. End of sale for most; CX 6100/6200 replace them.", false],
+  ["HPE", "Aruba 3810M / 5400R (AOS-S)", "3810M 16SFP+, 5406R zl2, 5412R zl2", "Core switch", "aoss", "RJ45 or USB micro-B", 9600, "aoss", "Older AOS-S core switches; CX 6400 / 8100 replace them.", false],
+  ["HPE", "OfficeConnect 1820 / 1920S / 1950", "1820 24G, 1920S 24G PoE+, 1950 24G PoE+", "Access switch", "comware", "RJ45 (1950 only)", 9600, "comware", "1820 and 1920S are web-managed only; the 1950 also has the Comware command line.", false],
+  ["HPE", "FlexNetwork 5130 / 5140 / 5510 / 5710 (Comware)", "5130 24G PoE+ 4SFP+ EI, 5140 48G PoE+, 5510 48G PoE+", "Access switch", "comware", "RJ45 or USB mini-B", 9600, "comware", "Comware switches (the same commands as H3C).", false],
+  ["HPE", "Juniper EX4100 / EX4400 / EX2300 / EX3400", "EX4100-48MP, EX4100-F-24P, EX4400-48MP, EX2300-24P, EX3400-48P", "Access switch", "junos", "RJ45 or USB", 9600, "junos", "Juniper Networking is part of HPE since July 2025; Junos commands, or Mist cloud.", false],
+  ["HPE", "Juniper SRX300 / SRX1500 / SRX2300", "SRX300, SRX320, SRX345, SRX380, SRX1600, SRX2300", "Firewall", "junos", "RJ45 or USB", 9600, "junos", "Branch and campus firewalls (Junos).", false],
+  ["HPE", "Aruba EdgeConnect / 9000 gateways", "9004, 9012, 9106, 9240", "Gateway", null, "USB-C", 9600, "label", "SD-WAN and campus gateways, set up in HPE Aruba Networking Central: ask Claude for the steps.", false],
+  // ---- other popular vendors ----
+  ["Fortinet", "FortiGate 40F / 60F / 70G / 90G / 100F / 120G / 200G", "FG-40F, FG-60F, FG-70G, FG-90G, FG-100F, FG-120G, FG-200G", "Firewall", "fortios", "RJ45 or USB-C", 9600, "fortios", "Hotel firewall and router (FortiOS). The G models are the current line.", false],
+  ["Fortinet", "FortiSwitch 100 / 200 / 400 series", "FS-108F-FPOE, FS-124F-POE, FS-148F-FPOE, FS-224E-POE, FS-448E-FPOE", "Access switch", "fortios", "RJ45", 9600, "fortios", "Usually managed from the FortiGate (FortiLink): WiFi & Switch Controller.", false],
+  ["MikroTik", "CRS3xx / CRS5xx switches", "CRS326-24G-2S+, CRS328-24P-4S+, CRS354-48P-4S+2Q+, CRS510-8XS-2XQ, CRS518-16XS-2XQ", "Access switch", "mikrotik", "RJ45 or USB-C", 115200, "mikrotik", "RouterOS 7. Some models boot SwOS instead: choose RouterOS.", false],
+  ["MikroTik", "Routers hEX / RB5009 / CCR2004 / CCR2116 / CCR2216", "hEX S, RB5009UPr+S+IN, CCR2004-16G-2S+, CCR2116-12G-4S+, CCR2216-1G-12XS-2XQ", "Router", "mikrotik", "RJ45 or USB-C", 115200, "mikrotik", "RouterOS 7 routers, often the hotel Internet edge.", false],
+  ["Ubiquiti", "UniFi switches (Lite, Standard, Pro, Pro Max, Enterprise)", "USW-Lite-16-PoE, USW-24-PoE, USW-Pro-24-PoE, USW-Pro-Max-48-PoE, USW-Enterprise-24-PoE", "Access switch", "unifi", "none", null, "app", "Managed in the UniFi Network application.", false],
+  ["Ubiquiti", "UniFi gateways", "UCG-Ultra, UCG-Max, UCG-Fiber, UDM-Pro, UDM-SE, UDM-Pro-Max, UXG-Enterprise", "Gateway", "unifi", "none", null, "app", "Router and firewall for a UniFi site.", false],
+  ["TP-Link", "Omada switches", "SG2210MP, SG2428P, SG3428MP, SX3832MPP, SG3452XP", "Access switch", "omada", "RJ45 (SG3xxx)", 38400, "app", "Usually managed from the Omada controller; the SG3xxx also has a command line.", false],
+  ["TP-Link", "Omada gateways", "ER605, ER707-M2, ER7206, ER8411", "Gateway", "omada", "none", null, "app", "Router and firewall for an Omada site.", false],
+  ["Huawei", "CloudEngine S5735 / S5731 / S6730 / S1730S", "S5735-L24P4S-A, S5735-S48P4X, S5731-S24P4X, S6730-H24X6C, S1730S-L24P-A", "Access switch", "huawei", "RJ45 or USB", 9600, "huawei", "VRP command line.", false],
+  ["Huawei", "NetEngine AR / eKit routers, HiSecEngine USG firewalls", "AR6120, AR6140, AR720, USG6510F, USG6525F", "Router", "huawei", "RJ45 or USB", 9600, "huawei", "VRP command line (the firewall rules differ: ask Claude).", false],
+  ["H3C", "S5130 / S5560 / S6520 switches", "S5130S-28P-EI, S5130S-52P-PWR-EI, S5560X-30F-EI", "Access switch", "comware", "RJ45", 9600, "comware", "Comware command line (the same as HPE FlexNetwork).", false],
+  ["Ruijie", "RG-S2910 / RG-S5310 / Reyee RG-NBS", "RG-S2910-24GT4XS-E, RG-S5310-48GT4XS, RG-NBS3200-24GT4XS-P", "Access switch", null, "RJ45", 9600, "label", "Cisco-like command line (RGOS); Reyee models in the Ruijie Cloud app. Ask Claude.", false],
+  ["Juniper", "Mist-managed EX", "EX4100-24MP, EX4400-24MP", "Access switch", "junos", "RJ45 or USB", 9600, "junos", "Listed under HPE as well.", false],
+  ["Dell", "PowerSwitch N1100 / N2200 / N3200 (OS6)", "N1124P-ON, N1148P-ON, N2224PX-ON, N3248PXE-ON", "Access switch", null, "RJ45 or USB micro-B", 115200, "dellos6", "Dell OS6, close to Cisco commands: ask Claude.", false],
+  ["Netgear", "M4250 / M4300 / M4350 (AV Line)", "GSM4248UX, GSM4328PA, XSM4348S", "Access switch", null, "RJ45 or USB-C", 115200, "label", "Common for IPTV and AV; web page or Cisco-like CLI. Ask Claude.", false],
+  ["Extreme", "5320 / 5420 / 5520 (Switch Engine)", "5320-24P-8XE, 5420F-48P-4XE, 5520-48W", "Access switch", null, "RJ45 or USB", 115200, "label", "Switch Engine (EXOS) or Fabric Engine; ExtremeCloud IQ. Ask Claude.", false],
+  ["Palo Alto Networks", "PA-400 / PA-1400 / PA-3400", "PA-410, PA-440, PA-460, PA-1410, PA-3410", "Firewall", null, "RJ45 or USB-C", 9600, "label", "PAN-OS; set up in the web page or Panorama. Ask Claude.", false],
+  ["Sophos", "XGS firewalls", "XGS 88, XGS 108, XGS 2100, XGS 3100", "Firewall", null, "RJ45 or USB", 38400, "label", "Sophos Firewall, set up in its web page or Sophos Central. Ask Claude.", false],
+];
+export const MODELS = ROWS.map(([vendor, family, models, type, cli, port, baud, login, note, isNew], i) => ({ id: `m${i}`, vendor, family, models, type, cli, port, baud, login: LOGIN[login] || login, note, isNew, name: `${vendor} ${family}` }));
+export const VENDOR_NAMES = [...new Set(MODELS.map(m => m.vendor))];
+// The names the AI assistant offers.
+export const MODEL_NAMES = MODELS.flatMap(m => [m.name, ...String(m.models).split(/,\s*/).slice(0, 2).map(x => `${m.vendor} ${x.replace(/\s*\(.*\)$/, "")}`)]);
+
+// Words a beginner meets, in plain language.
+export const GLOSSARY = [
+  ["Console cable", "The blue (RJ45 to USB) or USB cable that plugs into the CONSOLE port. It works even when the switch has no address yet, so it is how a new switch is set up."],
+  ["Baud rate", "The speed of the console cable. Both ends must match: most switches use 9600; Aruba CX, MikroTik, Dell and some small-business switches use 115200."],
+  ["VLAN", "A separate network on the same switches, by number (10 Staff, 20 Guest, 30 IPTV…). Devices in different VLANs can't see each other unless a router or firewall lets them."],
+  ["Access port", "A port for one device (a PC, a phone, a printer, an access point without VLANs). It belongs to one VLAN and the device doesn't know about VLANs."],
+  ["Trunk port (uplink)", "A port between switches, or to the router or firewall. It carries many VLANs at once; each frame has a tag with its VLAN number."],
+  ["Native VLAN", "The one VLAN a trunk carries without a tag. Both ends of the trunk must use the same one."],
+  ["Management IP", "The switch's own address, in a management VLAN, so you can reach it by SSH or the web page instead of the console cable."],
+  ["Default gateway", "The router or firewall address the switch sends to for anything outside its own network."],
+  ["SVI / VLAN interface", "An address on a VLAN inside a switch that routes: it becomes that VLAN's gateway."],
+  ["DHCP", "Hands out addresses to devices automatically. Usually the firewall does it; a core switch can too."],
+  ["PoE", "Power over the network cable, for phones, access points and cameras. Check the switch's PoE budget (watts) against what you plug in."],
+  ["Spanning tree", "Stops loops when switches are cabled in a circle. Edge (portfast) on device ports, and BPDU guard to shut a port if someone plugs a switch into it."],
+  ["Save the config", "Most switches lose changes when they restart unless you save (write memory, copy run start, save). Junos needs commit; RouterOS and FortiOS save as you go."],
+];
