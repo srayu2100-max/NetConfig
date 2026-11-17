@@ -11,7 +11,7 @@ p.on("pageerror", e => bad("pageerror: " + e.message));
 await p.goto("file://" + path.join(ROOT, "bundle.html")); await p.waitForTimeout(2500);
 const W = (ms = 300) => p.waitForTimeout(ms);
 await p.evaluate(() => window.__enterSystem("secureoffice")); await W();
-await p.click('#secureOffice [data-open="NetCraft"]'); await W(700);
+await p.click('#secureOffice [data-open="NetCraft"]'); await W(700); await p.locator("#ncGalleryClose").click({ timeout: 3000 }).catch(() => {});
 await p.fill("#ncName", "Lobby net"); await W(100);
 // Save one to a Workspace library, one to My Documents.
 await p.click("#ncSave"); await W(1200);

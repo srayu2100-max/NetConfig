@@ -10,7 +10,7 @@ await p.addInitScript(`window.__SEED=${JSON.stringify(SEED)};window.__EDIT=true;
 p.on("pageerror", e => bad("pageerror: " + e.message));
 await p.goto("file://" + path.join(ROOT, "bundle.html")); await p.waitForTimeout(2500);
 const W = (ms = 300) => p.waitForTimeout(ms), view = async () => (await p.locator("#ncViewRacks").getAttribute("aria-selected")) === "true" ? "racks" : "net";
-await p.evaluate(() => window.__enterSystem("secureoffice")); await W(); await p.click('#secureOffice [data-open="NetCraft"]'); await W(700);
+await p.evaluate(() => window.__enterSystem("secureoffice")); await W(); await p.click('#secureOffice [data-open="NetCraft"]'); await W(700); await p.locator("#ncGalleryClose").click({ timeout: 3000 }).catch(() => {});
 await p.click("#ncNew"); await W(300);
 if (/What do you want to create\?/.test(await p.locator("#ncNewAsk").innerText()) && await p.locator('[data-new="net"]').count() && await p.locator('[data-new="racks"]').count()) ok("New asks: Network diagram or Rack diagram"); else bad("ask");
 await p.click('[data-new="racks"]'); await W(300);

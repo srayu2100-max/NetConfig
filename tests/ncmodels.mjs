@@ -11,7 +11,7 @@ p.on("pageerror", e => bad("pageerror: " + e.message));
 await p.goto("file://" + path.join(ROOT, "bundle.html")); await p.waitForTimeout(2500);
 const W = (ms = 300) => p.waitForTimeout(ms);
 await p.evaluate(() => window.__enterSystem("secureoffice")); await W();
-await p.click('#secureOffice [data-open="NetCraft"]'); await W(700);
+await p.click('#secureOffice [data-open="NetCraft"]'); await W(700); await p.locator("#ncGalleryClose").click({ timeout: 3000 }).catch(() => {});
 const vendors = await p.locator("#ncModelVendor option").allInnerTexts(), all = await p.locator("#ncModel option").count();
 if (vendors.includes("Cisco") && vendors.includes("HPE") && vendors.length >= 14 && all > 200) ok(`the model list has ${all - 1} models from ${vendors.length - 1} vendors`); else bad("lists " + vendors.length + " " + all);
 const add = async (vendor, label) => { await p.selectOption("#ncModelVendor", vendor); await W(100); const v = await p.locator("#ncModel option").evaluateAll((xs, l) => (xs.find(x => x.textContent === l) || {}).value, label); await p.selectOption("#ncModel", v); await W(100); await p.click("#ncAddModelGo"); await W(400); };
@@ -45,7 +45,7 @@ await p.fill("#ncModelFind", "C9300-24P"); await p.press("#ncModelFind", "Enter"
 await p.click("#ncSetupGuide"); await W(800);
 if (await p.locator("#ncfGuide").count() && /Cisco Catalyst 9300/.test(await p.locator("#ncfGuideModel h3").innerText()) && (await p.locator('#ncfGuideForm [aria-label="Switch name"]').inputValue()) === "C9300-24P") ok("How to set up this C9300-24P opens NetConfig's Setup guide on that model, with its name filled in"); else bad("guide link");
 // Racks: equipment by model
-await p.evaluate(() => window.__enterSystem("secureoffice")); await W(300); await p.click('#secureOffice [data-open="NetCraft"]'); await W(700);
+await p.evaluate(() => window.__enterSystem("secureoffice")); await W(300); await p.click('#secureOffice [data-open="NetCraft"]'); await W(700); await p.locator("#ncGalleryClose").click({ timeout: 3000 }).catch(() => {});
 await p.click("#ncViewRacks"); await W(300);
 const rk = await p.locator("#rkModelFind").count(); if (rk) ok("the racks have Equipment by model with the same search"); else bad("rack picker");
 if (!(await p.locator("#rkModelPicker").innerText()).includes("CW9172I")) ok("access points aren't offered for racks"); else bad("ap in racks");
