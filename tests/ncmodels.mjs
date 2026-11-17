@@ -12,9 +12,11 @@ await p.goto("file://" + path.join(ROOT, "bundle.html")); await p.waitForTimeout
 const W = (ms = 300) => p.waitForTimeout(ms);
 await p.evaluate(() => window.__enterSystem("secureoffice")); await W();
 await p.click('#secureOffice [data-open="NetCraft"]'); await W(700); await p.locator("#ncGalleryClose").click({ timeout: 3000 }).catch(() => {});
-const vendors = await p.locator("#ncModelVendor option").allInnerTexts(), all = await p.locator("#ncModel option").count();
-if (vendors.includes("Cisco") && vendors.includes("HPE") && vendors.length >= 14 && all > 200) ok(`the model list has ${all - 1} models from ${vendors.length - 1} vendors`); else bad("lists " + vendors.length + " " + all);
-const add = async (vendor, label) => { await p.selectOption("#ncModelVendor", vendor); await W(100); const v = await p.locator("#ncModel option").evaluateAll((xs, l) => (xs.find(x => x.textContent === l) || {}).value, label); await p.selectOption("#ncModel", v); await W(100); await p.click("#ncAddModelGo"); await W(400); };
+const vendors = await p.locator("#ncModelVendor option").allInnerTexts();
+await p.selectOption("#ncModelVendor", "Cisco"); await W(150); const shown = await p.locator("#ncModel [data-model]").count(), more = await p.locator("#ncModel").innerText(); await p.selectOption("#ncModelVendor", ""); await W(100);
+if (vendors.includes("Cisco") && vendors.includes("HPE") && vendors.length >= 14 && shown === 8 && /more — keep typing/.test(more)) ok(`the compact picker: ${vendors.length - 1} vendors; picking one lists its models, 8 at a time ("… more — keep typing")`); else bad("lists " + vendors.length + " " + shown);
+if (!await p.locator("#ncModel").count()) ok("with nothing typed, no list takes up room"); else bad("list shown empty");
+const add = async (vendor, label) => { await p.selectOption("#ncModelVendor", vendor); await p.fill("#ncModelFind", label); await W(150); await p.locator(`#ncModel [data-model-label="${label}"]`).first().click(); await W(400); await p.fill("#ncModelFind", ""); await p.selectOption("#ncModelVendor", ""); };
 const dev = (name) => p.evaluate((n) => { const x = JSON.parse(JSON.stringify(window.__ncNet ? window.__ncNet() : null)); return x; }, name);
 await add("Cisco", "C9300-48P");
 let insp = await p.locator("#ncDevName").inputValue(), model = await p.locator("#ncDevModel").inputValue();
@@ -35,10 +37,10 @@ const opts = await p.locator("#ncDevModel option").count(); await p.selectOption
 if (opts > 50 && /HPE 2930F 24G PoE\+ 4SFP\+/.test(await p.locator(".react-flow__node").last().innerText())) ok("a plain switch can be given a model from the dropdown later"); else bad("set model " + opts);
 // Find by typing
 await p.fill("#ncModelFind", "crs354"); await W(150);
-if (/CRS354-48P-4S\+2Q\+/.test(await p.locator("[data-model-info]").innerText().catch(() => "")) || (await p.locator("#ncModel").inputValue())) ok("typing crs354 finds the MikroTik CRS354"); else bad("find crs354");
+if (/CRS354-48P-4S\+2Q\+/.test(await p.locator("#ncModel [data-model]").first().innerText())) ok("typing crs354 shows the MikroTik CRS354 first, right under the box"); else bad("find crs354");
 await p.press("#ncModelFind", "Enter"); await W(400);
 if (/CRS354-48P-4S\+2Q\+ added/.test(await p.locator("#ncNote").innerText())) ok("Enter adds the first match"); else bad("enter " + await p.locator("#ncNote").innerText());
-await p.fill("#ncModelFind", "2930m 48"); await W(150); const opts2 = await p.locator("#ncModel option").allInnerTexts();
+await p.fill("#ncModelFind", "2930m 48"); await W(150); const opts2 = await p.locator("#ncModel [data-model]").allInnerTexts();
 if (opts2.some(o => /2930M 48G/.test(o)) && opts2.length < 6) ok("several words narrow it down (2930m 48)"); else bad("words " + opts2.join("|"));
 // The setup guide for a device's model
 await p.fill("#ncModelFind", "C9300-24P"); await p.press("#ncModelFind", "Enter"); await W(400);
@@ -46,10 +48,10 @@ await p.click("#ncSetupGuide"); await W(800);
 if (await p.locator("#ncfGuide").count() && /Cisco Catalyst 9300/.test(await p.locator("#ncfGuideModel h3").innerText()) && (await p.locator('#ncfGuideForm [aria-label="Switch name"]').inputValue()) === "C9300-24P") ok("How to set up this C9300-24P opens NetConfig's Setup guide on that model, with its name filled in"); else bad("guide link");
 // Racks: equipment by model
 await p.evaluate(() => window.__enterSystem("secureoffice")); await W(300); await p.click('#secureOffice [data-open="NetCraft"]'); await W(700); await p.locator("#ncGalleryClose").click({ timeout: 3000 }).catch(() => {});
-await p.click("#ncViewRacks"); await W(300);
+await p.evaluate(() => window.__ncSetView("racks")); await W(300);
 const rk = await p.locator("#rkModelFind").count(); if (rk) ok("the racks have Equipment by model with the same search"); else bad("rack picker");
 if (!(await p.locator("#rkModelPicker").innerText()).includes("CW9172I")) ok("access points aren't offered for racks"); else bad("ap in racks");
-await p.fill("#rkModelFind", "6100 48"); await W(150); const info = await p.locator("#rkModelPicker [data-model-info]").innerText().catch(() => "");
+await p.fill("#rkModelFind", "6100 48"); await W(150); const info = await p.locator("#rkModelPicker [data-model]").first().getAttribute("title").catch(() => "") || "";
 await p.press("#rkModelFind", "Enter"); await W(400); const note2 = await p.locator("#ncNote").innerText().catch(() => "");
 if (/1U · 48 ports · up to 820 W/.test(info)) ok("a PoE 48-port switch is 1U, up to 820 W: " + info); else bad("info " + info);
 if (/6100 48G CL4|Add a rack first/.test(note2) || await p.locator('[data-item]').count()) ok("Enter puts it in the rack (or asks for a rack first): " + note2.slice(0, 80)); else bad("rack add " + note2);
