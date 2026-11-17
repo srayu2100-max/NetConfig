@@ -1,0 +1,67 @@
+// The printout (owner, 18 Nov 2026): cable labels in the same font as the rest and the drawing no bigger than its real
+// size; What to show (cable labels, IP addresses, schedule pages and columns); move and resize the drawing and move a
+// device on the page; the Open list closes by itself.
+import { chromium } from "playwright"; import fs from "fs"; import path from "path"; import { SEED } from "./seed.mjs";
+const DIR = import.meta.dirname, ROOT = path.resolve(DIR, "..");
+const errors = [], ok = (m) => console.log("  ✓ " + m), bad = (m) => { errors.push(m); console.log("  ✗ " + m); };
+const b = await chromium.launch({ executablePath: process.env.CHROME });
+const p = await (await b.newContext({ viewport: { width: 1500, height: 950 } })).newPage();
+await p.route(/cdnjs|jsdelivr|fonts\.(googleapis|gstatic)/, r => r.abort());
+await p.addInitScript(`window.__SEED=${JSON.stringify(SEED)};window.__EDIT=true;window.__UID="uid-admin";try{localStorage.removeItem("talio.export.layout")}catch(e){}` + fs.readFileSync(`${DIR}/mock.js`, "utf8"));
+p.on("pageerror", e => bad("pageerror: " + e.message));
+const W = (ms = 300) => p.waitForTimeout(ms);
+await p.goto("file://" + path.join(ROOT, "bundle.html")); await W(2500);
+await p.evaluate(() => window.__enterSystem("secureoffice")); await W(); await p.click('#secureOffice [data-open="NetCraft"]'); await W(700);
+await p.click('#ncNewAsk [data-new="net"]'); await W(400); await p.click('[data-tpl="hotel-starter"]'); await W(900);
+// Open list
+await p.click("#ncOpen"); await W(200); const o1 = await p.locator("#ncFiles").count(); await p.mouse.click(700, 600); await W(200);
+if (o1 && !await p.locator("#ncFiles").count()) ok("Open: a click anywhere else closes the list"); else bad("open click-away");
+await p.click("#ncOpen"); await W(200); await p.hover("#ncBrowse"); await W(100); await p.mouse.move(700, 650); await W(700);
+if (!await p.locator("#ncFiles").count()) ok("… and moving the mouse away from it closes it"); else bad("open leave");
+await p.click("#ncOpen"); await W(200); await p.keyboard.press("Escape"); await W(200);
+if (!await p.locator("#ncFiles").count() && await p.locator("#netCraft").count()) ok("… and Escape closes only the list"); else bad("open esc");
+// Preview
+await p.click("#ncPreviewBtn"); await W(1000);
+const svg0 = await p.locator('figure[data-page="Network"] img').getAttribute("src").then(decodeURIComponent);
+if (/font-family="Arial, Helvetica, sans-serif" font-size="11"[^>]*paint-order="stroke">C1/.test(svg0)) ok("cable labels are in Arial like the rest, with a white edge so the line doesn't cross them"); else bad("label font");
+const nested = svg0.match(/<svg x="[\d.]+" y="[\d.]+" width="([\d.]+)" height="([\d.]+)"[^>]*viewBox="[-\d.]+ [-\d.]+ ([\d.]+) ([\d.]+)"/);
+if (nested && +nested[1] <= +nested[3] + 0.5) ok(`the drawing is not blown up: ${Math.round(nested[1])} px wide on the page for ${Math.round(nested[3])} px real size`); else bad("scale " + (nested && nested.slice(1)));
+await p.click("#ncPvShowBtn"); await W(300);
+await p.selectOption("#ncPvCab", "num"); await W(700);
+let s1 = await p.locator('figure[data-page="Network"] img').getAttribute("src").then(decodeURIComponent);
+if (/>C1<\/text>/.test(s1) && !/C1 · /.test(s1)) ok("What to show › cable labels: numbers only"); else bad("cab num");
+await p.selectOption("#ncPvCab", "none"); await p.click("#ncPvIp"); await W(700);
+s1 = await p.locator('figure[data-page="Network"] img').getAttribute("src").then(decodeURIComponent);
+if (!/>C1/.test(s1) && !/192\.168\./.test(s1)) ok("… no cable labels and no IP addresses"); else bad("none/ip");
+await p.click('[data-col-show="vlan"]'); await p.click('[data-col-show="port"]'); await W(700);
+const sch = await p.locator('figure[data-page="Network cables"] img').getAttribute("src").then(decodeURIComponent);
+if (!/>VLAN</.test(sch) && !/>Port</.test(sch) && />Cable</.test(sch)) ok("… the schedule drops the VLAN and Port columns"); else bad("cols");
+const n0 = await p.locator("figure").count(); await p.click("#ncPvNetSched"); await W(700);
+if (await p.locator("figure").count() === n0 - 1 && !await p.locator('figure[data-page="Network cables"]').count()) ok("… and the cable schedule page can be left out"); else bad("sched page");
+await p.click("#ncPvNetSched"); await p.selectOption("#ncPvCab", "full"); await p.click("#ncPvIp"); await W(600);
+// Move the drawing
+const area = p.locator('[data-drawarea="net"]'), a0 = await area.boundingBox();
+// find an empty spot inside the drawing area: a corner
+await p.mouse.move(a0.x + 4, a0.y + a0.height - 4); await p.mouse.down(); await p.mouse.move(a0.x + 60, a0.y + a0.height + 20, { steps: 5 }); await p.mouse.up(); await W(900);
+const a1 = await area.boundingBox();
+if (Math.abs(a1.x - a0.x - 56) < 6 && Math.abs(a1.y - a0.y - 24) < 6) ok(`dragging the drawing moves it on the page (${Math.round(a1.x - a0.x)}, ${Math.round(a1.y - a0.y)} px)`); else bad("move " + JSON.stringify([a0, a1]));
+// Resize from the corner
+const h = await p.locator('[data-drawarea="net"] [data-resize]').boundingBox();
+await p.mouse.move(h.x + 8, h.y + 8); await p.mouse.down(); await p.mouse.move(h.x - 60, h.y - 30, { steps: 5 }); await p.mouse.up(); await W(900);
+const a2 = await area.boundingBox(), sz = await p.locator('[data-pv-size="net"]').inputValue();
+if (a2.width < a1.width - 40 && Math.abs(a2.x - a1.x) < 4 && sz === "pct") ok(`dragging the corner makes it smaller (${Math.round(a1.width)} → ${Math.round(a2.width)} px), the top-left stays put`); else bad("resize " + JSON.stringify([a1, a2, sz]));
+await p.selectOption('[data-pv-size="net"]', "auto"); await W(700);
+const a3 = await area.boundingBox(); if (Math.abs((a3.x + a3.width / 2) - (a0.x + a0.width / 2)) < 4) ok("Real size puts it back in the middle"); else bad("reset");
+// Move a device
+const pos0 = await p.evaluate(() => JSON.parse(localStorage.getItem("talio.netcraft.draft") || "null"));
+const before = await p.evaluate(() => { const ids = []; return ids; });
+const ab = await area.boundingBox(); await W(200);
+const dev = await p.evaluate(() => { const img = document.querySelector('figure[data-page="Network"] img'); return !!img; });
+// press in the middle of the area: in the hotel starter there's a device near the centre-ish; try a grid of points until a device moves
+let moved = false;
+for (const [fx, fy] of [[0.5, 0.1], [0.5, 0.3], [0.3, 0.5], [0.5, 0.5], [0.7, 0.5], [0.1, 0.1]]) {
+  await p.mouse.move(ab.x + ab.width * fx, ab.y + ab.height * fy); await p.mouse.down(); await p.mouse.move(ab.x + ab.width * fx + 40, ab.y + ab.height * fy + 40, { steps: 4 }); await p.mouse.up(); await W(700);
+  const note = await p.locator("#netCraft").innerText(); if (/is moved\. Undo brings it back\./.test(note)) { moved = true; break; } }
+if (moved) ok("dragging a device on the page moves that device"); else bad("device not moved");
+await b.close();
+console.log(errors.length ? `\nFAIL — ${errors.length} problem(s)` : "\nOK — the printout can be laid out and trimmed"); process.exit(errors.length ? 1 : 0);
