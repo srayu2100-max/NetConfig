@@ -26,6 +26,8 @@ const svg0 = await p.locator('figure[data-page="Network"] img').getAttribute("sr
 if (/font-family="Arial, Helvetica, sans-serif" font-size="11"[^>]*paint-order="stroke">C1/.test(svg0)) ok("cable labels are in Arial like the rest, with a white edge so the line doesn't cross them"); else bad("label font");
 const nested = svg0.match(/<svg x="[\d.]+" y="[\d.]+" width="([\d.]+)" height="([\d.]+)"[^>]*viewBox="[-\d.]+ [-\d.]+ ([\d.]+) ([\d.]+)"/);
 if (nested && +nested[1] <= +nested[3] + 0.5) ok(`the drawing is not blown up: ${Math.round(nested[1])} px wide on the page for ${Math.round(nested[3])} px real size`); else bad("scale " + (nested && nested.slice(1)));
+if (/Cables and lines/.test(svg0) && /Cat6 copper \(solid\)/.test(svg0)) ok("the page has a cable key: each cable type's line"); else bad("no key");
+if (/VLAN list/.test(svg0) && /GUEST WI-FI: VLAN 20/.test(svg0) && /10\.20\.0\.1\/24 – 255\.255\.255\.0/.test(svg0)) ok("… and a VLAN list with each VLAN's gateway and mask"); else bad("no vlan list");
 await p.click("#ncPvShowBtn"); await W(300);
 await p.selectOption("#ncPvCab", "num"); await W(700);
 let s1 = await p.locator('figure[data-page="Network"] img').getAttribute("src").then(decodeURIComponent);
@@ -38,6 +40,10 @@ const sch = await p.locator('figure[data-page="Network cables"] img').getAttribu
 if (!/>VLAN</.test(sch) && !/>Port</.test(sch) && />Cable</.test(sch)) ok("… the schedule drops the VLAN and Port columns"); else bad("cols");
 const n0 = await p.locator("figure").count(); await p.click("#ncPvNetSched"); await W(700);
 if (await p.locator("figure").count() === n0 - 1 && !await p.locator('figure[data-page="Network cables"]').count()) ok("… and the cable schedule page can be left out"); else bad("sched page");
+await p.click("#ncPvKey"); await p.click("#ncPvVlans"); await W(700);
+const s2 = await p.locator('figure[data-page="Network"] img').getAttribute("src").then(decodeURIComponent);
+if (!/Cables and lines/.test(s2) && !/VLAN list/.test(s2)) ok("… both can be left out"); else bad("key/vlan off");
+await p.click("#ncPvKey"); await p.click("#ncPvVlans");
 await p.click("#ncPvNetSched"); await p.selectOption("#ncPvCab", "full"); await p.click("#ncPvIp"); await W(600);
 // Move the drawing
 const area = p.locator('[data-drawarea="net"]'), a0 = await area.boundingBox();
