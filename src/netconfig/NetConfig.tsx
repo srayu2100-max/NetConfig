@@ -56,7 +56,8 @@ const clock = () => { const d = new Date(); return `${d.toLocaleDateString("en-G
 
 export function NetConfig() {
   const sessions = useCol(COL.sessions), devices = useCol(COL.devices), vlans = useCol(COL.vlans), prefixes = useCol(COL.prefixes), ips = useCol(COL.ips), configs = useCol(COL.configs), firmware = useCol(COL.firmware);
-  const [tabs, setTabs] = useState([{ k: "home", t: "Home", I: House, c: "#60A5FA" }]), [cur, setCur] = useState("home"), [q, setQ] = useState(""), [qc, setQc] = useState(""), [shut, setShut] = useState({}), [note, setNote] = useState(""), [edit, setEdit] = useState(null);
+  // Opened from a NetCraft device's "How to set up" (S.ncGuide): start on the Setup guide for its model.
+  const [tabs, setTabs] = useState(() => [{ k: "home", t: "Home", I: House, c: "#60A5FA" }, ...(S.ncGuide ? [{ k: "guide", t: "Setup guide", I: BookOpen, c: "#22D3EE" }] : [])]), [cur, setCur] = useState(() => S.ncGuide ? "guide" : "home"), [q, setQ] = useState(""), [qc, setQc] = useState(""), [shut, setShut] = useState({}), [note, setNote] = useState(""), [edit, setEdit] = useState(null);
   const [vault, setVault] = useState(undefined), [vkey, setVkey] = useState(null), [modal, setModal] = useState(null), [aiPreset, setAiPreset] = useState(""), [side, setSide] = useState(true), [split, setSplit] = useState(null), [multi, setMulti] = useState(false), [now, setNow] = useState(clock()), [cfg, setCfg] = useState(settings);
   useEffect(() => { C.vaultLoad().then(v => setVault(v || null)).catch(() => setVault(null)); }, []);
   useEffect(() => { const t = setInterval(() => setNow(clock()), 100); return () => clearInterval(t); }, []);
@@ -68,6 +69,16 @@ export function NetConfig() {
   const closeTab = (k) => { setTabs(ts => { const n = ts.filter(x => x.k !== k); if (cur === k) setCur(n.length ? n[n.length - 1].k : "home"); return n.length ? n : [{ k: "home", t: "Home", I: House, c: "#60A5FA" }]; }); if (split === k) setSplit(null); };
   const consoles = useRef({});
   const live = () => Object.entries(consoles.current).filter(([, c]) => c.live && c.live());
+  // Scanner › IP plan or Devices (owner, 17 Nov 2026): each found device once per hotel; an address already in the
+  // plan only gets its MAC filled in when it had none.
+  const addScan = async (rows, hotel, asDevices) => { const h = Number(hotel) || 0; let added = 0, filled = 0, skipped = 0;
+    for (const r of rows) { const nm = `${r.kind || r.vendor || "Device"}${r.port ? ` (${r.port})` : ""}`.slice(0, 60);
+      if (asDevices) { if ((devices || []).some(d => Number(d.hotel) === h && ((r.ip && d.ip === r.ip) || (d.mac && d.mac === r.mac)))) { skipped++; continue; }
+        await put(COL.devices, newId(), { name: nm, hotel: h, role: "Other", vendor: "other", model: "", ip: r.ip || "", mac: r.mac, location: r.port ? `Port ${r.port}${r.vlan ? `, VLAN ${r.vlan}` : ""}` : "", updatedAt: new Date().toISOString() }, `NetConfig device ${nm} (from scan)`); added++; continue; }
+      if (!r.ip) { skipped++; continue; } const ex = (ips || []).find(x => Number(x.hotel) === h && x.ip === r.ip);
+      if (ex) { if (!ex.mac) { const { id, ...d } = ex; await put(COL.ips, id, { ...d, mac: r.mac, updatedAt: new Date().toISOString() }, `NetConfig ip ${r.ip} MAC from scan`); filled++; } else skipped++; continue; }
+      await put(COL.ips, newId(), { hotel: h, ip: r.ip, name: nm, mac: r.mac, updatedAt: new Date().toISOString() }, `NetConfig ip ${r.ip} (from scan)`); added++; }
+    return { added, filled, skipped }; };
   const sendTo = (text) => { const c = consoles.current[cur] && consoles.current[cur].live() ? consoles.current[cur] : (live()[0] || [])[1]; if (!c) return setNote("Connect a console cable session first, then send commands to it."); c.write(text); setNote("Sent to the console."); };
   const [quickS, setQuickS] = useState({});
   const sessOf = (id) => sessions.find(s => s.id === id) || quickS[id];
@@ -97,7 +108,7 @@ export function NetConfig() {
     {t.k === "ipam" && <Ipam vlans={vlans} prefixes={prefixes} ips={ips} setEdit={setEdit} />}
     {t.k === "backups" && <Backups devices={devices} configs={configs} setNote={setNote} />}
     {t.k === "builder" && <Builder vlans={vlans} prefixes={prefixes} sendTo={sendTo} setNote={setNote} />}
-    {t.k === "guide" && <Guide vlans={vlans} prefixes={prefixes} sendTo={sendTo} setNote={setNote} onConsole={(name, baud) => setEdit({ kind: "session", v: { proto: "serial", baud, name, hotel: S.adminScope ?? 0, port: null } })}
+    {t.k === "guide" && <Guide start={S.ncGuide} vlans={vlans} prefixes={prefixes} sendTo={sendTo} setNote={setNote} onConsole={(name, baud) => setEdit({ kind: "session", v: { proto: "serial", baud, name, hotel: S.adminScope ?? 0, port: null } })}
       onAsk={(m) => { setAiPreset(m); setModal("ai"); }} onDownloadConsole={(name, baud) => getConsole(name, baud, setNote)} />}
     {t.k === "subnet" && <Tools />}
     {t.k === "vault" && <Vault vault={vault} setVault={setVault} vkey={vkey} setVkey={setVkey} setNote={setNote} />}</>;
@@ -175,8 +186,8 @@ export function NetConfig() {
     </footer>
     {modal === "ai" && <Modal title="AI NetConfig Assistant & Switch/Router Config Generator (Claude)" I={Sparkles} c="#22D3EE" wide onClose={() => { setModal(null); setAiPreset(""); }}><Ai key={aiPreset} preset={aiPreset} sendTo={sendTo} setNote={setNote} /></Modal>}
     {modal === "tftp" && <Modal title="TFTP/FTP Firmware Library for Switch Upgrades" I={Server} c="#FBBF24" wide onClose={() => setModal(null)}><Tftp firmware={firmware} cfg={cfg} saveCfg={saveCfg} setNote={setNote} sendTo={sendTo} /></Modal>}
-    {modal === "tools" && <Modal title="NetConfig Network Toolbox" I={Toolbox} c="#F87171" wide onClose={() => setModal(null)}><Toolbox2 start="ping" sendTo={sendTo} live={live} setNote={setNote} openTab={(k, t) => { setModal(null); openTab(k, t, Calculator, "#F87171"); }} /></Modal>}
-    {modal === "tunnel" && <Modal title="NetConfig Network Toolbox" I={Toolbox} c="#F87171" wide onClose={() => setModal(null)}><Toolbox2 start="tunnel" sendTo={sendTo} live={live} setNote={setNote} openTab={(k, t) => { setModal(null); openTab(k, t, Calculator, "#F87171"); }} /></Modal>}
+    {modal === "tools" && <Modal title="NetConfig Network Toolbox" I={Toolbox} c="#F87171" wide onClose={() => setModal(null)}><Toolbox2 start="ping" sendTo={sendTo} live={live} setNote={setNote} addScan={addScan} openTab={(k, t) => { setModal(null); openTab(k, t, Calculator, "#F87171"); }} /></Modal>}
+    {modal === "tunnel" && <Modal title="NetConfig Network Toolbox" I={Toolbox} c="#F87171" wide onClose={() => setModal(null)}><Toolbox2 start="tunnel" sendTo={sendTo} live={live} setNote={setNote} addScan={addScan} openTab={(k, t) => { setModal(null); openTab(k, t, Calculator, "#F87171"); }} /></Modal>}
     {modal === "games" && <Modal title="Mini Games for Maintenance Windows" I={Gamepad2} c="#34D399" onClose={() => setModal(null)} narrow>
       <p className="text-slate-300">A break while a firmware upgrade copies. Each game opens in its own tab; the arrow keys play.</p>
       <div className="grid grid-cols-3 gap-3">{[["tetris", "Blocks", "#34D399"], ["snake", "Snake", "#60A5FA"], ["matrix", "Matrix Rain", "#22D3EE"]].map(([k, l, c]) => <button key={k} type="button" data-game={k} onClick={() => { setModal(null); openTab(`g:${k}`, l, Gamepad2, c); }} className="p-3 rounded text-center border border-slate-700 hover:border-emerald-500" style={{ background: P.bg }}>
@@ -358,7 +369,7 @@ function Tftp({ firmware, cfg, saveCfg, setNote, sendTo }) {
 }
 
 // ---------- the network toolbox ----------
-function Toolbox2({ start, sendTo, live, openTab, setNote = () => {} }) {
+function Toolbox2({ start, sendTo, live, openTab, setNote = () => {}, addScan }) {
   const [t, setT] = useState(start), [h, setH] = useState({ ping: "8.8.8.8", traceroute: "1.1.1.1", portscanner: "192.168.1.1" }), [out, setOut] = useState({}), [tn, setTn] = useState({ type: "L", lport: "8080", rhost: "10.99.0.11", rport: "443", user: "admin", jump: "" });
   const n = live().length;
   const CMD = { ping: (x) => `ping ${x}`, traceroute: (x) => `traceroute ${x}`, portscanner: (x) => `nmap -Pn -p 22,23,80,443,161,3389,8291 ${x}` };
@@ -369,7 +380,7 @@ function Toolbox2({ start, sendTo, live, openTab, setNote = () => {} }) {
   const tabs = [["ping", "Ping"], ["traceroute", "Traceroute"], ["scanner", "Network Scanner"], ["portscanner", "Port Scanner"], ["tunnel", "Tunneling"], ["more", "More tools"], ["subnet", "Subnet, VLSM, MAC"]];
   return <div id="ncfToolbox"><div className="flex gap-2 -mx-6 -mt-6 mb-4 px-4 pt-2 text-xs" style={{ background: P.bg, borderBottom: `1px solid ${P.line}` }}>
     {tabs.map(([k, l]) => <button key={k} type="button" data-tool={k} onClick={() => k === "subnet" ? openTab("subnet", "Subnet tools") : setT(k)} className="px-3 py-2 rounded-t" style={t === k ? { background: P.panel, border: `1px solid ${P.line}`, borderBottom: "none", color: "#60A5FA", fontWeight: 500 } : { color: "#94A3B8" }}>{l}</button>)}</div>
-    {t === "scanner" ? <Scanner live={live} setNote={setNote} /> : t === "more" ? <MoreTools setNote={setNote} /> : t !== "tunnel" ? <div className="space-y-3"><div className="flex gap-2"><input aria-label="Target" className="flex-1 nc2-in rounded px-3 py-1.5 mono" value={h[t]} onChange={(e) => setH({ ...h, [t]: e.target.value })} onKeyDown={(e) => { if (e.key === "Enter") run(t); }} />
+    {t === "scanner" ? <Scanner live={live} setNote={setNote} addScan={addScan} /> : t === "more" ? <MoreTools setNote={setNote} /> : t !== "tunnel" ? <div className="space-y-3"><div className="flex gap-2"><input aria-label="Target" className="flex-1 nc2-in rounded px-3 py-1.5 mono" value={h[t]} onChange={(e) => setH({ ...h, [t]: e.target.value })} onKeyDown={(e) => { if (e.key === "Enter") run(t); }} />
         <button type="button" data-run={t} onClick={() => run(t)} className={`px-4 py-1.5 rounded text-white font-medium ${t === "ping" ? "bg-blue-600 hover:bg-blue-500" : t === "traceroute" ? "bg-purple-600 hover:bg-purple-500" : "bg-emerald-600 hover:bg-emerald-500"}`}>{t === "ping" ? "Run Ping" : t === "traceroute" ? "Start Trace" : "Scan Ports"}</button></div>
       <pre id="ncfToolOut" className={`rounded p-3 mono text-[11px] h-44 overflow-y-auto border border-slate-700 ${t === "ping" ? "text-emerald-400" : t === "traceroute" ? "text-blue-300" : "text-slate-300"}`} style={{ background: P.bg }}>{out[t] || (t === "ping" ? `Ready to ping target... ${n ? `(it runs on the ${n === 1 ? "connected switch" : "first connected switch"})` : ""}` : t === "traceroute" ? "Ready for traceroute..." : "Ready for port scanning...")}</pre></div>
     : <div className="rounded p-3 space-y-3 border border-slate-700" style={{ background: P.bg }}><h4 className="font-bold text-slate-200">Port Forwarding Tunnels (-L / -R / -D)</h4>

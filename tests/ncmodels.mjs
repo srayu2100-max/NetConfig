@@ -33,6 +33,30 @@ if (/Cisco C9300-48P/.test(await p.locator('[data-node="IDF1-SW1"]').innerText()
 await p.click('[data-add="switch"]'); await W(300);
 const opts = await p.locator("#ncDevModel option").count(); await p.selectOption("#ncDevModel", "HPE 2930F 24G PoE+ 4SFP+"); await W(200);
 if (opts > 50 && /HPE 2930F 24G PoE\+ 4SFP\+/.test(await p.locator(".react-flow__node").last().innerText())) ok("a plain switch can be given a model from the dropdown later"); else bad("set model " + opts);
+// Find by typing
+await p.fill("#ncModelFind", "crs354"); await W(150);
+if (/CRS354-48P-4S\+2Q\+/.test(await p.locator("[data-model-info]").innerText().catch(() => "")) || (await p.locator("#ncModel").inputValue())) ok("typing crs354 finds the MikroTik CRS354"); else bad("find crs354");
+await p.press("#ncModelFind", "Enter"); await W(400);
+if (/CRS354-48P-4S\+2Q\+ added/.test(await p.locator("#ncNote").innerText())) ok("Enter adds the first match"); else bad("enter " + await p.locator("#ncNote").innerText());
+await p.fill("#ncModelFind", "2930m 48"); await W(150); const opts2 = await p.locator("#ncModel option").allInnerTexts();
+if (opts2.some(o => /2930M 48G/.test(o)) && opts2.length < 6) ok("several words narrow it down (2930m 48)"); else bad("words " + opts2.join("|"));
+// The setup guide for a device's model
+await p.fill("#ncModelFind", "C9300-24P"); await p.press("#ncModelFind", "Enter"); await W(400);
+await p.click("#ncSetupGuide"); await W(800);
+if (await p.locator("#ncfGuide").count() && /Cisco Catalyst 9300/.test(await p.locator("#ncfGuideModel h3").innerText()) && (await p.locator('#ncfGuideForm [aria-label="Switch name"]').inputValue()) === "C9300-24P") ok("How to set up this C9300-24P opens NetConfig's Setup guide on that model, with its name filled in"); else bad("guide link");
+// Racks: equipment by model
+await p.evaluate(() => window.__enterSystem("secureoffice")); await W(300); await p.click('#secureOffice [data-open="NetCraft"]'); await W(700);
+await p.click("#ncViewRacks"); await W(300);
+const rk = await p.locator("#rkModelFind").count(); if (rk) ok("the racks have Equipment by model with the same search"); else bad("rack picker");
+if (!(await p.locator("#rkModelPicker").innerText()).includes("CW9172I")) ok("access points aren't offered for racks"); else bad("ap in racks");
+await p.fill("#rkModelFind", "6100 48"); await W(150); const info = await p.locator("#rkModelPicker [data-model-info]").innerText().catch(() => "");
+await p.press("#rkModelFind", "Enter"); await W(400); const note2 = await p.locator("#ncNote").innerText().catch(() => "");
+if (/1U · 48 ports · up to 820 W/.test(info)) ok("a PoE 48-port switch is 1U, up to 820 W: " + info); else bad("info " + info);
+if (/6100 48G CL4|Add a rack first/.test(note2) || await p.locator('[data-item]').count()) ok("Enter puts it in the rack (or asks for a rack first): " + note2.slice(0, 80)); else bad("rack add " + note2);
+await p.selectOption("#ncAddRack", "floor42"); await W(300);
+await p.fill("#rkModelFind", "C9300-48P"); await p.press("#rkModelFind", "Enter"); await W(400);
+const racked = await p.evaluate(() => { try { const n = JSON.parse(localStorage.getItem(Object.keys(localStorage).find(k => /netcraft/i.test(k) && /draft/i.test(k)) || "null")); return (n.racks || []).flatMap(r => r.items).map(i => `${i.name}|${i.h}|${i.watts}|${i.kg}`); } catch (e) { return [String(e)]; } });
+if (racked.some(x => /^C9300-48P\|1\|820\|7\.5$/.test(x))) ok("C9300-48P goes into the new rack: 1U, 820 W, 7.5 kg"); else bad("racked " + racked);
 await b.close();
 console.log(errors.length ? `\nFAIL — ${errors.length} problem(s)` : "\nOK — NetCraft devices by model");
 process.exit(errors.length ? 1 : 0);

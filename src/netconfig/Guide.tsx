@@ -4,7 +4,7 @@
 // few answers, and follow the steps in order: plug in the console cable, log in, name and secure it, give it a
 // management address, make the hotel's VLANs, set the device ports and the uplink, save, and check. Each step says
 // in plain words what it does and why, with the commands for that model to copy or send to the console.
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { S } from "../lib/live";
 import * as C from "./nc";
 import { MODELS, VENDOR_NAMES, GLOSSARY } from "./models";
@@ -25,9 +25,12 @@ const CHECK = {
   fortios: (g) => `get system interface\nget router info routing-table all\nexecute ping ${g}`,
 };
 
-export function Guide({ vlans, prefixes, sendTo, setNote, onConsole, onAsk, onDownloadConsole }) {
-  const [q, setQ] = useState(""), [ven, setVen] = useState(""), [pick, setPick] = useState(MODELS.find(m => /9300 \//.test(m.family)) || MODELS[0]);
-  const [o, setO] = useState({ hotel: String(S.adminScope ?? 0), hostname: "IDF1-SW1", user: "netadmin", mgmtVlan: "99", mgmtIp: "10.99.0.11/24", mgmtGw: "", accessVlan: "", accessPort: "", uplink: "" });
+export function Guide({ start = null, vendor: _v, vlans, prefixes, sendTo, setNote, onConsole, onAsk, onDownloadConsole }) {
+  // start: { family: "Vendor Family", name } when NetCraft opened the guide for a device; used once.
+  const [st] = useState(start), first = useMemo(() => st ? MODELS.find(x => x.name === st.family) : null, []);
+  useEffect(() => { if (st) S.ncGuide = null; }, []);
+  const [q, setQ] = useState(""), [ven, setVen] = useState(""), [pick, setPick] = useState(first || MODELS.find(m => /9300 \//.test(m.family)) || MODELS[0]);
+  const [o, setO] = useState({ hotel: String(S.adminScope ?? 0), hostname: first && st && st.name ? String(st.name).replace(/[^A-Za-z0-9_-]+/g, "-").slice(0, 30) : "IDF1-SW1", user: "netadmin", mgmtVlan: "99", mgmtIp: "10.99.0.11/24", mgmtGw: "", accessVlan: "", accessPort: "", uplink: "" });
   const [done, setDone] = useState({});
   const list = useMemo(() => { const t = q.trim().toLowerCase(); return MODELS.filter(m => (!ven || m.vendor === ven) && (!t || `${m.name} ${m.models} ${m.type}`.toLowerCase().includes(t))); }, [q, ven]);
   const V = vlans.filter(v => String(v.hotel) === o.hotel).sort((a, b) => a.vid - b.vid).map(v => ({ id: v.vid, name: v.name }));

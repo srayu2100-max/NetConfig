@@ -46,7 +46,11 @@ const KIND = [[/cisco|aruba|hewlett|hpe|juniper|fortinet|mikrotik|routerboard|ub
   [/hp inc|canon|epson|brother|xerox|ricoh|kyocera|lexmark|zebra|star micronics/i, "Printer"], [/ingenico|verifone|pax|castles|newland/i, "Payment terminal"], [/intel|dell|lenovo|asustek|micro-star|gigabyte|realtek|liteon|azurewave/i, "PC or laptop"], [/vmware|microsoft|xensource|qemu|proxmox/i, "Virtual machine"]];
 const kindOf = (v) => (KIND.find(([r]) => r.test(v || "")) || [, ""])[1];
 
-function Scanner({ live, setNote }) {
+function Scanner({ live, setNote, addScan }) {
+  const [pick, setPick] = useState({}), [hotel, setHotel] = useState(String(S.adminScope ?? 0));
+  const picked = () => (rows || []).filter(r => pick[r.mac]);
+  const add = async (asDevices) => { const list = picked(); if (!list.length) return setNote("Tick the devices to add first.");
+    const r = await addScan(list, hotel, asDevices), where = asDevices ? "Devices" : "the IP plan"; setNote(`${r.added} added to ${where}${r.filled ? `, ${r.filled} MAC address${r.filled === 1 ? "" : "es"} filled in` : ""}${r.skipped ? `, ${r.skipped} already there${asDevices ? "" : " or without an IP"}` : ""} (${(S.HOTELS || [])[+hotel] || "hotel"}).`); setPick({}); };
   const [fam, setFam] = useState("ios"), [txt, setTxt] = useState(""), [rows, setRows] = useState(null), [busy, setBusy] = useState(""), [q, setQ] = useState("");
   const lookup = async (list) => { const out = []; for (const r of list) { let v = ""; try { v = (await C.macVendor(r.mac)).vendor || ""; } catch (e) { v = ""; } out.push({ ...r, vendor: v, kind: kindOf(v) }); } return out; };
   const fromText = async (t) => { const p = parseScan(t); setBusy(p.length ? "Looking up makers…" : ""); setRows(p.length ? await lookup(p) : []); setBusy(""); };
@@ -72,9 +76,12 @@ function Scanner({ live, setNote }) {
     {rows && <div className="space-y-2"><div className="flex flex-wrap items-center gap-2"><b className="text-slate-200" id="ncfScanCount">{rows.length} device{rows.length === 1 ? "" : "s"} found</b>
         <input aria-label="Filter devices" className={`${inp} !w-48`} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter: VLAN, maker, port…" />
         {rows.length > 0 && <><button type="button" className={btn} onClick={() => { navigator.clipboard && navigator.clipboard.writeText(csv()); setNote("The list is copied."); }}><Copy className="w-3.5 h-3.5" />Copy</button><button type="button" id="ncfScanCsv" className={btn} onClick={save}><Download className="w-3.5 h-3.5" />CSV</button></>}</div>
+      {rows.length > 0 && addScan && <div className="flex flex-wrap items-center gap-2" id="ncfScanAdd"><span className="text-slate-400">{picked().length} ticked · add to</span>
+        <select aria-label="Hotel for the devices" className={`${inp} !w-48`} value={hotel} onChange={(e) => setHotel(e.target.value)}>{(S.HOTELS || []).map((x, i) => <option key={i} value={i}>{x}</option>)}</select>
+        <button type="button" id="ncfScanToIp" className={btn} onClick={() => add(false)}>IP plan</button><button type="button" id="ncfScanToDev" className={btn} onClick={() => add(true)}>Devices</button></div>}
       {!rows.length ? <p className="text-slate-400">No MAC addresses were found in that output. Run it in privileged mode (enable), and make sure paging is off.</p>
-        : <div className="max-h-72 overflow-auto rounded border border-slate-700"><table className="w-full text-[11px]" id="ncfScanTable"><thead className="sticky top-0" style={{ background: P.panel }}><tr>{["IP", "MAC", "Maker", "Type", "VLAN", "Port"].map(h => <th key={h} className="text-left px-2 py-1 font-semibold text-slate-300">{h}</th>)}</tr></thead>
-          <tbody>{shown.map(r => <tr key={r.mac} data-mac={r.mac} className="border-t border-slate-800"><td className="px-2 py-1 mono">{r.ip || "–"}</td><td className="px-2 py-1 mono">{r.mac}</td><td className="px-2 py-1">{r.vendor || "–"}</td><td className="px-2 py-1 text-slate-400">{r.kind || ""}</td><td className="px-2 py-1">{r.vlan}</td><td className="px-2 py-1 mono">{r.port}</td></tr>)}</tbody></table></div>}</div>}
+        : <div className="max-h-72 overflow-auto rounded border border-slate-700"><table className="w-full text-[11px]" id="ncfScanTable"><thead className="sticky top-0" style={{ background: P.panel }}><tr><th className="px-2 py-1"><input type="checkbox" aria-label="Tick every device shown" checked={shown.length > 0 && shown.every(r => pick[r.mac])} onChange={(e) => setPick(e.target.checked ? Object.fromEntries(shown.map(r => [r.mac, true])) : {})} /></th>{["IP", "MAC", "Maker", "Type", "VLAN", "Port"].map(h => <th key={h} className="text-left px-2 py-1 font-semibold text-slate-300">{h}</th>)}</tr></thead>
+          <tbody>{shown.map(r => <tr key={r.mac} data-mac={r.mac} className="border-t border-slate-800"><td className="px-2 py-1"><input type="checkbox" aria-label={`Tick ${r.ip || r.mac}`} checked={!!pick[r.mac]} onChange={(e) => setPick({ ...pick, [r.mac]: e.target.checked })} /></td><td className="px-2 py-1 mono">{r.ip || "–"}</td><td className="px-2 py-1 mono">{r.mac}</td><td className="px-2 py-1">{r.vendor || "–"}</td><td className="px-2 py-1 text-slate-400">{r.kind || ""}</td><td className="px-2 py-1">{r.vlan}</td><td className="px-2 py-1 mono">{r.port}</td></tr>)}</tbody></table></div>}</div>}
   </div>;
 }
 

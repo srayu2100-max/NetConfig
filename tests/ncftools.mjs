@@ -29,6 +29,15 @@ if (/terminal length 0/.test(sent) && /show ip arp/.test(sent) && /show mac addr
 if (/3 devices found/.test(await p.locator("#ncfScanCount").innerText().catch(() => "")) && /10\.10\.0\.25\s+00:11:22:33:44:55/.test(tbl) && /Gi1\/0\/5/.test(tbl) && /Gi1\/0\/12/.test(tbl)) ok("it lists 3 devices with IP, MAC, VLAN and port joined from both tables"); else bad("table " + tbl);
 if (/Intel Corporate\s+PC or laptop/.test(tbl) && /CIMSYS/.test(tbl)) ok("makers come from the IEEE registry, with a guess at the type (Intel → PC or laptop)"); else bad("maker " + tbl);
 await p.click("#ncfScanCsv"); await W(400); if ((await p.evaluate(() => window.__saves || [])).some(n => /^Network scan .*\.csv$/.test(n))) ok("the list downloads as CSV"); else bad("csv");
+await p.click('#ncfScanTable [aria-label="Tick every device shown"]'); await p.click("#ncfScanToIp"); await W(800);
+const ipRecs = await p.evaluate(() => [...window.__store.entries()].filter(([k, v]) => /netconfig\/d\/ips\//.test(k) && v).map(([, v]) => `${v.ip}|${v.mac}`));
+if (ipRecs.includes("10.10.0.25|00:11:22:33:44:55") && ipRecs.includes("10.10.0.1|00:aa:bb:00:00:01") && ipRecs.length === 2) ok("Tick all › IP plan adds the 2 devices that have an address, with their MAC (the third has no IP)"); else bad("ips " + ipRecs);
+if (/2 added to the IP plan, 1 already there or without an IP/.test(await p.evaluate(() => document.body.innerText))) ok("it says what it added and what it left out"); else bad("ip note");
+await p.click('#ncfScanTable [aria-label="Tick every device shown"]'); await p.click("#ncfScanToIp"); await W(800);
+if ((await p.evaluate(() => [...window.__store.entries()].filter(([k, v]) => /netconfig\/d\/ips\//.test(k) && v).length)) === 2) ok("adding again doesn't make duplicates"); else bad("dup ips");
+await p.click('#ncfScanTable [aria-label="Tick 10.10.0.25"]'); await p.click("#ncfScanToDev"); await W(800);
+const devs = await p.evaluate(() => [...window.__store.entries()].filter(([k, v]) => /netconfig\/d\/devices\//.test(k) && v).map(([, v]) => `${v.ip}|${v.mac}|${v.location}`));
+if (devs.some(d => /^10\.10\.0\.25\|00:11:22:33:44:55\|Port Gi1\/0\/5, VLAN 10$/.test(d))) ok("Devices adds the ticked one with its port and VLAN as the location"); else bad("devs " + devs);
 // paste
 await p.locator("#ncfScanner details summary").click(); await p.fill("#ncfScanPaste", "  Interface: 192.168.1.10 --- 0x6\n  192.168.1.40          3c-22-fb-00-11-22     dynamic\n  192.168.1.41          00-1b-21-00-00-09     dynamic"); await p.click("#ncfScanRead"); await W(1500);
 if (/2 devices found/.test(await p.locator("#ncfScanCount").innerText())) ok("pasted arp -a output from a Windows computer is read too"); else bad("paste " + await p.locator("#ncfScanCount").innerText());
