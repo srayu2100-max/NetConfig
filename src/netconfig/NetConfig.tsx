@@ -84,7 +84,7 @@ export function NetConfig() {
     ["tools", "Tools", Toolbox, "#F87171", () => setModal("tools")], ["games", "Games", Gamepad2, "#34D399", () => setModal("games")], ["sessions", "Sessions", FolderTree, "#FBBF24", () => setSide(x => !x)],
     ["split", "Split", Columns2, "#93C5FD", () => { const other = [...tabs].reverse().find(t => t.k !== cur); if (split) return setSplit(null); if (!other) return setNote("Open a second tab to split the view."); setSplit(other.k); }],
     ["multi", "MultiExec", Network, "#818CF8", () => setMulti(m => !m)], ["tunnel", "Tunneling", ShieldHalf, "#2DD4BF", () => setModal("tunnel")],
-    ["termapp", "Terminal app", TerminalSquare, "#34D399", () => getConsole("", cfg.baud, setNote)], ["devices", "Devices", HardDrive, "#A78BFA", () => openTab("devices", "Devices", HardDrive, "#A78BFA")], ["ipam", "IP plan", ListTree, "#A78BFA", () => openTab("ipam", "IP plan", ListTree, "#A78BFA")],
+    ["termapp", "Install terminal", TerminalSquare, "#34D399", () => setModal("terminst")], ["devices", "Devices", HardDrive, "#A78BFA", () => openTab("devices", "Devices", HardDrive, "#A78BFA")], ["ipam", "IP plan", ListTree, "#A78BFA", () => openTab("ipam", "IP plan", ListTree, "#A78BFA")],
     ["backups", "Backups", History, "#A78BFA", () => openTab("backups", "Backups", History, "#A78BFA")], ["builder", "Builder", Wrench, "#A78BFA", () => openTab("builder", "Config builder", Wrench, "#A78BFA")], ["guide", "Setup guide", BookOpen, "#22D3EE", () => openTab("guide", "Setup guide", BookOpen, "#22D3EE")],
     ["vault", "Vault", KeyRound, "#A78BFA", () => openTab("vault", "Vault", KeyRound, "#A78BFA")], ["settings", "Settings", Settings, "#3B82F6", () => setModal("settings")], ["help", "Help", CircleHelp, "#67E8F9", () => setModal("help")]];
   const tabView = (t) => <>
@@ -182,6 +182,7 @@ export function NetConfig() {
     {modal === "x" && <Modal title="X server" I={X} c="#EF4444" onClose={() => setModal(null)} narrow><p className="text-slate-300">A web page can't run an X server, so remote graphical programs can't open here. Network devices don't need one: switches, routers and firewalls are managed from their console, SSH or web page.</p>
       <p className="text-slate-400">If you need remote graphical programs, run an X server on your computer and connect with <span className="mono text-emerald-400">ssh -X user@host</span> from your own terminal.</p></Modal>}
     {modal === "settings" && <Modal title="NetConfig Settings" I={Settings} c="#3B82F6" onClose={() => setModal(null)} narrow><SettingsBox cfg={cfg} saveCfg={saveCfg} /></Modal>}
+    {modal === "terminst" && <Modal title="Install Talio Terminal on this computer" I={TerminalSquare} c="#34D399" onClose={() => setModal(null)} ok="Done"><TermInstall cfg={cfg} setNote={setNote} /></Modal>}
     {modal === "help" && <Modal title="NetConfig Help" I={BookOpen} c="#67E8F9" onClose={() => setModal(null)} ok="Got it"><Help /></Modal>}
     {edit && edit.kind === "session" && <SessionModal v={edit.v} vault={vault} cfg={cfg} onClose={(s) => { setEdit(null); if (s) launch(s); }} setNote={setNote} />}
     {edit && edit.kind !== "session" && <Editor edit={edit} setEdit={setEdit} vault={vault} sessions={sessions} setNote={setNote} />}
@@ -218,23 +219,46 @@ function Welcome({ sessions, devices, configs, vault, cfg }) {
 }
 
 // ---------- a session tab ----------
+// The serial terminal in NetConfig (owner, 17 Nov 2026): the same features as Talio Terminal — port settings, what Enter
+// sends, local echo, break, clear, save log, text size, copy on select and paste, and a status line with the time
+// connected, bytes in and out and the USB adapter.
+const EOL = { cr: "\r", crlf: "\r\n", lf: "\n" };
+const fmtB = (n) => n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(1)} MB`;
+const hms = (x) => [Math.floor(x / 3600), Math.floor(x / 60) % 60, x % 60].map(n => String(n).padStart(2, "0")).join(":");
 function Session({ s, reg, vault, vkey, setNote, cfg }) {
-  const box = useRef(null), term = useRef(null), port = useRef(null), writer = useRef(null), [live, setLive] = useState(false), [err, setErr] = useState(""), [baud, setBaud] = useState(Number(s.baud) || cfg.baud || 9600);
+  const box = useRef(null), term = useRef(null), fitR = useRef(null), port = useRef(null), writer = useRef(null), [live, setLive] = useState(false), [err, setErr] = useState(""), [baud, setBaud] = useState(Number(s.baud) || cfg.baud || 9600);
+  const [opt, setOpt] = useState({ dbits: 8, parity: "none", sbits: 1, flow: "none", eol: "cr", echo: false }), optR = useRef(opt); optR.current = opt;
+  const stat = useRef({ inB: 0, outB: 0, since: 0, adapter: "", log: "" }), [font, setFont] = useState(cfg.fontSize || 13), [, tick] = useState(0);
+  useEffect(() => { if (!live) return; const t = setInterval(() => tick(x => x + 1), 1000); return () => clearInterval(t); }, [live]);
+  useEffect(() => { if (term.current) { term.current.options.fontSize = font; try { fitR.current.fit(); } catch (e) {} } }, [font]);
   const serial = s.proto === "serial", cmd = cmdOf(s);
-  useEffect(() => { const t = new Terminal({ fontSize: cfg.fontSize || 13, fontFamily: "JetBrains Mono, Menlo, Consolas, monospace", cursorBlink: true, theme: { background: P.term } }), fit = new FitAddon(); t.loadAddon(fit); t.open(box.current); term.current = t;
+  const out = (str) => { if (!writer.current) return; const b = new TextEncoder().encode(str); stat.current.outB += b.length; writer.current.write(b).catch(() => {}); };
+  const paste = async () => { try { const x = await navigator.clipboard.readText(); if (x) out(x.replace(/\r?\n/g, EOL[optR.current.eol])); } catch (e) { setNote("The browser didn't allow reading the clipboard."); } };
+  useEffect(() => { const t = new Terminal({ fontSize: cfg.fontSize || 13, fontFamily: "JetBrains Mono, Menlo, Consolas, monospace", cursorBlink: true, scrollback: 20000, theme: { background: P.term } }), fit = new FitAddon(); t.loadAddon(fit); t.open(box.current); term.current = t; fitR.current = fit;
     const ro = new ResizeObserver(() => { try { fit.fit(); } catch (e) {} }); ro.observe(box.current);
+    t.onSelectionChange(() => { const x = t.getSelection(); if (x && navigator.clipboard) navigator.clipboard.writeText(x).catch(() => {}); });
+    t.attachCustomKeyEventHandler(e => { if (e.type !== "keydown") return true; if (e.ctrlKey && e.shiftKey && e.code === "KeyC") { const x = t.getSelection(); if (x && navigator.clipboard) navigator.clipboard.writeText(x); return false; } if (e.ctrlKey && e.shiftKey && e.code === "KeyV") { paste(); return false; } return true; });
+    const cm = (e) => { if (!writer.current) return; e.preventDefault(); paste(); }; box.current.addEventListener("contextmenu", cm);
     if (serial) t.writeln(`\x1b[33m${s.name}\x1b[0m — console cable. Press Connect USB Hardware and choose the USB serial port.`);
     else { t.writeln(`\x1b[36m${s.name}\x1b[0m — ${(PROTO[s.proto] || PROTO.ssh)[0]} to ${s.host}${s.port ? `:${s.port}` : ""}`); t.writeln(""); t.writeln("A page inside claude.ai can't open this connection itself."); t.writeln(s.proto === "rdp" ? "Download the .rdp file above, or run this on Windows:" : "Run this in your own terminal:"); t.writeln(""); t.writeln(`  \x1b[32m${cmd}\x1b[0m`); t.writeln(""); t.writeln("Copy command and Copy password are above."); }
-    t.onData(d => { if (writer.current) writer.current.write(new TextEncoder().encode(d)).catch(() => {}); });
-    reg({ write: (text) => { if (writer.current) writer.current.write(new TextEncoder().encode(text.replace(/\n/g, "\r") + "\r")).catch(() => {}); else t.writeln("\r\n[not connected: commands weren't sent]"); }, live: () => !!writer.current, name: s.name });
-    return () => { ro.disconnect(); disconnect(); t.dispose(); }; }, []);
+    t.onData(d => { if (!writer.current) return; if (d === "\r") d = EOL[optR.current.eol]; out(d); if (optR.current.echo) t.write(d.replace(/\r(?!\n)/g, "\r\n")); });
+    reg({ write: (text) => { if (writer.current) out(text.replace(/\n/g, "\r") + "\r"); else t.writeln("\r\n[not connected: commands weren't sent]"); }, live: () => !!writer.current, name: s.name });
+    const el = box.current; return () => { ro.disconnect(); el.removeEventListener("contextmenu", cm); disconnect(); t.dispose(); }; }, []);
   const connect = async () => { setErr("");
     if (!("serial" in navigator)) return setErr("This browser can't use a console cable. Press Terminal app and open it in Chrome or Edge on a computer.");
     if (!serialAllowed()) return setErr(BLOCKED);
-    try { const p = await navigator.serial.requestPort(); await p.open({ baudRate: baud, dataBits: 8, stopBits: 1, parity: "none", flowControl: "none" }); port.current = p; writer.current = p.writable.getWriter(); setLive(true); term.current.writeln(`\r\n[connected at ${baud} baud]`);
-      (async () => { const r = p.readable.getReader(); port.current.reader = r; try { for (;;) { const { value, done } = await r.read(); if (done) break; term.current.write(value); } } catch (e) {} finally { try { r.releaseLock(); } catch (e) {} } })(); }
-    catch (e) { setErr(e && e.name === "NotFoundError" ? "No port was chosen." : e && (e.name === "SecurityError" || /permissions policy/i.test(e.message || "")) ? BLOCKED : (e && e.message) || "The port couldn't be opened."); } };
-  const disconnect = async () => { try { if (port.current && port.current.reader) await port.current.reader.cancel(); } catch (e) {} try { writer.current && writer.current.releaseLock(); } catch (e) {} try { port.current && await port.current.close(); } catch (e) {} writer.current = null; port.current = null; setLive(false); };
+    try { const p = await navigator.serial.requestPort(); await p.open({ baudRate: baud, dataBits: +opt.dbits, stopBits: +opt.sbits, parity: opt.parity, flowControl: opt.flow }); port.current = p; writer.current = p.writable.getWriter();
+      const info = p.getInfo ? p.getInfo() : {}; stat.current = { ...stat.current, since: Date.now(), adapter: info.usbVendorId ? `USB ${info.usbVendorId.toString(16).padStart(4, "0")}:${(info.usbProductId || 0).toString(16).padStart(4, "0")}` : "Serial port" };
+      setLive(true); term.current.writeln(`\r\n[connected at ${baud} baud]`); term.current.focus();
+      (async () => { const dec = new TextDecoder(); while (port.current === p && p.readable) { const r = p.readable.getReader(); port.current.reader = r; try { for (;;) { const { value, done } = await r.read(); if (done) break; stat.current.inB += value.length; stat.current.log += dec.decode(value, { stream: true }); if (stat.current.log.length > 4e6) stat.current.log = stat.current.log.slice(-3e6); term.current.write(value); } }
+        catch (e) { if (port.current === p) term.current.write(`\r\n\x1b[31m[${e && e.name === "BreakError" ? "break received" : e && e.name === "FramingError" ? "framing error: check the speed" : e && e.name === "ParityError" ? "parity error: check the parity" : `read error: ${(e && e.message) || ""}`}]\x1b[0m\r\n`); }
+        finally { try { r.releaseLock(); } catch (e) {} } if (!writer.current) break; } })(); }
+    catch (e) { setErr(e && e.name === "NotFoundError" ? "No port was chosen." : e && (e.name === "SecurityError" || /permissions policy/i.test(e.message || "")) ? BLOCKED : e && e.name === "InvalidStateError" ? "That port is already open in another program or tab. Close it there first." : (e && e.message) || "The port couldn't be opened."); } };
+  const brk = async () => { if (!port.current || !port.current.setSignals) return; try { await port.current.setSignals({ break: true }); await new Promise(r => setTimeout(r, 400)); await port.current.setSignals({ break: false }); term.current.writeln("\r\n[break sent]"); } catch (e) { setErr(`This cable can't send a break: ${(e && e.message) || ""}`); } term.current.focus(); };
+  const saveLog = () => { const name = `${s.name} ${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.log`.replace(/[\\/:*?"<>|]/g, "_"), data = new Blob([stat.current.log], { type: "text/plain" });
+    if (S.downloads) S.downloads.save({ filename: name, data }).then(() => setNote(`${name} is in your downloads.`)).catch(() => {}); else { const a = document.createElement("a"); a.href = URL.createObjectURL(data); a.download = name; a.click(); } };
+  const disconnect = async () => { const p = port.current; writer.current && (() => { try { writer.current.releaseLock(); } catch (e) {} })(); writer.current = null; port.current = null;
+    try { if (p && p.reader) await p.reader.cancel(); } catch (e) {} try { p && await p.close(); } catch (e) {} if (p && term.current) term.current.writeln("\r\n[disconnected]"); setLive(false); };
   const cred = s.cred && vault && (vault.items || {})[s.cred];
   const secret = async () => { if (!cred) return null; if (!vkey) { setNote("Unlock the vault first (Vault)."); return null; } try { return await C.open(vkey, cred); } catch (e) { setNote("That password couldn't be read."); return null; } };
   const rdpFile = async () => { const txt = `full address:s:${s.host}${s.port && +s.port !== 3389 ? `:${s.port}` : ""}\r\nusername:s:${s.user || ""}\r\nprompt for credentials:i:1\r\nadministrative session:i:1\r\n`, name = `${s.name}.rdp`;
@@ -244,10 +268,20 @@ function Session({ s, reg, vault, vkey, setNote, cfg }) {
     <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 text-[11px]" style={{ background: P.panel, borderBottom: `1px solid ${P.line}` }}>
       <span style={{ color: col }} className="flex items-center gap-1.5"><I className="w-3.5 h-3.5" />{serial ? `Serial Console Cable (${baud} baud)` : `${s.user ? `${s.user}@` : ""}${s.host}:${s.port || PORT[s.proto]} (${(PROTO[s.proto] || PROTO.ssh)[0]})`}{serial && <span className={live ? "text-emerald-400" : "text-slate-500"}>· {live ? "connected" : "not connected"}</span>}</span>
       <span className="flex items-center gap-1.5">
-        {serial ? <><select aria-label="Baud rate" className="nc2-in h-6 rounded px-1 text-[10px]" value={baud} onChange={(e) => setBaud(+e.target.value)} disabled={live}>{[9600, 19200, 38400, 57600, 115200].map(b => <option key={b} value={b}>{b}</option>)}</select>
+        {serial ? <><select aria-label="Baud rate" className="nc2-in h-6 rounded px-1 text-[10px]" value={baud} onChange={(e) => setBaud(+e.target.value)} disabled={live}>{[1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600].map(b => <option key={b} value={b}>{b}</option>)}</select>
+          <select aria-label="Data bits" title="Data bits" className="nc2-in h-6 rounded px-1 text-[10px]" value={opt.dbits} disabled={live} onChange={(e) => setOpt({ ...opt, dbits: +e.target.value })}><option value={8}>8 bits</option><option value={7}>7 bits</option></select>
+          <select aria-label="Parity" title="Parity" className="nc2-in h-6 rounded px-1 text-[10px]" value={opt.parity} disabled={live} onChange={(e) => setOpt({ ...opt, parity: e.target.value })}><option value="none">No parity</option><option value="even">Even</option><option value="odd">Odd</option></select>
+          <select aria-label="Stop bits" title="Stop bits" className="nc2-in h-6 rounded px-1 text-[10px]" value={opt.sbits} disabled={live} onChange={(e) => setOpt({ ...opt, sbits: +e.target.value })}><option value={1}>1 stop</option><option value={2}>2 stop</option></select>
+          <select aria-label="Flow control" title="Flow control" className="nc2-in h-6 rounded px-1 text-[10px]" value={opt.flow} disabled={live} onChange={(e) => setOpt({ ...opt, flow: e.target.value })}><option value="none">No flow</option><option value="hardware">RTS/CTS</option></select>
+          <select aria-label="Enter sends" title="What the Enter key sends" className="nc2-in h-6 rounded px-1 text-[10px]" value={opt.eol} onChange={(e) => setOpt({ ...opt, eol: e.target.value })}><option value="cr">Enter: CR</option><option value="crlf">Enter: CR+LF</option><option value="lf">Enter: LF</option></select>
+          <label className="flex items-center gap-1 text-[10px] text-slate-400" title="Show what you type, for devices that don't echo"><input type="checkbox" aria-label="Local echo" checked={opt.echo} onChange={(e) => setOpt({ ...opt, echo: e.target.checked })} />Echo</label>
           {!live ? <button type="button" data-connect onClick={connect} className="px-2 py-0.5 rounded text-[10px] text-white bg-amber-600 hover:bg-amber-500 flex items-center gap-1"><Usb className="w-3 h-3" />Connect USB Hardware</button> : <button type="button" onClick={disconnect} className="px-2 py-0.5 rounded text-[10px] bg-slate-700 flex items-center gap-1"><Unplug className="w-3 h-3" />Disconnect</button>}
           {!live && <button type="button" data-console onClick={() => getConsole(s.name, baud, setNote)} title="A console page to open in Chrome or Edge on this computer" className="px-2 py-0.5 rounded text-[10px] text-white bg-emerald-700 hover:bg-emerald-600 flex items-center gap-1"><Download className="w-3 h-3" />Terminal app</button>}
-          {cred && <button type="button" disabled={!live} onClick={async () => { const p = await secret(); if (p && writer.current) writer.current.write(new TextEncoder().encode(p + "\r")); }} className="px-2 py-0.5 rounded text-[10px] bg-slate-700 flex items-center gap-1 disabled:opacity-50"><KeyRound className="w-3 h-3" />Type password</button>}</>
+          {cred && <button type="button" disabled={!live} onClick={async () => { const p = await secret(); if (p && writer.current) out(p + "\r"); }} className="px-2 py-0.5 rounded text-[10px] bg-slate-700 flex items-center gap-1 disabled:opacity-50"><KeyRound className="w-3 h-3" />Type password</button>}
+          <button type="button" data-brk disabled={!live} onClick={brk} title="Send a break (ROMMON, password recovery)" className="px-2 py-0.5 rounded text-[10px] bg-slate-700 disabled:opacity-50">Break</button>
+          <button type="button" data-clear onClick={() => { term.current && term.current.clear(); }} className="px-2 py-0.5 rounded text-[10px] bg-slate-700">Clear</button>
+          <button type="button" data-log onClick={saveLog} title="Download everything the device sent" className="px-2 py-0.5 rounded text-[10px] bg-slate-700">Save log</button>
+          <button type="button" aria-label="Smaller text" onClick={() => setFont(f => Math.max(9, f - 1))} className="px-1.5 py-0.5 rounded text-[10px] bg-slate-700">A−</button><button type="button" aria-label="Larger text" onClick={() => setFont(f => Math.min(28, f + 1))} className="px-1.5 py-0.5 rounded text-[10px] bg-slate-700">A+</button></>
         : <>{s.proto === "rdp" && <button type="button" onClick={rdpFile} className="px-2 py-0.5 rounded text-[10px] text-white bg-blue-600 flex items-center gap-1"><Download className="w-3 h-3" />.rdp file</button>}
           {urlOf(s) && <a data-openapp href={urlOf(s)} target="_blank" rel="noopener noreferrer" title={`Opens ${urlOf(s)} in the program this computer uses for ${(PROTO[s.proto] || PROTO.ssh)[0]} (Terminal, PuTTY, FileZilla, WinSCP…)`} className="px-2 py-0.5 rounded text-[10px] text-white bg-emerald-700 hover:bg-emerald-600 flex items-center gap-1"><Plug className="w-3 h-3" />Open in my terminal app</a>}
           <button type="button" onClick={() => { navigator.clipboard && navigator.clipboard.writeText(cmd); setNote("The command is copied."); }} className="px-2 py-0.5 rounded text-[10px] bg-slate-700 flex items-center gap-1"><Copy className="w-3 h-3" />Copy command</button>
@@ -256,6 +290,28 @@ function Session({ s, reg, vault, vkey, setNote, cfg }) {
       {err && <span role="alert" className="w-full text-[11px] font-semibold text-red-400">{err}</span>}
     </div>
     <div ref={box} className="flex-1 min-h-[300px] p-1" style={{ background: P.term }} />
+    {serial && <div data-tstatus className="shrink-0 flex flex-wrap gap-4 px-3 py-1 text-[11px] text-slate-400" style={{ background: P.panel, borderTop: `1px solid ${P.line}` }}>
+      <span className={live ? "text-emerald-400" : ""}>{live ? `Connected · ${baud} ${opt.dbits}${opt.parity[0].toUpperCase()}${opt.sbits}${opt.flow === "hardware" ? " RTS/CTS" : ""}` : "Not connected"}</span>
+      <span>{live ? hms(Math.floor((Date.now() - stat.current.since) / 1000)) : "00:00:00"}</span><span>{fmtB(stat.current.inB)} in · {fmtB(stat.current.outB)} out</span>{live && <span>{stat.current.adapter}</span>}
+      <span className="ml-auto">Select to copy · right-click or Ctrl+Shift+V to paste</span></div>}
+  </div>;
+}
+
+// ---------- Install Talio Terminal (owner, 17 Nov 2026): download it, then keep it as an app with its own window ----------
+function TermInstall({ cfg, setNote }) {
+  const [got, setGot] = useState(false);
+  const step = (n, t, body) => <li className="flex gap-3"><span className="shrink-0 grid place-items-center w-6 h-6 rounded-full text-[11px] font-bold bg-blue-600 text-white">{n}</span><div><b>{t}</b><p className="text-slate-400 mt-0.5">{body}</p></div></li>;
+  return <div className="space-y-4 text-xs" id="ncfTermInstall">
+    <p>Talio Terminal is the serial terminal for console cables (the same as NetConfig's console sessions). It runs in Chrome or Edge on Windows, macOS, Linux or ChromeOS, where the browser can use the USB port. Nothing to install from the internet: it is one file.</p>
+    <button type="button" id="ncfTermDl" onClick={async () => { await getConsole("", cfg.baud, setNote); setGot(true); }} className="inline-flex items-center gap-2 h-10 px-4 rounded-lg text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-500"><Download className="w-4 h-4" />Download Talio Terminal</button>
+    {got && <p className="text-emerald-400 font-semibold" role="status">Talio Terminal.html is in your Downloads folder. Now:</p>}
+    <ol className="space-y-3 list-none p-0">
+      {step(1, "Keep the file", "Move Talio Terminal.html from Downloads to Documents (or anywhere it won't be cleaned up).")}
+      {step(2, "Open it in Chrome or Edge", "Right-click the file › Open with › Google Chrome or Microsoft Edge. Other browsers (Firefox, Safari) can't use a console cable.")}
+      {step(3, "Make it an app with its own window", <>Chrome: <b>⋮</b> menu › <b>Cast, save and share</b> › <b>Create shortcut…</b> › tick <b>Open as window</b> if it's offered › <b>Create</b>. Edge: <b>⋯</b> menu › <b>More tools</b> › <b>Pin to taskbar</b> (Windows) or <b>Create shortcut</b>.</>)}
+      {step(4, "Open it from the desktop or the taskbar", "Plug in the console cable, press Connect and choose the port. It remembers your speed, Enter setting and text size.")}
+    </ol>
+    <p className="text-slate-400">A full install, with the Install button in the address bar and automatic updates, needs Talio Terminal on an https website. Ask for it to be published, and the Install button inside Talio Terminal will install it in one click.</p>
   </div>;
 }
 
