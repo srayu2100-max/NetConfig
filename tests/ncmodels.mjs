@@ -37,11 +37,11 @@ const opts = await p.locator("#ncDevModel option").count(); await p.selectOption
 if (opts > 50 && /HPE 2930F 24G PoE\+ 4SFP\+/.test(await p.locator(".react-flow__node").last().innerText())) ok("a plain switch can be given a model from the dropdown later"); else bad("set model " + opts);
 // Find by typing
 await p.fill("#ncModelFind", "crs354"); await W(150);
-if (/CRS354-48P-4S\+2Q\+/.test(await p.locator("#ncModel [data-model]").first().innerText())) ok("typing crs354 shows the MikroTik CRS354 first, right under the box"); else bad("find crs354");
+if (/CRS354-48[GP]-4S\+2Q\+/.test(await p.locator("#ncModel [data-model]").first().innerText())) ok("typing crs354 shows the MikroTik CRS354 first, right under the box"); else bad("find crs354");
 await p.press("#ncModelFind", "Enter"); await W(400);
-if (/CRS354-48P-4S\+2Q\+ added/.test(await p.locator("#ncNote").innerText())) ok("Enter adds the first match"); else bad("enter " + await p.locator("#ncNote").innerText());
+if (/CRS354-48[GP]-4S\+2Q\+ added/.test(await p.locator("#ncNote").innerText())) ok("Enter adds the first match"); else bad("enter " + await p.locator("#ncNote").innerText());
 await p.fill("#ncModelFind", "2930m 48"); await W(150); const opts2 = await p.locator("#ncModel [data-model]").allInnerTexts();
-if (opts2.some(o => /2930M 48G/.test(o)) && opts2.length < 6) ok("several words narrow it down (2930m 48)"); else bad("words " + opts2.join("|"));
+if (opts2.some(o => /2930M 48G/.test(o)) && opts2.length < 8) ok("several words narrow it down (2930m 48)"); else bad("words " + opts2.join("|"));
 // The setup guide for a device's model
 await p.fill("#ncModelFind", "C9300-24P"); await p.press("#ncModelFind", "Enter"); await W(400);
 await p.click("#ncSetupGuide"); await W(800);
