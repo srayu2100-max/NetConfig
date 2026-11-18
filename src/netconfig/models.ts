@@ -105,6 +105,7 @@ const ROWS = [
   ["NetScaler", "MPX (L4–L7)", "MPX 5900, MPX 8900, MPX 9100, MPX 15000, MPX 16000", "Load balancer", null, "RJ45", 9600, "label", "Application delivery controller (formerly Citrix ADC).", false],
   ["Fortinet", "FortiADC (L4–L7)", "FAD-120F, FAD-220F, FAD-420F, FAD-1200F, FAD-2200F", "Load balancer", null, "RJ45", 9600, "label", "Application delivery controller managed like FortiOS.", false],
   ["Fortinet", "FortiWeb (L7)", "FWB-100F, FWB-400F, FWB-1000F, FWB-3000F", "Web application firewall", null, "RJ45", 9600, "label", "Web application firewall: looks inside web traffic (L7).", false],
+  ["Ivanti", "Connect Secure (L5)", "ISA6000, ISA8000, PSA3000, PSA5000, PSA7000", "SSL VPN", null, "RJ45", 9600, "label", "SSL VPN gateway: keeps each user's session (L5). PSA models are the older line.", false],
   ["Kemp", "LoadMaster (L4–L7)", "LM-X3, LM-X15, LM-X25, LM-X40", "Load balancer", null, "RJ45", 115200, "label", "Load balancer with a web console (now part of Progress).", false],
 ];
 export const MODELS = ROWS.map(([vendor, family, models, type, cli, port, baud, login, note, isNew], i) => ({ id: `m${i}`, vendor, family, models, type, cli, port, baud, login: LOGIN[login] || login, note, isNew, name: `${vendor} ${family}` }));
