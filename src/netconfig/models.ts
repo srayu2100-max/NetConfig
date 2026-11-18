@@ -93,6 +93,19 @@ const ROWS = [
   ["Extreme", "5320 / 5420 / 5520 (Switch Engine)", "5320-24P-8XE, 5420F-48P-4XE, 5520-48W", "Access switch", null, "RJ45 or USB", 115200, "label", "Switch Engine (EXOS) or Fabric Engine; ExtremeCloud IQ. Ask Claude.", false],
   ["Palo Alto Networks", "PA-400 / PA-1400 / PA-3400 / PA-5400", "PA-410, PA-440, PA-450, PA-460, PA-1410, PA-1420, PA-3410, PA-3420, PA-3430, PA-3440, PA-5410, PA-5420, PA-5430", "Firewall", null, "RJ45 or USB-C", 9600, "label", "PAN-OS; set up in the web page or Panorama. Ask Claude.", false],
   ["Sophos", "XGS firewalls", "XGS 87, XGS 88, XGS 107, XGS 108, XGS 116, XGS 126, XGS 136, XGS 2100, XGS 2300, XGS 3100, XGS 3300, XGS 4300, XGS 4500", "Firewall", null, "RJ45 or USB", 38400, "label", "Sophos Firewall, set up in its web page or Sophos Central. Ask Claude.", false],
+  // Switch L1–L7 (owner, 18 Nov 2026). L1: hubs, repeaters and media converters just pass the signal on (no MAC table,
+  // no VLANs). L2: unmanaged desktop switches (the managed ones are above). L4–L7: load balancers / application
+  // delivery controllers that share traffic across servers. Families as published by each maker; check the label.
+  ["TP-Link", "Media converters (L1)", "MC100CM, MC110CS, MC200CM, MC210CS, MC220L", "Hub / repeater", null, "none", null, "No login: it isn't managed.", "Copper to fibre: passes the signal on, two ports.", false],
+  ["Netgear", "Ethernet hubs (L1)", "EN104TP, EN108TP", "Hub / repeater", null, "none", null, "No login: it isn't managed.", "Classic shared hubs (end of sale): every port hears every frame.", false],
+  ["TP-Link", "Unmanaged switches (L2)", "TL-SG105, TL-SG108, TL-SG1016D, TL-SG1024D, TL-SG1048", "Unmanaged switch", null, "none", null, "No login: it isn't managed.", "Plug-and-play, no VLANs.", false],
+  ["Netgear", "Unmanaged switches (L2)", "GS305, GS308, GS316, GS324, GS348", "Unmanaged switch", null, "none", null, "No login: it isn't managed.", "Plug-and-play, no VLANs.", false],
+  ["F5", "BIG-IP rSeries (L4–L7)", "r2600, r2800, r4600, r4800, r5600, r5800, r10600, r10800", "Load balancer", null, "RJ45", 19200, "label", "Application delivery: load balancing, SSL offload, WAF (BIG-IP TMOS).", false],
+  ["F5", "BIG-IP iSeries (L4–L7)", "i2600, i2800, i4600, i4800, i5600, i5800, i7600, i7800", "Load balancer", null, "RJ45", 19200, "label", "Older BIG-IP appliances; rSeries replaces them.", false],
+  ["NetScaler", "MPX (L4–L7)", "MPX 5900, MPX 8900, MPX 9100, MPX 15000, MPX 16000", "Load balancer", null, "RJ45", 9600, "label", "Application delivery controller (formerly Citrix ADC).", false],
+  ["Fortinet", "FortiADC (L4–L7)", "FAD-120F, FAD-220F, FAD-420F, FAD-1200F, FAD-2200F", "Load balancer", null, "RJ45", 9600, "label", "Application delivery controller managed like FortiOS.", false],
+  ["Fortinet", "FortiWeb (L7)", "FWB-100F, FWB-400F, FWB-1000F, FWB-3000F", "Web application firewall", null, "RJ45", 9600, "label", "Web application firewall: looks inside web traffic (L7).", false],
+  ["Kemp", "LoadMaster (L4–L7)", "LM-X3, LM-X15, LM-X25, LM-X40", "Load balancer", null, "RJ45", 115200, "label", "Load balancer with a web console (now part of Progress).", false],
 ];
 export const MODELS = ROWS.map(([vendor, family, models, type, cli, port, baud, login, note, isNew], i) => ({ id: `m${i}`, vendor, family, models, type, cli, port, baud, login: LOGIN[login] || login, note, isNew, name: `${vendor} ${family}` }));
 export const VENDOR_NAMES = [...new Set(MODELS.map(m => m.vendor))];
