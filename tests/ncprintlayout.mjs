@@ -93,5 +93,20 @@ if (await p.locator("#ncPvText").count()) ok("… a click on it opens it again")
 await p.click("#ncPvTextDelete"); await W(700);
 sv = await p.locator('figure[data-page="Network"] img').getAttribute("src").then(decodeURIComponent);
 if (!/Server room: Level 1/.test(sv)) ok("… and Delete takes it off"); else bad("delete");
+// Snap, arrow keys, undo, approval stamp, saved layout
+const vb = p.locator('[data-drawarea="netvlans"]'); await vb.scrollIntoViewIfNeeded(); await W(200); const v0 = await vb.boundingBox();
+await p.mouse.click(v0.x + 10, v0.y + 10); await W(300); await p.keyboard.press("ArrowRight"); await W(600); await p.keyboard.press("Shift+ArrowUp"); await W(700);
+const v1 = await vb.boundingBox(); if (v1.x > v0.x + 0.5 && v1.x < v0.x + 4 && v1.y < v0.y - 5) ok(`arrow keys nudge the box (→ ${(v1.x - v0.x).toFixed(1)} px, Shift+↑ ${(v0.y - v1.y).toFixed(1)} px)`); else bad("nudge " + JSON.stringify([v0, v1]));
+await p.click("#ncPvUndo"); await W(600); await p.click("#ncPvUndo"); await W(700); const v2 = await vb.boundingBox();
+if (Math.abs(v2.x - v0.x) < 1 && Math.abs(v2.y - v0.y) < 1) ok("Undo in the preview puts it back"); else bad("undo " + JSON.stringify([v0, v2]));
+const fr = await p.locator('[data-drawarea="net"]').boundingBox(); // drag the VLAN list near the drawing's left edge: it snaps to it
+await p.mouse.move(v2.x + 10, v2.y + 10); await p.mouse.down(); await p.mouse.move(v2.x + 10 + (fr.x - v2.x) + 2, v2.y - 40, { steps: 6 }); await p.mouse.up(); await W(800);
+const v3 = await vb.boundingBox(); if (Math.abs(v3.x - fr.x) < 1.5) ok("moving a box near another's edge snaps it into line"); else bad("snap " + v3.x + " vs " + fr.x);
+await p.click("#ncPvStamp"); await W(700);
+let sv2 = await p.locator('figure[data-page="Network"] img').getAttribute("src").then(decodeURIComponent);
+if (/>Approval</.test(sv2) && />Approved by:</.test(sv2) && await p.locator('[data-drawarea="stamp"]').count()) ok("the approval stamp goes on the page and can be moved like the rest"); else bad("stamp");
+await p.click("#ncPvSaveLayout"); await W(300);
+const saved = await p.evaluate(() => JSON.parse(localStorage.getItem("talio.netcraft.printDefault") || "null"));
+if (saved && saved.netvlans) ok("Save this layout keeps the box positions for new drawings"); else bad("save layout " + JSON.stringify(saved));
 await b.close();
 console.log(errors.length ? `\nFAIL — ${errors.length} problem(s)` : "\nOK — the printout can be laid out and trimmed"); process.exit(errors.length ? 1 : 0);
