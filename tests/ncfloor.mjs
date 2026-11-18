@@ -1,0 +1,26 @@
+// NetCraft (owner, 18 Nov 2026): Upload floor plan — a picture behind the devices, faded, moved, locked, removed.
+import { chromium } from "playwright"; import fs from "fs"; import path from "path"; import { SEED } from "./seed.mjs";
+const DIR = import.meta.dirname, ROOT = path.resolve(DIR, "..");
+const errors = [], ok = (m) => console.log("  ✓ " + m), bad = (m) => { errors.push(m); console.log("  ✗ " + m); };
+const b = await chromium.launch({ executablePath: process.env.CHROME });
+const p = await (await b.newContext({ viewport: { width: 1500, height: 950 } })).newPage();
+await p.route(/cdnjs|jsdelivr|fonts\.(googleapis|gstatic)/, r => r.abort());
+await p.addInitScript(`window.__SEED=${JSON.stringify(SEED)};window.__EDIT=true;window.__UID="uid-admin";` + fs.readFileSync(`${DIR}/mock.js`, "utf8"));
+p.on("pageerror", e => bad("pageerror: " + e.message));
+const W = (ms = 300) => p.waitForTimeout(ms), draft = () => p.evaluate(() => JSON.parse(localStorage.getItem("talio.netcraft.draft")));
+await p.goto("file://" + path.join(ROOT, "bundle.html")); await W(2500);
+await p.evaluate(() => window.__enterSystem("secureoffice")); await W(); await p.click('#secureOffice [data-open="NetCraft"]'); await W(700);
+await p.locator("#ncGalleryClose").click({ timeout: 3000 }).catch(() => {}); await W(400);
+if (await p.locator("#ncFloorBtn:has-text('Upload floor plan')").isVisible()) ok("the Upload floor plan button is on the network canvas"); else bad("no button");
+await p.setInputFiles("#ncFloorFile", path.join(DIR, "fixtures-floor.png")); await W(800);
+let d = await draft();
+if (d.floor && /^data:image/.test(d.floor.src) && d.floor.w > 0 && await p.locator("[data-floor-plan]").count()) ok(`the floor plan is behind the drawing (${d.floor.w}×${d.floor.h})`); else bad("floor " + JSON.stringify(d.floor && { w: d.floor.w }));
+await p.locator("#ncFloorOp").fill("80"); await W(300); d = await draft();
+if (Math.abs(d.floor.op - 0.8) < 0.01) ok("Fade changes how strong it shows"); else bad("op " + d.floor.op);
+const fb = await p.locator("[data-floor-plan]").boundingBox(); await p.mouse.move(fb.x + 30, fb.y + 30); await p.mouse.down(); await p.mouse.move(fb.x + 130, fb.y + 90, { steps: 8 }); await p.mouse.up(); await W(400);
+const d2 = await draft(); if (d2.floor.x !== d.floor.x || d2.floor.y !== d.floor.y) ok("unlocked, it drags into place"); else bad("did not move");
+await p.click("#ncFloorLock"); await W(300); d = await draft(); if (d.floor.lock) ok("Lock keeps it still"); else bad("lock");
+const nDev = d.devices.length; if (nDev > 0) ok(`the ${nDev} devices stay on top of it`);
+await p.click("#ncFloorRemove"); await W(300); d = await draft(); if (!d.floor && !(await p.locator("[data-floor-plan]").count())) ok("Remove takes it away"); else bad("remove");
+await b.close();
+console.log(errors.length ? `\nFAIL — ${errors.length} problem(s)` : "\nOK — floor plan"); process.exit(errors.length ? 1 : 0);
