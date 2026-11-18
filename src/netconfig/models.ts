@@ -104,6 +104,20 @@ const ROWS = [
   ["F5", "BIG-IP iSeries (L4–L7)", "i2600, i2800, i4600, i4800, i5600, i5800, i7600, i7800", "Load balancer", null, "RJ45", 19200, "label", "Older BIG-IP appliances; rSeries replaces them.", false],
   ["NetScaler", "MPX (L4–L7)", "MPX 5900, MPX 8900, MPX 9100, MPX 15000, MPX 16000", "Load balancer", null, "RJ45", 9600, "label", "Application delivery controller (formerly Citrix ADC).", false],
   ["Fortinet", "FortiADC (L4–L7)", "FAD-120F, FAD-220F, FAD-420F, FAD-1200F, FAD-2200F", "Load balancer", null, "RJ45", 9600, "label", "Application delivery controller managed like FortiOS.", false],
+  // Internet gateways (owner, 18 Nov 2026: "Internet gateway has no model"): the ISP's fibre ONT or the hotel's own edge
+  // gateway — a WAN port to the internet and LAN ports to the firewall or router.
+  ["Huawei", "EchoLife ONT (fibre)", "HG8145V5, HG8245H, EG8145V5, HG8546M", "Internet gateway", null, "none", null, "label", "Fibre ONT from the ISP: the login is on the label.", false],
+  ["ZTE", "ONT (fibre)", "F670L, F660, F680", "Internet gateway", null, "none", null, "label", "Fibre ONT from the ISP: the login is on the label.", false],
+  ["Ubiquiti", "UniFi gateways", "UCG-Ultra, UCG-Max, UDM-Pro, UDM-SE, UXG-Pro", "Internet gateway", null, "none", null, "label", "UniFi gateway: set up in the UniFi app or controller.", false],
+  ["TP-Link", "Omada gateways", "ER605, ER7206, ER8411", "Internet gateway", null, "RJ45", 115200, "label", "Omada VPN gateway, several WAN ports for failover.", false],
+  ["Peplink", "Balance (dual WAN)", "Balance 20X, Balance 310X, Balance 380", "Internet gateway", null, "RJ45", 115200, "label", "Joins two or more internet lines.", false],
+  // Ruckus (owner, 18 Nov 2026: "Ruckus switch is missing"): ICX switches and the access points hotels use (H-series sit
+  // in the room wall plate). Families as Ruckus publishes them; check the label for the exact model.
+  ["Ruckus", "ICX 8200 (access)", "ICX8200-C08PF, ICX8200-24P, ICX8200-48P, ICX8200-48PF, ICX8200-24ZP, ICX8200-48ZP2", "Access switch", null, "RJ45 or USB", 9600, "label", "Stackable access switches, PoE (FastIron).", false],
+  ["Ruckus", "ICX 7150 (access)", "ICX7150-C08P, ICX7150-C12P, ICX7150-24P, ICX7150-48P, ICX7150-48ZP", "Access switch", null, "RJ45 or USB", 9600, "label", "Compact and campus access, PoE (FastIron).", false],
+  ["Ruckus", "ICX 7550 / 7650 (aggregation)", "ICX7550-24P, ICX7550-48P, ICX7550-24F, ICX7650-48P, ICX7650-48F", "Core switch", null, "RJ45 or USB", 9600, "label", "Aggregation and small core, routing (FastIron).", false],
+  ["Ruckus", "ICX 7850 (core)", "ICX7850-32Q, ICX7850-48F, ICX7850-48FS", "Core switch", null, "RJ45 or USB", 9600, "label", "Core and data centre switches, 100G uplinks.", false],
+  ["Ruckus", "Access points", "R350, R550, R650, R750, R850, H350, H550, T350", "Wi-Fi access point", null, "none", null, "label", "Wi-Fi 6 / 6E; H350 and H550 fit a room wall plate and have their own LAN ports.", false],
   ["Fortinet", "FortiWeb (L7)", "FWB-100F, FWB-400F, FWB-1000F, FWB-3000F", "Web application firewall", null, "RJ45", 9600, "label", "Web application firewall: looks inside web traffic (L7).", false],
   ["Ivanti", "Connect Secure (L5)", "ISA6000, ISA8000, PSA3000, PSA5000, PSA7000", "SSL VPN", null, "RJ45", 9600, "label", "SSL VPN gateway: keeps each user's session (L5). PSA models are the older line.", false],
   ["Kemp", "LoadMaster (L4–L7)", "LM-X3, LM-X15, LM-X25, LM-X40", "Load balancer", null, "RJ45", 115200, "label", "Load balancer with a web console (now part of Progress).", false],
