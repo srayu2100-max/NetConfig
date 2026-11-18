@@ -69,5 +69,15 @@ for (const [fx, fy] of [[0.5, 0.1], [0.5, 0.3], [0.3, 0.5], [0.5, 0.5], [0.7, 0.
   await p.mouse.move(ab.x + ab.width * fx, ab.y + ab.height * fy); await p.mouse.down(); await p.mouse.move(ab.x + ab.width * fx + 40, ab.y + ab.height * fy + 40, { steps: 4 }); await p.mouse.up(); await W(700);
   const note = await p.locator("#netCraft").innerText(); if (/is moved\. Undo brings it back\./.test(note)) { moved = true; break; } }
 if (moved) ok("dragging a device on the page moves that device"); else bad("device not moved");
+// The cable key, the VLAN list and the cable table move and resize too
+for (const key of ["netvlans", "netkey", "netsched"]) { const bx = p.locator(`[data-drawarea="${key}"]`); if (!await bx.count()) { bad("no box " + key); continue; }
+  await bx.scrollIntoViewIfNeeded(); await W(200); const b0 = await bx.boundingBox();
+  await p.mouse.move(b0.x + 10, b0.y + 10); await p.mouse.down(); await p.mouse.move(b0.x + (key === "netkey" ? -70 : 90), b0.y - 60, { steps: 5 }); await p.mouse.up(); await W(900);
+  const b1 = await bx.boundingBox(); const h = await p.locator(`[data-drawarea="${key}"] [data-resize]`).boundingBox();
+  await p.mouse.move(h.x + 8, h.y + 8); await p.mouse.down(); await p.mouse.move(h.x + 50, h.y + 30, { steps: 5 }); await p.mouse.up(); await W(900);
+  const b2 = await bx.boundingBox();
+  if (Math.abs(b1.x - b0.x - (key === "netkey" ? -80 : 80)) < 6 && Math.abs(b1.y - b0.y + 70) < 6 && b2.width > b1.width + 30 && Math.abs(b2.x - b1.x) < 4 && Math.abs(b2.y - b1.y) < 4) ok(`${key}: moves across the page and grows from its corner (${Math.round(b1.width)} → ${Math.round(b2.width)} px)`);
+  else bad(key + " " + JSON.stringify([b0, b1, b2])); }
+await p.click('[data-pv-reset="net"]'); await W(800);
 await b.close();
 console.log(errors.length ? `\nFAIL — ${errors.length} problem(s)` : "\nOK — the printout can be laid out and trimmed"); process.exit(errors.length ? 1 : 0);
