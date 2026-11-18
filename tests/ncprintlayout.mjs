@@ -28,6 +28,9 @@ const nested = svg0.match(/<svg x="[\d.]+" y="[\d.]+" width="([\d.]+)" height="(
 if (nested && +nested[1] <= +nested[3] + 0.5) ok(`the drawing is not blown up: ${Math.round(nested[1])} px wide on the page for ${Math.round(nested[3])} px real size`); else bad("scale " + (nested && nested.slice(1)));
 if (/Cables and lines/.test(svg0) && /Cat6 copper \(solid\)/.test(svg0)) ok("the page has a cable key: each cable type's line"); else bad("no key");
 if (/VLAN list/.test(svg0) && /GUEST WI-FI: VLAN 20/.test(svg0) && /10\.20\.0\.1\/24 – 255\.255\.255\.0/.test(svg0)) ok("… and a VLAN list with each VLAN's gateway and mask"); else bad("no vlan list");
+{ const labs = [...svg0.matchAll(/<text x="([\d.-]+)" y="([\d.-]+)" font-family="Arial, Helvetica, sans-serif" font-size="11" text-anchor="middle"[^>]*>(C\d+[^<]*)</g)].map(m => { const w = m[3].length * 6; return { x: +m[1] - w / 2, y: +m[2] - 10, w, h: 13, t: m[3] }; });
+  const hit = []; for (let i = 0; i < labs.length; i++) for (let j = i + 1; j < labs.length; j++) { const a = labs[i], b = labs[j]; if (a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h) hit.push(a.t + " / " + b.t); }
+  if (labs.length >= 8 && !hit.length) ok(`no two cable labels overlap (${labs.length} labels)`); else bad("labels overlap: " + hit.join("; ") + " of " + labs.length); }
 await p.click("#ncPvShowBtn"); await W(300);
 await p.selectOption("#ncPvCab", "num"); await W(700);
 let s1 = await p.locator('figure[data-page="Network"] img').getAttribute("src").then(decodeURIComponent);
