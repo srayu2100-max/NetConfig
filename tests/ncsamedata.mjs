@@ -16,6 +16,8 @@ await p.click('#ncNewAsk [data-new="racks"]'); await W(400); await p.click('[dat
 for (const [q, kind] of [["PowerEdge R760", "server"], ["P570", "pbx"], ["9800-80", "server"], ["DS923+", "server"]]) { await p.evaluate(() => window.__ncSetView && window.__ncSetView("net")); await W(300);
   await p.fill("#ncModelFind", q); await W(300); const t = await p.locator("#ncModel [data-model]").first().innerText().catch(() => ""); await p.locator("#ncModel [data-model]").first().click().catch(() => {}); await W(400);
   const d = (await draft()).devices.find(x => (x.model || "").includes(q)); if (d && d.kind === kind) ok(`network: ${q} is in Add a device by model (${d.model}, a ${kind})`); else bad(`${q}: ${t.slice(0, 60)} → ${JSON.stringify(d && [d.kind, d.model])}`); }
+for (const [q, want] of [["CCR1036", "CCR1036-12G-4S"], ["CCR2004-16-2s+", "CCR2004-16G-2S+"], ["RB4011", "RB4011iGS+RM"]]) { await p.fill("#ncModelFind", q); await W(300); const t = await p.locator("#ncModel [data-model]").first().innerText().catch(() => ""); if (t.includes(want)) ok(`MikroTik: "${q}" finds ${want}`); else bad(`${q}: ${t.slice(0, 60)}`); }
+await p.fill("#ncModelFind", ""); await W(200);
 await p.evaluate(() => window.__ncSetView("racks")); await W(600);
 if (await p.locator("#ncFromNet").count()) ok("racks: From your network lists the devices not in a rack yet"); else bad("no From your network");
 await p.locator("#ncFromNet summary").click(); await W(200);
