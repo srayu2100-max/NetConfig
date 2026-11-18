@@ -79,5 +79,19 @@ for (const key of ["netvlans", "netkey", "netsched"]) { const bx = p.locator(`[d
   if (Math.abs(b1.x - b0.x - (key === "netkey" ? -80 : 80)) < 6 && Math.abs(b1.y - b0.y + 70) < 6 && b2.width > b1.width + 30 && Math.abs(b2.x - b1.x) < 4 && Math.abs(b2.y - b1.y) < 4) ok(`${key}: moves across the page and grows from its corner (${Math.round(b1.width)} → ${Math.round(b2.width)} px)`);
   else bad(key + " " + JSON.stringify([b0, b1, b2])); }
 await p.click('[data-pv-reset="net"]'); await W(800);
+// Your own text
+await p.click("#ncPvAddText"); await W(700);
+await p.fill("#ncPvTextBody", "Server room: Level 1\nKey at the front desk"); await p.selectOption("#ncPvTextSize", "24"); await p.click("#ncPvTextBold"); await p.click("#ncPvTextBox"); await W(800);
+let sv = await p.locator('figure[data-page="Network"] img').getAttribute("src").then(decodeURIComponent);
+if (/font-size="24" font-weight="bold"[^>]*>Server room: Level 1</.test(sv) && />Key at the front desk</.test(sv)) ok("Add text: two lines, size 24, bold, in a box, on the page"); else bad("text not on page");
+await p.click('#ncPvText button[aria-label="Done"]'); await W(300);
+const tb = p.locator('[data-drawarea^="text:"]'); await tb.scrollIntoViewIfNeeded(); await W(300); const t0 = await tb.boundingBox();
+await p.mouse.move(t0.x + 10, t0.y + 10); await p.mouse.down(); await p.mouse.move(t0.x + 210, t0.y + 110, { steps: 5 }); await p.mouse.up(); await W(800);
+const t1 = await tb.boundingBox(); if (Math.abs(t1.x - t0.x - 200) < 6 && Math.abs(t1.y - t0.y - 100) < 6) ok("… it drags anywhere on the page"); else bad("text move " + JSON.stringify([t0, t1]));
+await p.mouse.click(t1.x + 10, t1.y + 10); await W(400);
+if (await p.locator("#ncPvText").count()) ok("… a click on it opens it again"); else bad("reopen");
+await p.click("#ncPvTextDelete"); await W(700);
+sv = await p.locator('figure[data-page="Network"] img').getAttribute("src").then(decodeURIComponent);
+if (!/Server room: Level 1/.test(sv)) ok("… and Delete takes it off"); else bad("delete");
 await b.close();
 console.log(errors.length ? `\nFAIL — ${errors.length} problem(s)` : "\nOK — the printout can be laid out and trimmed"); process.exit(errors.length ? 1 : 0);
