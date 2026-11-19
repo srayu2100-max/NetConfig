@@ -8,6 +8,7 @@
 // What a web page can't do (open SSH/Telnet/RDP connections, run a TFTP or X server, ping from this computer)
 // is said plainly, with the command or file to do it from your own computer, or run from the switch over the cable.
 // Shared records live in netconfig/d/… (administrators only); the vault is in each admin's own private records.
+import { aiReady, aiWhyNot } from "../lib/ai";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
@@ -570,7 +571,7 @@ function Builder({ vlans, prefixes, sendTo, setNote }) {
 // ---------- AI assistant (Claude) ----------
 function Ai({ sendTo, setNote, preset = "" }) {
   const [o, setO] = useState({ vendor: preset || "Cisco Catalyst 9300", task: "Initial setup and VLAN trunking", extra: "", out: "", busy: false });
-  const go = async () => { if (!S.sample) return setNote("AI isn't available in this view. Open Talio inside claude.ai to use it.");
+  const go = async () => { if (!aiReady()) return setNote(aiWhyNot());
     setO(x => ({ ...x, busy: true, out: "" }));
     try { const r = await S.sample(`You are a senior network engineer for a hotel group in Laos. Device: ${o.vendor}. Task: ${o.task}. ${o.extra ? `Requirements: ${o.extra}.` : ""}\nGive: 1) a short step-by-step guide, 2) the complete CLI in one code block, 3) the commands to verify it. Use the vendor's current CLI syntax, keep management on its own VLAN, and say what to check before applying it in production.`, { modelTier: "default", cache: false, onText: ({ text }) => setO(x => ({ ...x, out: text })) });
       setO(x => ({ ...x, out: r.text, busy: false })); }
