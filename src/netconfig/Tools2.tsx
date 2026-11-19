@@ -97,7 +97,7 @@ function MoreTools({ setNote }) {
   const used = poe.reduce((a, x) => a + x.w * (Number(x.n) || 0), 0), pct = budget ? Math.round(100 * used / budget) : 0;
   const [size, setSize] = useState("2"), [unit, setUnit] = useState("GB"), [speed, setSpeed] = useState("100");
   const bits = (Number(size) || 0) * { MB: 8e6, GB: 8e9, TB: 8e12 }[unit], secs = bits / ((Number(speed) || 1) * 1e6 * 0.9), tt = secs < 60 ? `${secs.toFixed(1)} seconds` : secs < 3600 ? `${(secs / 60).toFixed(1)} minutes` : `${(secs / 3600).toFixed(1)} hours`;
-  const [len, setLen] = useState(20), [pw, setPw] = useState(""), gen = () => { const A = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!#%+-=?@_"; const r = crypto.getRandomValues(new Uint32Array(len)); setPw(Array.from(r, x => A[x % A.length]).join("")); };
+  const [len, setLen] = useState(20), [pw, setPw] = useState(""), gen = () => { const A = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!#%+-=?@_"; let t = ""; for (let k = 0; k < 50; k++) { const r = crypto.getRandomValues(new Uint32Array(len)); t = Array.from(r, x => A[x % A.length]).join(""); if (/[A-Z]/.test(t) && /[a-z]/.test(t) && /\d/.test(t) && /[^A-Za-z0-9]/.test(t)) break; } setPw(t); }; // every kind of character, every time
   const [mac, setMac] = useState("00:1A:2B:3C:4D:5E"), h = String(mac).toLowerCase().replace(/[^0-9a-f]/g, ""), ok = h.length === 12;
   const [pq, setPq] = useState(""), plist = PORTS.filter(([n, , d]) => !pq || `${n} ${d}`.toLowerCase().includes(pq.toLowerCase()));
   const card = "rounded-xl p-3 space-y-2 border border-slate-700";
