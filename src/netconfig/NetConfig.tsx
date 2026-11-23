@@ -512,9 +512,9 @@ function Ipam({ vlans, prefixes, ips, setEdit }) {
         return <tr key={p.id} data-prefix={p.cidr}><td>{p.vlan}</td><td>{p.name}</td><td className="font-mono">{p.cidr}</td><td className="font-mono">{p.gateway}</td><td>{u} of {s ? s.hosts : "?"} ({pct}%)</td>
           <td className="font-mono">{nf || <button type="button" className="underline" onClick={() => setFree({ ...free, [p.id]: C.nextFree(p.cidr, [p.gateway, ...used(p).map(i => i.ip)]) || "full" })}>Find</button>}</td>
           <td><button type="button" className="underline" onClick={() => setEdit({ kind: "prefix", v: p })}>Edit</button></td></tr>; })}</tbody></table></div>}
-    {IP.length > 0 && <div className="overflow-x-auto"><h3 className="font-semibold text-sm mb-1">Addresses</h3><table className="w-full text-xs"><thead><tr><th>IP</th><th>Name</th><th>MAC</th><th>Subnet</th><th></th></tr></thead><tbody>
+    {IP.length > 0 && <div className="overflow-x-auto"><h3 className="font-semibold text-sm mb-1">Addresses</h3><div className="overflow-x-auto"><table className="w-full text-xs"><thead><tr><th>IP</th><th>Name</th><th>MAC</th><th>Subnet</th><th></th></tr></thead><tbody>
       {[...IP].sort((a, b) => (C.subnet(a.ip + "/32") || {}).netInt - (C.subnet(b.ip + "/32") || {}).netInt).map(i => <tr key={i.id}><td className="font-mono">{i.ip}</td><td>{i.name}</td><td className="font-mono">{i.mac}</td><td>{(PF.find(p => C.contains(p.cidr, i.ip)) || {}).cidr || <span style={{ color: "#D97706" }}>outside every subnet</span>}</td>
-        <td><button type="button" className="underline" onClick={() => setEdit({ kind: "ip", v: i })}>Edit</button></td></tr>)}</tbody></table></div>}
+        <td><button type="button" className="underline" onClick={() => setEdit({ kind: "ip", v: i })}>Edit</button></td></tr>)}</tbody></table></div></div>}
   </div>;
 }
 
