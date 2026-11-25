@@ -1,4 +1,3 @@
-// @ts-nocheck
 // NetConfig toolbox additions (owner, 17 Nov 2026).
 // Network scanner: a web page can't ping or scan the network itself, so it asks the connected switch (over the console
 // cable) for its ARP and MAC address tables — or reads output pasted from a switch, `arp -a` or nmap — and lists every
@@ -44,7 +43,7 @@ export function parseScan(text) {
 const KIND = [[/cisco|aruba|hewlett|hpe|juniper|fortinet|mikrotik|routerboard|ubiquiti|tp-link|huawei|h3c|ruijie|extreme|netgear|meraki|zyxel/i, "Network device"], [/hikvision|dahua|axis|hanwha|uniview|vivotek/i, "Camera"],
   [/yealink|polycom|poly|grandstream|snom|avaya|mitel|fanvil|alcatel/i, "IP phone"], [/apple|samsung|xiaomi|huawei device|oppo|vivo|google|oneplus/i, "Phone or tablet"], [/lg electronics|sony|tcl|hisense|philips|vizio|roku|amino|samsung electronics/i, "TV or set-top box"],
   [/hp inc|canon|epson|brother|xerox|ricoh|kyocera|lexmark|zebra|star micronics/i, "Printer"], [/ingenico|verifone|pax|castles|newland/i, "Payment terminal"], [/intel|dell|lenovo|asustek|micro-star|gigabyte|realtek|liteon|azurewave/i, "PC or laptop"], [/vmware|microsoft|xensource|qemu|proxmox/i, "Virtual machine"]];
-const kindOf = (v) => (KIND.find(([r]) => r.test(v || "")) || [, ""])[1];
+const kindOf = (v) => (KIND.find(([r]: any) => r.test(v || "")) || [, ""])[1];
 
 function Scanner({ live, setNote, addScan }) {
   const [pick, setPick] = useState({}), [hotel, setHotel] = useState(String(S.adminScope ?? 0));
@@ -94,7 +93,7 @@ const PORTS = [[20, "TCP", "FTP data"], [21, "TCP", "FTP"], [22, "TCP", "SSH, SF
 const POE = [["IP phone", 6.5], ["IP phone with colour screen", 12], ["Wi-Fi 6 access point", 25.5], ["Wi-Fi 7 access point", 45], ["Indoor camera", 7], ["PTZ / outdoor camera", 25.5], ["Door phone / access control", 12], ["Digital signage player", 25.5]];
 function MoreTools({ setNote }) {
   const [poe, setPoe] = useState(POE.map(([l, w]) => ({ l, w, n: 0 }))), [budget, setBudget] = useState(370);
-  const used = poe.reduce((a, x) => a + x.w * (Number(x.n) || 0), 0), pct = budget ? Math.round(100 * used / budget) : 0;
+  const used = poe.reduce((a, x) => a + (x.w as any) * (Number(x.n) || 0), 0), pct = budget ? Math.round(100 * used / budget) : 0;
   const [size, setSize] = useState("2"), [unit, setUnit] = useState("GB"), [speed, setSpeed] = useState("100");
   const bits = (Number(size) || 0) * { MB: 8e6, GB: 8e9, TB: 8e12 }[unit], secs = bits / ((Number(speed) || 1) * 1e6 * 0.9), tt = secs < 60 ? `${secs.toFixed(1)} seconds` : secs < 3600 ? `${(secs / 60).toFixed(1)} minutes` : `${(secs / 3600).toFixed(1)} hours`;
   const [len, setLen] = useState(20), [pw, setPw] = useState(""), gen = () => { const A = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!#%+-=?@_"; let t = ""; for (let k = 0; k < 50; k++) { const r = crypto.getRandomValues(new Uint32Array(len)); t = Array.from(r, x => A[x % A.length]).join(""); if (/[A-Z]/.test(t) && /[a-z]/.test(t) && /\d/.test(t) && /[^A-Za-z0-9]/.test(t)) break; } setPw(t); }; // every kind of character, every time
@@ -104,7 +103,7 @@ function MoreTools({ setNote }) {
   return <div className="grid gap-3 lg:grid-cols-2 text-xs" id="ncfMoreTools">
     <section className={card} style={{ background: P.panel }} id="ncfPoe"><h3 className="font-bold text-sm">PoE budget</h3>
       <label className="flex items-center gap-2"><span className="text-slate-400">Switch PoE budget (W)</span><input aria-label="PoE budget" type="number" className={`${inp} !w-24`} value={budget} onChange={(e) => setBudget(+e.target.value)} /></label>
-      {poe.map((x, i) => <div key={x.l} className="flex items-center gap-2"><input aria-label={`How many: ${x.l}`} type="number" min="0" className={`${inp} !w-16`} value={x.n} onChange={(e) => setPoe(poe.map((y, j) => j === i ? { ...y, n: e.target.value } : y))} /><span className="flex-1">{x.l}</span><span className="text-slate-400">{x.w} W each</span></div>)}
+      {poe.map((x, i) => <div key={x.l} className="flex items-center gap-2"><input aria-label={`How many: ${x.l}`} type="number" min="0" className={`${inp} !w-16`} value={x.n} onChange={(e) => setPoe((poe.map((y, j) => j === i ? { ...y, n: e.target.value } : y) as any))} /><span className="flex-1">{x.l}</span><span className="text-slate-400">{x.w} W each</span></div>)}
       <p id="ncfPoeOut" className={pct > 100 ? "text-red-400 font-semibold" : pct > 80 ? "text-amber-300" : "text-emerald-400"}>{used.toFixed(1)} W of {budget} W ({pct}%){pct > 100 ? ": over budget, some ports won't get power." : pct > 80 ? ": close to the limit; keep 20% spare." : ""}</p>
       <p className="text-slate-500">Typical maximum draw; check each device's data sheet.</p></section>
     <section className={card} style={{ background: P.panel }}><h3 className="font-bold text-sm">Transfer time</h3>

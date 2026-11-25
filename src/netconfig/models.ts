@@ -1,4 +1,3 @@
-// @ts-nocheck
 // NetConfig model catalogue (owner, 17 Nov 2026): the switches, routers, firewalls and gateways hotels buy, by vendor,
 // with how each is configured (its command family, or its app), the console port and speed, and the first login.
 // Model families as published by each vendor in 2025-2026; "new" marks lines announced in 2025-2026. Check the
@@ -182,7 +181,7 @@ const ROWS = [
   ["Ivanti", "Connect Secure (L5)", "ISA6000, ISA8000, PSA3000, PSA5000, PSA7000", "SSL VPN", null, "RJ45", 9600, "label", "SSL VPN gateway: keeps each user's session (L5). PSA models are the older line.", false],
   ["Kemp", "LoadMaster (L4–L7)", "LM-X3, LM-X15, LM-X25, LM-X40", "Load balancer", null, "RJ45", 115200, "label", "Load balancer with a web console (now part of Progress).", false],
 ];
-export const MODELS = ROWS.map(([vendor, family, models, type, cli, port, baud, login, note, isNew], i) => ({ id: `m${i}`, vendor, family, models, type, cli, port, baud, login: LOGIN[login] || login, note, isNew, name: `${vendor} ${family}` }));
+export const MODELS = ROWS.map(([vendor, family, models, type, cli, port, baud, login, note, isNew], i) => ({ id: `m${i}`, vendor, family, models, type, cli, port, baud, login: LOGIN[(login as any)] || login, note, isNew, name: `${vendor} ${family}` }));
 export const VENDOR_NAMES = [...new Set(MODELS.map(m => m.vendor))];
 // The names the AI assistant offers.
 export const MODEL_NAMES = MODELS.flatMap(m => [m.name, ...String(m.models).split(/,\s*/).slice(0, 2).map(x => `${m.vendor} ${x.replace(/\s*\(.*\)$/, "")}`)]);

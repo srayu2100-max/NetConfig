@@ -1,4 +1,3 @@
-// @ts-nocheck
 // Talio Console (owner, 17 Nov 2026): claude.ai doesn't let pages inside it use USB serial ports ("serial is
 // disallowed by permissions policy"), so NetConfig hands over a small console page instead. The person opens the
 // file in Chrome or Edge on their own computer, where the console cable is allowed. One file, nothing loaded from the
@@ -7,7 +6,7 @@
 // Does this page allow Web Serial? false when the browser has it but the page's permissions policy blocks it.
 export function serialAllowed() {
   if (typeof navigator === "undefined" || !("serial" in navigator)) return false;
-  try { const pp = document.permissionsPolicy || document.featurePolicy; if (pp && pp.allowsFeature) return !!pp.allowsFeature("serial"); } catch (e) {}
+  try { const pp = (document as any).permissionsPolicy || (document as any).featurePolicy; if (pp && pp.allowsFeature) return !!pp.allowsFeature("serial"); } catch (e) {}
   return true;
 }
 const esc = (s) => String(s || "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));

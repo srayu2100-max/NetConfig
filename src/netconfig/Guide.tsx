@@ -1,4 +1,3 @@
-// @ts-nocheck
 // NetConfig › Setup guide (owner, 17 Nov 2026): for someone who has never configured a switch. Pick the model (Cisco,
 // HPE Aruba / Instant On / ProCurve / Comware / Juniper, Fortinet, MikroTik, UniFi, Omada, Huawei and others), type a
 // few answers, and follow the steps in order: plug in the console cable, log in, name and secure it, give it a
@@ -25,23 +24,23 @@ const CHECK = {
   fortios: (g) => `get system interface\nget router info routing-table all\nexecute ping ${g}`,
 };
 
-export function Guide({ start = null, vendor: _v, vlans, prefixes, sendTo, setNote, onConsole, onAsk, onDownloadConsole }) {
+export function Guide({ start = null, vendor: _v, vlans, prefixes, sendTo, setNote, onConsole, onAsk, onDownloadConsole }: any) {
   // start: { family: "Vendor Family", name } when NetCraft opened the guide for a device; used once.
   const [st] = useState(start), first = useMemo(() => st ? MODELS.find(x => x.name === st.family) : null, []);
   useEffect(() => { if (st) S.ncGuide = null; }, []);
-  const [q, setQ] = useState(""), [ven, setVen] = useState(""), [pick, setPick] = useState(first || MODELS.find(m => /9300 \//.test(m.family)) || MODELS[0]);
+  const [q, setQ] = useState(""), [ven, setVen] = useState(""), [pick, setPick] = useState(first || MODELS.find(m => /9300 \//.test((m.family as any))) || MODELS[0]);
   const [o, setO] = useState({ hotel: String(S.adminScope ?? 0), hostname: first && st && st.name ? String(st.name).replace(/[^A-Za-z0-9_-]+/g, "-").slice(0, 30) : "IDF1-SW1", user: "netadmin", mgmtVlan: "99", mgmtIp: "10.99.0.11/24", mgmtGw: "", accessVlan: "", accessPort: "", uplink: "" });
   const [done, setDone] = useState({});
   const list = useMemo(() => { const t = q.trim().toLowerCase(); return MODELS.filter(m => (!ven || m.vendor === ven) && (!t || `${m.name} ${m.models} ${m.type}`.toLowerCase().includes(t))); }, [q, ven]);
   const V = vlans.filter(v => String(v.hotel) === o.hotel).sort((a, b) => a.vid - b.vid).map(v => ({ id: v.vid, name: v.name }));
   const vl = V.length ? V : [{ id: 10, name: "Staff" }, { id: 20, name: "Guest" }, { id: 30, name: "IPTV" }];
-  const m = pick, cli = m.cli, app = C.APP_VENDORS.includes(cli), gwOf = o.mgmtGw || (C.subnet(o.mgmtIp) || {}).first || "10.99.0.1";
+  const m = pick, cli = m.cli, app = C.APP_VENDORS.includes((cli as any)), gwOf = o.mgmtGw || (C.subnet(o.mgmtIp) || {}).first || "10.99.0.1";
   const base = { vlans: vl, allowed: [...vl.map(x => x.id), Number(o.mgmtVlan) || 99], native: 1, hostname: o.hostname, user: o.user, mgmtVlan: o.mgmtVlan, mgmtIp: o.mgmtIp, mgmtGw: o.mgmtGw };
-  const gen = (task, extra = {}) => cli && cli !== "web" && C.VENDORS[cli] ? C.generate(cli, task, { ...base, ...extra }) : "";
+  const gen = (task, extra = {}) => cli && cli !== "web" && C.VENDORS[(cli as any)] ? C.generate(cli, task, { ...base, ...extra }) : "";
   const f = (k, label, ph = "") => <label className="block space-y-1"><span>{label}</span><input aria-label={label} className={inp} value={o[k]} placeholder={ph} onChange={(e) => setO({ ...o, [k]: e.target.value })} /></label>;
   const blocked = typeof navigator !== "undefined" && "serial" in navigator && !serialAllowed();
   const steps = !cli || cli === "web" ? [] : [
-    app ? { k: "adopt", t: "Add it to the app", why: `${m.family} is set up in its app, not with a console cable. Plug its uplink into a port that reaches the Internet, open ${C.VENDORS[cli]}, and add (adopt) the device by its serial number or the QR code on its label. The app gives it its password.`, cmd: "" }
+    app ? { k: "adopt", t: "Add it to the app", why: `${m.family} is set up in its app, not with a console cable. Plug its uplink into a port that reaches the Internet, open ${C.VENDORS[(cli as any)]}, and add (adopt) the device by its serial number or the QR code on its label. The app gives it its password.`, cmd: "" }
       : { k: "cable", t: "Plug in the console cable", why: `The console port works even before the switch has an address. Use a console cable for its ${m.port || "console"} port, plug the other end into this computer, and connect at ${m.baud || 9600} baud, 8 data bits, no parity, 1 stop bit, no flow control.${blocked ? " Inside claude.ai the browser can't use the cable: press Download the terminal app and open that file in Chrome or Edge." : " Press Open a console session above."}`, cmd: "", console: true },
     !app && { k: "login", t: "Log in the first time", why: m.login, cmd: cli === "ios" ? "enable\nconfigure terminal" : cli === "cbs" ? "configure terminal" : cli === "aruba" ? "configure terminal" : cli === "aoss" ? "configure" : cli === "junos" ? "cli\nconfigure" : cli === "fortios" ? "" : cli === "mikrotik" ? "" : "" },
     { k: "harden", t: "Name it and protect it", why: "Give the switch a name you'll recognise and an administrator account, and turn on the safe ways in (SSH, HTTPS). Type your own password where it says <password>.", cmd: gen("harden") },
@@ -50,7 +49,7 @@ export function Guide({ start = null, vendor: _v, vlans, prefixes, sendTo, setNo
     { k: "access", t: "Set the ports for devices", why: `Ports where PCs, phones, printers or TVs plug in: each belongs to one VLAN. Here ${o.accessPort || "the first ports"} go in VLAN ${o.accessVlan || vl[0].id}.`, cmd: gen("access", { vlan: Number(o.accessVlan) || vl[0].id, port: o.accessPort }) },
     { k: "trunk", t: "Set the uplink", why: "The port that goes to the core switch or the firewall. It carries every VLAN, each with its tag; the other end must allow the same VLANs and the same native VLAN.", cmd: gen("trunk", { port: o.uplink }) },
     { k: "save", t: "Save", why: "Otherwise the switch forgets everything when it restarts.", cmd: gen("save") },
-    { k: "check", t: "Check it works", why: app ? "In the app the device shows Online, and each port shows its VLAN. Plug in a PC and check it gets an address in the right VLAN." : `These show the VLANs, which ports carry them, and that the switch reaches its gateway. Then plug in a PC and check it gets an address in the right VLAN.`, cmd: CHECK[cli] ? CHECK[cli](gwOf) : "" },
+    { k: "check", t: "Check it works", why: app ? "In the app the device shows Online, and each port shows its VLAN. Plug in a PC and check it gets an address in the right VLAN." : `These show the VLANs, which ports carry them, and that the switch reaches its gateway. Then plug in a PC and check it gets an address in the right VLAN.`, cmd: CHECK[(cli as any)] ? CHECK[(cli as any)](gwOf) : "" },
   ].filter(Boolean);
   const all = steps.filter(s => s.cmd).map(s => `${cli === "mikrotik" || cli === "fortios" || cli === "junos" || app ? "#" : "!"} ${s.t}\n${s.cmd}`).join("\n\n");
   const copy = (t, what) => { navigator.clipboard && navigator.clipboard.writeText(t); setNote(`${what} copied.`); };
@@ -58,12 +57,12 @@ export function Guide({ start = null, vendor: _v, vlans, prefixes, sendTo, setNo
     <aside className="space-y-2 min-w-0"><h2 className="font-bold text-sm flex items-center gap-2"><BookOpen className="w-4 h-4 text-cyan-400" />Setup guide</h2>
       <p style={{ color: P.muted }}>Choose your switch, router or firewall. The guide gives each step in order, in plain words, with the commands for that model.</p>
       <div className="relative"><Search className="w-3.5 h-3.5 absolute left-2 top-2.5 text-slate-500" /><input id="ncfGuideQ" aria-label="Find a model" className={`${inp} pl-7`} value={q} onChange={(e) => setQ(e.target.value)} placeholder="9300, 2930F, CRS328, FortiGate…" /></div>
-      <select id="ncfGuideVendor" aria-label="Vendor" className={inp} value={ven} onChange={(e) => setVen(e.target.value)}><option value="">Every vendor ({MODELS.length} model families)</option>{VENDOR_NAMES.map(v => <option key={v} value={v}>{v} ({MODELS.filter(x => x.vendor === v).length})</option>)}</select>
+      <select id="ncfGuideVendor" aria-label="Vendor" className={inp} value={ven} onChange={(e) => setVen(e.target.value)}><option value="">Every vendor ({MODELS.length} model families)</option>{VENDOR_NAMES.map(v => <option key={(v as any)} value={(v as any)}>{v} ({MODELS.filter(x => x.vendor === v).length})</option>)}</select>
       <div className="max-h-[62vh] overflow-y-auto rounded border divide-y" style={{ borderColor: P.line }} id="ncfModelList">
         {!list.length && <p className="p-3" style={{ color: P.muted }}>No model matches "{q}". Ask Claude about it in AI Config.</p>}
         {list.map(x => <button key={x.id} type="button" data-model={x.family} onClick={() => { setPick(x); setDone({}); }} className="w-full text-left px-2.5 py-2 hover:bg-slate-700/60" style={{ borderColor: P.line, background: x.id === m.id ? "#1E3A5F" : "transparent" }}>
           <span className="flex items-center gap-1.5"><b className="truncate">{x.vendor} {x.family}</b>{x.isNew && <span className="shrink-0 px-1.5 rounded text-[10px] font-bold bg-emerald-600 text-white">New</span>}</span>
-          <span className="block truncate" style={{ color: P.muted }}>{x.type} · {x.cli && C.VENDORS[x.cli] ? (C.APP_VENDORS.includes(x.cli) ? "app" : "commands") : x.cli === "web" ? "web page" : "ask Claude"}</span></button>)}</div>
+          <span className="block truncate" style={{ color: P.muted }}>{x.type} · {x.cli && C.VENDORS[(x.cli as any)] ? (C.APP_VENDORS.includes((x.cli as any)) ? "app" : "commands") : x.cli === "web" ? "web page" : "ask Claude"}</span></button>)}</div>
     </aside>
     <section className="space-y-3 min-w-0" id="ncfGuideModel">
       <div className="rounded-lg p-3 space-y-2" style={{ background: P.panel, border: `1px solid ${P.line}` }}>
@@ -71,7 +70,7 @@ export function Guide({ start = null, vendor: _v, vlans, prefixes, sendTo, setNo
         <p style={{ color: P.muted }}>{m.models}</p><p>{m.note}</p>
         <dl className="grid sm:grid-cols-2 gap-x-4 gap-y-1" id="ncfFacts">
           <div><dt className="inline font-semibold">Type: </dt><dd className="inline">{m.type}</dd></div>
-          <div><dt className="inline font-semibold">Set up with: </dt><dd className="inline">{cli && C.VENDORS[cli] ? C.VENDORS[cli] : cli === "web" ? "its web page (no command line)" : "its own commands: ask Claude"}</dd></div>
+          <div><dt className="inline font-semibold">Set up with: </dt><dd className="inline">{cli && C.VENDORS[(cli as any)] ? C.VENDORS[(cli as any)] : cli === "web" ? "its web page (no command line)" : "its own commands: ask Claude"}</dd></div>
           <div><dt className="inline font-semibold">Console port: </dt><dd className="inline">{m.port === "none" ? "none (set up in the app or web page)" : `${m.port}, ${m.baud} baud`}</dd></div>
           <div className="sm:col-span-2"><dt className="inline font-semibold">First login: </dt><dd className="inline">{m.login}</dd></div></dl>
         <div className="flex flex-wrap gap-2">

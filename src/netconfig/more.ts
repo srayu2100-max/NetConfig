@@ -1,4 +1,3 @@
-// @ts-nocheck
 // More config builder tasks (owner, 17 Nov 2026): voice VLAN, link aggregation, spanning tree root, time (NTP), logging
 // and SNMP, DHCP snooping, port security, a static route and a config backup — for every command family NetConfig
 // writes, and the steps in the app for the app-managed ones. Each follows the vendor's documented command line;
