@@ -7,6 +7,7 @@ import { useMemo, useState } from "react";
 import { S } from "../lib/live";
 import * as C from "./nc";
 import { Copy, Radar, Download, KeyRound } from "lucide-react";
+import { hotelsOn } from "../lib/live";
 
 const P = { bg: "#1e1e1e", panel: "#252526", line: "#334155", term: "#090d16" };
 const inp = "nc2-in h-8 rounded px-2.5 text-xs w-full mono", btn = "nc2-btn inline-flex items-center gap-1.5 h-8 px-3 rounded text-xs font-medium";
@@ -76,7 +77,7 @@ function Scanner({ live, setNote, addScan }) {
         <input aria-label="Filter devices" className={`${inp} !w-48`} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter: VLAN, maker, port…" />
         {rows.length > 0 && <><button type="button" className={btn} onClick={() => { navigator.clipboard && navigator.clipboard.writeText(csv()); setNote("The list is copied."); }}><Copy className="w-3.5 h-3.5" />Copy</button><button type="button" id="ncfScanCsv" className={btn} onClick={save}><Download className="w-3.5 h-3.5" />CSV</button></>}</div>
       {rows.length > 0 && addScan && <div className="flex flex-wrap items-center gap-2" id="ncfScanAdd"><span className="text-slate-400">{picked().length} ticked · add to</span>
-        <select aria-label="Hotel for the devices" className={`${inp} !w-48`} value={hotel} onChange={(e) => setHotel(e.target.value)}>{(S.HOTELS || []).map((x, i) => <option key={i} value={i}>{x}</option>)}</select>
+        <select aria-label="Hotel for the devices" className={`${inp} !w-48`} value={hotel} onChange={(e) => setHotel(e.target.value)}>{hotelsOn().map((x, i) => <option key={i} value={i}>{x}</option>)}</select>
         <button type="button" id="ncfScanToIp" className={btn} onClick={() => add(false)}>IP plan</button><button type="button" id="ncfScanToDev" className={btn} onClick={() => add(true)}>Devices</button></div>}
       {!rows.length ? <p className="text-slate-400">No MAC addresses were found in that output. Run it in privileged mode (enable), and make sure paging is off.</p>
         : <div className="max-h-72 overflow-auto rounded border border-slate-700"><table className="w-full text-[11px]" id="ncfScanTable"><thead className="sticky top-0" style={{ background: P.panel }}><tr><th className="px-2 py-1"><input type="checkbox" aria-label="Tick every device shown" checked={shown.length > 0 && shown.every(r => pick[r.mac])} onChange={(e) => setPick(e.target.checked ? Object.fromEntries(shown.map(r => [r.mac, true])) : {})} /></th>{["IP", "MAC", "Maker", "Type", "VLAN", "Port"].map(h => <th key={h} className="text-left px-2 py-1 font-semibold text-slate-300">{h}</th>)}</tr></thead>

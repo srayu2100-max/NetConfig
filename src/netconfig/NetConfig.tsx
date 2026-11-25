@@ -7,6 +7,7 @@
 // What a web page can't do (open SSH/Telnet/RDP connections, run a TFTP or X server, ping from this computer)
 // is said plainly, with the command or file to do it from your own computer, or run from the switch over the cable.
 // Shared records live in netconfig/d/… (administrators only); the vault is in each admin's own private records.
+import { hotelsOn } from "../lib/live";
 import { aiReady, aiWhyNot } from "../lib/ai";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Terminal } from "@xterm/xterm";
@@ -439,7 +440,7 @@ function SessionModal({ v, vault, cfg, onClose, setNote }) {
             <div className="grid grid-cols-2 gap-3"><div><label className="block font-medium text-slate-400 mb-1">COM Port / Device</label><p className="nc2-in rounded px-2.5 py-1.5 mono text-slate-400" style={{ background: P.panel }}>Chosen when you connect (the browser lists the USB serial ports)</p></div>
               <div><label className="block font-medium text-slate-400 mb-1">Baud Rate</label><select aria-label="Baud rate" className="w-full nc2-in rounded px-2.5 py-1.5 mono" style={{ background: P.panel }} value={s.baud || 9600} onChange={(e) => setS({ ...s, baud: +e.target.value })}>{[[9600, "9600 (Standard Cisco)"], [19200, "19200"], [38400, "38400"], [57600, "57600"], [115200, "115200 (High Speed)"]].map(([b, l]) => <option key={b} value={b}>{l}</option>)}</select></div></div></div>}
         <div className="grid grid-cols-2 gap-3">{F("name", "Session Name / Label *", "e.g. Core Switch")}{s.proto !== "serial" ? F("user", "Username", "admin") : <span />}
-          <div><label className="block font-medium text-slate-400 mb-1">Hotel</label><select aria-label="Hotel" className="w-full nc2-in rounded px-3 py-1.5" value={s.hotel ?? 0} onChange={(e) => setS({ ...s, hotel: +e.target.value })}>{(S.HOTELS || []).map((x, i) => <option key={i} value={i}>{x}</option>)}</select></div>
+          <div><label className="block font-medium text-slate-400 mb-1">Hotel</label><select aria-label="Hotel" className="w-full nc2-in rounded px-3 py-1.5" value={s.hotel ?? 0} onChange={(e) => setS({ ...s, hotel: +e.target.value })}>{hotelsOn().map((x, i) => <option key={i} value={i}>{x}</option>)}</select></div>
           {F("folder", "Folder", "Core, Floor 3, Firewalls…")}
           <div className="col-span-2"><label className="block font-medium text-slate-400 mb-1">Password from the vault</label><select aria-label="Password from the vault" className="w-full nc2-in rounded px-3 py-1.5" value={s.cred || ""} onChange={(e) => setS({ ...s, cred: e.target.value })}><option value="">None</option>{Object.entries((vault && vault.items) || {}).map(([id, c]: any) => <option key={id} value={id}>{c.label}{c.user ? ` (${c.user})` : ""}</option>)}</select>{!vault && <p className="text-slate-500 mt-1">Set up the Vault (toolbar) to keep device passwords encrypted.</p>}</div></div>
         {err && <p role="alert" className="font-semibold text-red-400">{err}</p>}
@@ -485,7 +486,7 @@ function Devices({ rows, configs, sessions, setEdit, openTab }) {
   const [h, setH] = useState("");
   const list = rows.filter(d => h === "" || String(d.hotel) === h).sort((a, b) => `${a.hotel}${a.name}`.localeCompare(`${b.hotel}${b.name}`));
   return <div className="p-4 space-y-3" id="ncfDevices"><div className="flex flex-wrap items-center gap-2"><h2 className="font-bold">Devices</h2>
-    <select aria-label="Hotel" className="nc2-in h-8 rounded-md px-2 text-xs" value={h} onChange={(e) => setH(e.target.value)}><option value="">All hotels</option>{(S.HOTELS || []).map((x, i) => <option key={i} value={i}>{x}</option>)}</select>
+    <select aria-label="Hotel" className="nc2-in h-8 rounded-md px-2 text-xs" value={h} onChange={(e) => setH(e.target.value)}><option value="">All hotels</option>{hotelsOn().map((x, i) => <option key={i} value={i}>{x}</option>)}</select>
     <button type="button" id="ncfAddDevice" className={btn} onClick={() => setEdit({ kind: "device", v: { hotel: h === "" ? (S.adminScope ?? 0) : +h, role: "Access switch", vendor: "ios" } })}><Plus className="w-4 h-4" />Add device</button></div>
     {!list.length ? <p className="text-sm" style={{ color: P.muted }}>No devices yet. Add the switches, routers, firewalls and access points of each hotel.</p> :
     <div className="overflow-x-auto"><table className="w-full text-xs"><thead><tr><th>Name</th><th>Hotel</th><th>Role</th><th>Vendor / model</th><th>Management IP</th><th>Location</th><th>Firmware</th><th>Last backup</th><th></th></tr></thead>
@@ -501,7 +502,7 @@ function Ipam({ vlans, prefixes, ips, setEdit }) {
   const starter = async () => { const plan = [[10, "Staff", "10.10.0.0/24"], [20, "Guest Wi-Fi", "10.20.0.0/22"], [30, "POS", "10.30.0.0/24"], [40, "PMS", "10.40.0.0/24"], [50, "Voice", "10.50.0.0/24"], [60, "IPTV", "10.60.0.0/23"], [70, "CCTV", "10.70.0.0/24"], [80, "Building / IoT", "10.80.0.0/24"], [99, "Management", "10.99.0.0/24"]];
     for (const [vid, name, cidr] of plan) { if (V.some(v => v.vid === vid)) continue; const id = newId(); await put(COL.vlans, id, { hotel: +h, vid, name }, `NetConfig VLAN ${vid}`); const s = C.subnet(cidr); await put(COL.prefixes, newId(), { hotel: +h, cidr: s.cidr, vlan: vid, name, gateway: s.first }, `NetConfig ${s.cidr}`); } };
   return <div className="p-4 space-y-4" id="ncfIpam"><div className="flex flex-wrap items-center gap-2"><h2 className="font-bold">IP plan</h2>
-    <select aria-label="Hotel" className="nc2-in h-8 rounded-md px-2 text-xs" value={h} onChange={(e) => setH(e.target.value)}>{(S.HOTELS || []).map((x, i) => <option key={i} value={i}>{x}</option>)}</select>
+    <select aria-label="Hotel" className="nc2-in h-8 rounded-md px-2 text-xs" value={h} onChange={(e) => setH(e.target.value)}>{hotelsOn().map((x, i) => <option key={i} value={i}>{x}</option>)}</select>
     <button type="button" className={btn} onClick={() => setEdit({ kind: "vlan", v: { hotel: +h } })}><Plus className="w-4 h-4" />VLAN</button><button type="button" className={btn} onClick={() => setEdit({ kind: "prefix", v: { hotel: +h } })}><Plus className="w-4 h-4" />Subnet</button>
     <button type="button" className={btn} onClick={() => setEdit({ kind: "ip", v: { hotel: +h } })}><Plus className="w-4 h-4" />IP address</button>
     {!V.length && <button type="button" id="ncfStarter" className={btn} onClick={starter}>Start from the hotel plan</button>}</div>
@@ -556,7 +557,7 @@ function Builder({ vlans, prefixes, sendTo, setNote }) {
     <div className="space-y-2 text-xs"><h2 className="font-bold text-sm">Config builder</h2>
       <label className="block space-y-1"><span>Vendor</span><select id="ncfVendor" className={inp} value={o.vendor} onChange={(e) => setO({ ...o, vendor: e.target.value })}>{Object.entries(C.VENDORS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
       <label className="block space-y-1"><span>Task</span><select id="ncfTask" className={inp} value={o.task} onChange={(e) => setO({ ...o, task: e.target.value })}>{Object.entries(C.TASKS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
-      <label className="block space-y-1"><span>Hotel (its VLANs and subnets)</span><select className={inp} value={o.hotel} onChange={(e) => setO({ ...o, hotel: e.target.value })}>{(S.HOTELS || []).map((x, i) => <option key={i} value={i}>{x}</option>)}</select></label>
+      <label className="block space-y-1"><span>Hotel (its VLANs and subnets)</span><select className={inp} value={o.hotel} onChange={(e) => setO({ ...o, hotel: e.target.value })}>{hotelsOn().map((x, i) => <option key={i} value={i}>{x}</option>)}</select></label>
       {!V.length && <p style={{ color: P.muted }}>This hotel has no VLANs in the IP plan yet, so an example (10 Staff, 20 Guest) is used.</p>}
       {need.map(k => k === "vlan" ? <label key={k} className="block space-y-1"><span>VLAN</span><select className={inp} value={o.vlan} onChange={(e) => setO({ ...o, vlan: e.target.value })}>{(V.length ? V : [{ id: 10, name: "Staff" }]).map(v => <option key={v.id} value={v.id}>{v.id} {v.name}</option>)}</select></label> : <div key={k}>{(f as any)(k, ...LBL[k])}</div>)}
     </div>
@@ -634,7 +635,7 @@ function Vault({ vault, setVault, vkey, setVkey, setNote }) {
 function Editor({ edit, setEdit, vault, sessions, setNote }) {
   const [v, setV] = useState({ ...edit.v }), [err, setErr] = useState(""), k = edit.kind, isNew = !edit.v.id;
   const F = (key, label, ph = "", type = "text") => <label className="block space-y-1"><span>{label}</span><input aria-label={label} type={type} className={inp} value={v[key] ?? ""} placeholder={ph} onChange={(e) => setV({ ...v, [key]: e.target.value })} /></label>;
-  const H = <label className="block space-y-1"><span>Hotel</span><select aria-label="Hotel" className={inp} value={v.hotel ?? ""} onChange={(e) => setV({ ...v, hotel: e.target.value === "" ? "" : +e.target.value })}>{(S.HOTELS || []).map((x, i) => <option key={i} value={i}>{x}</option>)}</select></label>;
+  const H = <label className="block space-y-1"><span>Hotel</span><select aria-label="Hotel" className={inp} value={v.hotel ?? ""} onChange={(e) => setV({ ...v, hotel: e.target.value === "" ? "" : +e.target.value })}>{hotelsOn().map((x, i) => <option key={i} value={i}>{x}</option>)}</select></label>;
   const col = { session: COL.sessions, device: COL.devices, vlan: COL.vlans, prefix: COL.prefixes, ip: COL.ips }[k];
   const save = async () => { setErr("");
     if (k === "session") { if (!String(v.name || "").trim()) return setErr("Give the session a name."); if (v.proto !== "serial" && !String(v.host || "").trim()) return setErr("Type the host or IP address."); }
