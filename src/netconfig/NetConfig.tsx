@@ -128,30 +128,31 @@ export function NetConfig() {
       #netConfig ::-webkit-scrollbar{width:6px;height:6px}#netConfig ::-webkit-scrollbar-track{background:#1e1e1e}#netConfig ::-webkit-scrollbar-thumb{background:#334155;border-radius:3px}
       #netConfig .mono{font-family:"JetBrains Mono",Menlo,Consolas,monospace}`}</style>
     <header className="shrink-0 flex flex-col text-xs" style={{ background: P.panel, borderBottom: `1px solid ${P.line}` }}>
-      <div className="flex items-center justify-between px-3 py-1 text-[11px]" style={{ background: P.bg, borderBottom: `1px solid ${P.line}` }}>
-        <div className="flex items-center gap-4"><span className="flex items-center gap-1.5 font-bold text-slate-100"><span className="w-3.5 h-3.5 rounded bg-green-600 grid place-items-center text-[9px] text-white">N</span>NetConfig</span>
-</div>
-        <div className="flex items-center gap-3 text-slate-400"><span className="mono text-[11px]" id="ncfClock" title={`NetConfig has been open since ${new Date(opened.current).toLocaleTimeString("en-GB")}`}>Open {upTxt}</span><span className="text-emerald-400 font-semibold">[TALIO SECURE OFFICE]</span></div>
-      </div>
-      <div className="flex items-start px-3 py-2 gap-1 overflow-x-auto" role="toolbar" aria-label="NetConfig tools">
-        {[["Connect", 0, 5], ["Help me", 5, 8], ["Network", 8, 14]].map(([g, from, to]: any, gi) => <span key={g} className="contents">{gi > 0 && <span className="self-stretch w-px bg-slate-700 mx-1.5 my-1 shrink-0" />}
+      <div className="flex items-start px-3 py-2 gap-1" role="toolbar" aria-label="NetConfig tools">
+        {/* The name in the toolbar, large (owner, 27 Nov 2026: "NetConfig and Talio is too small", draft option B). */}
+        <div className="flex items-center gap-2.5 pl-1 pr-3 self-center shrink-0" id="ncfBrand"><span className="w-[38px] h-[38px] rounded-[9px] grid place-items-center text-white text-[19px] font-extrabold" aria-hidden="true" style={{ background: "linear-gradient(135deg,#16A34A,#0D9488)", boxShadow: "inset 0 -2px 0 rgba(0,0,0,.25)" }}>N</span>
+          <span className="leading-tight"><span className="block text-[18px] font-bold text-slate-50">NetConfig</span><span className="block text-[11.5px] font-semibold text-emerald-300">by Talio Secure Office</span></span></div>
+        <span className="self-stretch w-px bg-slate-700 mx-1 my-1 shrink-0" />
+        {/* The middle scrolls on a narrow screen; the name and Settings, Help, About, Exit stay in view. */}
+        <div className="flex items-start gap-1 min-w-0 flex-1 overflow-x-auto">
+        {[["Connect", 0, 5], ["Help me", 5, 8], ["Network", 8, 14]].map(([g, from, to]: any, gi) => <span key={g} className="contents">{gi > 0 && <span className="self-stretch w-px bg-slate-700 mx-1 my-1 shrink-0" />}
           <div className="flex flex-col items-center shrink-0" role="group" aria-label={g}><div className="flex items-start">
           {TB.slice(from, to).map(([k, l, I, c, f]: any) => <button key={k} type="button" data-rib={k} onClick={f} aria-pressed={(k === "multi" && multi) || (k === "split" && !!split) || (k === "sessions" && side) || undefined}
-            className="nc2-tb flex flex-col items-center px-2.5 py-1 rounded shrink-0 text-slate-300 hover:text-white" style={{ background: (k === "multi" && multi) || (k === "split" && split) ? "#334155" : undefined }}><I className="w-[18px] h-[18px] mb-1" style={{ color: c }} /><span className="text-[11px] whitespace-nowrap">{l}</span></button>)}</div>
-          <span className="text-[10px] text-slate-500 leading-none mt-0.5">{g}</span></div></span>)}
-        <span className="self-stretch w-px bg-slate-700 mx-1.5 my-1 shrink-0" />
-        <span className="relative shrink-0 self-start"><button type="button" data-rib="more" aria-haspopup="menu" aria-expanded={more} onClick={() => setMore(m => !m)} className="nc2-tb flex flex-col items-center px-3 py-1 rounded text-slate-300 hover:text-white" style={{ background: more ? "#334155" : undefined }}><MoreHorizontal className="w-[18px] h-[18px] mb-1 text-slate-400" /><span className="text-[11px]">More ▾</span></button></span>
-        <span className="flex-1" />
-        <button type="button" data-rib="settings" onClick={() => setModal("settings")} className="nc2-tb flex flex-col items-center px-3 py-1 rounded shrink-0 text-slate-300 hover:text-white"><Settings className="w-[18px] h-[18px] mb-1" style={{ color: "#3B82F6" }} /><span className="text-[11px]">Settings</span></button>
-        <button type="button" data-rib="help" onClick={() => setModal("help")} className="nc2-tb flex flex-col items-center px-3 py-1 rounded shrink-0 text-slate-300 hover:text-white"><CircleHelp className="w-[18px] h-[18px] mb-1" style={{ color: "#67E8F9" }} /><span className="text-[11px]">Help</span></button>
-        <AboutButton app="netcfg" className="!h-auto !gap-0 !font-normal !text-[11px] [&>svg]:mb-1 [&>svg]:!w-[18px] [&>svg]:!h-[18px] [&>svg]:text-slate-400 nc2-tb !flex-col items-center !px-3 py-1 rounded shrink-0 text-slate-300 hover:text-white" />
-        <button type="button" id="ncfBack" data-rib="exit" onClick={closeNetConfig} className="nc2-tb flex flex-col items-center px-3 py-1 rounded shrink-0 text-red-400"><Power className="w-[18px] h-[18px] mb-1 text-red-500" /><span className="text-[11px]">Exit</span></button>
+            className="nc2-tb flex flex-col items-center px-2 py-1 rounded shrink-0 text-slate-300 hover:text-white" style={{ background: (k === "multi" && multi) || (k === "split" && split) ? "#334155" : undefined }}><I className="w-5 h-5 mb-1" style={{ color: c }} /><span className="text-[12px] whitespace-nowrap">{l}</span></button>)}</div>
+          <span className="text-[10.5px] text-slate-500 leading-none mt-0.5">{g}</span></div></span>)}
+        <span className="self-stretch w-px bg-slate-700 mx-1 my-1 shrink-0" />
+        <span className="relative shrink-0 self-start"><button type="button" data-rib="more" aria-haspopup="menu" aria-expanded={more} onClick={() => setMore(m => !m)} className="nc2-tb flex flex-col items-center px-[7px] py-1 rounded text-slate-300 hover:text-white" style={{ background: more ? "#334155" : undefined }}><MoreHorizontal className="w-5 h-5 mb-1 text-slate-400" /><span className="text-[12px]">More ▾</span></button></span>
+        <span className="flex-1" /></div>
+        <button type="button" data-rib="settings" onClick={() => setModal("settings")} className="nc2-tb flex flex-col items-center px-[7px] py-1 rounded shrink-0 text-slate-300 hover:text-white"><Settings className="w-5 h-5 mb-1" style={{ color: "#3B82F6" }} /><span className="text-[12px]">Settings</span></button>
+        <button type="button" data-rib="help" onClick={() => setModal("help")} className="nc2-tb flex flex-col items-center px-[7px] py-1 rounded shrink-0 text-slate-300 hover:text-white"><CircleHelp className="w-5 h-5 mb-1" style={{ color: "#67E8F9" }} /><span className="text-[12px]">Help</span></button>
+        <AboutButton app="netcfg" className="!h-auto !gap-0 !font-normal !text-[12px] [&>svg]:mb-1 [&>svg]:!w-5 [&>svg]:!h-5 [&>svg]:text-slate-400 nc2-tb !flex-col items-center !px-[7px] py-1 rounded shrink-0 text-slate-300 hover:text-white" />
+        <button type="button" id="ncfBack" data-rib="exit" onClick={closeNetConfig} className="nc2-tb flex flex-col items-center px-[7px] py-1 rounded shrink-0 text-red-400"><Power className="w-5 h-5 mb-1 text-red-500" /><span className="text-[12px]">Exit</span></button>
       </div>
       <div className="flex items-center px-3 py-1" style={{ background: P.bg, borderTop: `1px solid ${P.line}` }}><span className="text-slate-400 mr-2 mono">Quick connect...</span>
         <input id="ncfQuick" value={qc} onChange={(e) => setQc(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") quick(qc); }} placeholder="ssh user@host or com3:9600..." aria-label="Quick connect" className="flex-1 rounded px-2 py-0.5 text-xs mono nc2-in" style={{ background: P.panel }} /></div>
     </header>
     {more && <><div className="fixed inset-0 z-[60]" onClick={() => setMore(false)} aria-hidden="true" />
-      <div role="menu" id="ncfMore" aria-label="More" className="fixed z-[61] rounded-lg py-1 text-xs shadow-xl" style={{ top: 100, left: (() => { const e = document.querySelector('#netConfig [data-rib="more"]'); return e ? Math.max(8, Math.min(Math.round(e.getBoundingClientRect().left), window.innerWidth - 196)) : 900; })(), background: P.panel, border: `1px solid ${P.line}`, minWidth: 180 }}
+      <div role="menu" id="ncfMore" aria-label="More" className="fixed z-[61] rounded-lg py-1 text-xs shadow-xl" style={{ top: (() => { const e = document.querySelector('#netConfig [data-rib="more"]'); return e ? Math.round(e.getBoundingClientRect().bottom) + 4 : 100; })(), left: (() => { const e = document.querySelector('#netConfig [data-rib="more"]'); return e ? Math.max(8, Math.min(Math.round(e.getBoundingClientRect().left), window.innerWidth - 196)) : 900; })(), background: P.panel, border: `1px solid ${P.line}`, minWidth: 180 }}
         onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setMore(false); } }}>
         {MORE.map(([k, l, I, c, f]: any) => <button key={k} type="button" role="menuitem" data-rib={k} id={k === "export" ? "ncfExport" : undefined} onClick={() => { setMore(false); f(); }} className="flex items-center gap-2.5 w-full text-left px-3 py-1.5 text-slate-200 hover:bg-slate-700"><I className="w-4 h-4" style={{ color: c }} />{l}</button>)}</div></>}
     {multi && <MultiExec live={live} setNote={setNote} />}
@@ -188,7 +189,7 @@ export function NetConfig() {
       </main>
     </div>
     <footer className="shrink-0 flex flex-wrap justify-between items-center gap-x-4 px-3 py-1 text-[11px] text-slate-400" style={{ background: P.panel, borderTop: `1px solid ${P.line}` }} id="ncfStatus">
-      <div className="flex items-center gap-3"><span className="mono text-amber-400">{now}</span><span>|</span><span className="mono text-blue-300">{(() => { const t = tabs.find(x => x.k === cur), s = t && t.k.startsWith("s:") && sessOf(t.k.slice(2)); return s ? (s.proto === "serial" ? `/serial@${s.baud || 9600}` : `/${s.proto}@${s.host}`) : `/netconfig/${(t && t.t || "home").toLowerCase()}`; })()}</span></div>
+      <div className="flex items-center gap-3"><span className="mono text-slate-300" id="ncfClock" title={`NetConfig has been open since ${new Date(opened.current).toLocaleTimeString("en-GB")}`}>Open {upTxt}</span><span>|</span><span className="mono text-amber-400">{now}</span><span>|</span><span className="mono text-blue-300">{(() => { const t = tabs.find(x => x.k === cur), s = t && t.k.startsWith("s:") && sessOf(t.k.slice(2)); return s ? (s.proto === "serial" ? `/serial@${s.baud || 9600}` : `/${s.proto}@${s.host}`) : `/netconfig/${(t && t.t || "home").toLowerCase()}`; })()}</span></div>
       <div className="flex items-center gap-4"><span className={serialAllowed() ? "text-emerald-400" : "text-amber-400"}>Console cable: {serialAllowed() ? "ready" : "serial" in navigator ? "use Terminal app (claude.ai blocks the port here)" : "use Chrome or Edge on a computer"}</span>
         <span className="text-amber-400">TFTP: {cfg.tftp ? `your server ${cfg.tftp}` : "set your server in TFTP/FTP"}</span><span>{live().length} console{live().length === 1 ? "" : "s"} connected</span><span>Vault: {vault === undefined ? "…" : !vault ? "not set up" : vkey ? "unlocked" : "locked"}</span><span>{sessions.length} sessions · {devices.length} devices · {me()}</span></div>
     </footer>
