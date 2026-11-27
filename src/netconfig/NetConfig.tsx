@@ -24,7 +24,7 @@ import { Guide } from "./Guide";
 import { Scanner, MoreTools } from "./Tools2";
 import { MODEL_NAMES } from "./models";
 import { TerminalSquare, Usb, Server, Folder, FolderOpen, Plus, Search, X, Copy, Send, Bot, Calculator, Wrench, KeyRound, Lock, LockOpen, History, Globe, Trash2, Upload, Plug, Unplug, ListTree, HardDrive,
-  Sparkles, Monitor, Toolbox, Gamepad2, FolderTree, Columns2, Network, ShieldHalf, Settings, CircleHelp, Power, Star, ChevronDown, ChevronRight, FileOutput, Cpu, House, Pencil, Download, BookOpen } from "lucide-react";
+  Sparkles, Monitor, Toolbox, Gamepad2, FolderTree, Columns2, Network, ShieldHalf, Settings, CircleHelp, Power, Star, ChevronDown, ChevronRight, FileOutput, Cpu, House, Pencil, Download, BookOpen, MoreHorizontal } from "lucide-react";
 
 export const openNetConfig = () => { S.netconfig = true; S.secureOffice = false; S.hub = false; bump(); };
 const closeNetConfig = () => { S.netconfig = false; S.secureOffice = true; bump(); };
@@ -95,13 +95,18 @@ export function NetConfig() {
   const exportSessions = async () => { const data = JSON.stringify(sessions.map(({ id, cred, ...s }) => s), null, 1), name = `NetConfig sessions ${new Date().toISOString().slice(0, 10)}.json`;
     try { const r = await saveDocAsk(new File([data], name, { type: "application/json" }), { tool: "NetConfig" }); if (!r) return setNote(`${name} wasn't saved.`); if (S.downloads) await S.downloads.save({ filename: name, data: new Blob([data], { type: "application/json" }) }).catch(() => {}); setNote(`${r.name} is saved in My Documents (passwords are never exported).`); } catch (e) { setNote((e && e.message) || "That couldn't be exported."); } };
   const saveCfg = (c) => { setCfg(c); try { localStorage.setItem(SET, JSON.stringify(c)); } catch (e) {} };
-  const TB = [["ai", "AI Config", Sparkles, "#22D3EE", () => setModal("ai")], ["tftp", "TFTP/FTP", Server, "#FBBF24", () => setModal("tftp")], ["session", "Session", Monitor, "#60A5FA", () => setEdit({ kind: "session", v: { proto: "ssh", port: 22, baud: cfg.baud, hotel: S.adminScope ?? 0, user: "" } })],
-    ["tools", "Tools", Toolbox, "#F87171", () => setModal("tools")], ["games", "Games", Gamepad2, "#34D399", () => setModal("games")], ["sessions", "Sessions", FolderTree, "#FBBF24", () => setSide(x => !x)],
+  // One toolbar, each action once (owner, 27 Nov 2026, draft option A): Connect, Help me, Network, then More ▾ for the
+  // rarely used ones; Settings, Help, About and Exit on the right. The menu line and the icons under Sessions are gone.
+  const newSession = () => setEdit({ kind: "session", v: { proto: "ssh", port: 22, baud: cfg.baud, hotel: S.adminScope ?? 0, user: "" } });
+  const TB = [["session", "New session", Monitor, "#60A5FA", newSession], ["sessions", "Sessions list", FolderTree, "#FBBF24", () => setSide(x => !x)],
     ["split", "Split", Columns2, "#93C5FD", () => { const other = [...tabs].reverse().find(t => t.k !== cur); if (split) return setSplit(null); if (!other) return setNote("Open a second tab to split the view."); setSplit(other.k); }],
     ["multi", "MultiExec", Network, "#818CF8", () => setMulti(m => !m)], ["tunnel", "Tunneling", ShieldHalf, "#2DD4BF", () => setModal("tunnel")],
-    ["termapp", "Install terminal", TerminalSquare, "#34D399", () => setModal("terminst")], ["devices", "Devices", HardDrive, "#A78BFA", () => openTab("devices", "Devices", HardDrive, "#A78BFA")], ["ipam", "IP plan", ListTree, "#A78BFA", () => openTab("ipam", "IP plan", ListTree, "#A78BFA")],
+    ["ai", "AI Config", Sparkles, "#22D3EE", () => setModal("ai")], ["tftp", "TFTP/FTP", Server, "#FBBF24", () => setModal("tftp")], ["tools", "Tools", Toolbox, "#F87171", () => setModal("tools")],
+    ["devices", "Devices", HardDrive, "#A78BFA", () => openTab("devices", "Devices", HardDrive, "#A78BFA")], ["ipam", "IP plan", ListTree, "#A78BFA", () => openTab("ipam", "IP plan", ListTree, "#A78BFA")],
     ["backups", "Backups", History, "#A78BFA", () => openTab("backups", "Backups", History, "#A78BFA")], ["builder", "Builder", Wrench, "#A78BFA", () => openTab("builder", "Config builder", Wrench, "#A78BFA")], ["guide", "Setup guide", BookOpen, "#22D3EE", () => openTab("guide", "Setup guide", BookOpen, "#22D3EE")],
-    ["vault", "Vault", KeyRound, "#A78BFA", () => openTab("vault", "Vault", KeyRound, "#A78BFA")], ["settings", "Settings", Settings, "#3B82F6", () => setModal("settings")], ["help", "Help", CircleHelp, "#67E8F9", () => setModal("help")]];
+    ["vault", "Vault", KeyRound, "#A78BFA", () => openTab("vault", "Vault", KeyRound, "#A78BFA")]];
+    const MORE = [["x", "X server", X, "#EF4444", () => setModal("x")], ["termapp", "Install terminal", TerminalSquare, "#34D399", () => setModal("terminst")], ["games", "Games", Gamepad2, "#34D399", () => setModal("games")], ["export", "Export sessions", FileOutput, "#94A3B8", () => exportSessions()]];
+  const [more, setMore] = useState(false);
   const tabView = (t) => <>
     {t.k === "home" && <Welcome sessions={sessions} devices={devices} configs={configs} vault={vault} cfg={cfg} />}
     {t.k.startsWith("s:") && sessOf(t.k.slice(2)) && <Session s={sessOf(t.k.slice(2))} reg={(api) => { consoles.current[t.k] = api; }} vault={vault} vkey={vkey} setNote={setNote} cfg={cfg} />}
@@ -125,25 +130,30 @@ export function NetConfig() {
     <header className="shrink-0 flex flex-col text-xs" style={{ background: P.panel, borderBottom: `1px solid ${P.line}` }}>
       <div className="flex items-center justify-between px-3 py-1 text-[11px]" style={{ background: P.bg, borderBottom: `1px solid ${P.line}` }}>
         <div className="flex items-center gap-4"><span className="flex items-center gap-1.5 font-bold text-slate-100"><span className="w-3.5 h-3.5 rounded bg-green-600 grid place-items-center text-[9px] text-white">N</span>NetConfig</span>
-          <nav className="hidden md:flex items-center gap-3 text-slate-300" aria-label="Menu">
-            <button type="button" className="hover:text-white px-1" onClick={() => setEdit({ kind: "session", v: { proto: "serial", baud: cfg.baud, hotel: S.adminScope ?? 0 } })}>Terminal</button>
-            <button type="button" className="hover:text-white px-1 text-cyan-400 font-semibold" onClick={() => setModal("ai")}><Sparkles className="w-3 h-3 inline mr-1" />AI NetConfig</button>
-            <button type="button" className="hover:text-white px-1 text-amber-400 font-semibold" onClick={() => setModal("tftp")}><Server className="w-3 h-3 inline mr-1" />TFTP Server</button>
-            {[["Sessions", () => setEdit({ kind: "session", v: { proto: "ssh", port: 22, baud: cfg.baud, hotel: S.adminScope ?? 0 } })], ["View", () => setSide(x => !x)], ["X server", () => setModal("x")], ["Tools", () => setModal("tools")], ["Games", () => setModal("games")], ["Settings", () => setModal("settings")], ["Help", () => setModal("help")]].map(([l, f]) => <button key={(l as any)} type="button" className="hover:text-white px-1" onClick={(f as any)}>{(l as any)}</button>)}</nav></div>
+</div>
         <div className="flex items-center gap-3 text-slate-400"><span className="mono text-[11px]" id="ncfClock" title={`NetConfig has been open since ${new Date(opened.current).toLocaleTimeString("en-GB")}`}>Open {upTxt}</span><span className="text-emerald-400 font-semibold">[TALIO SECURE OFFICE]</span></div>
       </div>
-      <div className="flex items-center px-3 py-2 gap-1 overflow-x-auto" role="toolbar" aria-label="NetConfig tools">
-        {TB.map(([k, l, I, c, f]: any, i) => <span key={(k as any)} className="contents">{k === "devices" && <span className="h-8 w-px bg-slate-700 mx-1 shrink-0" />}{k === "settings" && <span className="h-8 w-px bg-slate-700 mx-1 shrink-0" />}
-          <button type="button" data-rib={k} onClick={(f as any)} aria-pressed={(k === "multi" && multi) || (k === "split" && !!split) || (k === "sessions" && !side) || undefined}
-            className="nc2-tb flex flex-col items-center px-3 py-1 rounded shrink-0 text-slate-300 hover:text-white" style={{ background: (k === "multi" && multi) || (k === "split" && split) ? "#334155" : undefined }}><I className="w-[18px] h-[18px] mb-1" style={{ color: (c as any) }} /><span className="text-[11px]">{l}</span></button></span>)}
-        <span className="h-8 w-px bg-slate-700 mx-1 shrink-0" />
-        <button type="button" data-rib="x" onClick={() => setModal("x")} className="nc2-tb flex flex-col items-center px-3 py-1 rounded shrink-0 text-slate-300"><X className="w-[18px] h-[18px] mb-1 text-red-500" strokeWidth={3} /><span className="text-[11px]">X server</span></button>
+      <div className="flex items-start px-3 py-2 gap-1 overflow-x-auto" role="toolbar" aria-label="NetConfig tools">
+        {[["Connect", 0, 5], ["Help me", 5, 8], ["Network", 8, 14]].map(([g, from, to]: any, gi) => <span key={g} className="contents">{gi > 0 && <span className="self-stretch w-px bg-slate-700 mx-1.5 my-1 shrink-0" />}
+          <div className="flex flex-col items-center shrink-0" role="group" aria-label={g}><div className="flex items-start">
+          {TB.slice(from, to).map(([k, l, I, c, f]: any) => <button key={k} type="button" data-rib={k} onClick={f} aria-pressed={(k === "multi" && multi) || (k === "split" && !!split) || (k === "sessions" && side) || undefined}
+            className="nc2-tb flex flex-col items-center px-2.5 py-1 rounded shrink-0 text-slate-300 hover:text-white" style={{ background: (k === "multi" && multi) || (k === "split" && split) ? "#334155" : undefined }}><I className="w-[18px] h-[18px] mb-1" style={{ color: c }} /><span className="text-[11px] whitespace-nowrap">{l}</span></button>)}</div>
+          <span className="text-[10px] text-slate-500 leading-none mt-0.5">{g}</span></div></span>)}
+        <span className="self-stretch w-px bg-slate-700 mx-1.5 my-1 shrink-0" />
+        <span className="relative shrink-0 self-start"><button type="button" data-rib="more" aria-haspopup="menu" aria-expanded={more} onClick={() => setMore(m => !m)} className="nc2-tb flex flex-col items-center px-3 py-1 rounded text-slate-300 hover:text-white" style={{ background: more ? "#334155" : undefined }}><MoreHorizontal className="w-[18px] h-[18px] mb-1 text-slate-400" /><span className="text-[11px]">More ▾</span></button></span>
+        <span className="flex-1" />
+        <button type="button" data-rib="settings" onClick={() => setModal("settings")} className="nc2-tb flex flex-col items-center px-3 py-1 rounded shrink-0 text-slate-300 hover:text-white"><Settings className="w-[18px] h-[18px] mb-1" style={{ color: "#3B82F6" }} /><span className="text-[11px]">Settings</span></button>
+        <button type="button" data-rib="help" onClick={() => setModal("help")} className="nc2-tb flex flex-col items-center px-3 py-1 rounded shrink-0 text-slate-300 hover:text-white"><CircleHelp className="w-[18px] h-[18px] mb-1" style={{ color: "#67E8F9" }} /><span className="text-[11px]">Help</span></button>
+        <AboutButton app="netcfg" className="!h-auto !gap-0 !font-normal !text-[11px] [&>svg]:mb-1 [&>svg]:!w-[18px] [&>svg]:!h-[18px] [&>svg]:text-slate-400 nc2-tb !flex-col items-center !px-3 py-1 rounded shrink-0 text-slate-300 hover:text-white" />
         <button type="button" id="ncfBack" data-rib="exit" onClick={closeNetConfig} className="nc2-tb flex flex-col items-center px-3 py-1 rounded shrink-0 text-red-400"><Power className="w-[18px] h-[18px] mb-1 text-red-500" /><span className="text-[11px]">Exit</span></button>
-        <AboutButton app="netcfg" className="!h-auto nc2-tb flex flex-col items-center px-3 py-1 rounded shrink-0 text-slate-300" />
       </div>
       <div className="flex items-center px-3 py-1" style={{ background: P.bg, borderTop: `1px solid ${P.line}` }}><span className="text-slate-400 mr-2 mono">Quick connect...</span>
         <input id="ncfQuick" value={qc} onChange={(e) => setQc(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") quick(qc); }} placeholder="ssh user@host or com3:9600..." aria-label="Quick connect" className="flex-1 rounded px-2 py-0.5 text-xs mono nc2-in" style={{ background: P.panel }} /></div>
     </header>
+    {more && <><div className="fixed inset-0 z-[60]" onClick={() => setMore(false)} aria-hidden="true" />
+      <div role="menu" id="ncfMore" aria-label="More" className="fixed z-[61] rounded-lg py-1 text-xs shadow-xl" style={{ top: 100, left: (() => { const e = document.querySelector('#netConfig [data-rib="more"]'); return e ? Math.max(8, Math.min(Math.round(e.getBoundingClientRect().left), window.innerWidth - 196)) : 900; })(), background: P.panel, border: `1px solid ${P.line}`, minWidth: 180 }}
+        onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setMore(false); } }}>
+        {MORE.map(([k, l, I, c, f]: any) => <button key={k} type="button" role="menuitem" data-rib={k} id={k === "export" ? "ncfExport" : undefined} onClick={() => { setMore(false); f(); }} className="flex items-center gap-2.5 w-full text-left px-3 py-1.5 text-slate-200 hover:bg-slate-700"><I className="w-4 h-4" style={{ color: c }} />{l}</button>)}</div></>}
     {multi && <MultiExec live={live} setNote={setNote} />}
     {note && <div role="status" id="ncfNote" className="shrink-0 flex items-center justify-between px-3 py-1.5 text-xs" style={{ background: "#064E3B", color: "#A7F3D0" }}><span>{note}</span><button type="button" aria-label="Dismiss" onClick={() => setNote("")}><X className="w-3.5 h-3.5" /></button></div>}
     <div className="flex flex-1 min-h-0 overflow-hidden">
@@ -155,7 +165,7 @@ export function NetConfig() {
           <div className="space-y-1"><button type="button" onClick={() => setShut({ ...shut, __user: !shut.__user })} className="w-full flex items-center justify-between px-2 py-1 rounded font-semibold hover:bg-slate-700" style={{ background: P.bg }}>
             <span className="flex items-center gap-2"><Star className="w-3.5 h-3.5 text-amber-400" fill="currentColor" />User sessions</span>{shut.__user ? <ChevronRight className="w-3 h-3 text-slate-400" /> : <ChevronDown className="w-3 h-3 text-slate-400" />}</button>
             {!shut.__user && <div className="pl-3 space-y-1 mt-1">
-              {!sessions.length && <p className="px-2 py-1 text-slate-500">No sessions yet. Session adds a console cable, SSH, SFTP, RDP, Telnet or FTP session.</p>}
+              {!sessions.length && <p className="px-2 py-1 text-slate-500">No sessions yet. New session adds a console cable, SSH, SFTP, RDP, Telnet or FTP session.</p>}
               {Object.entries(tree).map(([h, fs]) => <div key={h}>{Object.keys(tree).length > 1 || Object.keys(fs).some(Boolean) ? null : null}
                 {Object.entries(fs).map(([f, ss]) => { const k = `${h}/${f}`, closed = shut[k], label = f ? `${h} · ${f}` : h;
                   return <div key={k}><button type="button" onClick={() => setShut({ ...shut, [k]: !closed })} className={`${rowBtn} text-slate-200`}>{closed ? <Folder className="w-3.5 h-3.5 text-blue-400" /> : <FolderOpen className="w-3.5 h-3.5 text-blue-400" />}<span className="truncate">{label}</span></button>
@@ -164,11 +174,6 @@ export function NetConfig() {
                       <button type="button" aria-label={`Edit ${s.name}`} onClick={() => setEdit({ kind: "session", v: s })} className="opacity-0 group-hover:opacity-100 focus:opacity-100 px-1 text-slate-400 hover:text-white"><Pencil className="w-3 h-3" /></button></div>; })}</div>}</div>; })}</div>)}
             </div>}</div>
         </div>
-        <div className="p-2 flex justify-around text-slate-400 text-xs" style={{ background: P.bg, borderTop: `1px solid ${P.line}` }}>
-          <button type="button" title="AI NetConfig Assistant" aria-label="AI NetConfig Assistant" onClick={() => setModal("ai")} className="hover:text-cyan-400"><Sparkles className="w-4 h-4" /></button>
-          <button type="button" title="TFTP Firmware Server" aria-label="TFTP firmware" onClick={() => setModal("tftp")} className="hover:text-amber-400"><Server className="w-4 h-4" /></button>
-          <button type="button" title="Network Tools" aria-label="Network tools" onClick={() => setModal("tools")} className="hover:text-white"><Network className="w-4 h-4" /></button>
-          <button type="button" title="Export sessions" aria-label="Export sessions" id="ncfExport" onClick={exportSessions} className="hover:text-white"><FileOutput className="w-4 h-4" /></button></div>
       </aside>}
       <main className="flex-1 min-w-0 flex flex-col min-h-0 relative" style={{ background: P.bg }}>
         <div className="shrink-0 flex items-center overflow-x-auto h-9 px-2 gap-1 text-xs" role="tablist" style={{ background: P.panel, borderBottom: `1px solid ${P.line}` }}>

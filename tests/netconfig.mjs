@@ -22,6 +22,13 @@ await p.goto(`http://127.0.0.1:${srv.address().port}/bundle.html`); await p.wait
 await p.evaluate(() => window.__enterSystem("secureoffice")); await p.waitForTimeout(300);
 if (await p.locator('#secureOffice [data-open="NetConfig"]').count()) ok("Secure Office lists NetConfig (in IT, beside NetCraft)"); else bad("no tile");
 await p.click('#secureOffice [data-open="NetConfig"]'); await p.waitForTimeout(600);
+// One toolbar, each action once (owner, 27 Nov 2026, option A): no menu line, no icons under Sessions, rare ones in More.
+{ const labels = await p.locator('#netConfig header button').evaluateAll(xs => xs.map(x => x.innerText.trim()).filter(Boolean));
+  const dup = labels.filter((l, i) => labels.indexOf(l) !== i), want = ["New session", "Sessions list", "Split", "MultiExec", "Tunneling", "AI Config", "TFTP/FTP", "Tools", "Devices", "IP plan", "Backups", "Builder", "Setup guide", "Vault", "More ▾", "Settings", "Help", "About", "Exit"];
+  if (!dup.length && labels.join("|") === want.join("|") && !(await p.locator('#netConfig nav[aria-label="Menu"], #netConfig aside button[aria-label="TFTP firmware"]').count())) ok("one toolbar, every action once: " + labels.join(", ")); else bad("toolbar: " + labels.join("|") + " dup " + dup); }
+await p.click('[data-rib="more"]'); await p.waitForTimeout(200);
+{ const m = await p.locator("#ncfMore").innerText().catch(() => ""); if (/X server[\s\S]*Install terminal[\s\S]*Games[\s\S]*Export sessions/.test(m)) ok("More: X server, Install terminal, Games, Export sessions"); else bad("more " + m); }
+await p.keyboard.press("Escape"); await p.mouse.click(5, 880); await p.waitForTimeout(200);
 if (await p.locator("#ncfHome").count()) ok("it opens on Home, with the sessions tree and the ribbon"); else bad("no home");
 const W = (ms = 300) => p.waitForTimeout(ms);
 
@@ -104,7 +111,7 @@ await p.keyboard.press("Escape"); await W();
 
 console.log("\nMock-up layout and its tools");
 const tb = await p.locator("#netConfig [data-rib]").evaluateAll(xs => xs.map(x => x.dataset.rib).join());
-if (tb.startsWith("ai,tftp,session,tools,games,sessions,split,multi,tunnel") && tb.endsWith("settings,help,x,exit")) ok("toolbar in the mock-up's order: AI Config, TFTP/FTP, Session, Tools, Games, Sessions, Split, MultiExec, Tunneling … Settings, Help, X server, Exit"); else bad("toolbar: " + tb);
+if (tb === "session,sessions,split,multi,tunnel,ai,tftp,tools,devices,ipam,backups,builder,guide,vault,more,settings,help,exit") ok("toolbar in the approved order (option A): Connect, Help me, Network, More, then Settings, Help, About, Exit"); else bad("toolbar: " + tb);
 if (/^Open \d{2}:\d{2}:\d{2}$/.test(await p.locator("#ncfClock").innerText()) && /Console cable: ready/.test(await p.locator("#ncfStatus").innerText())) ok("clock in the menu line, and a status bar that says what is true (console cable ready)"); else bad("status: " + await p.locator("#ncfStatus").innerText());
 await p.fill("#ncfQuick", "netops@10.99.0.20:2222"); await p.press("#ncfQuick", "Enter"); await W(700);
 if (/ssh netops@10\.99\.0\.20 -p 2222/.test(await p.locator('[data-term="10.99.0.20"] .xterm-rows').innerText().catch(() => ""))) ok("Quick connect netops@10.99.0.20:2222 opens a tab with ssh netops@10.99.0.20 -p 2222"); else bad("quick connect");
@@ -129,12 +136,12 @@ await p.click('[data-rib="split"]'); await W(300);
 const vis = await p.locator("#netConfig main [data-tabk]").count(), panes = await p.evaluate(() => [...document.querySelectorAll("#netConfig main > div:last-child > div")].filter(d => d.style.display !== "none").length);
 if (panes === 2) ok("Split shows two tabs side by side"); else bad("split: " + panes + "/" + vis);
 await p.click('[data-rib="split"]');
-await p.click('[data-rib="games"]'); await W(); await p.click('[data-game="tetris"]'); await W(600);
+await p.click('[data-rib="more"]'); await W(200); await p.click('[data-rib="games"]'); await W(); await p.click('[data-game="tetris"]'); await W(600);
 const lit = await p.evaluate(() => { const c = document.querySelector('[data-game-tab="tetris"] canvas'); const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] > 200) n++; return n; });
 if (lit > 100) ok("Games › Blocks opens a playable game in its own tab"); else bad("game: " + lit);
-await p.click('#ncfExport'); await W(600);
+await p.click('[data-rib="more"]'); await W(200); await p.click('#ncfExport'); await W(600);
 if (await p.evaluate(() => [...window.__store.entries()].some(([k, v]) => /pdfd-/.test(k) && /^NetConfig sessions .*\.json$/.test(v.name)))) ok("Export saves the sessions to My Documents (without passwords)"); else bad("export: " + await p.locator("#ncfNote").innerText().catch(() => ""));
-await p.click('[data-rib="x"]'); await W();
+await p.click('[data-rib="more"]'); await W(200); await p.click('[data-rib="x"]'); await W();
 if (/can't run an X server/.test(await p.locator("#ncfModal").innerText())) ok("X server says plainly it can't run in a web page"); else bad("x");
 await p.keyboard.press("Escape"); await W();
 if (!/MobaXterm|UNREGISTERED/i.test(await p.locator("#netConfig").innerText())) ok("branded NetConfig: no other product's name on screen"); else bad("branding");
