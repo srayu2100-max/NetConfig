@@ -7,6 +7,7 @@
 // What a web page can't do (open SSH/Telnet/RDP connections, run a TFTP or X server, ping from this computer)
 // is said plainly, with the command or file to do it from your own computer, or run from the switch over the cable.
 // Shared records live in netconfig/d/… (administrators only); the vault is in each admin's own private records.
+import { AboutButton } from "../views/AppAbout";
 import { hotelsOn } from "../lib/live";
 import { aiReady, aiWhyNot } from "../lib/ai";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -138,6 +139,7 @@ export function NetConfig() {
         <span className="h-8 w-px bg-slate-700 mx-1 shrink-0" />
         <button type="button" data-rib="x" onClick={() => setModal("x")} className="nc2-tb flex flex-col items-center px-3 py-1 rounded shrink-0 text-slate-300"><X className="w-[18px] h-[18px] mb-1 text-red-500" strokeWidth={3} /><span className="text-[11px]">X server</span></button>
         <button type="button" id="ncfBack" data-rib="exit" onClick={closeNetConfig} className="nc2-tb flex flex-col items-center px-3 py-1 rounded shrink-0 text-red-400"><Power className="w-[18px] h-[18px] mb-1 text-red-500" /><span className="text-[11px]">Exit</span></button>
+        <AboutButton app="netcfg" className="!h-auto nc2-tb flex flex-col items-center px-3 py-1 rounded shrink-0 text-slate-300" />
       </div>
       <div className="flex items-center px-3 py-1" style={{ background: P.bg, borderTop: `1px solid ${P.line}` }}><span className="text-slate-400 mr-2 mono">Quick connect...</span>
         <input id="ncfQuick" value={qc} onChange={(e) => setQc(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") quick(qc); }} placeholder="ssh user@host or com3:9600..." aria-label="Quick connect" className="flex-1 rounded px-2 py-0.5 text-xs mono nc2-in" style={{ background: P.panel }} /></div>
