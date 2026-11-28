@@ -24,10 +24,10 @@ if (await p.locator('#secureOffice [data-open="NetConfig"]').count()) ok("Secure
 await p.click('#secureOffice [data-open="NetConfig"]'); await p.waitForTimeout(600);
 // One toolbar, each action once (owner, 27 Nov 2026, option A): no menu line, no icons under Sessions, rare ones in More.
 { const labels = await p.locator('#netConfig header button').evaluateAll(xs => xs.map(x => x.innerText.trim()).filter(Boolean));
-  const dup = labels.filter((l, i) => labels.indexOf(l) !== i), want = ["New session", "Sessions list", "Split", "MultiExec", "Tunneling", "AI Config", "TFTP/FTP", "Tools", "Devices", "IP plan", "Backups", "Builder", "Setup guide", "Vault", "More ▾", "Settings", "Help", "About", "Exit"];
+  const dup = labels.filter((l, i) => labels.indexOf(l) !== i), want = ["New session", "Sessions list", "Split", "MultiExec", "Tunneling", "AI Config", "TFTP/FTP", "Tools", "Devices", "Backups", "Builder", "Setup guide", "Vault", "More ▾", "Settings", "Help", "About", "Exit"];
   if (!dup.length && labels.join("|") === want.join("|") && !(await p.locator('#netConfig nav[aria-label="Menu"], #netConfig aside button[aria-label="TFTP firmware"]').count())) ok("one toolbar, every action once: " + labels.join(", ")); else bad("toolbar: " + labels.join("|") + " dup " + dup); }
 await p.click('[data-rib="more"]'); await p.waitForTimeout(200);
-{ const m = await p.locator("#ncfMore").innerText().catch(() => ""); if (/X server[\s\S]*Install terminal[\s\S]*Games[\s\S]*Export sessions/.test(m)) ok("More: X server, Install terminal, Games, Export sessions"); else bad("more " + m); }
+{ const m = await p.locator("#ncfMore").innerText().catch(() => ""); if (/X server[\s\S]*Install terminal[\s\S]*Export sessions/.test(m)) ok("More: X server, Install terminal, Export sessions"); else bad("more " + m); }
 await p.keyboard.press("Escape"); await p.mouse.click(5, 880); await p.waitForTimeout(200);
 if (await p.locator("#ncfHome").count()) ok("it opens on Home, with the sessions tree and the ribbon"); else bad("no home");
 const W = (ms = 300) => p.waitForTimeout(ms);
