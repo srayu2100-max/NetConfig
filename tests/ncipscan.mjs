@@ -21,9 +21,9 @@ await p.evaluate(() => { const s = window.__store, now = new Date().toISOString(
   s.set("netconfig/d/ips/t-pr", { hotel: 0, ip: "10.10.0.60", name: "Front desk printer", mac: "", updatedAt: now }); });
 await p.click('#secureOffice [data-open="NetConfig"]'); await W(700);
 // An IP plan to check against: the hotel plan, with one known device that will answer and one that will not.
-await p.click('[data-rib="ipam"]'); await W(400); await p.click("#ncfStarter"); await W(1500);
-await p.click('[data-rib="ipscan"]'); await W(500);
-if (await p.locator("#ncfIpScan").count() && /IP Scanner/.test(await p.locator("#ncfIpScan h2").innerText())) ok("IP Scanner is its own tool in the toolbar and opens in a tab"); else bad("no IP Scanner tab");
+await p.click('[data-rib="tools"]'); await W(300); await p.click('#ncfToolbox [data-tool="ipam"]'); await W(400); await p.click("#ncfStarter"); await W(1500);
+await p.click('[data-rib="tools"]'); await W(300); await p.click('#ncfToolbox [data-tool="ipscan"]'); await W(500);
+if (await p.locator("#ncfIpScan").count() && /IP Scanner/.test(await p.locator("#ncfIpScan h2").innerText())) ok("Tools › IP Scanner opens it in a tab"); else bad("no IP Scanner tab");
 const ranges = await p.locator("#ncfIpScanRange option").allInnerTexts();
 if (/Everything found/.test(ranges[0]) && ranges.some(r => /10\.10\.0\.0\/24\s+Staff/.test(r)) && ranges.length === 10) ok("Range lists the subnets of the IP plan (9) and Everything found"); else bad("ranges " + ranges.join(" | "));
 // A: with no cable it says so; then from the switch.
@@ -31,7 +31,7 @@ await p.click("#ncfIpScanGo"); await W(300);
 if (/Connect a console cable session first/.test(await p.locator("#netConfig").innerText())) ok("with no console connected, Scan from switch says to connect one or paste a scan"); else bad("no note without a cable");
 await p.click('[data-rib="session"]'); await W(); await p.click('#ncfEdit [data-proto="serial"]'); await p.fill('#ncfEdit [aria-label="Session Name / Label *"]', "Core"); await p.click("#ncfSave"); await W(700);
 await p.click('[data-term="Core"] [data-connect]'); await W(500);
-await p.locator('[role="tab"]', { hasText: "IP Scanner" }).first().click().catch(async () => { await p.click('[data-rib="ipscan"]'); }); await W(400);
+await p.locator('[role="tab"]', { hasText: "IP Scanner" }).first().click().catch(async () => { await p.click('[data-rib="tools"]'); await W(300); await p.click('#ncfToolbox [data-tool="ipscan"]'); }); await W(400);
 await p.selectOption("#ncfIpScanRange", "10.10.0.0/24"); await p.click("#ncfIpScanGo"); await W(11500);
 const sent = (await p.evaluate(() => window.__sent)).join("|");
 if (/terminal length 0/.test(sent) && /show ip arp/.test(sent) && /show mac address-table/.test(sent)) ok("A: Scan from switch sends the read-only show commands over the console"); else bad("sent " + sent);

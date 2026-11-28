@@ -23,9 +23,10 @@ import { serialAllowed, consoleHtml, consoleName } from "./console";
 import { Guide } from "./Guide";
 import { Scanner, MoreTools } from "./Tools2";
 import { IpScanner } from "./IpScanner";
+import { DevicePick, factsOf } from "./DevicePick";
 import { MODEL_NAMES } from "./models";
-import { Radar, TerminalSquare, Usb, Server, Folder, FolderOpen, Plus, Search, X, Copy, Send, Bot, Calculator, Wrench, KeyRound, Lock, LockOpen, History, Globe, Trash2, Upload, Plug, Unplug, ListTree, HardDrive,
-  Sparkles, Monitor, Toolbox, Gamepad2, FolderTree, Columns2, Network, ShieldHalf, Settings, CircleHelp, Power, Star, ChevronDown, ChevronRight, FileOutput, Cpu, House, Pencil, Download, BookOpen, MoreHorizontal } from "lucide-react";
+import { TerminalSquare, Usb, Server, Folder, FolderOpen, Plus, Search, X, Copy, Send, Bot, Calculator, Wrench, KeyRound, Lock, LockOpen, History, Globe, Trash2, Upload, Plug, Unplug, ListTree, HardDrive,
+  Sparkles, Monitor, Toolbox, FolderTree, Columns2, Network, ShieldHalf, Settings, CircleHelp, Power, Star, ChevronDown, ChevronRight, FileOutput, Cpu, House, Pencil, Download, BookOpen, MoreHorizontal } from "lucide-react";
 
 export const openNetConfig = () => { S.netconfig = true; S.secureOffice = false; S.hub = false; bump(); };
 const closeNetConfig = () => { S.netconfig = false; S.secureOffice = true; bump(); };
@@ -100,27 +101,26 @@ export function NetConfig() {
   // rarely used ones; Settings, Help, About and Exit on the right. The menu line and the icons under Sessions are gone.
   const newSession = () => setEdit({ kind: "session", v: { proto: "ssh", port: 22, baud: cfg.baud, hotel: S.adminScope ?? 0, user: "" } });
   // how many of the toolbar's tools fit the window; the rest are listed in More
-  const midRef = useRef<HTMLDivElement>(null), [fit, setFit] = useState(15);
+  const midRef = useRef<HTMLDivElement>(null), [fit, setFit] = useState(13);
   useLayoutEffect(() => { const m = midRef.current; if (m && fit > 0 && m.scrollWidth > m.clientWidth + 1) setFit(fit - 1); });
-  useEffect(() => { const again = () => setFit(15); window.addEventListener("resize", again); return () => window.removeEventListener("resize", again); }, []);
+  useEffect(() => { const again = () => setFit(13); window.addEventListener("resize", again); return () => window.removeEventListener("resize", again); }, []);
   const TB = [["session", "New session", Monitor, "#60A5FA", newSession], ["sessions", "Sessions list", FolderTree, "#FBBF24", () => setSide(x => !x)],
     ["split", "Split", Columns2, "#93C5FD", () => { const other = [...tabs].reverse().find(t => t.k !== cur); if (split) return setSplit(null); if (!other) return setNote("Open a second tab to split the view."); setSplit(other.k); }],
     ["multi", "MultiExec", Network, "#818CF8", () => setMulti(m => !m)], ["tunnel", "Tunneling", ShieldHalf, "#2DD4BF", () => setModal("tunnel")],
     ["ai", "AI Config", Sparkles, "#22D3EE", () => setModal("ai")], ["tftp", "TFTP/FTP", Server, "#FBBF24", () => setModal("tftp")], ["tools", "Tools", Toolbox, "#F87171", () => setModal("tools")],
-    ["devices", "Devices", HardDrive, "#A78BFA", () => openTab("devices", "Devices", HardDrive, "#A78BFA")], ["ipam", "IP plan", ListTree, "#A78BFA", () => openTab("ipam", "IP plan", ListTree, "#A78BFA")], ["ipscan", "IP Scanner", Radar, "#34D399", () => openTab("ipscan", "IP Scanner", Radar, "#34D399")],
+    ["devices", "Devices", HardDrive, "#A78BFA", () => openTab("devices", "Devices", HardDrive, "#A78BFA")],
     ["backups", "Backups", History, "#A78BFA", () => openTab("backups", "Backups", History, "#A78BFA")], ["builder", "Builder", Wrench, "#A78BFA", () => openTab("builder", "Config builder", Wrench, "#A78BFA")], ["guide", "Setup guide", BookOpen, "#22D3EE", () => openTab("guide", "Setup guide", BookOpen, "#22D3EE")],
     ["vault", "Vault", KeyRound, "#A78BFA", () => openTab("vault", "Vault", KeyRound, "#A78BFA")]];
-    const MORE = [["x", "X server", X, "#EF4444", () => setModal("x")], ["termapp", "Install terminal", TerminalSquare, "#34D399", () => setModal("terminst")], ["games", "Games", Gamepad2, "#34D399", () => setModal("games")], ["export", "Export sessions", FileOutput, "#94A3B8", () => exportSessions()]];
+    const MORE = [["x", "X server", X, "#EF4444", () => setModal("x")], ["termapp", "Install terminal", TerminalSquare, "#34D399", () => setModal("terminst")], ["export", "Export sessions", FileOutput, "#94A3B8", () => exportSessions()]];
   const [more, setMore] = useState(false);
   const tabView = (t) => <>
     {t.k === "home" && <Welcome sessions={sessions} devices={devices} configs={configs} vault={vault} cfg={cfg} />}
     {t.k.startsWith("s:") && sessOf(t.k.slice(2)) && <Session s={sessOf(t.k.slice(2))} reg={(api) => { consoles.current[t.k] = api; }} vault={vault} vkey={vkey} setNote={setNote} cfg={cfg} />}
-    {t.k.startsWith("g:") && <Game kind={t.k.slice(2)} />}
     {t.k === "devices" && <Devices rows={devices} configs={configs} sessions={sessions} setEdit={setEdit} openTab={openTab} />}
     {t.k === "ipam" && <Ipam vlans={vlans} prefixes={prefixes} ips={ips} setEdit={setEdit} />}
     {t.k === "ipscan" && <IpScanner live={live} setNote={setNote} addScan={addScan} prefixes={prefixes} ips={ips} />}
     {t.k === "backups" && <Backups devices={devices} configs={configs} setNote={setNote} />}
-    {t.k === "builder" && <Builder vlans={vlans} prefixes={prefixes} sendTo={sendTo} setNote={setNote} />}
+    {t.k === "builder" && <Builder vlans={vlans} prefixes={prefixes} sendTo={sendTo} setNote={setNote} devices={devices || []} />}
     {t.k === "guide" && <Guide start={S.ncGuide} vlans={vlans} prefixes={prefixes} sendTo={sendTo} setNote={setNote} onConsole={(name, baud) => setEdit({ kind: "session", v: { proto: "serial", baud, name, hotel: S.adminScope ?? 0, port: null } })}
       onAsk={(m) => { setAiPreset(m); setModal("ai"); }} onDownloadConsole={(name, baud) => getConsole(name, baud, setNote)} />}
     {t.k === "subnet" && <Tools />}
@@ -141,7 +141,7 @@ export function NetConfig() {
         <span className="self-stretch w-px bg-slate-700 mx-1 my-1 shrink-0" />
         {/* No scroll bar (owner, 28 Nov 2026: "I don't like the move bar"): the tools that don't fit the window go into More. */}
         <div className="flex items-start gap-1 min-w-0 flex-1 overflow-hidden" ref={midRef}>
-        {[["Connect", 0, 5], ["Help me", 5, 8], ["Network", 8, 15]].filter(([, from]: any) => from < fit).map(([g, from, to]: any, gi) => <span key={g} className="contents">{gi > 0 && <span className="self-stretch w-px bg-slate-700 mx-1 my-1 shrink-0" />}
+        {[["Connect", 0, 5], ["Help me", 5, 8], ["Network", 8, 13]].filter(([, from]: any) => from < fit).map(([g, from, to]: any, gi) => <span key={g} className="contents">{gi > 0 && <span className="self-stretch w-px bg-slate-700 mx-1 my-1 shrink-0" />}
           <div className="flex flex-col items-center shrink-0" role="group" aria-label={g}><div className="flex items-start">
           {TB.slice(from, Math.min(to, fit)).map(([k, l, I, c, f]: any) => <button key={k} type="button" data-rib={k} onClick={f} aria-pressed={(k === "multi" && multi) || (k === "split" && !!split) || (k === "sessions" && side) || undefined}
             className="nc2-tb flex flex-col items-center px-2 py-1 rounded shrink-0 text-slate-300 hover:text-white" style={{ background: (k === "multi" && multi) || (k === "split" && split) ? "#334155" : undefined }}><I className="w-5 h-5 mb-1" style={{ color: c }} /><span className="text-[12px] whitespace-nowrap">{l}</span></button>)}</div>
@@ -199,14 +199,10 @@ export function NetConfig() {
       <div className="flex items-center gap-4"><span className={serialAllowed() ? "text-emerald-400" : "text-amber-400"}>Console cable: {serialAllowed() ? "ready" : "serial" in navigator ? "use Terminal app (claude.ai blocks the port here)" : "use Chrome or Edge on a computer"}</span>
         <span className="text-amber-400">TFTP: {cfg.tftp ? `your server ${cfg.tftp}` : "set your server in TFTP/FTP"}</span><span>{live().length} console{live().length === 1 ? "" : "s"} connected</span><span>Vault: {vault === undefined ? "…" : !vault ? "not set up" : vkey ? "unlocked" : "locked"}</span><span>{sessions.length} sessions · {devices.length} devices · {me()}</span></div>
     </footer>
-    {modal === "ai" && <Modal title="AI NetConfig Assistant & Switch/Router Config Generator (Claude)" I={Sparkles} c="#22D3EE" wide onClose={() => { setModal(null); setAiPreset(""); }}><Ai key={aiPreset} preset={aiPreset} sendTo={sendTo} setNote={setNote} /></Modal>}
+    {modal === "ai" && <Modal title="AI NetConfig Assistant & Switch/Router Config Generator (Claude)" I={Sparkles} c="#22D3EE" wide onClose={() => { setModal(null); setAiPreset(""); }}><Ai key={aiPreset} preset={aiPreset} sendTo={sendTo} setNote={setNote} devices={devices || []} /></Modal>}
     {modal === "tftp" && <Modal title="TFTP/FTP Firmware Library for Switch Upgrades" I={Server} c="#FBBF24" wide onClose={() => setModal(null)}><Tftp firmware={firmware} cfg={cfg} saveCfg={saveCfg} setNote={setNote} sendTo={sendTo} /></Modal>}
     {modal === "tools" && <Modal title="NetConfig Network Toolbox" I={Toolbox} c="#F87171" wide onClose={() => setModal(null)}><Toolbox2 start="ping" sendTo={sendTo} live={live} setNote={(setNote as any)} addScan={addScan} openTab={(k, t) => { setModal(null); openTab(k, t, Calculator, "#F87171"); }} /></Modal>}
     {modal === "tunnel" && <Modal title="NetConfig Network Toolbox" I={Toolbox} c="#F87171" wide onClose={() => setModal(null)}><Toolbox2 start="tunnel" sendTo={sendTo} live={live} setNote={(setNote as any)} addScan={addScan} openTab={(k, t) => { setModal(null); openTab(k, t, Calculator, "#F87171"); }} /></Modal>}
-    {modal === "games" && <Modal title="Mini Games for Maintenance Windows" I={Gamepad2} c="#34D399" onClose={() => setModal(null)} narrow>
-      <p className="text-slate-300">A break while a firmware upgrade copies. Each game opens in its own tab; the arrow keys play.</p>
-      <div className="grid grid-cols-3 gap-3">{[["tetris", "Blocks", "#34D399"], ["snake", "Snake", "#60A5FA"], ["matrix", "Matrix Rain", "#22D3EE"]].map(([k, l, c]) => <button key={k} type="button" data-game={k} onClick={() => { setModal(null); openTab(`g:${k}`, l, Gamepad2, c); }} className="p-3 rounded text-center border border-slate-700 hover:border-emerald-500" style={{ background: P.bg }}>
-        <Gamepad2 className="w-7 h-7 mx-auto mb-1" style={{ color: c }} /><div className="font-bold">{l}</div></button>)}</div></Modal>}
     {modal === "x" && <Modal title="X server" I={X} c="#EF4444" onClose={() => setModal(null)} narrow><p className="text-slate-300">A web page can't run an X server, so remote graphical programs can't open here. Network devices don't need one: switches, routers and firewalls are managed from their console, SSH or web page.</p>
       <p className="text-slate-400">If you need remote graphical programs, run an X server on your computer and connect with <span className="mono text-emerald-400">ssh -X user@host</span> from your own terminal.</p></Modal>}
     {modal === "settings" && <Modal title="NetConfig Settings" I={Settings} c="#3B82F6" onClose={() => setModal(null)} narrow><SettingsBox cfg={cfg} saveCfg={saveCfg} /></Modal>}
@@ -392,9 +388,9 @@ function Toolbox2({ start, sendTo, live, openTab, setNote = () => {}, addScan })
     if (k !== "portscanner" && n) { sendTo(c); setOut({ ...out, [k]: `▸ Sent to the connected console: ${c}\n  The device answers in its session tab.` }); }
     else setOut({ ...out, [k]: `▸ A web page can't send ${k === "ping" ? "ping (ICMP)" : k === "traceroute" ? "traceroute" : "port scans"} from this computer.\n${k !== "portscanner" ? "  Connect a console cable session to run it from the switch, or run" : "  Run"} this on your computer:\n\n  ${c}${k === "ping" ? `\n  (Windows: ping -n 4 ${x})` : k === "traceroute" ? `\n  (Windows: tracert ${x})` : ""}` }); };
   const tunnel = tn.type === "D" ? `ssh -N -D ${tn.lport}${tn.jump ? ` -J ${tn.jump}` : ""} ${tn.user}@${tn.rhost}` : `ssh -N -${tn.type} ${tn.lport}:${tn.type === "L" ? `${tn.rhost}:${tn.rport}` : `localhost:${tn.rport}`}${tn.jump ? ` -J ${tn.jump}` : ""} ${tn.user}@${tn.type === "L" ? tn.jump ? tn.rhost : tn.rhost : tn.rhost}`;
-  const tabs = [["ping", "Ping"], ["traceroute", "Traceroute"], ["scanner", "Network Scanner"], ["portscanner", "Port Scanner"], ["tunnel", "Tunneling"], ["more", "More tools"], ["subnet", "Subnet, VLSM, MAC"]];
+  const tabs = [["ping", "Ping"], ["traceroute", "Traceroute"], ["scanner", "Network Scanner"], ["portscanner", "Port Scanner"], ["tunnel", "Tunneling"], ["more", "More tools"], ["subnet", "Subnet, VLSM, MAC"], ["ipam", "IP plan"], ["ipscan", "IP Scanner"]];
   return <div id="ncfToolbox"><div className="flex gap-2 -mx-6 -mt-6 mb-4 px-4 pt-2 text-xs" style={{ background: P.bg, borderBottom: `1px solid ${P.line}` }}>
-    {tabs.map(([k, l]) => <button key={k} type="button" data-tool={k} onClick={() => k === "subnet" ? openTab("subnet", "Subnet tools") : setT(k)} className="px-3 py-2 rounded-t" style={t === k ? { background: P.panel, border: `1px solid ${P.line}`, borderBottom: "none", color: "#60A5FA", fontWeight: 500 } : { color: "#94A3B8" }}>{l}</button>)}</div>
+    {tabs.map(([k, l]) => <button key={k} type="button" data-tool={k} onClick={() => k === "subnet" ? openTab("subnet", "Subnet tools") : k === "ipam" ? openTab("ipam", "IP plan") : k === "ipscan" ? openTab("ipscan", "IP Scanner") : setT(k)} className="px-3 py-2 rounded-t" style={t === k ? { background: P.panel, border: `1px solid ${P.line}`, borderBottom: "none", color: "#60A5FA", fontWeight: 500 } : { color: "#94A3B8" }}>{l}</button>)}</div>
     {t === "scanner" ? <Scanner live={live} setNote={setNote} addScan={addScan} /> : t === "more" ? <MoreTools setNote={setNote} /> : t !== "tunnel" ? <div className="space-y-3"><div className="flex gap-2"><input aria-label="Target" className="flex-1 nc2-in rounded px-3 py-1.5 mono" value={h[t]} onChange={(e) => setH({ ...h, [t]: e.target.value })} onKeyDown={(e) => { if (e.key === "Enter") run(t); }} />
         <button type="button" data-run={t} onClick={() => run(t)} className={`px-4 py-1.5 rounded text-white font-medium ${t === "ping" ? "bg-blue-600 hover:bg-blue-500" : t === "traceroute" ? "bg-purple-600 hover:bg-purple-500" : "bg-emerald-600 hover:bg-emerald-500"}`}>{t === "ping" ? "Run Ping" : t === "traceroute" ? "Start Trace" : "Scan Ports"}</button></div>
       <pre id="ncfToolOut" className={`rounded p-3 mono text-[11px] h-44 overflow-y-auto border border-slate-700 ${t === "ping" ? "text-emerald-400" : t === "traceroute" ? "text-blue-300" : "text-slate-300"}`} style={{ background: P.bg }}>{out[t] || (t === "ping" ? `Ready to ping target... ${n ? `(it runs on the ${n === 1 ? "connected switch" : "first connected switch"})` : ""}` : t === "traceroute" ? "Ready for traceroute..." : "Ready for port scanning...")}</pre></div>
@@ -464,36 +460,6 @@ function SessionModal({ v, vault, cfg, onClose, setNote }) {
       </div></form></div>;
 }
 
-// ---------- games: real, small, for a break ----------
-function Game({ kind }) {
-  const cv = useRef(null);
-  useEffect(() => { const c = cv.current, g = c.getContext("2d"); let raf = 0, timer = 0, keys = []; const kd = (e) => { if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(e.key)) { e.preventDefault(); keys.push(e.key); } }; c.addEventListener("keydown", kd); c.focus();
-    const W = c.width, H = c.height;
-    if (kind === "matrix") { const cols = Math.floor(W / 14), y = Array(cols).fill(0); const tick = () => { g.fillStyle = "rgba(0,0,0,.08)"; g.fillRect(0, 0, W, H); g.fillStyle = "#22C55E"; g.font = "14px monospace";
-        y.forEach((v, i) => { g.fillText(String.fromCharCode(0x30A0 + Math.random() * 96), i * 14, v * 14); y[i] = v * 14 > H && Math.random() > 0.975 ? 0 : v + 1; }); raf = requestAnimationFrame(tick); }; g.fillStyle = "#000"; g.fillRect(0, 0, W, H); tick(); }
-    if (kind === "snake") { const N = 24, sz = W / N; let s = [[12, 12]], d = [1, 0], food = [5, 5], score = 0, dead = false;
-      const step = () => { const k = keys.shift(); if (k === "ArrowUp" && d[1] !== 1) d = [0, -1]; if (k === "ArrowDown" && d[1] !== -1) d = [0, 1]; if (k === "ArrowLeft" && d[0] !== 1) d = [-1, 0]; if (k === "ArrowRight" && d[0] !== -1) d = [1, 0]; if (k === " " && dead) { s = [[12, 12]]; d = [1, 0]; score = 0; dead = false; }
-        if (!dead) { const h = [(s[0][0] + d[0] + N) % N, (s[0][1] + d[1] + N) % N]; if (s.some(p => p[0] === h[0] && p[1] === h[1])) dead = true; else { s.unshift(h); if (h[0] === food[0] && h[1] === food[1]) { score++; food = [Math.floor(Math.random() * N), Math.floor(Math.random() * N)]; } else s.pop(); } }
-        g.fillStyle = "#090d16"; g.fillRect(0, 0, W, H); g.fillStyle = "#F87171"; g.fillRect(food[0] * sz + 2, food[1] * sz + 2, sz - 4, sz - 4); g.fillStyle = "#60A5FA"; s.forEach(p => g.fillRect(p[0] * sz + 1, p[1] * sz + 1, sz - 2, sz - 2));
-        g.fillStyle = "#E2E8F0"; g.font = "14px monospace"; g.fillText(`Score ${score}${dead ? "   Game over: Space to play again" : ""}`, 8, 18); };
-      timer = (setInterval(step, 110) as any); }
-    if (kind === "tetris") { const Wc = 10, Hc = 20, sz = Math.floor(H / Hc), ox = (W - Wc * sz) / 2, grid = Array.from({ length: Hc }, () => Array(Wc).fill(0)), CL = ["", "#22D3EE", "#FBBF24", "#A78BFA", "#34D399", "#F87171", "#60A5FA", "#FB923C"];
-      const SH = [[[1, 1, 1, 1]], [[2, 2], [2, 2]], [[0, 3, 0], [3, 3, 3]], [[0, 4, 4], [4, 4, 0]], [[5, 5, 0], [0, 5, 5]], [[6, 0, 0], [6, 6, 6]], [[0, 0, 7], [7, 7, 7]]];
-      let p, x, y, score = 0, over = false, t = 0; const fits = (m, px, py) => m.every((r, j) => r.every((v, i) => !v || (px + i >= 0 && px + i < Wc && py + j < Hc && (py + j < 0 || !grid[py + j][px + i]))));
-      const spawn = () => { p = SH[Math.floor(Math.random() * 7)].map(r => [...r]); x = 3; y = -1; if (!fits(p, x, y + 1)) over = true; }; spawn();
-      const rot = (m) => m[0].map((_, i) => m.map(r => r[i]).reverse());
-      const lock = () => { p.forEach((r, j) => r.forEach((v, i) => { if (v && y + j >= 0) grid[y + j][x + i] = v; })); for (let j = Hc - 1; j >= 0; j--) if (grid[j].every(Boolean)) { grid.splice(j, 1); grid.unshift(Array(Wc).fill(0)); score += 100; j++; } spawn(); };
-      const step = () => { let k; while ((k = keys.shift())) { if (over && k === " ") { grid.forEach(r => r.fill(0)); score = 0; over = false; spawn(); } if (over) continue; if (k === "ArrowLeft" && fits(p, x - 1, y)) x--; if (k === "ArrowRight" && fits(p, x + 1, y)) x++; if (k === "ArrowUp") { const r = rot(p); if (fits(r, x, y)) p = r; } if (k === "ArrowDown" && fits(p, x, y + 1)) y++; if (k === " ") { while (fits(p, x, y + 1)) y++; lock(); } }
-        if (!over && ++t % 8 === 0) { if (fits(p, x, y + 1)) y++; else lock(); }
-        g.fillStyle = "#090d16"; g.fillRect(0, 0, W, H); g.strokeStyle = "#334155"; g.strokeRect(ox - 1, 0, Wc * sz + 2, Hc * sz);
-        grid.forEach((r, j) => r.forEach((v, i) => { if (v) { g.fillStyle = CL[v]; g.fillRect(ox + i * sz + 1, j * sz + 1, sz - 2, sz - 2); } }));
-        if (!over) p.forEach((r, j) => r.forEach((v, i) => { if (v && y + j >= 0) { g.fillStyle = CL[v]; g.fillRect(ox + (x + i) * sz + 1, (y + j) * sz + 1, sz - 2, sz - 2); } }));
-        g.fillStyle = "#E2E8F0"; g.font = "14px monospace"; g.fillText(`Score ${score}`, 8, 18); if (over) g.fillText("Game over: Space to play again", 8, 38); };
-      timer = (setInterval(step, 50) as any); }
-    return () => { cancelAnimationFrame(raf); clearInterval(timer); c.removeEventListener("keydown", kd); }; }, [kind]);
-  return <div className="h-full grid place-items-center p-4" data-game-tab={kind}><canvas ref={cv} width={480} height={480} tabIndex={0} aria-label={`${kind} game: arrow keys to play, Space to drop or restart`} className="rounded border border-slate-700 outline-none" style={{ background: "#000" }} /></div>;
-}
-
 // ---------- devices ----------
 function Devices({ rows, configs, sessions, setEdit, openTab }) {
   const last = (id) => configs.filter(c => c.device === id).sort((a, b) => String(b.at).localeCompare(String(a.at)))[0];
@@ -559,8 +525,8 @@ function Backups({ devices, configs, setNote }) {
 }
 
 // ---------- config builder ----------
-function Builder({ vlans, prefixes, sendTo, setNote }) {
-  const [o, setO] = useState({ vendor: "ios", task: "vlans", mgmtVlan: "99", mgmtIp: "10.99.0.11/24", mgmtGw: "", voiceVlan: "", port2: "", priority: "", ntp: "", syslog: "", community: "", maxMac: "", nexthop: "", hotel: String(S.adminScope ?? 0), vlan: "", port: "", native: 1, allowed: "", network: "", gateway: "", dns: "8.8.8.8", tftp: "", file: "", hostname: "", user: "" });
+function Builder({ vlans, prefixes, sendTo, setNote, devices = [] }) {
+  const [o, setO] = useState({ dev: "", noCli: false, vendor: "ios", task: "vlans", mgmtVlan: "99", mgmtIp: "10.99.0.11/24", mgmtGw: "", voiceVlan: "", port2: "", priority: "", ntp: "", syslog: "", community: "", maxMac: "", nexthop: "", hotel: String(S.adminScope ?? 0), vlan: "", port: "", native: 1, allowed: "", network: "", gateway: "", dns: "8.8.8.8", tftp: "", file: "", hostname: "", user: "" });
   const V = vlans.filter(v => String(v.hotel) === o.hotel).sort((a, b) => a.vid - b.vid).map(v => ({ id: v.vid, name: v.name }));
   const pf = prefixes.find(p => String(p.hotel) === o.hotel && String(p.vlan) === String(o.vlan || (V[0] || {}).id));
   const out = C.generate(o.vendor, o.task, { ...o, vlans: V.length ? V : [{ id: 10, name: "Staff" }, { id: 20, name: "Guest" }], allowed: String(o.allowed).split(/[ ,]+/).map(Number).filter(Boolean), gateway: o.gateway || (pf ? `${pf.gateway}/${pf.cidr.split("/")[1]}` : ""), network: o.network || (pf ? pf.cidr : ""), router: pf && pf.gateway });
@@ -569,7 +535,10 @@ function Builder({ vlans, prefixes, sendTo, setNote }) {
   const LBL = { port: ["Port", "Gi1/0/1, 1/1/1, ether2…"], allowed: ["Allowed VLANs", "empty: every VLAN of the hotel"], native: ["Native VLAN", "1"], vlan: ["VLAN", ""], gateway: ["Gateway address/prefix", "10.10.0.1/24"], network: ["Pool network", "10.10.0.0/24"], dns: ["DNS server", "8.8.8.8"], tftp: ["TFTP server", "10.99.0.5"], file: ["Firmware file", "image.bin"], hostname: ["Hostname", "SW1"], user: ["Admin user", "netadmin"], mgmtVlan: ["Management VLAN", "99"], mgmtIp: ["Management address/prefix", "10.99.0.11/24"], mgmtGw: ["Gateway", "first address if empty"], ...MORE_LABELS };
   return <div className="p-4 grid gap-4 lg:grid-cols-[18rem_1fr]" id="ncfBuilder">
     <div className="space-y-2 text-xs"><h2 className="font-bold text-sm">Config builder</h2>
-      <label className="block space-y-1"><span>Vendor</span><select id="ncfVendor" className={inp} value={o.vendor} onChange={(e) => setO({ ...o, vendor: e.target.value })}>{Object.entries(C.VENDORS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+      <label className="block space-y-1"><span>Device</span><input id="ncfBuildDev" readOnly className={inp} value={o.dev} placeholder="Choose from the list below (optional)" /></label>
+      <DevicePick value={o.dev} own={devices.filter(d => String(d.hotel) === o.hotel)} onPick={(d) => setO(x => ({ ...x, dev: d.name, noCli: !(d.cli && C.VENDORS[d.cli]), vendor: d.cli && C.VENDORS[d.cli] ? d.cli : x.vendor }))} />
+      {o.dev && o.noCli && <p className="text-amber-300" id="ncfBuildNoCli">The builder has no commands for this device yet. Use AI Config for it, or choose the vendor below yourself.</p>}
+      <label className="block space-y-1"><span>Vendor</span><select id="ncfVendor" className={inp} value={o.vendor} onChange={(e) => setO({ ...o, vendor: e.target.value, noCli: false })}>{Object.entries(C.VENDORS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
       <label className="block space-y-1"><span>Task</span><select id="ncfTask" className={inp} value={o.task} onChange={(e) => setO({ ...o, task: e.target.value })}>{Object.entries(C.TASKS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
       <label className="block space-y-1"><span>Hotel (its VLANs and subnets)</span><select className={inp} value={o.hotel} onChange={(e) => setO({ ...o, hotel: e.target.value })}>{hotelsOn().map((x, i) => <option key={i} value={i}>{x}</option>)}</select></label>
       {!V.length && <p style={{ color: P.muted }}>This hotel has no VLANs in the IP plan yet, so an example (10 Staff, 20 Guest) is used.</p>}
@@ -583,17 +552,19 @@ function Builder({ vlans, prefixes, sendTo, setNote }) {
 }
 
 // ---------- AI assistant (Claude) ----------
-function Ai({ sendTo, setNote, preset = "" }) {
+function Ai({ sendTo, setNote, preset = "", devices = [] }) {
+  const [dev, setDev] = useState(null);
   const [o, setO] = useState({ vendor: preset || "Cisco Catalyst 9300", task: "Initial setup and VLAN trunking", extra: "", out: "", busy: false });
   const go = async () => { if (!aiReady()) return setNote(aiWhyNot());
     setO(x => ({ ...x, busy: true, out: "" }));
-    try { const r = await S.sample(`You are a senior network engineer for a hotel group in Laos. Device: ${o.vendor}. Task: ${o.task}. ${o.extra ? `Requirements: ${o.extra}.` : ""}\nGive: 1) a short step-by-step guide, 2) the complete CLI in one code block, 3) the commands to verify it. Use the vendor's current CLI syntax, keep management on its own VLAN, and say what to check before applying it in production.`, { modelTier: "default", cache: false, onText: ({ text }) => setO(x => ({ ...x, out: text })) });
+    try { const r = await S.sample(`You are a senior network engineer for a hotel group in Laos. Device: ${o.vendor}. ${dev && dev.name === o.vendor && factsOf(dev) ? `${factsOf(dev)}. ` : ""}Task: ${o.task}. ${o.extra ? `Requirements: ${o.extra}.` : ""}\nGive: 1) a short step-by-step guide, 2) the complete CLI in one code block, 3) the commands to verify it. Use the vendor's current CLI syntax, keep management on its own VLAN, and say what to check before applying it in production.`, { modelTier: "default", cache: false, onText: ({ text }) => setO(x => ({ ...x, out: text })) });
       setO(x => ({ ...x, out: r.text, busy: false })); }
     catch (e) { setO(x => ({ ...x, busy: false, out: e && e.code === "not_granted" ? "AI wasn't allowed for this page." : e && e.code === "rate_limited" ? "Claude is busy. Try again in a minute." : (e && e.message) || "Claude couldn't answer." })); } };
   const code = (o.out.match(/```[a-z]*\n([\s\S]*?)```/) || [])[1] || "";
   return <div className="p-4 grid gap-4 lg:grid-cols-[18rem_1fr]" id="ncfAi">
     <div className="space-y-2 text-xs"><h2 className="font-bold text-sm">AI assistant</h2>
       <label className="block space-y-1"><span>Switch, router or firewall</span><input list="ncfModels" className={inp} value={o.vendor} onChange={(e) => setO({ ...o, vendor: e.target.value })} /><datalist id="ncfModels">{MODEL_NAMES.map(m => <option key={m} value={m} />)}</datalist></label>
+      <DevicePick value={o.vendor} own={devices.filter(d => Number(d.hotel) === Number(S.adminScope ?? 0))} onPick={(d) => { setDev(d); setO(x => ({ ...x, vendor: d.name })); }} />
       <label className="block space-y-1"><span>Task</span><input list="ncfAiTasks" className={inp} value={o.task} onChange={(e) => setO({ ...o, task: e.target.value })} /><datalist id="ncfAiTasks">{["Initial setup and VLAN trunking", "Access ports with spanning tree protection", "Inter-VLAN routing and default gateway", "DHCP pools for staff and guest", "Guest Wi-Fi isolated from POS and PMS (PCI)", "Firmware upgrade from a TFTP server", "OSPF between core and firewall", "Access lists for the management VLAN", "IPTV multicast (IGMP snooping and querier)", "Syslog and NTP to the management server"].map(m => <option key={m} value={m} />)}</datalist></label>
       <label className="block space-y-1"><span>Anything else</span><textarea className="nc2-in w-full h-24 rounded-md p-2 text-xs" value={o.extra} onChange={(e) => setO({ ...o, extra: e.target.value.slice(0, 1500) })} placeholder="VLAN numbers, port ranges, addresses…" /></label>
       <button type="button" id="ncfAiGo" className={btn} disabled={o.busy} onClick={go} style={{ background: "#4F6BF5", color: "#fff", borderColor: "#4F6BF5" }}><Bot className="w-4 h-4" />{o.busy ? "Working…" : "Ask Claude"}</button></div>
