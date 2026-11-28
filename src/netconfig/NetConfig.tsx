@@ -10,7 +10,7 @@
 import { AboutButton } from "../views/AppAbout";
 import { hotelsOn } from "../lib/live";
 import { aiReady, aiWhyNot } from "../lib/ai";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
@@ -98,6 +98,10 @@ export function NetConfig() {
   // One toolbar, each action once (owner, 27 Nov 2026, draft option A): Connect, Help me, Network, then More ▾ for the
   // rarely used ones; Settings, Help, About and Exit on the right. The menu line and the icons under Sessions are gone.
   const newSession = () => setEdit({ kind: "session", v: { proto: "ssh", port: 22, baud: cfg.baud, hotel: S.adminScope ?? 0, user: "" } });
+  // how many of the toolbar's tools fit the window; the rest are listed in More
+  const midRef = useRef<HTMLDivElement>(null), [fit, setFit] = useState(14);
+  useLayoutEffect(() => { const m = midRef.current; if (m && fit > 0 && m.scrollWidth > m.clientWidth + 1) setFit(fit - 1); });
+  useEffect(() => { const again = () => setFit(14); window.addEventListener("resize", again); return () => window.removeEventListener("resize", again); }, []);
   const TB = [["session", "New session", Monitor, "#60A5FA", newSession], ["sessions", "Sessions list", FolderTree, "#FBBF24", () => setSide(x => !x)],
     ["split", "Split", Columns2, "#93C5FD", () => { const other = [...tabs].reverse().find(t => t.k !== cur); if (split) return setSplit(null); if (!other) return setNote("Open a second tab to split the view."); setSplit(other.k); }],
     ["multi", "MultiExec", Network, "#818CF8", () => setMulti(m => !m)], ["tunnel", "Tunneling", ShieldHalf, "#2DD4BF", () => setModal("tunnel")],
@@ -133,11 +137,11 @@ export function NetConfig() {
         <div className="flex items-center gap-2.5 pl-1 pr-3 self-center shrink-0" id="ncfBrand"><span className="w-[38px] h-[38px] rounded-[9px] grid place-items-center text-white text-[19px] font-extrabold" aria-hidden="true" style={{ background: "linear-gradient(135deg,#16A34A,#0D9488)", boxShadow: "inset 0 -2px 0 rgba(0,0,0,.25)" }}>N</span>
           <span className="leading-tight"><span className="block text-[18px] font-bold text-slate-50">NetConfig</span><span className="block text-[11.5px] font-semibold text-emerald-300">by Talio Secure Office</span></span></div>
         <span className="self-stretch w-px bg-slate-700 mx-1 my-1 shrink-0" />
-        {/* The middle scrolls on a narrow screen; the name and Settings, Help, About, Exit stay in view. */}
-        <div className="flex items-start gap-1 min-w-0 flex-1 overflow-x-auto">
-        {[["Connect", 0, 5], ["Help me", 5, 8], ["Network", 8, 14]].map(([g, from, to]: any, gi) => <span key={g} className="contents">{gi > 0 && <span className="self-stretch w-px bg-slate-700 mx-1 my-1 shrink-0" />}
+        {/* No scroll bar (owner, 28 Nov 2026: "I don't like the move bar"): the tools that don't fit the window go into More. */}
+        <div className="flex items-start gap-1 min-w-0 flex-1 overflow-hidden" ref={midRef}>
+        {[["Connect", 0, 5], ["Help me", 5, 8], ["Network", 8, 14]].filter(([, from]: any) => from < fit).map(([g, from, to]: any, gi) => <span key={g} className="contents">{gi > 0 && <span className="self-stretch w-px bg-slate-700 mx-1 my-1 shrink-0" />}
           <div className="flex flex-col items-center shrink-0" role="group" aria-label={g}><div className="flex items-start">
-          {TB.slice(from, to).map(([k, l, I, c, f]: any) => <button key={k} type="button" data-rib={k} onClick={f} aria-pressed={(k === "multi" && multi) || (k === "split" && !!split) || (k === "sessions" && side) || undefined}
+          {TB.slice(from, Math.min(to, fit)).map(([k, l, I, c, f]: any) => <button key={k} type="button" data-rib={k} onClick={f} aria-pressed={(k === "multi" && multi) || (k === "split" && !!split) || (k === "sessions" && side) || undefined}
             className="nc2-tb flex flex-col items-center px-2 py-1 rounded shrink-0 text-slate-300 hover:text-white" style={{ background: (k === "multi" && multi) || (k === "split" && split) ? "#334155" : undefined }}><I className="w-5 h-5 mb-1" style={{ color: c }} /><span className="text-[12px] whitespace-nowrap">{l}</span></button>)}</div>
           <span className="text-[10.5px] text-slate-500 leading-none mt-0.5">{g}</span></div></span>)}
         <span className="self-stretch w-px bg-slate-700 mx-1 my-1 shrink-0" />
@@ -154,7 +158,7 @@ export function NetConfig() {
     {more && <><div className="fixed inset-0 z-[60]" onClick={() => setMore(false)} aria-hidden="true" />
       <div role="menu" id="ncfMore" aria-label="More" className="fixed z-[61] rounded-lg py-1 text-xs shadow-xl" style={{ top: (() => { const e = document.querySelector('#netConfig [data-rib="more"]'); return e ? Math.round(e.getBoundingClientRect().bottom) + 4 : 100; })(), left: (() => { const e = document.querySelector('#netConfig [data-rib="more"]'); return e ? Math.max(8, Math.min(Math.round(e.getBoundingClientRect().left), window.innerWidth - 196)) : 900; })(), background: P.panel, border: `1px solid ${P.line}`, minWidth: 180 }}
         onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setMore(false); } }}>
-        {MORE.map(([k, l, I, c, f]: any) => <button key={k} type="button" role="menuitem" data-rib={k} id={k === "export" ? "ncfExport" : undefined} onClick={() => { setMore(false); f(); }} className="flex items-center gap-2.5 w-full text-left px-3 py-1.5 text-slate-200 hover:bg-slate-700"><I className="w-4 h-4" style={{ color: c }} />{l}</button>)}</div></>}
+        {[...TB.slice(fit), ...MORE].map(([k, l, I, c, f]: any) => <button key={k} type="button" role="menuitem" data-rib={k} id={k === "export" ? "ncfExport" : undefined} onClick={() => { setMore(false); f(); }} className="flex items-center gap-2.5 w-full text-left px-3 py-1.5 text-slate-200 hover:bg-slate-700"><I className="w-4 h-4" style={{ color: c }} />{l}</button>)}</div></>}
     {multi && <MultiExec live={live} setNote={setNote} />}
     {note && <div role="status" id="ncfNote" className="shrink-0 flex items-center justify-between px-3 py-1.5 text-xs" style={{ background: "#064E3B", color: "#A7F3D0" }}><span>{note}</span><button type="button" aria-label="Dismiss" onClick={() => setNote("")}><X className="w-3.5 h-3.5" /></button></div>}
     <div className="flex flex-1 min-h-0 overflow-hidden">
