@@ -38,14 +38,14 @@ if (/terminal length 0/.test(sent) && /show ip arp/.test(sent) && /show mac addr
 const row = (ip) => p.locator(`#ncfIpScanTable tr[data-ip="${ip}"]`).innerText().catch(() => "");
 const sum = () => p.locator("#ncfIpScanSum").innerText().catch(() => "");
 if (/^2 found · 1 new · 1 in the plan did not answer$/.test((await sum()).trim())) ok("A: summary for 10.10.0.0/24 reads '2 found · 1 new · 1 in the plan did not answer'"); else bad("summary " + await sum());
-if (/00:11:22:33:44:55\s+Intel Corporate\s+–\s+No\s+NEW/.test(await row("10.10.0.25"))) ok("a device that answered but is not in the plan is marked NEW, with MAC and maker"); else bad("new row: " + await row("10.10.0.25"));
+if (/00:11:22:33:44:55\s+CIMSYS Inc\s+–\s+No\s+NEW/.test(await row("10.10.0.25"))) ok("a device that answered but is not in the plan is marked NEW, with MAC and maker"); else bad("new row: " + await row("10.10.0.25"));
 if (/Core gateway\s+Yes\s*$/.test((await row("10.10.0.1")).trim())) ok("a device in the plan shows its name from the plan and 'Yes', with no flag"); else bad("known row: " + await row("10.10.0.1"));
 if (/Front desk printer\s+Yes\s+NO ANSWER/.test(await row("10.10.0.60"))) ok("an address in the plan that did not answer is marked NO ANSWER"); else bad("quiet row: " + await row("10.10.0.60"));
 if (!(await p.locator('#ncfIpScanTable tr[data-ip="10.20.0.7"]').count())) ok("devices outside the chosen range are left out"); else bad("out-of-range device shown");
 await p.selectOption("#ncfIpScanRange", ""); await W(300);
 if (/^3 found · 2 new · 1 in the plan did not answer$/.test((await sum()).trim()) && await p.locator('#ncfIpScanTable tr[data-ip="10.20.0.7"]').count()) ok("Everything found shows all 3 that answered"); else bad("all: " + await sum());
 await p.selectOption("#ncfIpScanRange", "10.10.0.0/24"); await W(300);
-await p.click("#ncfIpScanCsv"); await W(500);
+if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT }); await p.click("#ncfIpScanCsv"); await W(500);
 if ((await p.evaluate(() => window.__saves || [])).some(n => /^IP scan 10\.10\.0\.0-24 .*\.csv$/.test(n))) ok("Save as CSV saves 'IP scan <range> <time>.csv'"); else bad("csv " + JSON.stringify(await p.evaluate(() => window.__saves || [])));
 await p.click("#ncfIpScanAdd"); await W(1200);
 const ipsNow = await p.evaluate(() => [...window.__store.entries()].filter(([k]) => k.startsWith("netconfig/d/ips/")).map(([, v]) => v.ip));
