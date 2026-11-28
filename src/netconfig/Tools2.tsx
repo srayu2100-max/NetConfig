@@ -13,7 +13,7 @@ const P = { bg: "#1e1e1e", panel: "#252526", line: "#334155", term: "#090d16" };
 const inp = "nc2-in h-8 rounded px-2.5 text-xs w-full mono", btn = "nc2-btn inline-flex items-center gap-1.5 h-8 px-3 rounded text-xs font-medium";
 
 // ---- scanner ----
-const SCAN = {
+export const SCAN = {
   ios: ["terminal length 0", "show ip arp", "show mac address-table"], cbs: ["terminal datadump", "show arp", "show mac address-table"],
   aruba: ["no page", "show arp", "show mac-address-table"], aoss: ["no page", "show arp", "show mac-address"],
   comware: ["screen-length disable", "display arp", "display mac-address"], huawei: ["screen-length 0 temporary", "display arp", "display mac-address"],
@@ -44,7 +44,7 @@ export function parseScan(text) {
 const KIND = [[/cisco|aruba|hewlett|hpe|juniper|fortinet|mikrotik|routerboard|ubiquiti|tp-link|huawei|h3c|ruijie|extreme|netgear|meraki|zyxel/i, "Network device"], [/hikvision|dahua|axis|hanwha|uniview|vivotek/i, "Camera"],
   [/yealink|polycom|poly|grandstream|snom|avaya|mitel|fanvil|alcatel/i, "IP phone"], [/apple|samsung|xiaomi|huawei device|oppo|vivo|google|oneplus/i, "Phone or tablet"], [/lg electronics|sony|tcl|hisense|philips|vizio|roku|amino|samsung electronics/i, "TV or set-top box"],
   [/hp inc|canon|epson|brother|xerox|ricoh|kyocera|lexmark|zebra|star micronics/i, "Printer"], [/ingenico|verifone|pax|castles|newland/i, "Payment terminal"], [/intel|dell|lenovo|asustek|micro-star|gigabyte|realtek|liteon|azurewave/i, "PC or laptop"], [/vmware|microsoft|xensource|qemu|proxmox/i, "Virtual machine"]];
-const kindOf = (v) => (KIND.find(([r]: any) => r.test(v || "")) || [, ""])[1];
+export const kindOf = (v) => (KIND.find(([r]: any) => r.test(v || "")) || [, ""])[1];
 
 function Scanner({ live, setNote, addScan }) {
   const [pick, setPick] = useState({}), [hotel, setHotel] = useState(String(S.adminScope ?? 0));

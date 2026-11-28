@@ -22,8 +22,9 @@ import { MORE_NEED, MORE_LABELS } from "./more";
 import { serialAllowed, consoleHtml, consoleName } from "./console";
 import { Guide } from "./Guide";
 import { Scanner, MoreTools } from "./Tools2";
+import { IpScanner } from "./IpScanner";
 import { MODEL_NAMES } from "./models";
-import { TerminalSquare, Usb, Server, Folder, FolderOpen, Plus, Search, X, Copy, Send, Bot, Calculator, Wrench, KeyRound, Lock, LockOpen, History, Globe, Trash2, Upload, Plug, Unplug, ListTree, HardDrive,
+import { Radar, TerminalSquare, Usb, Server, Folder, FolderOpen, Plus, Search, X, Copy, Send, Bot, Calculator, Wrench, KeyRound, Lock, LockOpen, History, Globe, Trash2, Upload, Plug, Unplug, ListTree, HardDrive,
   Sparkles, Monitor, Toolbox, Gamepad2, FolderTree, Columns2, Network, ShieldHalf, Settings, CircleHelp, Power, Star, ChevronDown, ChevronRight, FileOutput, Cpu, House, Pencil, Download, BookOpen, MoreHorizontal } from "lucide-react";
 
 export const openNetConfig = () => { S.netconfig = true; S.secureOffice = false; S.hub = false; bump(); };
@@ -99,14 +100,14 @@ export function NetConfig() {
   // rarely used ones; Settings, Help, About and Exit on the right. The menu line and the icons under Sessions are gone.
   const newSession = () => setEdit({ kind: "session", v: { proto: "ssh", port: 22, baud: cfg.baud, hotel: S.adminScope ?? 0, user: "" } });
   // how many of the toolbar's tools fit the window; the rest are listed in More
-  const midRef = useRef<HTMLDivElement>(null), [fit, setFit] = useState(14);
+  const midRef = useRef<HTMLDivElement>(null), [fit, setFit] = useState(15);
   useLayoutEffect(() => { const m = midRef.current; if (m && fit > 0 && m.scrollWidth > m.clientWidth + 1) setFit(fit - 1); });
-  useEffect(() => { const again = () => setFit(14); window.addEventListener("resize", again); return () => window.removeEventListener("resize", again); }, []);
+  useEffect(() => { const again = () => setFit(15); window.addEventListener("resize", again); return () => window.removeEventListener("resize", again); }, []);
   const TB = [["session", "New session", Monitor, "#60A5FA", newSession], ["sessions", "Sessions list", FolderTree, "#FBBF24", () => setSide(x => !x)],
     ["split", "Split", Columns2, "#93C5FD", () => { const other = [...tabs].reverse().find(t => t.k !== cur); if (split) return setSplit(null); if (!other) return setNote("Open a second tab to split the view."); setSplit(other.k); }],
     ["multi", "MultiExec", Network, "#818CF8", () => setMulti(m => !m)], ["tunnel", "Tunneling", ShieldHalf, "#2DD4BF", () => setModal("tunnel")],
     ["ai", "AI Config", Sparkles, "#22D3EE", () => setModal("ai")], ["tftp", "TFTP/FTP", Server, "#FBBF24", () => setModal("tftp")], ["tools", "Tools", Toolbox, "#F87171", () => setModal("tools")],
-    ["devices", "Devices", HardDrive, "#A78BFA", () => openTab("devices", "Devices", HardDrive, "#A78BFA")], ["ipam", "IP plan", ListTree, "#A78BFA", () => openTab("ipam", "IP plan", ListTree, "#A78BFA")],
+    ["devices", "Devices", HardDrive, "#A78BFA", () => openTab("devices", "Devices", HardDrive, "#A78BFA")], ["ipam", "IP plan", ListTree, "#A78BFA", () => openTab("ipam", "IP plan", ListTree, "#A78BFA")], ["ipscan", "IP Scanner", Radar, "#34D399", () => openTab("ipscan", "IP Scanner", Radar, "#34D399")],
     ["backups", "Backups", History, "#A78BFA", () => openTab("backups", "Backups", History, "#A78BFA")], ["builder", "Builder", Wrench, "#A78BFA", () => openTab("builder", "Config builder", Wrench, "#A78BFA")], ["guide", "Setup guide", BookOpen, "#22D3EE", () => openTab("guide", "Setup guide", BookOpen, "#22D3EE")],
     ["vault", "Vault", KeyRound, "#A78BFA", () => openTab("vault", "Vault", KeyRound, "#A78BFA")]];
     const MORE = [["x", "X server", X, "#EF4444", () => setModal("x")], ["termapp", "Install terminal", TerminalSquare, "#34D399", () => setModal("terminst")], ["games", "Games", Gamepad2, "#34D399", () => setModal("games")], ["export", "Export sessions", FileOutput, "#94A3B8", () => exportSessions()]];
@@ -117,6 +118,7 @@ export function NetConfig() {
     {t.k.startsWith("g:") && <Game kind={t.k.slice(2)} />}
     {t.k === "devices" && <Devices rows={devices} configs={configs} sessions={sessions} setEdit={setEdit} openTab={openTab} />}
     {t.k === "ipam" && <Ipam vlans={vlans} prefixes={prefixes} ips={ips} setEdit={setEdit} />}
+    {t.k === "ipscan" && <IpScanner live={live} setNote={setNote} addScan={addScan} prefixes={prefixes} ips={ips} />}
     {t.k === "backups" && <Backups devices={devices} configs={configs} setNote={setNote} />}
     {t.k === "builder" && <Builder vlans={vlans} prefixes={prefixes} sendTo={sendTo} setNote={setNote} />}
     {t.k === "guide" && <Guide start={S.ncGuide} vlans={vlans} prefixes={prefixes} sendTo={sendTo} setNote={setNote} onConsole={(name, baud) => setEdit({ kind: "session", v: { proto: "serial", baud, name, hotel: S.adminScope ?? 0, port: null } })}
@@ -139,7 +141,7 @@ export function NetConfig() {
         <span className="self-stretch w-px bg-slate-700 mx-1 my-1 shrink-0" />
         {/* No scroll bar (owner, 28 Nov 2026: "I don't like the move bar"): the tools that don't fit the window go into More. */}
         <div className="flex items-start gap-1 min-w-0 flex-1 overflow-hidden" ref={midRef}>
-        {[["Connect", 0, 5], ["Help me", 5, 8], ["Network", 8, 14]].filter(([, from]: any) => from < fit).map(([g, from, to]: any, gi) => <span key={g} className="contents">{gi > 0 && <span className="self-stretch w-px bg-slate-700 mx-1 my-1 shrink-0" />}
+        {[["Connect", 0, 5], ["Help me", 5, 8], ["Network", 8, 15]].filter(([, from]: any) => from < fit).map(([g, from, to]: any, gi) => <span key={g} className="contents">{gi > 0 && <span className="self-stretch w-px bg-slate-700 mx-1 my-1 shrink-0" />}
           <div className="flex flex-col items-center shrink-0" role="group" aria-label={g}><div className="flex items-start">
           {TB.slice(from, Math.min(to, fit)).map(([k, l, I, c, f]: any) => <button key={k} type="button" data-rib={k} onClick={f} aria-pressed={(k === "multi" && multi) || (k === "split" && !!split) || (k === "sessions" && side) || undefined}
             className="nc2-tb flex flex-col items-center px-2 py-1 rounded shrink-0 text-slate-300 hover:text-white" style={{ background: (k === "multi" && multi) || (k === "split" && split) ? "#334155" : undefined }}><I className="w-5 h-5 mb-1" style={{ color: c }} /><span className="text-[12px] whitespace-nowrap">{l}</span></button>)}</div>
