@@ -1,7 +1,7 @@
 // NetConfig › AI assistant › the device list (owner, 28 Nov 2026: "list all devices and make it useful, you have device
 // data from NetCraft"). Every model in the one catalogue NetCraft and NetConfig share, plus the hotel's own devices,
 // to search and choose from; choosing one shows how it is configured and tells Claude the same facts.
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import * as C from "./nc";
 import { MODELS } from "./models";
 import { NET_MODELS } from "../netcraft/catalog";
@@ -19,8 +19,9 @@ const VEND = [...new Set(ALL_DEVICES.map((d: any) => d.vendor))].sort();
 // What Claude is told about the chosen device, so the commands fit it.
 export const factsOf = (d: Picked | null) => !d ? "" : [d.type && `Type: ${d.type}`, d.cli && C.VENDORS[d.cli] && `Command family: ${C.VENDORS[d.cli]}`, d.cli === null && d.login && /app/i.test(d.login) ? "It is set up in the vendor's app, not by commands" : "", d.port && d.port !== "none" && `Console: ${d.port}${d.baud ? ` at ${d.baud} baud` : ""}`, d.ip && `Management address: ${d.ip}`].filter(Boolean).join(". ");
 
-export function DevicePick({ value, onPick, own }: { value: string; onPick: (d: Picked) => void; own: any[] }) {
+export function DevicePick({ value, onPick, own, openNow = 0 }: { value: string; onPick: (d: Picked) => void; own: any[]; openNow?: number }) {
   const [open, setOpen] = useState(false), [q, setQ] = useState(""), [type, setType] = useState(""), [vendor, setVendor] = useState("");
+  useEffect(() => { if (openNow) setOpen(true); }, [openNow]);   // clicking the device box shows the whole list
   const mine: Picked[] = useMemo(() => (own || []).filter(d => d.name || d.model).map(d => { const cat: any = ALL_DEVICES.find(x => d.model && x.name.toLowerCase().includes(String(d.model).toLowerCase())) || {};
     return { ...cat, name: `${d.name || d.model}${d.model && d.model !== d.name ? ` (${d.model})` : ""}`, type: d.role || cat.type || "", cli: d.vendor && C.VENDORS[d.vendor] ? d.vendor : cat.cli ?? null, ip: d.ip || "", own: true }; }), [own]);
   const words = q.toLowerCase().split(/\s+/).filter(Boolean), hit = (d: any) => (!type || d.type === type) && (!vendor || d.vendor === vendor) && words.every(w => `${d.name} ${d.type} ${d.family || ""}`.toLowerCase().includes(w));
@@ -32,7 +33,7 @@ export function DevicePick({ value, onPick, own }: { value: string; onPick: (d: 
     <button type="button" id="ncfDevAll" aria-expanded={open} onClick={() => setOpen(x => !x)} className="text-[11px] text-cyan-300 hover:underline inline-flex items-center gap-1">{open ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}List all devices ({ALL_DEVICES.length + mine.length})</button>
     {open && <div className="rounded-md border border-slate-600 overflow-hidden" id="ncfDevList">
       <div className="p-1.5 space-y-1 border-b border-slate-700">
-        <label className="relative block"><Search className="w-3 h-3 absolute left-2 top-2 text-slate-400" /><input autoFocus aria-label="Search devices" id="ncfDevQ" className="nc2-in h-7 w-full rounded pl-6 pr-2 text-[11px]" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search: 9300, FortiGate, access switch…" /></label>
+        <label className="relative block"><Search className="w-3 h-3 absolute left-2 top-2 text-slate-400" /><input autoFocus={!openNow} aria-label="Search devices" id="ncfDevQ" className="nc2-in h-7 w-full rounded pl-6 pr-2 text-[11px]" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search: 9300, FortiGate, access switch…" /></label>
         <div className="grid grid-cols-2 gap-1"><select aria-label="Type" id="ncfDevType" className={sel} value={type} onChange={(e) => setType(e.target.value)}><option value="">Every type</option>{TYPES.map(t => <option key={t}>{t}</option>)}</select>
           <select aria-label="Maker" id="ncfDevVendor" className={sel} value={vendor} onChange={(e) => setVendor(e.target.value)}><option value="">Every maker</option>{VEND.map(t => <option key={t}>{t}</option>)}</select></div></div>
       <div className="max-h-56 overflow-auto">

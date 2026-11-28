@@ -24,7 +24,6 @@ import { Guide } from "./Guide";
 import { Scanner, MoreTools } from "./Tools2";
 import { IpScanner } from "./IpScanner";
 import { DevicePick, factsOf } from "./DevicePick";
-import { MODEL_NAMES } from "./models";
 import { TerminalSquare, Usb, Server, Folder, FolderOpen, Plus, Search, X, Copy, Send, Bot, Calculator, Wrench, KeyRound, Lock, LockOpen, History, Globe, Trash2, Upload, Plug, Unplug, ListTree, HardDrive,
   Sparkles, Monitor, Toolbox, FolderTree, Columns2, Network, ShieldHalf, Settings, CircleHelp, Power, Star, ChevronDown, ChevronRight, FileOutput, Cpu, House, Pencil, Download, BookOpen, MoreHorizontal } from "lucide-react";
 
@@ -552,8 +551,20 @@ function Builder({ vlans, prefixes, sendTo, setNote, devices = [] }) {
 }
 
 // ---------- AI assistant (Claude) ----------
+// Every task the assistant offers, by group (owner, 28 Nov 2026: "task it have only 1 item": a text box with
+// suggestions showed only the one already typed, so it is a full list now).
+const AI_TASKS: [string, string[]][] = [
+  ["First setup", ["Initial setup and VLAN trunking", "Hostname, admin user, SSH only and banner", "Management VLAN and address", "Save, back up and restore the configuration", "Factory reset and password recovery"]],
+  ["VLANs and ports", ["Create VLANs for staff, guest, POS, PMS, voice, IPTV and CCTV", "Access ports with spanning tree protection", "Trunk between two switches", "Link aggregation (LACP) between switches", "Voice VLAN for IP phones", "PoE settings for access points, phones and cameras", "Port security (limit MAC addresses per port)", "Stacking two or more switches"]],
+  ["Routing", ["Inter-VLAN routing and default gateway", "Static routes and a default route to the firewall", "OSPF between core and firewall", "Two internet lines with failover", "VRRP / HSRP gateway redundancy"]],
+  ["Network services", ["DHCP pools for staff and guest", "DHCP relay to a central server", "DNS, NTP and time zone", "IPTV multicast (IGMP snooping and querier)", "QoS for voice and IPTV", "NAT and port forwarding"]],
+  ["Guests and Wi-Fi", ["Guest Wi-Fi isolated from POS and PMS (PCI)", "Guest network with a bandwidth limit per user", "Access point ports and Wi-Fi controller uplink", "Client isolation on guest ports"]],
+  ["Security", ["Access lists for the management VLAN", "Firewall rules between VLANs", "Site-to-site VPN between two hotels", "Remote access VPN for IT staff", "DHCP snooping and ARP inspection", "802.1X on staff ports", "Storm control and loop protection"]],
+  ["Monitoring", ["Syslog and NTP to the management server", "SNMP v3 for monitoring", "Port mirroring to capture traffic", "LLDP / CDP to see the neighbours"]],
+  ["Maintenance and fault finding", ["Firmware upgrade from a TFTP server", "Find why a port is down or err-disabled", "Find a device by its MAC address", "Find a network loop", "Check why a VLAN does not reach a port"]],
+];
 function Ai({ sendTo, setNote, preset = "", devices = [] }) {
-  const [dev, setDev] = useState(null);
+  const [dev, setDev] = useState(null), [own, setOwn] = useState(false), [ask, setAsk] = useState(0);
   const [o, setO] = useState({ vendor: preset || "Cisco Catalyst 9300", task: "Initial setup and VLAN trunking", extra: "", out: "", busy: false });
   const go = async () => { if (!aiReady()) return setNote(aiWhyNot());
     setO(x => ({ ...x, busy: true, out: "" }));
@@ -563,9 +574,11 @@ function Ai({ sendTo, setNote, preset = "", devices = [] }) {
   const code = (o.out.match(/```[a-z]*\n([\s\S]*?)```/) || [])[1] || "";
   return <div className="p-4 grid gap-4 lg:grid-cols-[18rem_1fr]" id="ncfAi">
     <div className="space-y-2 text-xs"><h2 className="font-bold text-sm">AI assistant</h2>
-      <label className="block space-y-1"><span>Switch, router or firewall</span><input list="ncfModels" className={inp} value={o.vendor} onChange={(e) => setO({ ...o, vendor: e.target.value })} /><datalist id="ncfModels">{MODEL_NAMES.map(m => <option key={m} value={m} />)}</datalist></label>
-      <DevicePick value={o.vendor} own={devices.filter(d => Number(d.hotel) === Number(S.adminScope ?? 0))} onPick={(d) => { setDev(d); setO(x => ({ ...x, vendor: d.name })); }} />
-      <label className="block space-y-1"><span>Task</span><input list="ncfAiTasks" className={inp} value={o.task} onChange={(e) => setO({ ...o, task: e.target.value })} /><datalist id="ncfAiTasks">{["Initial setup and VLAN trunking", "Access ports with spanning tree protection", "Inter-VLAN routing and default gateway", "DHCP pools for staff and guest", "Guest Wi-Fi isolated from POS and PMS (PCI)", "Firmware upgrade from a TFTP server", "OSPF between core and firewall", "Access lists for the management VLAN", "IPTV multicast (IGMP snooping and querier)", "Syslog and NTP to the management server"].map(m => <option key={m} value={m} />)}</datalist></label>
+      <label className="block space-y-1"><span>Switch, router or firewall</span><input id="ncfAiDev" className={inp} value={o.vendor} onFocus={() => setAsk(n => n + 1)} onChange={(e) => setO({ ...o, vendor: e.target.value })} /></label>
+      <DevicePick value={o.vendor} openNow={ask} own={devices.filter(d => Number(d.hotel) === Number(S.adminScope ?? 0))} onPick={(d) => { setDev(d); setO(x => ({ ...x, vendor: d.name })); }} />
+      <label className="block space-y-1"><span>Task</span><select id="ncfAiTask" className={inp} value={AI_TASKS.some(([, l]) => l.includes(o.task)) && !own ? o.task : "__own"} onChange={(e) => { if (e.target.value === "__own") { setOwn(true); setO({ ...o, task: "" }); } else { setOwn(false); setO({ ...o, task: e.target.value }); } }}>
+        {AI_TASKS.map(([g, l]) => <optgroup key={g} label={g}>{l.map(m => <option key={m} value={m}>{m}</option>)}</optgroup>)}<option value="__own">Something else (type it)…</option></select></label>
+      {(own || !AI_TASKS.some(([, l]) => l.includes(o.task))) && <input id="ncfAiTaskOwn" aria-label="Your task" autoFocus className={inp} value={o.task} onChange={(e) => setO({ ...o, task: e.target.value.slice(0, 200) })} placeholder="Describe the task in a few words" />}
       <label className="block space-y-1"><span>Anything else</span><textarea className="nc2-in w-full h-24 rounded-md p-2 text-xs" value={o.extra} onChange={(e) => setO({ ...o, extra: e.target.value.slice(0, 1500) })} placeholder="VLAN numbers, port ranges, addresses…" /></label>
       <button type="button" id="ncfAiGo" className={btn} disabled={o.busy} onClick={go} style={{ background: "#4F6BF5", color: "#fff", borderColor: "#4F6BF5" }}><Bot className="w-4 h-4" />{o.busy ? "Working…" : "Ask Claude"}</button></div>
     <div className="space-y-2 min-w-0"><pre id="ncfAiOut" className="text-xs rounded-lg p-3 min-h-[12rem]" style={{ background: P.inp, border: `1px solid ${P.line}` }}>{o.out || (o.busy ? "Thinking…" : "The guide and the commands appear here.")}</pre>
