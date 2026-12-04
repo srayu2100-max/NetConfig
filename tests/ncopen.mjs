@@ -26,12 +26,13 @@ if (/My Documents \(Document Suitcase\)/.test(menu) && /A Workspace library/.tes
 if (await p.locator('#ncFiles [data-ws="WS lobby.vsdx"]').count() && /Public › IT/.test(menu)) ok("the Workspace drawing is listed with its library and folder (Public › IT)"); else bad("ws list: " + menu);
 if (await p.locator('#ncFiles [data-doc]').count()) ok("the My Documents drawing is listed"); else bad("docs list empty");
 await p.click('#ncFiles [data-ws="WS lobby.vsdx"]'); await W(1500);
-const note = await p.locator("#ncNote").innerText().catch(() => ""), tabs = await p.locator("#ncTabs").innerText();
-if (/WS lobby\.vsdx is open/.test(note) && /WS lobby/.test(tabs)) ok("opening it from the Workspace library opens it in a tab"); else bad("open: " + note + " / " + tabs);
+// The drawings are tabs of the Open documents bar (1 Dec 2026); WS lobby.vsdx is already open here, so its own tab comes up.
+const note = await p.locator("#ncNote").first().innerText().catch(() => ""), tabs = await p.locator('#docTabs [role=tab][aria-selected="true"]').getAttribute("data-doctab").catch(() => "");
+if (/WS lobby/.test(tabs) && await p.locator("#docTabs [data-tabid]").count() === 1) ok("opening it from the Workspace library shows it in its tab (the one it is already open in)"); else bad("open: " + note + " / " + tabs);
 // Save As › This computer
 await p.click("#ncSaveAs"); await W(200); await p.fill("#saFile", "PC copy"); await p.check("#saPc");
 await p.click("#saGo"); await W(1200);
-const n2 = await p.locator("#ncNote").innerText().catch(() => ""), saves = await p.evaluate(() => window.__saves || []);
+const n2 = await p.locator("#ncNote").first().innerText().catch(() => ""), saves = await p.evaluate(() => window.__saves || []);
 if (saves.includes("PC copy.vsdx") && /saved in the downloads folder on this computer/.test(n2)) ok("Save As › This computer downloads PC copy.vsdx"); else bad("pc: " + saves + " / " + n2);
 await b.close();
 console.log(errors.length ? `\nFAIL — ${errors.length} problem(s)` : "\nOK — NetCraft opens from My Documents and Workspace; Save As saves to this computer");

@@ -11,6 +11,8 @@ await p.addInitScript(`window.__SEED=${JSON.stringify(SEED)};window.__EDIT=true;
 p.on("pageerror", e => bad("pageerror: " + e.message));
 const W = (ms = 300) => p.waitForTimeout(ms);
 const draft = () => p.evaluate(() => JSON.parse(localStorage.getItem("talio.netcraft.draft") || "{}"));
+// The draft is read before opening: a NetCraft tab of the Open documents bar writes the drawing on screen as the draft (1 Dec 2026).
+let kept = null;
 const open = async () => { await p.evaluate(() => window.__enterSystem("secureoffice")); await W(); await p.click('#secureOffice [data-open="NetCraft"]'); await W(900); };
 await p.goto("file://" + path.join(ROOT, "bundle.html")); await W(2500); await open();
 await p.click('#ncNewAsk [data-new="net"]'); await W(400); await p.click('[data-tpl="hotel-starter"]'); await W(900);
@@ -21,7 +23,7 @@ await p.evaluate(() => { const d = JSON.parse(localStorage.getItem("talio.netcra
   const pc = JSON.parse(JSON.stringify(pc0)); pc.id = "pmssrv"; pc.name = "PMS server"; pc.x = 900; pc.y = 450; for (const h of [pc, pc0]) { h.dhcpClient = false; if (h.ifaces[0]) { h.ifaces[0].ip = "192.168.55.21"; h.ifaces[0].dhcp = null; } } d.devices.push(sw, pc);
   const fp = free(fw); d.links.push({ id: "lf", a: fw.id, ap: fp.id, b: sw.id, bp: sw.ports[0].id }); d.links.push({ id: "ls", a: sw.id, ap: sw.ports[1].id, b: pc.id, bp: pc.ports[0].id });
   localStorage.setItem("talio.netcraft.draft", JSON.stringify(d)); });
-await p.reload(); await W(2500); await open(); await p.evaluate(() => window.__ncLoad(JSON.parse(localStorage.getItem("talio.netcraft.draft")))); await W(400); if (await p.locator("#ncNewAsk").isVisible().catch(() => false)) { await p.locator("[role=dialog] [aria-label=\"Close\"]").first().click(); await W(400); }
+await p.reload(); await W(2500); kept = await p.evaluate(() => localStorage.getItem("talio.netcraft.draft")); await open(); await p.evaluate((k) => window.__ncLoad(JSON.parse(k)), kept); await W(400); if (await p.locator("#ncNewAsk").isVisible().catch(() => false)) { await p.locator("[role=dialog] [aria-label=\"Close\"]").first().click(); await W(400); }
 await p.click('[data-tab="vlans"]'); await W(300); await p.click("#ncFindZones"); await W(600);
 const boxes = await p.locator("[data-zone-box]").evaluateAll(xs => xs.map(x => x.getAttribute("data-zone-box")));
 if (boxes.length === 2) ok(`Find the networks splits at the firewall: ${boxes.join(" and ")}`); else bad("zones " + boxes);
@@ -40,7 +42,7 @@ d = await draft(); if (d.zones.every(z => (z.vlans || []).some(v => v.id === 10)
 await p.evaluate(() => { const d = JSON.parse(localStorage.getItem("talio.netcraft.draft")), a = d.devices.find(x => x.name === "Floor 2 switch"), b = d.devices.find(x => x.name === "PMS switch");
   const used = new Set(d.links.flatMap(l => [l.a + "/" + l.ap, l.b + "/" + l.bp])), pa = a.ports.find(q => !used.has(a.id + "/" + q.id)), pb = b.ports.find(q => !used.has(b.id + "/" + q.id)); pa.mode = "access"; pa.vlan = 10; pb.vlan = 10;
   d.links.push({ id: "lx", a: a.id, ap: pa.id, b: b.id, bp: pb.id }); localStorage.setItem("talio.netcraft.draft", JSON.stringify(d)); });
-await p.reload(); await W(2500); await open(); await p.evaluate(() => window.__ncLoad(JSON.parse(localStorage.getItem("talio.netcraft.draft")))); await W(400); if (await p.locator("#ncNewAsk").isVisible().catch(() => false)) { await p.locator("[role=dialog] [aria-label=\"Close\"]").first().click(); await W(400); }
+await p.reload(); await W(2500); kept = await p.evaluate(() => localStorage.getItem("talio.netcraft.draft")); await open(); await p.evaluate((k) => window.__ncLoad(JSON.parse(k)), kept); await W(400); if (await p.locator("#ncNewAsk").isVisible().catch(() => false)) { await p.locator("[role=dialog] [aria-label=\"Close\"]").first().click(); await W(400); }
 await p.click('[data-tab="checks"]'); await W(300); ch = await p.locator("#ncChecks").innerText();
 if (/joins .* and .*VLAN 10 \(Staff \/ CCTV\)|VLAN 10 \(CCTV \/ Staff\)/.test(ch)) ok("the crossing cable is reported: VLAN 10 means Staff on one side and CCTV on the other"); else bad("crossing " + ch.slice(0, 300));
 // show one network
