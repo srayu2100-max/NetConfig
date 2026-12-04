@@ -20,6 +20,7 @@ import { saveDoc, saveDocAsk } from "../pdf/store";
 import * as C from "./nc";
 import { MORE_NEED, MORE_LABELS } from "./more";
 import { serialAllowed, consoleHtml, consoleName } from "./console";
+import { desktopTerm } from "../lib/desktop";
 import { Guide } from "./Guide";
 import { Scanner, MoreTools } from "./Tools2";
 import { IpScanner } from "./IpScanner";
@@ -255,16 +256,19 @@ function Session({ s, reg, vault, vkey, setNote, cfg }) {
   useEffect(() => { if (!live) return; const t = setInterval(() => tick(x => x + 1), 1000); return () => clearInterval(t); }, [live]);
   useEffect(() => { if (term.current) { term.current.options.fontSize = font; try { fitR.current.fit(); } catch (e) {} } }, [font]);
   const serial = s.proto === "serial", cmd = cmdOf(s);
+  // The desktop app (lib/desktop.ts) opens SSH and Telnet itself: the session then works in this terminal like the console cable.
+  const DT = desktopTerm(), remoteOk = !!DT && (s.proto === "ssh" || s.proto === "telnet"), remote = useRef(null), askR = useRef(null), [keyChanged, setKeyChanged] = useState(false);
   const out = (str) => { if (!writer.current) return; const b = new TextEncoder().encode(str); stat.current.outB += b.length; writer.current.write(b).catch(() => {}); };
   const paste = async () => { try { const x = await navigator.clipboard.readText(); if (x) out(x.replace(/\r?\n/g, EOL[optR.current.eol])); } catch (e) { setNote("The browser didn't allow reading the clipboard."); } };
   useEffect(() => { const t = new Terminal({ fontSize: cfg.fontSize || 13, fontFamily: "JetBrains Mono, Menlo, Consolas, monospace", cursorBlink: true, scrollback: 20000, theme: { background: P.term } }), fit = new FitAddon(); t.loadAddon(fit); t.open(box.current); term.current = t; fitR.current = fit;
-    const ro = new ResizeObserver(() => { try { fit.fit(); } catch (e) {} }); ro.observe(box.current);
+    const ro = new ResizeObserver(() => { try { fit.fit(); } catch (e) {} if (remote.current) DT.resize(remote.current, t.cols, t.rows); }); ro.observe(box.current);
     t.onSelectionChange(() => { const x = t.getSelection(); if (x && navigator.clipboard) navigator.clipboard.writeText(x).catch(() => {}); });
     t.attachCustomKeyEventHandler(e => { if (e.type !== "keydown") return true; if (e.ctrlKey && e.shiftKey && e.code === "KeyC") { const x = t.getSelection(); if (x && navigator.clipboard) navigator.clipboard.writeText(x); return false; } if (e.ctrlKey && e.shiftKey && e.code === "KeyV") { paste(); return false; } return true; });
     const cm = (e) => { if (!writer.current) return; e.preventDefault(); paste(); }; box.current.addEventListener("contextmenu", cm);
     if (serial) t.writeln(`\x1b[33m${s.name}\x1b[0m — console cable. Press Connect USB Hardware and choose the USB serial port.`);
+    else if (remoteOk) { t.writeln(`\x1b[36m${s.name}\x1b[0m — ${(PROTO[s.proto] || PROTO.ssh)[0]} to ${s.host}${s.port ? `:${s.port}` : ""}`); t.writeln("Press Connect."); }
     else { t.writeln(`\x1b[36m${s.name}\x1b[0m — ${(PROTO[s.proto] || PROTO.ssh)[0]} to ${s.host}${s.port ? `:${s.port}` : ""}`); t.writeln(""); t.writeln("A page inside claude.ai can't open this connection itself."); t.writeln(s.proto === "rdp" ? "Download the .rdp file above, or run this on Windows:" : "Run this in your own terminal:"); t.writeln(""); t.writeln(`  \x1b[32m${cmd}\x1b[0m`); t.writeln(""); t.writeln("Copy command and Copy password are above."); }
-    t.onData(d => { if (!writer.current) return; if (d === "\r") d = EOL[optR.current.eol]; out(d); if (optR.current.echo) t.write(d.replace(/\r(?!\n)/g, "\r\n")); });
+    t.onData(d => { if (askR.current) { askR.current(d); return; } if (!writer.current) return; if (d === "\r") d = EOL[optR.current.eol]; out(d); if (optR.current.echo) t.write(d.replace(/\r(?!\n)/g, "\r\n")); });
     reg({ log: () => stat.current.log, write: (text) => { if (writer.current) out(text.replace(/\n/g, "\r") + "\r"); else t.writeln("\r\n[not connected: commands weren't sent]"); }, live: () => !!writer.current, name: s.name });
     const el = box.current; return () => { ro.disconnect(); el.removeEventListener("contextmenu", cm); disconnect(); t.dispose(); }; }, []);
   const connect = async () => { setErr("");
@@ -280,10 +284,32 @@ function Session({ s, reg, vault, vkey, setNote, cfg }) {
   const brk = async () => { if (!port.current || !port.current.setSignals) return; try { await port.current.setSignals({ break: true }); await new Promise(r => setTimeout(r, 400)); await port.current.setSignals({ break: false }); term.current.writeln("\r\n[break sent]"); } catch (e) { setErr(`This cable can't send a break: ${(e && e.message) || ""}`); } term.current.focus(); };
   const saveLog = () => { const name = `${s.name} ${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.log`.replace(/[\\/:*?"<>|]/g, "_"), data = new Blob([stat.current.log], { type: "text/plain" });
     if (S.downloads) S.downloads.save({ filename: name, data }).then(() => setNote(`${name} is in your downloads.`)).catch(() => {}); else { const a = document.createElement("a"); a.href = URL.createObjectURL(data); a.download = name; a.click(); } };
-  const disconnect = async () => { const p = port.current; writer.current && (() => { try { writer.current.releaseLock(); } catch (e) {} })(); writer.current = null; port.current = null;
+  const disconnect = async () => { if (remote.current) { const id = remote.current; remote.current = null; writer.current = null; try { await DT.close(id); } catch (e) {} if (term.current) term.current.writeln("\r\n[disconnected]"); setLive(false); return; }
+    const p = port.current; writer.current && (() => { try { writer.current.releaseLock(); } catch (e) {} })(); writer.current = null; port.current = null;
     try { if (p && p.reader) await p.reader.cancel(); } catch (e) {} try { p && await p.close(); } catch (e) {} if (p && term.current) term.current.writeln("\r\n[disconnected]"); setLive(false); };
   const cred = s.cred && vault && (vault.items || {})[s.cred];
   const secret = async () => { if (!cred) return null; if (!vkey) { setNote("Unlock the vault first (Vault)."); return null; } try { return await C.open(vkey, cred); } catch (e) { setNote("That password couldn't be read."); return null; } };
+  // A line typed in the terminal before connecting (user name, password): the password is not shown. Ctrl+C stops.
+  const ask = (label, hide) => new Promise<string | null>((res) => { const t = term.current; let buf = ""; t.write(label); t.focus();
+    askR.current = (d) => { for (const ch of d) {
+      if (ch === "\r" || ch === "\n") { askR.current = null; t.write("\r\n"); res(buf); return; }
+      if (ch === "\x03") { askR.current = null; t.write("^C\r\n"); res(null); return; }
+      if (ch === "\x7f" || ch === "\b") { if (buf) { buf = buf.slice(0, -1); if (!hide) t.write("\b \b"); } continue; }
+      if (ch >= " ") { buf += ch; if (!hide) t.write(ch); } } }; });
+  const connectRemote = async () => { if (!DT || live || askR.current) return; setErr(""); setKeyChanged(false); const t = term.current, port = +(s.port || PORT[s.proto]);
+    let user = s.user || "", password = null;
+    if (s.proto === "ssh") { if (!user) { user = await ask("login as: ", false); if (!user) return; }
+      if (cred) password = await secret();
+      if (password == null) { password = await ask(`${user}@${s.host}'s password: `, true); if (password == null) return; } }
+    t.writeln(`[connecting to ${s.host}:${port}…]`);
+    const r = await DT.open({ proto: s.proto, host: s.host, port, user, password, cols: t.cols, rows: t.rows },
+      (data) => { stat.current.inB += data.length; stat.current.log += data; if (stat.current.log.length > 4e6) stat.current.log = stat.current.log.slice(-3e6); t.write(data); },
+      (end) => { if (!remote.current || remote.current !== (end && end.id)) return; remote.current = null; writer.current = null; setLive(false);
+        t.writeln(`\r\n[${(end && end.message) || "disconnected"}]`); if (end && end.code === "hostkey_changed") setKeyChanged(true); });
+    if (!r || !r.ok) { const m = (r && r.message) || "The connection couldn't be opened."; t.writeln(`\x1b[31m[${m}]\x1b[0m`); setErr(m); if (r && r.code === "hostkey_changed") setKeyChanged(true); return; }
+    remote.current = r.id; writer.current = { write: async (b) => DT.write(r.id, new TextDecoder().decode(b)), releaseLock() {} };
+    stat.current = { ...stat.current, since: Date.now(), adapter: (PROTO[s.proto] || PROTO.ssh)[0] }; setLive(true); DT.resize(r.id, t.cols, t.rows); t.focus(); };
+  const trustNewKey = async () => { try { await DT.forgetHost(s.host, +(s.port || PORT[s.proto])); } catch (e) {} setKeyChanged(false); term.current.writeln("[the saved key is removed; Connect again to trust the new one]"); };
   const rdpFile = async () => { const txt = `full address:s:${s.host}${s.port && +s.port !== 3389 ? `:${s.port}` : ""}\r\nusername:s:${s.user || ""}\r\nprompt for credentials:i:1\r\nadministrative session:i:1\r\n`, name = `${s.name}.rdp`;
     try { const r = await saveDocAsk(new File([txt], name, { type: "application/x-rdp" }), { tool: "NetConfig" }); if (!r) return setNote(`${name} wasn't saved.`); if (S.downloads) await S.downloads.save({ filename: name, data: new Blob([txt], { type: "application/x-rdp" }) }).catch(() => {}); setNote(`${r.name} is saved in My Documents; open it to connect.`); } catch (e) { setNote((e && e.message) || "The .rdp file couldn't be made."); } };
   const [, I, col] = PROTO[s.proto] || PROTO.ssh;
@@ -305,7 +331,13 @@ function Session({ s, reg, vault, vkey, setNote, cfg }) {
           <button type="button" data-clear onClick={() => { term.current && term.current.clear(); }} className="px-2 py-0.5 rounded text-[10px] bg-slate-700">Clear</button>
           <button type="button" data-log onClick={saveLog} title="Download everything the device sent" className="px-2 py-0.5 rounded text-[10px] bg-slate-700">Save log</button>
           <button type="button" aria-label="Smaller text" onClick={() => setFont(f => Math.max(9, f - 1))} className="px-1.5 py-0.5 rounded text-[10px] bg-slate-700">A−</button><button type="button" aria-label="Larger text" onClick={() => setFont(f => Math.min(28, f + 1))} className="px-1.5 py-0.5 rounded text-[10px] bg-slate-700">A+</button></>
-        : <>{s.proto === "rdp" && <button type="button" onClick={rdpFile} className="px-2 py-0.5 rounded text-[10px] text-white bg-blue-600 flex items-center gap-1"><Download className="w-3 h-3" />.rdp file</button>}
+        : <>{remoteOk && <>{!live ? <button type="button" data-connect onClick={connectRemote} className="px-2 py-0.5 rounded text-[10px] text-white bg-emerald-600 hover:bg-emerald-500 flex items-center gap-1"><Plug className="w-3 h-3" />Connect</button> : <button type="button" onClick={disconnect} className="px-2 py-0.5 rounded text-[10px] bg-slate-700 flex items-center gap-1"><Unplug className="w-3 h-3" />Disconnect</button>}
+          {keyChanged && <button type="button" onClick={trustNewKey} title="The device's SSH key is not the one saved before. Only trust it if you know the device was replaced or reset." className="px-2 py-0.5 rounded text-[10px] text-white bg-red-700 hover:bg-red-600">Trust the new key</button>}
+          {cred && <button type="button" disabled={!live} onClick={async () => { const p = await secret(); if (p && writer.current) out(p + "\r"); }} className="px-2 py-0.5 rounded text-[10px] bg-slate-700 flex items-center gap-1 disabled:opacity-50"><KeyRound className="w-3 h-3" />Type password</button>}
+          <button type="button" onClick={() => { term.current && term.current.clear(); }} className="px-2 py-0.5 rounded text-[10px] bg-slate-700">Clear</button>
+          <button type="button" onClick={saveLog} title="Download everything the device sent" className="px-2 py-0.5 rounded text-[10px] bg-slate-700">Save log</button>
+          <button type="button" aria-label="Smaller text" onClick={() => setFont(f => Math.max(9, f - 1))} className="px-1.5 py-0.5 rounded text-[10px] bg-slate-700">A−</button><button type="button" aria-label="Larger text" onClick={() => setFont(f => Math.min(28, f + 1))} className="px-1.5 py-0.5 rounded text-[10px] bg-slate-700">A+</button></>}
+          {s.proto === "rdp" && <button type="button" onClick={rdpFile} className="px-2 py-0.5 rounded text-[10px] text-white bg-blue-600 flex items-center gap-1"><Download className="w-3 h-3" />.rdp file</button>}
           {urlOf(s) && <a data-openapp href={urlOf(s)} target="_blank" rel="noopener noreferrer" title={`Opens ${urlOf(s)} in the program this computer uses for ${(PROTO[s.proto] || PROTO.ssh)[0]} (Terminal, PuTTY, FileZilla, WinSCP…)`} className="px-2 py-0.5 rounded text-[10px] text-white bg-emerald-700 hover:bg-emerald-600 flex items-center gap-1"><Plug className="w-3 h-3" />Open in my terminal app</a>}
           <button type="button" onClick={() => { navigator.clipboard && navigator.clipboard.writeText(cmd); setNote("The command is copied."); }} className="px-2 py-0.5 rounded text-[10px] bg-slate-700 flex items-center gap-1"><Copy className="w-3 h-3" />Copy command</button>
           {cred && <button type="button" onClick={async () => { const p = await secret(); if (p) { navigator.clipboard && navigator.clipboard.writeText(p); setNote("The password is copied. Paste it when asked."); } }} className="px-2 py-0.5 rounded text-[10px] bg-slate-700 flex items-center gap-1"><KeyRound className="w-3 h-3" />Copy password</button>}
@@ -313,8 +345,8 @@ function Session({ s, reg, vault, vkey, setNote, cfg }) {
       {err && <span role="alert" className="w-full text-[11px] font-semibold text-red-400">{err}</span>}
     </div>
     <div ref={box} className="flex-1 min-h-[300px] p-1" style={{ background: P.term }} />
-    {serial && <div data-tstatus className="shrink-0 flex flex-wrap gap-4 px-3 py-1 text-[11px] text-slate-400" style={{ background: P.panel, borderTop: `1px solid ${P.line}` }}>
-      <span className={live ? "text-emerald-400" : ""}>{live ? `Connected · ${baud} ${opt.dbits}${opt.parity[0].toUpperCase()}${opt.sbits}${opt.flow === "hardware" ? " RTS/CTS" : ""}` : "Not connected"}</span>
+    {(serial || remoteOk) && <div data-tstatus className="shrink-0 flex flex-wrap gap-4 px-3 py-1 text-[11px] text-slate-400" style={{ background: P.panel, borderTop: `1px solid ${P.line}` }}>
+      <span className={live ? "text-emerald-400" : ""}>{live ? (serial ? `Connected · ${baud} ${opt.dbits}${opt.parity[0].toUpperCase()}${opt.sbits}${opt.flow === "hardware" ? " RTS/CTS" : ""}` : `Connected · ${(PROTO[s.proto] || PROTO.ssh)[0]} ${s.host}`) : "Not connected"}</span>
       <span>{live ? hms(Math.floor((Date.now() - stat.current.since) / 1000)) : "00:00:00"}</span><span>{fmtB(stat.current.inB)} in · {fmtB(stat.current.outB)} out</span>{live && <span>{stat.current.adapter}</span>}
       <span className="ml-auto">Select to copy · right-click or Ctrl+Shift+V to paste</span></div>}
   </div>;
