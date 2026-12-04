@@ -9,7 +9,6 @@
 // Shared records live in netconfig/d/… (administrators only); the vault is in each admin's own private records.
 import { AboutButton } from "../views/AppAbout";
 import { hotelsOn } from "../lib/live";
-import { aiReady, aiWhyNot } from "../lib/ai";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
@@ -24,7 +23,8 @@ import { desktopTerm } from "../lib/desktop";
 import { Guide } from "./Guide";
 import { Scanner, MoreTools } from "./Tools2";
 import { IpScanner } from "./IpScanner";
-import { DevicePick, factsOf } from "./DevicePick";
+import { DevicePick } from "./DevicePick";
+import { AiHelper } from "./AiHelper";
 import { TerminalSquare, Usb, Server, Folder, FolderOpen, Plus, Search, X, Copy, Send, Bot, Calculator, Wrench, KeyRound, Lock, LockOpen, History, Globe, Trash2, Upload, Plug, Unplug, ListTree, HardDrive,
   Sparkles, Monitor, Toolbox, FolderTree, Columns2, Network, ShieldHalf, Settings, CircleHelp, Power, Star, ChevronDown, ChevronRight, FileOutput, Cpu, House, Pencil, Download, BookOpen, MoreHorizontal } from "lucide-react";
 
@@ -199,7 +199,7 @@ export function NetConfig() {
       <div className="flex items-center gap-4"><span className={serialAllowed() ? "text-emerald-400" : "text-amber-400"}>Console cable: {serialAllowed() ? "ready" : "serial" in navigator ? "use Terminal app (claude.ai blocks the port here)" : "use Chrome or Edge on a computer"}</span>
         <span className="text-amber-400">TFTP: {cfg.tftp ? `your server ${cfg.tftp}` : "set your server in TFTP/FTP"}</span><span>{live().length} console{live().length === 1 ? "" : "s"} connected</span><span>Vault: {vault === undefined ? "…" : !vault ? "not set up" : vkey ? "unlocked" : "locked"}</span><span>{sessions.length} sessions · {devices.length} devices · {me()}</span></div>
     </footer>
-    {modal === "ai" && <Modal title="AI NetConfig Assistant & Switch/Router Config Generator (Claude)" I={Sparkles} c="#22D3EE" wide onClose={() => { setModal(null); setAiPreset(""); }}><Ai key={aiPreset} preset={aiPreset} sendTo={sendTo} setNote={setNote} devices={devices || []} /></Modal>}
+    {modal === "ai" && <Modal title="AI NetConfig Assistant & Switch/Router Config Generator (Claude)" I={Sparkles} c="#22D3EE" wide onClose={() => { setModal(null); setAiPreset(""); }}><AiHelper key={aiPreset} preset={aiPreset} sendTo={sendTo} setNote={setNote} devices={devices || []} /></Modal>}
     {modal === "tftp" && <Modal title="TFTP/FTP Firmware Library for Switch Upgrades" I={Server} c="#FBBF24" wide onClose={() => setModal(null)}><Tftp firmware={firmware} cfg={cfg} saveCfg={saveCfg} setNote={setNote} sendTo={sendTo} /></Modal>}
     {modal === "tools" && <Modal title="NetConfig Network Toolbox" I={Toolbox} c="#F87171" wide onClose={() => setModal(null)}><Toolbox2 start="ping" sendTo={sendTo} live={live} setNote={(setNote as any)} addScan={addScan} openTab={(k, t) => { setModal(null); openTab(k, t, Calculator, "#F87171"); }} /></Modal>}
     {modal === "tunnel" && <Modal title="NetConfig Network Toolbox" I={Toolbox} c="#F87171" wide onClose={() => setModal(null)}><Toolbox2 start="tunnel" sendTo={sendTo} live={live} setNote={(setNote as any)} addScan={addScan} openTab={(k, t) => { setModal(null); openTab(k, t, Calculator, "#F87171"); }} /></Modal>}
@@ -582,42 +582,7 @@ function Builder({ vlans, prefixes, sendTo, setNote, devices = [] }) {
   </div>;
 }
 
-// ---------- AI assistant (Claude) ----------
-// Every task the assistant offers, by group (owner, 28 Nov 2026: "task it have only 1 item": a text box with
-// suggestions showed only the one already typed, so it is a full list now).
-const AI_TASKS: [string, string[]][] = [
-  ["First setup", ["Initial setup and VLAN trunking", "Hostname, admin user, SSH only and banner", "Management VLAN and address", "Save, back up and restore the configuration", "Factory reset and password recovery"]],
-  ["VLANs and ports", ["Create VLANs for staff, guest, POS, PMS, voice, IPTV and CCTV", "Access ports with spanning tree protection", "Trunk between two switches", "Link aggregation (LACP) between switches", "Voice VLAN for IP phones", "PoE settings for access points, phones and cameras", "Port security (limit MAC addresses per port)", "Stacking two or more switches"]],
-  ["Routing", ["Inter-VLAN routing and default gateway", "Static routes and a default route to the firewall", "OSPF between core and firewall", "Two internet lines with failover", "VRRP / HSRP gateway redundancy"]],
-  ["Network services", ["DHCP pools for staff and guest", "DHCP relay to a central server", "DNS, NTP and time zone", "IPTV multicast (IGMP snooping and querier)", "QoS for voice and IPTV", "NAT and port forwarding"]],
-  ["Guests and Wi-Fi", ["Guest Wi-Fi isolated from POS and PMS (PCI)", "Guest network with a bandwidth limit per user", "Access point ports and Wi-Fi controller uplink", "Client isolation on guest ports"]],
-  ["Security", ["Access lists for the management VLAN", "Firewall rules between VLANs", "Site-to-site VPN between two hotels", "Remote access VPN for IT staff", "DHCP snooping and ARP inspection", "802.1X on staff ports", "Storm control and loop protection"]],
-  ["Monitoring", ["Syslog and NTP to the management server", "SNMP v3 for monitoring", "Port mirroring to capture traffic", "LLDP / CDP to see the neighbours"]],
-  ["Maintenance and fault finding", ["Firmware upgrade from a TFTP server", "Find why a port is down or err-disabled", "Find a device by its MAC address", "Find a network loop", "Check why a VLAN does not reach a port"]],
-];
-function Ai({ sendTo, setNote, preset = "", devices = [] }) {
-  const [dev, setDev] = useState(null), [own, setOwn] = useState(false), [ask, setAsk] = useState(0);
-  const [o, setO] = useState({ vendor: preset || "Cisco Catalyst 9300", task: "Initial setup and VLAN trunking", extra: "", out: "", busy: false });
-  const go = async () => { if (!aiReady()) return setNote(aiWhyNot());
-    setO(x => ({ ...x, busy: true, out: "" }));
-    try { const r = await S.sample(`You are a senior network engineer for a hotel group in Laos. Device: ${o.vendor}. ${dev && dev.name === o.vendor && factsOf(dev) ? `${factsOf(dev)}. ` : ""}Task: ${o.task}. ${o.extra ? `Requirements: ${o.extra}.` : ""}\nGive: 1) a short step-by-step guide, 2) the complete CLI in one code block, 3) the commands to verify it. Use the vendor's current CLI syntax, keep management on its own VLAN, and say what to check before applying it in production.`, { modelTier: "default", cache: false, onText: ({ text }) => setO(x => ({ ...x, out: text })) });
-      setO(x => ({ ...x, out: r.text, busy: false })); }
-    catch (e) { setO(x => ({ ...x, busy: false, out: e && e.code === "not_granted" ? "AI wasn't allowed for this page." : e && e.code === "rate_limited" ? "Claude is busy. Try again in a minute." : (e && e.message) || "Claude couldn't answer." })); } };
-  const code = (o.out.match(/```[a-z]*\n([\s\S]*?)```/) || [])[1] || "";
-  return <div className="p-4 grid gap-4 lg:grid-cols-[18rem_1fr]" id="ncfAi">
-    <div className="space-y-2 text-xs"><h2 className="font-bold text-sm">AI assistant</h2>
-      <label className="block space-y-1"><span>Switch, router or firewall</span><input id="ncfAiDev" className={inp} value={o.vendor} onFocus={() => setAsk(n => n + 1)} onChange={(e) => setO({ ...o, vendor: e.target.value })} /></label>
-      <DevicePick value={o.vendor} openNow={ask} own={devices.filter(d => Number(d.hotel) === Number(S.adminScope ?? 0))} onPick={(d) => { setDev(d); setO(x => ({ ...x, vendor: d.name })); }} />
-      <label className="block space-y-1"><span>Task</span><select id="ncfAiTask" className={inp} value={AI_TASKS.some(([, l]) => l.includes(o.task)) && !own ? o.task : "__own"} onChange={(e) => { if (e.target.value === "__own") { setOwn(true); setO({ ...o, task: "" }); } else { setOwn(false); setO({ ...o, task: e.target.value }); } }}>
-        {AI_TASKS.map(([g, l]) => <optgroup key={g} label={g}>{l.map(m => <option key={m} value={m}>{m}</option>)}</optgroup>)}<option value="__own">Something else (type it)…</option></select></label>
-      {(own || !AI_TASKS.some(([, l]) => l.includes(o.task))) && <input id="ncfAiTaskOwn" aria-label="Your task" autoFocus className={inp} value={o.task} onChange={(e) => setO({ ...o, task: e.target.value.slice(0, 200) })} placeholder="Describe the task in a few words" />}
-      <label className="block space-y-1"><span>Anything else</span><textarea className="nc2-in w-full h-24 rounded-md p-2 text-xs" value={o.extra} onChange={(e) => setO({ ...o, extra: e.target.value.slice(0, 1500) })} placeholder="VLAN numbers, port ranges, addresses…" /></label>
-      <button type="button" id="ncfAiGo" className={btn} disabled={o.busy} onClick={go} style={{ background: "#4F6BF5", color: "#fff", borderColor: "#4F6BF5" }}><Bot className="w-4 h-4" />{o.busy ? "Working…" : "Ask Claude"}</button></div>
-    <div className="space-y-2 min-w-0"><pre id="ncfAiOut" className="text-xs rounded-lg p-3 min-h-[12rem]" style={{ background: P.inp, border: `1px solid ${P.line}` }}>{o.out || (o.busy ? "Thinking…" : "The guide and the commands appear here.")}</pre>
-      {code && <div className="flex gap-2"><button type="button" className={btn} onClick={() => { navigator.clipboard && navigator.clipboard.writeText(code); setNote("The commands are copied."); }}><Copy className="w-4 h-4" />Copy commands</button><button type="button" className={btn} onClick={() => sendTo(code)}><Send className="w-4 h-4" />Send to console</button></div>}
-      <p className="text-xs" style={{ color: P.muted }}>Claude's answer can be wrong. Read the commands before you send them to a device.</p></div>
-  </div>;
-}
+// ---------- AI assistant (Claude): the switch setup helper, in AiHelper.tsx ----------
 
 // ---------- tools ----------
 function Tools({  }) {
