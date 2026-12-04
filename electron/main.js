@@ -1,10 +1,12 @@
-// Talio Secure Office for Windows and Mac, working offline.
+// Talio Secure Office for Windows and Mac.
 //
 // The window shows the copy of Talio kept inside the app (folder "talio", copied from the Talio-Enterprise-Suite
 // repository by scripts/copy-talio.mjs). Its files are served at https://secure-office.talio.invalid/ from inside
-// the app: nothing goes over the network, but the page still gets a fixed https address, so its own storage and
-// the office apps' engine cache work as they do in a browser. (".invalid" is a name that never exists on the
-// internet.) The records are kept on this computer by host.js; nothing is sent to Supabase or Cloudflare.
+// the app, so the office apps open without downloading them, and the page still gets a fixed https address, so its
+// own storage and the office apps' engine cache work as they do in a browser. (".invalid" is a name that never
+// exists on the internet.)
+// Signing in and the records are Talio's own, in the owner's Supabase, exactly as on talioenterprisesuite.cloud
+// (Talio-Enterprise-Suite src/lib/sbhost.ts): the same accounts sign in, and an internet connection is needed.
 const { app, BrowserWindow, protocol, net, session, shell, dialog } = require("electron");
 const path = require("path");
 const fs = require("fs");
@@ -12,7 +14,6 @@ const fs = require("fs");
 const HOST = "secure-office.talio.invalid";
 const START = `https://${HOST}/index.html`;
 const ROOT = app.isPackaged ? path.join(process.resourcesPath, "talio") : path.join(__dirname, "talio");
-const HOST_JS = fs.readFileSync(path.join(__dirname, "host.js"), "utf8");
 
 const TYPES = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8",
@@ -23,23 +24,12 @@ const TYPES = {
   ".traineddata": "application/octet-stream", ".data": "application/octet-stream", ".bin": "application/octet-stream",
 };
 
-// index.html is Talio's bundle.html with host.js put first, so the local store is there before Talio starts.
-let indexHtml = null;
-function readIndex() {
-  if (indexHtml == null) {
-    const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
-    indexHtml = html.replace(/<head>/i, () => `<head><script>${HOST_JS.replace(/<\/script/gi, "<\\/script")}</script>`);
-  }
-  return indexHtml;
-}
-
 async function serveLocal(url) {
   let p = decodeURIComponent(url.pathname);
   if (p === "/" || p === "") p = "/index.html";
   const file = path.normalize(path.join(ROOT, p));
   if (!file.startsWith(ROOT + path.sep)) return new Response("Not found", { status: 404 });
   const head = { "X-Content-Type-Options": "nosniff", "Cache-Control": "no-cache" };
-  if (p === "/index.html") return new Response(readIndex(), { headers: { ...head, "Content-Type": TYPES[".html"] } });
   try {
     const st = await fs.promises.stat(file);
     if (!st.isFile()) return new Response("Not found", { status: 404 });
