@@ -7,9 +7,12 @@
 // exists on the internet.)
 // Signing in and the records are Talio's own, in the owner's Supabase, exactly as on talioenterprisesuite.cloud
 // (Talio-Enterprise-Suite src/lib/sbhost.ts): the same accounts sign in, and an internet connection is needed.
+// The page is told it is the desktop app (preload.js): it then shows Secure Office only, and NetConfig's SSH and
+// Telnet sessions connect for real (terminal.js).
 const { app, BrowserWindow, protocol, net, session, shell, dialog } = require("electron");
 const path = require("path");
 const fs = require("fs");
+const terminal = require("./terminal");
 
 const HOST = "secure-office.talio.invalid";
 const START = `https://${HOST}/index.html`;
@@ -51,9 +54,10 @@ function isApp(u) { try { return new URL(u).hostname === HOST; } catch (e) { ret
 function createWindow() {
   win = new BrowserWindow({
     width: 1400, height: 900, minWidth: 900, minHeight: 600, title: "Talio Secure Office", backgroundColor: "#0A1020",
-    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: true },
+    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: true, preload: path.join(__dirname, "preload.js") },
   });
   const wc = win.webContents;
+  wc.on("destroyed", () => terminal.closeFor(wc));
   // Pages of the app, print previews (about:blank) and opened files (blob:) stay inside the app;
   // any other address (help links, GitHub) opens in the computer's own browser.
   wc.setWindowOpenHandler(({ url }) => {
@@ -66,6 +70,7 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
+  terminal.register(isApp);
   // The app's own address is answered from the files inside the app; every other https address goes out as usual.
   protocol.handle("https", (req) => {
     const u = new URL(req.url);
