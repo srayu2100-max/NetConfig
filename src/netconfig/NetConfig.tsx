@@ -26,8 +26,9 @@ import { IpScanner } from "./IpScanner";
 import { desktopNet, RealTool, Tftpd } from "./DesktopNet";
 import { DevicePick } from "./DevicePick";
 import { AiHelper } from "./AiHelper";
+import { BroadcastBar, Snippets, ButtonBar, ImportSessions, highlight, stamper, findInTerm, pasteRisk } from "./Workbench";
 import { TerminalSquare, Usb, Server, Folder, FolderOpen, Plus, Search, X, Copy, Send, Bot, Calculator, Wrench, KeyRound, Lock, LockOpen, History, Globe, Trash2, Upload, Plug, Unplug, ListTree, HardDrive,
-  Sparkles, Monitor, Toolbox, FolderTree, Columns2, Network, ShieldHalf, Settings, CircleHelp, Power, Star, ChevronDown, ChevronRight, FileOutput, Cpu, House, Pencil, Download, BookOpen, MoreHorizontal } from "lucide-react";
+  Sparkles, Monitor, Toolbox, Radio, ListChecks, FileInput, FolderTree, Columns2, Network, ShieldHalf, Settings, CircleHelp, Power, Star, ChevronDown, ChevronRight, FileOutput, Cpu, House, Pencil, Download, BookOpen, MoreHorizontal } from "lucide-react";
 
 export const openNetConfig = () => { S.netconfig = true; S.secureOffice = false; S.hub = false; bump(); };
 const closeNetConfig = () => { S.netconfig = false; S.secureOffice = true; bump(); };
@@ -70,6 +71,9 @@ export function NetConfig() {
   const openTab = (k, t, I = Wrench, c = "#94A3B8") => { setTabs(ts => ts.some(x => x.k === k) ? ts : [...ts, { k, t, I, c }]); setCur(k); };
   const closeTab = (k) => { setTabs(ts => { const n = ts.filter(x => x.k !== k); if (cur === k) setCur(n.length ? n[n.length - 1].k : "home"); return n.length ? n : [{ k: "home", t: "Home", I: House, c: "#60A5FA" }]; }); if (split === k) setSplit(null); };
   const consoles = useRef({});
+  // Broadcast (MultiExec): the chosen sessions; what is typed in one of them goes to the others too (Workbench.tsx).
+  const [bcKeys, setBcKeys] = useState(() => new Set<string>()), [snip, setSnip] = useState(false), bcRef = useRef<any>({ on: false, keys: new Set(), send: () => {} });
+  bcRef.current = { on: multi, keys: bcKeys, send: (from, d) => { for (const k of bcKeys) if (k !== from && consoles.current[k] && consoles.current[k].raw) consoles.current[k].raw(d); } };
   const live = () => Object.entries(consoles.current).filter(([, c]: any) => c.live && c.live());
   // Scanner › IP plan or Devices (owner, 17 Nov 2026): each found device once per hotel; an address already in the
   // plan only gets its MAC filled in when it had none.
@@ -81,6 +85,10 @@ export function NetConfig() {
       if (ex) { if (!ex.mac) { const { id, ...d } = ex; await put(COL.ips, id, { ...d, mac: r.mac, updatedAt: new Date().toISOString() }, `NetConfig ip ${r.ip} MAC from scan`); filled++; } else skipped++; continue; }
       await put(COL.ips, newId(), { hotel: h, ip: r.ip, name: nm, mac: r.mac, updatedAt: new Date().toISOString() }, `NetConfig ip ${r.ip} (from scan)`); added++; }
     return { added, filled, skipped }; };
+  const sendSnip = (text, to) => { const l = live(), list = to === "all" ? l : to === "group" ? l.filter(([k]) => bcKeys.has(k)) : (consoles.current[cur] && consoles.current[cur].live() ? [[cur, consoles.current[cur]]] : []);
+    if (!list.length) return setNote(to === "this" ? "Open a connected session tab first, then send the snippet to it." : "No chosen session is connected."); for (const [, c] of list) (c as any).write(text);
+    setNote(`Sent to ${list.length === 1 ? (list[0][1] as any).name : `${list.length} sessions`}.`); };
+  const toggleBc = () => setMulti(m => { if (!m) setBcKeys(new Set(live().map(([k]) => k))); return !m; });
   const sendTo = (text) => { const c = consoles.current[cur] && consoles.current[cur].live() ? consoles.current[cur] : (live()[0] || [])[1]; if (!c) return setNote("Connect a console cable session first, then send commands to it."); c.write(text); setNote("Sent to the console."); };
   const [quickS, setQuickS] = useState({});
   const sessOf = (id) => sessions.find(s => s.id === id) || quickS[id];
@@ -99,22 +107,23 @@ export function NetConfig() {
   // rarely used ones; Settings, Help, About and Exit on the right. The menu line and the icons under Sessions are gone.
   const newSession = () => setEdit({ kind: "session", v: { proto: "ssh", port: 22, baud: cfg.baud, hotel: S.adminScope ?? 0, user: "" } });
   // how many of the toolbar's tools fit the window; the rest are listed in More
-  const midRef = useRef<HTMLDivElement>(null), [fit, setFit] = useState(13);
+  const midRef = useRef<HTMLDivElement>(null), [fit, setFit] = useState(14);
   useLayoutEffect(() => { const m = midRef.current; if (m && fit > 0 && m.scrollWidth > m.clientWidth + 1) setFit(fit - 1); });
-  useEffect(() => { const again = () => setFit(13); window.addEventListener("resize", again); return () => window.removeEventListener("resize", again); }, []);
+  useEffect(() => { const again = () => setFit(14); window.addEventListener("resize", again); return () => window.removeEventListener("resize", again); }, []);
   const TB = [["session", "New session", Monitor, "#60A5FA", newSession], ["sessions", "Sessions list", FolderTree, "#FBBF24", () => setSide(x => !x)],
     ["split", "Split", Columns2, "#93C5FD", () => { const other = [...tabs].reverse().find(t => t.k !== cur); if (split) return setSplit(null); if (!other) return setNote("Open a second tab to split the view."); setSplit(other.k); }],
-    ["multi", "MultiExec", Network, "#818CF8", () => setMulti(m => !m)], ["tunnel", "Tunneling", ShieldHalf, "#2DD4BF", () => setModal("tunnel")],
+    ["tunnel", "Tunneling", ShieldHalf, "#2DD4BF", () => setModal("tunnel")],
+    ["multi", "Broadcast", Radio, "#FBBF24", toggleBc], ["snippets", "Snippets", ListChecks, "#60A5FA", () => setSnip(x => !x)],
     ["ai", "AI Config", Sparkles, "#22D3EE", () => setModal("ai")], ["tftp", "TFTP/FTP", Server, "#FBBF24", () => setModal("tftp")], ["tools", "Tools", Toolbox, "#F87171", () => setModal("tools")],
     ["devices", "Devices", HardDrive, "#A78BFA", () => openTab("devices", "Devices", HardDrive, "#A78BFA")],
     ["backups", "Backups", History, "#A78BFA", () => openTab("backups", "Backups", History, "#A78BFA")], ["builder", "Builder", Wrench, "#A78BFA", () => openTab("builder", "Config builder", Wrench, "#A78BFA")], ["guide", "Setup guide", BookOpen, "#22D3EE", () => openTab("guide", "Setup guide", BookOpen, "#22D3EE")],
     ["vault", "Vault", KeyRound, "#A78BFA", () => openTab("vault", "Vault", KeyRound, "#A78BFA")]];
-    const MORE = [["x", "X server", X, "#EF4444", () => setModal("x")], ...(desktopTerm() ? [] : [["termapp", "Install terminal", TerminalSquare, "#34D399", () => setModal("terminst")]]), ["export", "Export sessions", FileOutput, "#94A3B8", () => exportSessions()]];
+    const MORE = [["x", "X server", X, "#EF4444", () => setModal("x")], ...(desktopTerm() ? [] : [["termapp", "Install terminal", TerminalSquare, "#34D399", () => setModal("terminst")]]), ["import", "Import sessions", FileInput, "#94A3B8", () => setModal("import")], ["export", "Export sessions", FileOutput, "#94A3B8", () => exportSessions()]];
   const [more, setMore] = useState(false);
   useEffect(() => { openTermInstall = () => setModal("terminst"); return () => { openTermInstall = null; }; }, []);
   const tabView = (t) => <>
     {t.k === "home" && <Welcome sessions={sessions} devices={devices} configs={configs} vault={vault} cfg={cfg} />}
-    {t.k.startsWith("s:") && sessOf(t.k.slice(2)) && <Session s={sessOf(t.k.slice(2))} reg={(api) => { consoles.current[t.k] = api; }} vault={vault} vkey={vkey} setNote={setNote} cfg={cfg} />}
+    {t.k.startsWith("s:") && sessOf(t.k.slice(2)) && <Session s={sessOf(t.k.slice(2))} tk={t.k} bc={bcRef} reg={(api) => { consoles.current[t.k] = api; }} vault={vault} vkey={vkey} setNote={setNote} cfg={cfg} />}
     {t.k === "devices" && <Devices rows={devices} configs={configs} sessions={sessions} setEdit={setEdit} openTab={openTab} />}
     {t.k === "ipam" && <Ipam vlans={vlans} prefixes={prefixes} ips={ips} setEdit={setEdit} />}
     {t.k === "ipscan" && <IpScanner live={live} setNote={setNote} addScan={addScan} prefixes={prefixes} ips={ips} />}
@@ -140,10 +149,10 @@ export function NetConfig() {
         <span className="self-stretch w-px bg-slate-700 mx-1 my-1 shrink-0" />
         {/* No scroll bar (owner, 28 Nov 2026: "I don't like the move bar"): the tools that don't fit the window go into More. */}
         <div className="flex items-start gap-1 min-w-0 flex-1 overflow-hidden" ref={midRef}>
-        {[["Connect", 0, 5], ["Help me", 5, 8], ["Network", 8, 13]].filter(([, from]: any) => from < fit).map(([g, from, to]: any, gi) => <span key={g} className="contents">{gi > 0 && <span className="self-stretch w-px bg-slate-700 mx-1 my-1 shrink-0" />}
+        {[["Connect", 0, 4], ["Run on many", 4, 6], ["Help me", 6, 9], ["Network", 9, 14]].filter(([, from]: any) => from < fit).map(([g, from, to]: any, gi) => <span key={g} className="contents">{gi > 0 && <span className="self-stretch w-px bg-slate-700 mx-1 my-1 shrink-0" />}
           <div className="flex flex-col items-center shrink-0" role="group" aria-label={g}><div className="flex items-start">
-          {TB.slice(from, Math.min(to, fit)).map(([k, l, I, c, f]: any) => <button key={k} type="button" data-rib={k} onClick={f} aria-pressed={(k === "multi" && multi) || (k === "split" && !!split) || (k === "sessions" && side) || undefined}
-            className="nc2-tb flex flex-col items-center px-2 py-1 rounded shrink-0 text-slate-300 hover:text-white" style={{ background: (k === "multi" && multi) || (k === "split" && split) ? "#334155" : undefined }}><I className="w-5 h-5 mb-1" style={{ color: c }} /><span className="text-[12px] whitespace-nowrap">{l}</span></button>)}</div>
+          {TB.slice(from, Math.min(to, fit)).map(([k, l, I, c, f]: any) => <button key={k} type="button" data-rib={k} onClick={f} aria-pressed={(k === "multi" && multi) || (k === "snippets" && snip) || (k === "split" && !!split) || (k === "sessions" && side) || undefined}
+            className="nc2-tb flex flex-col items-center px-2 py-1 rounded shrink-0 text-slate-300 hover:text-white" style={{ background: (k === "multi" && multi) || (k === "snippets" && snip) || (k === "split" && split) ? "#334155" : undefined }}><I className="w-5 h-5 mb-1" style={{ color: c }} /><span className="text-[12px] whitespace-nowrap">{l}</span></button>)}</div>
           <span className="text-[10.5px] text-slate-500 leading-none mt-0.5">{g}</span></div></span>)}
         <span className="self-stretch w-px bg-slate-700 mx-1 my-1 shrink-0" />
         <span className="relative shrink-0 self-start"><button type="button" data-rib="more" aria-haspopup="menu" aria-expanded={more} onClick={() => setMore(m => !m)} className="nc2-tb flex flex-col items-center px-[7px] py-1 rounded text-slate-300 hover:text-white" style={{ background: more ? "#334155" : undefined }}><MoreHorizontal className="w-5 h-5 mb-1 text-slate-400" /><span className="text-[12px]">More ▾</span></button></span>
@@ -160,7 +169,7 @@ export function NetConfig() {
       <div role="menu" id="ncfMore" aria-label="More" className="fixed z-[61] rounded-lg py-1 text-xs shadow-xl" style={{ top: (() => { const e = document.querySelector('#netConfig [data-rib="more"]'); return e ? Math.round(e.getBoundingClientRect().bottom) + 4 : 100; })(), left: (() => { const e = document.querySelector('#netConfig [data-rib="more"]'); return e ? Math.max(8, Math.min(Math.round(e.getBoundingClientRect().left), window.innerWidth - 196)) : 900; })(), background: P.panel, border: `1px solid ${P.line}`, minWidth: 180 }}
         onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setMore(false); } }}>
         {[...TB.slice(fit), ...MORE].map(([k, l, I, c, f]: any) => <button key={k} type="button" role="menuitem" data-rib={k} id={k === "export" ? "ncfExport" : undefined} onClick={() => { setMore(false); f(); }} className="flex items-center gap-2.5 w-full text-left px-3 py-1.5 text-slate-200 hover:bg-slate-700"><I className="w-4 h-4" style={{ color: c }} />{l}</button>)}</div></>}
-    {multi && <MultiExec live={live} setNote={setNote} />}
+    {multi && <BroadcastBar consoles={live()} keys={bcKeys} setKeys={setBcKeys} onOff={() => setMulti(false)} setNote={setNote} />}
     {note && <div role="status" id="ncfNote" className="shrink-0 flex items-center justify-between px-3 py-1.5 text-xs" style={{ background: "#064E3B", color: "#A7F3D0" }}><span>{note}</span><button type="button" aria-label="Dismiss" onClick={() => setNote("")}><X className="w-3.5 h-3.5" /></button></div>}
     <div className="flex flex-1 min-h-0 overflow-hidden">
       {side && <aside className="w-72 shrink-0 flex flex-col min-h-0" style={{ background: P.panel, borderRight: `1px solid ${P.line}` }} aria-label="Sessions">
@@ -174,7 +183,8 @@ export function NetConfig() {
               {!sessions.length && <p className="px-2 py-1 text-slate-500">No sessions yet. New session adds a console cable, SSH, SFTP, RDP, Telnet or FTP session.</p>}
               {Object.entries(tree).map(([h, fs]) => <div key={h}>{Object.keys(tree).length > 1 || Object.keys(fs).some(Boolean) ? null : null}
                 {Object.entries(fs).map(([f, ss]) => { const k = `${h}/${f}`, closed = shut[k], label = f ? `${h} · ${f}` : h;
-                  return <div key={k}><button type="button" onClick={() => setShut({ ...shut, [k]: !closed })} className={`${rowBtn} text-slate-200`}>{closed ? <Folder className="w-3.5 h-3.5 text-blue-400" /> : <FolderOpen className="w-3.5 h-3.5 text-blue-400" />}<span className="truncate">{label}</span></button>
+                  return <div key={k}><div className="flex items-center"><button type="button" onClick={() => setShut({ ...shut, [k]: !closed })} className={`${rowBtn} text-slate-200 flex-1 min-w-0`}>{closed ? <Folder className="w-3.5 h-3.5 text-blue-400" /> : <FolderOpen className="w-3.5 h-3.5 text-blue-400" />}<span className="truncate">{label}</span></button>
+                    {ss.length > 1 && <button type="button" data-openall={label} title="Open every session of this folder in tabs" onClick={() => ss.forEach(launch)} className="shrink-0 px-1.5 text-[10px] text-cyan-400 hover:underline">Open all</button>}</div>
                     {!closed && <div className="pl-3">{ss.map(s => { const [, I, col] = PROTO[s.proto || "ssh"] || PROTO.ssh; return <div key={s.id} className="group flex items-center">
                       <button type="button" data-session={s.name} onClick={() => launch(s)} className={`${rowBtn} text-slate-300 flex-1 min-w-0`} title={`${(PROTO[s.proto] || PROTO.ssh)[0]} ${s.host || `${s.baud} baud`}`}><I className="w-3.5 h-3.5 shrink-0" style={{ color: col }} /><span className="truncate">{s.name}</span></button>
                       <button type="button" aria-label={`Edit ${s.name}`} onClick={() => setEdit({ kind: "session", v: s })} className="opacity-0 group-hover:opacity-100 focus:opacity-100 px-1 text-slate-400 hover:text-white"><Pencil className="w-3 h-3" /></button></div>; })}</div>}</div>; })}</div>)}
@@ -185,13 +195,15 @@ export function NetConfig() {
         <div className="shrink-0 flex items-center overflow-x-auto h-9 px-2 gap-1 text-xs" role="tablist" style={{ background: P.panel, borderBottom: `1px solid ${P.line}` }}>
           {tabs.map(t => <div key={t.k} role="tab" aria-selected={cur === t.k} data-tabk={t.k} onClick={() => setCur(t.k)} className="flex items-center gap-2 px-3 py-1.5 rounded-t cursor-pointer shrink-0"
             style={{ background: cur === t.k ? P.bg : P.panel, color: cur === t.k ? "#fff" : "#94A3B8", border: `1px solid ${cur === t.k ? "#475569" : "transparent"}`, borderBottom: "none", fontWeight: cur === t.k ? 500 : 400 }}>
-            <t.I className="w-3.5 h-3.5" style={{ color: t.c }} /><span className="max-w-[130px] truncate">{t.t}</span>
+            {multi && bcKeys.has(t.k) && <span className="text-amber-400" title="In the broadcast" data-bcmark>◆</span>}<t.I className="w-3.5 h-3.5" style={{ color: t.c }} /><span className="max-w-[130px] truncate">{t.t}</span>
             {t.k !== "home" && <button type="button" aria-label={`Close ${t.t}`} onClick={(e) => { e.stopPropagation(); closeTab(t.k); }} className="hover:text-red-400"><X className="w-3 h-3" /></button>}</div>)}
           <button type="button" title="New Session" aria-label="New session" onClick={() => setEdit({ kind: "session", v: { proto: "ssh", port: 22, baud: cfg.baud, hotel: S.adminScope ?? 0 } })} className="ml-1 px-2 py-1 text-slate-400 hover:text-white"><Plus className="w-3.5 h-3.5" /></button></div>
-        <div className="flex-1 min-h-0 flex" style={{ background: P.term }}>
+        <div className="flex-1 min-h-0 flex" id="ncfPanes" style={{ background: P.term }}>
           {tabs.map(t => <div key={t.k} className="min-h-0 overflow-y-auto" style={{ display: cur === t.k || split === t.k ? "block" : "none", flex: 1, order: cur === t.k ? 0 : 1, borderLeft: split === t.k && cur !== t.k ? `2px solid ${P.line}` : "none" }}>{tabView(t)}</div>)}
         </div>
+        <ButtonBar send={sendSnip} openSnippets={() => setSnip(true)} />
       </main>
+      {snip && <Snippets send={sendSnip} canGroup={multi && bcKeys.size > 0} onClose={() => setSnip(false)} />}
     </div>
     <footer className="shrink-0 flex flex-wrap justify-between items-center gap-x-4 px-3 py-1 text-[11px] text-slate-400" style={{ background: P.panel, borderTop: `1px solid ${P.line}` }} id="ncfStatus">
       <div className="flex items-center gap-3"><span className="mono text-slate-300" id="ncfClock" title={`NetConfig has been open since ${new Date(opened.current).toLocaleTimeString("en-GB")}`}>Open {upTxt}</span><span>|</span><span className="mono text-amber-400">{now}</span><span>|</span><span className="mono text-blue-300">{(() => { const t = tabs.find(x => x.k === cur), s = t && t.k.startsWith("s:") && sessOf(t.k.slice(2)); return s ? (s.proto === "serial" ? `/serial@${s.baud || 9600}` : `/${s.proto}@${s.host}`) : `/netconfig/${(t && t.t || "home").toLowerCase()}`; })()}</span></div>
@@ -206,6 +218,7 @@ export function NetConfig() {
       <p className="text-slate-400">If you need remote graphical programs, run an X server on your computer and connect with <span className="mono text-emerald-400">ssh -X user@host</span> from your own terminal.</p></Modal>}
     {modal === "settings" && <Modal title="NetConfig Settings" I={Settings} c="#3B82F6" onClose={() => setModal(null)} narrow><SettingsBox cfg={cfg} saveCfg={saveCfg} /></Modal>}
     {modal === "terminst" && <Modal title="Install Talio Terminal on this computer" I={TerminalSquare} c="#34D399" onClose={() => setModal(null)} ok="Done" top><TermInstall cfg={cfg} setNote={setNote} /></Modal>}
+    {modal === "import" && <Modal title="Import sessions from PuTTY, MobaXterm, SecureCRT or CSV" I={FileInput} c="#94A3B8" onClose={() => setModal(null)}><ImportSessions hotel={S.adminScope ?? 0} existing={sessions} sessCol={COL.sessions} setNote={setNote} onDone={() => setModal(null)} /></Modal>}
     {modal === "help" && <Modal title="NetConfig Help" I={BookOpen} c="#67E8F9" onClose={() => setModal(null)} ok="Got it"><Help /></Modal>}
     {edit && edit.kind === "session" && <SessionModal v={edit.v} vault={vault} cfg={cfg} onClose={(s) => { setEdit(null); if (s) launch(s); }} setNote={setNote} />}
     {edit && edit.kind !== "session" && <Editor edit={edit} setEdit={setEdit} vault={vault} sessions={sessions} setNote={setNote} />}
@@ -248,17 +261,25 @@ function Welcome({ sessions, devices, configs, vault, cfg }) {
 const EOL = { cr: "\r", crlf: "\r\n", lf: "\n" };
 const fmtB = (n) => n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(1)} MB`;
 const hms = (x) => [Math.floor(x / 3600), Math.floor(x / 60) % 60, x % 60].map(n => String(n).padStart(2, "0")).join(":");
-function Session({ s, reg, vault, vkey, setNote, cfg }) {
+function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
   const box = useRef(null), term = useRef(null), fitR = useRef(null), port = useRef(null), writer = useRef(null), [live, setLive] = useState(false), [err, setErr] = useState(""), [baud, setBaud] = useState(Number(s.baud) || cfg.baud || 9600);
   const [opt, setOpt] = useState({ dbits: 8, parity: "none", sbits: 1, flow: "none", eol: "cr", echo: false }), optR = useRef(opt); optR.current = opt;
-  const stat = useRef({ inB: 0, outB: 0, since: 0, adapter: "", log: "" }), [font, setFont] = useState(cfg.fontSize || 13), [, tick] = useState(0);
+  const stat = useRef({ inB: 0, outB: 0, since: 0, adapter: "", log: "", tlog: "" }), stampR = useRef(stamper()),
+    [pend, setPend] = useState(null), [find, setFind] = useState(null), findRow = useRef(-1), cfgR = useRef(cfg); cfgR.current = cfg;
+  // Everything the device sends: kept for the log (and the log with the time on each line), shown with coloured words.
+  const got = (text) => { stat.current.log += text; stat.current.tlog += stampR.current(text); if (stat.current.log.length > 4e6) stat.current.log = stat.current.log.slice(-3e6); if (stat.current.tlog.length > 5e6) stat.current.tlog = stat.current.tlog.slice(-4e6);
+    term.current.write(cfgR.current.hl !== false ? highlight(text) : text); };
+  const [font, setFont] = useState(cfg.fontSize || 13), [, tick] = useState(0);
   useEffect(() => { if (!live) return; const t = setInterval(() => tick(x => x + 1), 1000); return () => clearInterval(t); }, [live]);
   useEffect(() => { if (term.current) { term.current.options.fontSize = font; try { fitR.current.fit(); } catch (e) {} } }, [font]);
   const serial = s.proto === "serial", cmd = cmdOf(s);
   // The desktop app (lib/desktop.ts) opens SSH and Telnet itself: the session then works in this terminal like the console cable.
   const DT = desktopTerm(), remoteOk = !!DT && (s.proto === "ssh" || s.proto === "telnet"), remote = useRef(null), askR = useRef(null), [keyChanged, setKeyChanged] = useState(false);
   const out = (str) => { if (!writer.current) return; const b = new TextEncoder().encode(str); stat.current.outB += b.length; writer.current.write(b).catch(() => {}); };
-  const paste = async () => { try { const x = await navigator.clipboard.readText(); if (x) out(x.replace(/\r?\n/g, EOL[optR.current.eol])); } catch (e) { setNote("The browser didn't allow reading the clipboard."); } };
+  // Several lines, hidden characters or a download run by a shell are shown first; slow consoles get one line at a time.
+  const paste = async () => { try { const x = await navigator.clipboard.readText(); if (!x) return; const r = pasteRisk(x); if (r.ask) setPend({ text: x, ...r }); else out(x.replace(/\r?\n/g, EOL[optR.current.eol])); } catch (e) { setNote("The browser didn't allow reading the clipboard."); } };
+  const pasteNow = async (slow) => { const p = pend; setPend(null); if (!p || !writer.current) return; const eol = EOL[optR.current.eol];
+    if (!slow) { out(p.text.replace(/\r?\n/g, eol)); return; } for (const l of p.lines) { if (!writer.current) break; out(l + eol); await new Promise(r => setTimeout(r, Math.max(20, +cfgR.current.pasteDelay || 200))); } if (term.current) term.current.focus(); };
   useEffect(() => { const t = new Terminal({ fontSize: cfg.fontSize || 13, fontFamily: "JetBrains Mono, Menlo, Consolas, monospace", cursorBlink: true, scrollback: 20000, theme: { background: P.term } }), fit = new FitAddon(); t.loadAddon(fit); t.open(box.current); term.current = t; fitR.current = fit;
     const ro = new ResizeObserver(() => { try { fit.fit(); } catch (e) {} if (remote.current) DT.resize(remote.current, t.cols, t.rows); }); ro.observe(box.current);
     t.onSelectionChange(() => { const x = t.getSelection(); if (x && navigator.clipboard) navigator.clipboard.writeText(x).catch(() => {}); });
@@ -267,8 +288,9 @@ function Session({ s, reg, vault, vkey, setNote, cfg }) {
     if (serial) t.writeln(`\x1b[33m${s.name}\x1b[0m — console cable. Press Connect USB Hardware and choose the USB serial port.`);
     else if (remoteOk) { t.writeln(`\x1b[36m${s.name}\x1b[0m — ${(PROTO[s.proto] || PROTO.ssh)[0]} to ${s.host}${s.port ? `:${s.port}` : ""}`); t.writeln("Press Connect."); }
     else { t.writeln(`\x1b[36m${s.name}\x1b[0m — ${(PROTO[s.proto] || PROTO.ssh)[0]} to ${s.host}${s.port ? `:${s.port}` : ""}`); t.writeln(""); t.writeln(DT ? "The desktop app connects SSH and Telnet itself; it can't open this kind of connection." : "A page inside claude.ai can't open this connection itself."); t.writeln(s.proto === "rdp" ? "Download the .rdp file above, or run this on Windows:" : "Run this in your own terminal:"); t.writeln(""); t.writeln(`  \x1b[32m${cmd}\x1b[0m`); t.writeln(""); t.writeln("Copy command and Copy password are above."); }
-    t.onData(d => { if (askR.current) { askR.current(d); return; } if (!writer.current) return; if (d === "\r") d = EOL[optR.current.eol]; out(d); if (optR.current.echo) t.write(d.replace(/\r(?!\n)/g, "\r\n")); });
-    reg({ log: () => stat.current.log, write: (text) => { if (writer.current) out(text.replace(/\n/g, "\r") + "\r"); else t.writeln("\r\n[not connected: commands weren't sent]"); }, live: () => !!writer.current, name: s.name });
+    t.onData(d => { if (askR.current) { askR.current(d); return; } if (!writer.current) return; if (d === "\r") d = EOL[optR.current.eol]; out(d); if (optR.current.echo) t.write(d.replace(/\r(?!\n)/g, "\r\n"));
+      const b = bc && bc.current; if (b && b.on && b.keys.has(tk)) b.send(tk, d); });
+    reg({ log: () => stat.current.log, raw: (d) => { if (writer.current) out(d); }, write: (text) => { if (writer.current) out(text.replace(/\n/g, "\r") + "\r"); else t.writeln("\r\n[not connected: commands weren't sent]"); }, live: () => !!writer.current, name: s.name });
     const el = box.current; return () => { ro.disconnect(); el.removeEventListener("contextmenu", cm); disconnect(); t.dispose(); }; }, []);
   const connect = async () => { setErr("");
     if (!("serial" in navigator)) return setErr("This browser can't use a console cable. Press Terminal app to install Talio Terminal on this computer (Windows or Mac).");
@@ -276,14 +298,16 @@ function Session({ s, reg, vault, vkey, setNote, cfg }) {
     try { const p = await (navigator.serial as any).requestPort(); await p.open({ baudRate: baud, dataBits: +opt.dbits, stopBits: +opt.sbits, parity: opt.parity, flowControl: opt.flow }); port.current = p; writer.current = p.writable.getWriter();
       const info = p.getInfo ? p.getInfo() : {}; stat.current = { ...stat.current, since: Date.now(), adapter: info.usbVendorId ? `USB ${info.usbVendorId.toString(16).padStart(4, "0")}:${(info.usbProductId || 0).toString(16).padStart(4, "0")}` : "Serial port" };
       setLive(true); term.current.writeln(`\r\n[connected at ${baud} baud]`); term.current.focus();
-      (async () => { const dec = new TextDecoder(); while (port.current === p && p.readable) { const r = p.readable.getReader(); port.current.reader = r; try { for (;;) { const { value, done } = await r.read(); if (done) break; stat.current.inB += value.length; stat.current.log += dec.decode(value, { stream: true }); if (stat.current.log.length > 4e6) stat.current.log = stat.current.log.slice(-3e6); term.current.write(value); } }
+      (async () => { const dec = new TextDecoder(); while (port.current === p && p.readable) { const r = p.readable.getReader(); port.current.reader = r; try { for (;;) { const { value, done } = await r.read(); if (done) break; stat.current.inB += value.length; got(dec.decode(value, { stream: true })); } }
         catch (e) { if (port.current === p) term.current.write(`\r\n\x1b[31m[${e && e.name === "BreakError" ? "break received" : e && e.name === "FramingError" ? "framing error: check the speed" : e && e.name === "ParityError" ? "parity error: check the parity" : `read error: ${(e && e.message) || ""}`}]\x1b[0m\r\n`); }
         finally { try { r.releaseLock(); } catch (e) {} } if (!writer.current) break; } })(); }
     catch (e) { setErr(e && e.name === "NotFoundError" ? "No port was chosen." : e && (e.name === "SecurityError" || /permissions policy/i.test(e.message || "")) ? BLOCKED : e && e.name === "InvalidStateError" ? "That port is already open in another program or tab. Close it there first." : (e && e.message) || "The port couldn't be opened."); } };
   const brk = async () => { if (!port.current || !port.current.setSignals) return; try { await port.current.setSignals({ break: true }); await new Promise(r => setTimeout(r, 400)); await port.current.setSignals({ break: false }); term.current.writeln("\r\n[break sent]"); } catch (e) { setErr(`This cable can't send a break: ${(e && e.message) || ""}`); } term.current.focus(); };
-  const saveLog = () => { const name = `${s.name} ${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.log`.replace(/[\\/:*?"<>|]/g, "_"), data = new Blob([stat.current.log], { type: "text/plain" });
+  // The log has the time on each line unless Settings says otherwise; passwords typed at a prompt are never shown, so never logged.
+  const saveLog = () => { const text = cfgR.current.logTimes !== false ? stat.current.tlog : stat.current.log; if (!text) return;
+    const name = `${s.name} ${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.log`.replace(/[\\/:*?"<>|]/g, "_"), data = new Blob([text], { type: "text/plain" });
     if (S.downloads) S.downloads.save({ filename: name, data }).then(() => setNote(`${name} is in your downloads.`)).catch(() => {}); else { const a = document.createElement("a"); a.href = URL.createObjectURL(data); a.download = name; a.click(); } };
-  const disconnect = async () => { if (remote.current) { const id = remote.current; remote.current = null; writer.current = null; try { await DT.close(id); } catch (e) {} if (term.current) term.current.writeln("\r\n[disconnected]"); setLive(false); return; }
+  const disconnect = async () => { if (cfgR.current.autoLog && (remote.current || port.current)) saveLog(); if (remote.current) { const id = remote.current; remote.current = null; writer.current = null; try { await DT.close(id); } catch (e) {} if (term.current) term.current.writeln("\r\n[disconnected]"); setLive(false); return; }
     const p = port.current; writer.current && (() => { try { writer.current.releaseLock(); } catch (e) {} })(); writer.current = null; port.current = null;
     try { if (p && p.reader) await p.reader.cancel(); } catch (e) {} try { p && await p.close(); } catch (e) {} if (p && term.current) term.current.writeln("\r\n[disconnected]"); setLive(false); };
   const cred = s.cred && vault && (vault.items || {})[s.cred];
@@ -302,9 +326,9 @@ function Session({ s, reg, vault, vkey, setNote, cfg }) {
       if (password == null) { password = await ask(`${user}@${s.host}'s password: `, true); if (password == null) return; } }
     t.writeln(`[connecting to ${s.host}:${port}…]`);
     const r = await DT.open({ proto: s.proto, host: s.host, port, user, password, cols: t.cols, rows: t.rows },
-      (data) => { stat.current.inB += data.length; stat.current.log += data; if (stat.current.log.length > 4e6) stat.current.log = stat.current.log.slice(-3e6); t.write(data); },
+      (data) => { stat.current.inB += data.length; got(data); },
       (end) => { if (!remote.current || remote.current !== (end && end.id)) return; remote.current = null; writer.current = null; setLive(false);
-        t.writeln(`\r\n[${(end && end.message) || "disconnected"}]`); if (end && end.code === "hostkey_changed") setKeyChanged(true); });
+        t.writeln(`\r\n[${(end && end.message) || "disconnected"}]`); if (end && end.code === "hostkey_changed") setKeyChanged(true); if (cfgR.current.autoLog) saveLog(); });
     if (!r || !r.ok) { const m = (r && r.message) || "The connection couldn't be opened."; t.writeln(`\x1b[31m[${m}]\x1b[0m`); setErr(m); if (r && r.code === "hostkey_changed") setKeyChanged(true); return; }
     remote.current = r.id; writer.current = { write: async (b) => DT.write(r.id, new TextDecoder().decode(b)), releaseLock() {} };
     stat.current = { ...stat.current, since: Date.now(), adapter: (PROTO[s.proto] || PROTO.ssh)[0] }; setLive(true); DT.resize(r.id, t.cols, t.rows); t.focus(); };
@@ -328,13 +352,15 @@ function Session({ s, reg, vault, vkey, setNote, cfg }) {
           {cred && <button type="button" disabled={!live} onClick={async () => { const p = await secret(); if (p && writer.current) out(p + "\r"); }} className="px-2 py-0.5 rounded text-[10px] bg-slate-700 flex items-center gap-1 disabled:opacity-50"><KeyRound className="w-3 h-3" />Type password</button>}
           <button type="button" data-brk disabled={!live} onClick={brk} title="Send a break (ROMMON, password recovery)" className="px-2 py-0.5 rounded text-[10px] bg-slate-700 disabled:opacity-50">Break</button>
           <button type="button" data-clear onClick={() => { term.current && term.current.clear(); }} className="px-2 py-0.5 rounded text-[10px] bg-slate-700">Clear</button>
+          <button type="button" data-find onClick={() => setFind(f => f == null ? "" : null)} className="px-2 py-0.5 rounded text-[10px] bg-slate-700">Find</button>
           <button type="button" data-log onClick={saveLog} title="Download everything the device sent" className="px-2 py-0.5 rounded text-[10px] bg-slate-700">Save log</button>
           <button type="button" aria-label="Smaller text" onClick={() => setFont(f => Math.max(9, f - 1))} className="px-1.5 py-0.5 rounded text-[10px] bg-slate-700">A−</button><button type="button" aria-label="Larger text" onClick={() => setFont(f => Math.min(28, f + 1))} className="px-1.5 py-0.5 rounded text-[10px] bg-slate-700">A+</button></>
         : <>{remoteOk && <>{!live ? <button type="button" data-connect onClick={connectRemote} className="px-2 py-0.5 rounded text-[10px] text-white bg-emerald-600 hover:bg-emerald-500 flex items-center gap-1"><Plug className="w-3 h-3" />Connect</button> : <button type="button" onClick={disconnect} className="px-2 py-0.5 rounded text-[10px] bg-slate-700 flex items-center gap-1"><Unplug className="w-3 h-3" />Disconnect</button>}
           {keyChanged && <button type="button" onClick={trustNewKey} title="The device's SSH key is not the one saved before. Only trust it if you know the device was replaced or reset." className="px-2 py-0.5 rounded text-[10px] text-white bg-red-700 hover:bg-red-600">Trust the new key</button>}
           {cred && <button type="button" disabled={!live} onClick={async () => { const p = await secret(); if (p && writer.current) out(p + "\r"); }} className="px-2 py-0.5 rounded text-[10px] bg-slate-700 flex items-center gap-1 disabled:opacity-50"><KeyRound className="w-3 h-3" />Type password</button>}
           <button type="button" onClick={() => { term.current && term.current.clear(); }} className="px-2 py-0.5 rounded text-[10px] bg-slate-700">Clear</button>
-          <button type="button" onClick={saveLog} title="Download everything the device sent" className="px-2 py-0.5 rounded text-[10px] bg-slate-700">Save log</button>
+          <button type="button" data-find onClick={() => setFind(f => f == null ? "" : null)} className="px-2 py-0.5 rounded text-[10px] bg-slate-700">Find</button>
+          <button type="button" data-log onClick={saveLog} title="Download everything the device sent" className="px-2 py-0.5 rounded text-[10px] bg-slate-700">Save log</button>
           <button type="button" aria-label="Smaller text" onClick={() => setFont(f => Math.max(9, f - 1))} className="px-1.5 py-0.5 rounded text-[10px] bg-slate-700">A−</button><button type="button" aria-label="Larger text" onClick={() => setFont(f => Math.min(28, f + 1))} className="px-1.5 py-0.5 rounded text-[10px] bg-slate-700">A+</button></>}
           {s.proto === "rdp" && <button type="button" onClick={rdpFile} className="px-2 py-0.5 rounded text-[10px] text-white bg-blue-600 flex items-center gap-1"><Download className="w-3 h-3" />.rdp file</button>}
           {urlOf(s) && <a data-openapp href={urlOf(s)} target="_blank" rel="noopener noreferrer" title={`Opens ${urlOf(s)} in the program this computer uses for ${(PROTO[s.proto] || PROTO.ssh)[0]} (Terminal, PuTTY, FileZilla, WinSCP…)`} className="px-2 py-0.5 rounded text-[10px] text-white bg-emerald-700 hover:bg-emerald-600 flex items-center gap-1"><Plug className="w-3 h-3" />Open in my terminal app</a>}
@@ -343,6 +369,15 @@ function Session({ s, reg, vault, vkey, setNote, cfg }) {
           <span className="text-slate-500">xterm-256color</span></>}</span>
       {err && <span role="alert" className="w-full text-[11px] font-semibold text-red-400">{err}</span>}
     </div>
+    {find != null && <div className="shrink-0 flex items-center gap-2 px-3 py-1 text-[11px]" style={{ background: P.panel, borderBottom: `1px solid ${P.line}` }} data-findbar>
+      <input autoFocus aria-label="Find in the scrollback" className="nc2-in rounded px-2 py-0.5 w-56" value={find} placeholder="Find in everything above" onChange={(e) => setFind(e.target.value)}
+        onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setFind(null); return; } if (e.key === "Enter") { const t = term.current, r = findInTerm(t, find, findRow.current < 0 ? t.buffer.active.length : findRow.current, !e.shiftKey); findRow.current = r; if (r < 0) setNote(`"${find}" isn't in this session.`); } }} />
+      <span className="text-slate-500">Enter: earlier · Shift+Enter: later</span><button type="button" aria-label="Close find" onClick={() => setFind(null)} className="ml-auto text-slate-400 hover:text-white"><X className="w-3 h-3" /></button></div>}
+    {pend && <div role="alertdialog" aria-label="Paste" data-pastebar className="shrink-0 flex flex-wrap items-center gap-2 px-3 py-1.5 text-[11px]" style={{ background: "#3a2c12", borderBottom: "1px solid #6b4f1a", color: "#ffd48a" }}>
+      <b>Paste {pend.lines.length} line{pend.lines.length === 1 ? "" : "s"} into {s.name}?</b>{pend.why && <span className="text-red-300 font-semibold">{pend.why}</span>}
+      <span className="truncate max-w-[40%] opacity-80">{pend.lines[0]}{pend.lines.length > 1 ? " …" : ""}</span>
+      <span className="ml-auto flex gap-1.5"><button type="button" data-pasteslow onClick={() => pasteNow(true)} className="px-2 py-0.5 rounded bg-amber-500 text-black font-semibold">Paste line by line</button>
+        <button type="button" data-pasteall onClick={() => pasteNow(false)} className="px-2 py-0.5 rounded bg-slate-700 text-slate-100">Paste all at once</button><button type="button" onClick={() => setPend(null)} className="px-2 py-0.5 rounded bg-slate-700 text-slate-100">Cancel</button></span></div>}
     <div ref={box} className="flex-1 min-h-[300px] p-1" style={{ background: P.term }} />
     {(serial || remoteOk) && <div data-tstatus className="shrink-0 flex flex-wrap gap-4 px-3 py-1 text-[11px] text-slate-400" style={{ background: P.panel, borderTop: `1px solid ${P.line}` }}>
       <span className={live ? "text-emerald-400" : ""}>{live ? (serial ? `Connected · ${baud} ${opt.dbits}${opt.parity[0].toUpperCase()}${opt.sbits}${opt.flow === "hardware" ? " RTS/CTS" : ""}` : `Connected · ${(PROTO[s.proto] || PROTO.ssh)[0]} ${s.host}`) : "Not connected"}</span>
@@ -367,14 +402,6 @@ function TermInstall({ cfg: _cfg, setNote: _setNote }) {
     <div className="rounded-lg p-3 border border-emerald-700/60 space-y-1" id="ncfTermWeb"><b>Or install it from its website, in one click</b>
       <p className="text-slate-400">Open <a href={TERM_SITE} target="_blank" rel="noopener noreferrer" className="text-emerald-400 underline mono">{TERM_SITE.replace(/^https:\/\//, "")}</a> in Chrome or Edge and press <b>Install</b> (in Talio Terminal, or the install icon in the address bar). It then opens from the Start menu, Dock or desktop in its own window, works offline and updates itself.</p></div>
   </div>;
-}
-
-// ---------- MultiExec: one command to every connected console ----------
-function MultiExec({ live, setNote }) {
-  const [t, setT] = useState(""), n = live().length;
-  return <div className="shrink-0 flex items-center gap-2 px-3 py-1.5 text-xs" style={{ background: "#1e1b4b", borderBottom: "1px solid #3730a3" }} id="ncfMulti">
-    <Network className="w-4 h-4 text-indigo-300" /><span className="text-indigo-200 font-semibold">MultiExec</span><span className="text-indigo-300">{n ? `types into ${n} connected console${n === 1 ? "" : "s"}: ${live().map(([, c]) => c.name).join(", ")}` : "connect console sessions to type into all of them at once"}</span>
-    <input aria-label="Command for every console" className="flex-1 rounded px-2 py-1 mono nc2-in" value={t} onChange={(e) => setT(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && t.trim()) { const l = live(); if (!l.length) return setNote("No console is connected."); for (const [, c] of l) c.write(t); setNote(`Sent to ${l.length} console${l.length === 1 ? "" : "s"}.`); setT(""); } }} placeholder="show version, then Enter" /></div>;
 }
 
 // ---------- TFTP/FTP: the firmware library and upgrade commands ----------
@@ -440,12 +467,18 @@ function SettingsBox({ cfg, saveCfg }) {
   return <div className="space-y-3" id="ncfSettings">
     <label className="block space-y-1"><span className="text-slate-400">Terminal font size</span><input type="number" min={9} max={24} className={inp} value={cfg.fontSize} onChange={(e) => saveCfg({ ...cfg, fontSize: Math.max(9, Math.min(24, +e.target.value || 13)) })} /></label>
     <label className="block space-y-1"><span className="text-slate-400">Default console baud rate</span><select className={inp} value={cfg.baud} onChange={(e) => saveCfg({ ...cfg, baud: +e.target.value })}>{[9600, 19200, 38400, 57600, 115200].map(b => <option key={b} value={b}>{b}{b === 9600 ? " (Cisco, Aruba, Juniper)" : b === 115200 ? " (MikroTik, many FortiGates)" : ""}</option>)}</select></label>
-    <p className="text-slate-500">Kept in this browser. New terminal tabs use them.</p></div>;
+    <label className="flex items-center gap-2"><input type="checkbox" id="ncfSetHl" checked={cfg.hl !== false} onChange={(e) => saveCfg({ ...cfg, hl: e.target.checked })} /><span>Colour words in device output: <span className="text-red-400">down, err-disabled, errors</span>, <span className="text-emerald-400">up</span>, <span className="text-cyan-400">IP addresses</span></span></label>
+    <label className="flex items-center gap-2"><input type="checkbox" id="ncfSetTimes" checked={cfg.logTimes !== false} onChange={(e) => saveCfg({ ...cfg, logTimes: e.target.checked })} /><span>Put the time on each line of a saved log</span></label>
+    <label className="flex items-center gap-2"><input type="checkbox" id="ncfSetAuto" checked={!!cfg.autoLog} onChange={(e) => saveCfg({ ...cfg, autoLog: e.target.checked })} /><span>Save the log by itself when a session disconnects or its tab closes</span></label>
+    <label className="block space-y-1"><span className="text-slate-400">Line by line paste: wait between lines (ms)</span><input type="number" min={20} max={5000} className={inp} value={cfg.pasteDelay || 200} onChange={(e) => saveCfg({ ...cfg, pasteDelay: Math.max(20, Math.min(5000, +e.target.value || 200)) })} /></label>
+    <p className="text-slate-500">Kept on this computer. New terminal tabs use them.</p></div>;
 }
 function Help() {
   return <div className="space-y-3 leading-relaxed" id="ncfHelp">
     <div className="rounded p-4 border border-slate-700" style={{ background: P.bg }}><h4 className="font-bold text-blue-400 mb-1">What works from here</h4>
-      <ul className="list-disc list-inside space-y-1 text-slate-400"><li><b className="text-slate-200">Console cable</b> (Web Serial) for Cisco, Aruba, Juniper, MikroTik and Fortinet consoles, in Chrome or Edge on a computer; MultiExec types into every connected console.</li>
+      <ul className="list-disc list-inside space-y-1 text-slate-400"><li><b className="text-slate-200">Console cable</b> (Web Serial) for Cisco, Aruba, Juniper, MikroTik and Fortinet consoles, in Chrome or Edge on a computer; Broadcast types into every session you choose.</li>
+        <li><b className="text-slate-200">Snippets and the button bar</b>: saved commands with {"{values}"} to fill in, sent to this session, the broadcast group or every connected session. Find searches everything a session showed; a paste of several lines asks first and can go line by line.</li>
+        <li><b className="text-slate-200">Import sessions</b> (More): from PuTTY, MobaXterm, SecureCRT or a CSV file, without passwords.</li>
         <li><b className="text-slate-200">Sessions</b> by hotel and folder; Quick connect; SSH, Telnet, SFTP and FTP give the command to run, RDP gives a .rdp file; passwords come from the vault.</li>
         <li><b className="text-slate-200">Devices, IP plan and Backups</b>: VLANs and subnets with the next free address, and config versions with what changed.</li>
         <li><b className="text-slate-200">Config builder and AI Config</b>: commands for Cisco, Aruba CX, MikroTik, FortiGate, Juniper and UniFi, and Claude's step-by-step guides.</li>

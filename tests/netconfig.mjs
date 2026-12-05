@@ -24,10 +24,10 @@ if (await p.locator('#secureOffice [data-open="NetConfig"]').count()) ok("Secure
 await p.click('#secureOffice [data-open="NetConfig"]'); await p.waitForTimeout(600);
 // One toolbar, each action once (owner, 27 Nov 2026, option A): no menu line, no icons under Sessions, rare ones in More.
 { const labels = await p.locator('#netConfig header button').evaluateAll(xs => xs.map(x => x.innerText.trim()).filter(Boolean));
-  const dup = labels.filter((l, i) => labels.indexOf(l) !== i), want = ["New session", "Sessions list", "Split", "MultiExec", "Tunneling", "AI Config", "TFTP/FTP", "Tools", "Devices", "Backups", "Builder", "Setup guide", "Vault", "More ▾", "Settings", "Help", "About", "Exit"];
+  const dup = labels.filter((l, i) => labels.indexOf(l) !== i), want = ["New session", "Sessions list", "Split", "Tunneling", "Broadcast", "Snippets", "AI Config", "TFTP/FTP", "Tools", "Devices", "Backups", "Builder", "Setup guide", "Vault", "More ▾", "Settings", "Help", "About", "Exit"];
   if (!dup.length && labels.join("|") === want.join("|") && !(await p.locator('#netConfig nav[aria-label="Menu"], #netConfig aside button[aria-label="TFTP firmware"]').count())) ok("one toolbar, every action once: " + labels.join(", ")); else bad("toolbar: " + labels.join("|") + " dup " + dup); }
 await p.click('[data-rib="more"]'); await p.waitForTimeout(200);
-{ const m = await p.locator("#ncfMore").innerText().catch(() => ""); if (/X server[\s\S]*Install terminal[\s\S]*Export sessions/.test(m)) ok("More: X server, Install terminal, Export sessions"); else bad("more " + m); }
+{ const m = await p.locator("#ncfMore").innerText().catch(() => ""); if (/X server[\s\S]*Install terminal[\s\S]*Import sessions[\s\S]*Export sessions/.test(m)) ok("More: X server, Install terminal, Import sessions, Export sessions"); else bad("more " + m); }
 await p.keyboard.press("Escape"); await p.mouse.click(5, 880); await p.waitForTimeout(200);
 if (await p.locator("#ncfHome").count()) ok("it opens on Home, with the sessions tree and the ribbon"); else bad("no home");
 const W = (ms = 300) => p.waitForTimeout(ms);
@@ -111,7 +111,7 @@ await p.keyboard.press("Escape"); await W();
 
 console.log("\nMock-up layout and its tools");
 const tb = await p.locator("#netConfig [data-rib]").evaluateAll(xs => xs.map(x => x.dataset.rib).join());
-if (tb === "session,sessions,split,multi,tunnel,ai,tftp,tools,devices,backups,builder,guide,vault,more,settings,help,exit") ok("toolbar in the approved order (option A): Connect, Help me, Network, More, then Settings, Help, About, Exit"); else bad("toolbar: " + tb);
+if (tb === "session,sessions,split,tunnel,multi,snippets,ai,tftp,tools,devices,backups,builder,guide,vault,more,settings,help,exit") ok("toolbar in the redesign's order: Connect, Run on many, Help me, Network, More, then Settings, Help, About, Exit"); else bad("toolbar: " + tb);
 if (/^Open \d{2}:\d{2}:\d{2}$/.test(await p.locator("#ncfClock").innerText()) && /Console cable: ready/.test(await p.locator("#ncfStatus").innerText())) ok("clock in the menu line, and a status bar that says what is true (console cable ready)"); else bad("status: " + await p.locator("#ncfStatus").innerText());
 await p.fill("#ncfQuick", "netops@10.99.0.20:2222"); await p.press("#ncfQuick", "Enter"); await W(700);
 if (/ssh netops@10\.99\.0\.20 -p 2222/.test(await p.locator('[data-term="10.99.0.20"] .xterm-rows').innerText().catch(() => ""))) ok("Quick connect netops@10.99.0.20:2222 opens a tab with ssh netops@10.99.0.20 -p 2222"); else bad("quick connect");
@@ -129,11 +129,22 @@ if (/nmap -Pn -p 22,23,80,443/.test(await p.locator("#ncfToolOut").innerText()))
 await p.click('#ncfToolbox [data-tool="tunnel"]'); await W();
 if (/ssh -N -L 8080:10\.99\.0\.11:443 admin@10\.99\.0\.11/.test(await p.locator("#ncfTunnel").innerText())) ok("Tunneling builds the ssh -L command"); else bad("tunnel: " + await p.locator("#ncfTunnel").innerText());
 await p.keyboard.press("Escape"); await W();
-await p.click('[data-rib="multi"]'); await W(); await p.fill('#ncfMulti input', "show clock"); await p.press('#ncfMulti input', "Enter"); await W(400);
-if ((await p.evaluate(() => window.__serialSent.join(""))).includes("show clock\r") && /Sent to 1 console/.test(await p.locator("#ncfNote").innerText())) ok("MultiExec types one command into every connected console"); else bad("multiexec");
-await p.click('[data-rib="multi"]');
+await p.click('[data-rib="multi"]'); await W(); await p.fill('#ncfMulti input[aria-label="Command for the chosen sessions"]', "show clock"); await p.press('#ncfMulti input[aria-label="Command for the chosen sessions"]', "Enter"); await W(400);
+if ((await p.evaluate(() => window.__serialSent.join(""))).includes("show clock\r") && /Sent to 1 session/.test(await p.locator("#ncfNote").innerText()) && /BROADCAST ON/.test(await p.locator("#ncfMulti").innerText()) && await p.locator("[data-bcmark]").count()) ok("Broadcast: BROADCAST ON bar, the connected session is chosen and marked ◆, and a command goes to it"); else bad("broadcast: " + await p.locator("#ncfMulti").innerText().catch(() => ""));
+await p.click('#ncfBcOff'); await W();
+if (!(await p.locator("#ncfMulti").count())) ok("…and Turn off closes it"); else bad("broadcast off");
+// Snippets with a value to fill in, sent to this session; a snippet on the button bar.
+await p.click('[data-rib="snippets"]'); await W(); await p.click("#ncfSnipNew"); await p.fill('[aria-label="Snippet name"]', "Who is on a port"); await p.fill('[aria-label="Snippet command"]', "show mac address-table interface {port}");
+await p.fill('[aria-label="Snippet group"]', "Daily checks"); await p.click("#ncfSnipSave"); await W(400);
+await p.click("#ncfSnipNew"); await p.fill('[aria-label="Snippet name"]', "Clock"); await p.fill('[aria-label="Snippet command"]', "show clock detail"); await p.check('[aria-label="Show on the button bar"]'); await p.click("#ncfSnipSave"); await W(400);
+await p.click('[data-tabk^="s:"] >> nth=0'); await W();
+await p.click('#ncfSnippets [data-snip="Who is on a port"] button >> nth=0'); await W(); await p.fill('[data-fill="port"]', "Gi1/0/7"); await p.click("#ncfSnipSend"); await W(400);
+if ((await p.evaluate(() => window.__serialSent.join(""))).includes("show mac address-table interface Gi1/0/7\r")) ok("Snippets: {port} is filled in and the command goes to this session"); else bad("snippet: " + await p.locator("#ncfNote").innerText().catch(() => ""));
+await p.click('#ncfButtons [data-btn="Clock"]'); await W(400);
+if ((await p.evaluate(() => window.__serialSent.join(""))).includes("show clock detail\r")) ok("…and a snippet marked for the button bar is one click under the terminal"); else bad("button bar");
+await p.click('[data-rib="snippets"]'); await W();
 await p.click('[data-rib="split"]'); await W(300);
-const vis = await p.locator("#netConfig main [data-tabk]").count(), panes = await p.evaluate(() => [...document.querySelectorAll("#netConfig main > div:last-child > div")].filter(d => d.style.display !== "none").length);
+const vis = await p.locator("#netConfig main [data-tabk]").count(), panes = await p.evaluate(() => [...document.querySelectorAll("#ncfPanes > div")].filter(d => d.style.display !== "none").length);
 if (panes === 2) ok("Split shows two tabs side by side"); else bad("split: " + panes + "/" + vis);
 await p.click('[data-rib="split"]');
 await p.click('[data-rib="more"]'); await W(200); await p.click('#ncfExport'); await W(600);
