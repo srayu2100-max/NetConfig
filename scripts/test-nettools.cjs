@@ -13,6 +13,7 @@ m = T.parseArp(lin); ok(m.size === 1, "Linux ip neigh");
 ok(T.pingAlive("Reply from 192.168.0.1: bytes=32 time<1ms TTL=64") && T.pingTime("Reply from 192.168.0.1: bytes=32 time<1ms TTL=64") === 1, "Windows ping reply");
 ok(!T.pingAlive("Reply from 192.168.0.11: Destination host unreachable."), "Windows 'Destination host unreachable' is not an answer");
 ok(T.pingAlive("64 bytes from 192.168.0.1: icmp_seq=0 ttl=64 time=3.104 ms") && T.pingTime("64 bytes from 192.168.0.1: icmp_seq=0 ttl=64 time=3.104 ms") === 3.104, "Mac ping reply");
+ok(T.connectedOf("    Name                   : Wi-Fi\r\n    State                  : connected\r\n    SSID                   : Talio-Staff\r\n    BSSID                  : a4:6c:2a:10:01:a1\r\n") === "Talio-Staff", "netsh wlan show interfaces: the network this computer is on (not the BSSID line)");
 ok(JSON.stringify(T.parsePorts("22, 80,443 8000-8002")) === "[22,80,443,8000,8001,8002]", "ports like 22, 80,443 8000-8002");
 // TFTP with options (blksize / tsize), like most switches use
 const dgram = require("dgram"), fs = require("fs");

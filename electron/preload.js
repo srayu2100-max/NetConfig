@@ -61,6 +61,13 @@ contextBridge.exposeInMainWorld("talioDesktop", {
       dhcpStart: (o) => ipcRenderer.invoke("net:dhcpStart", o), dhcpStop: () => ipcRenderer.invoke("net:dhcpStop"),
       onEvent: (f) => { listeners.svc.add(f); return () => listeners.svc.delete(f); },
     },
+    // WiFi analyzer: scan() answers { ok, os, text, connected }; speed({ host, port, seconds }) answers
+    // { ok, down, up, pings } (iperf3 -J output each way) or { ok: false, code: "noiperf", message }; pickIperf() chooses iperf3.
+    wifi: {
+      scan: () => ipcRenderer.invoke("net:wifiScan"),
+      speed: (o) => ipcRenderer.invoke("net:speed", o),
+      pickIperf: () => ipcRenderer.invoke("net:pickIperf"),
+    },
     syslog: {
       start: (o) => ipcRenderer.invoke("net:syslogStart", o), stop: () => ipcRenderer.invoke("net:syslogStop"),
       status: () => ipcRenderer.invoke("net:syslogStatus"),

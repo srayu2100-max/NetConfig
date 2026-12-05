@@ -11,6 +11,7 @@
 //   TFTP server            like Tftpd64's TFTP server: send and receive files (firmware, configs) from a folder
 //   Syslog server          like Tftpd64's Syslog server: every message devices send, live
 //   DHCP, DNS, SNTP        like Tftpd64's: addresses from a pool (off until started), your own names, the time
+//   WiFi, speed test       the WiFi this computer hears (netsh / system_profiler / nmcli) and iperf3 to your own server
 const { ipcMain, dialog, app, BrowserWindow } = require("electron");
 const { spawn, execFile } = require("child_process");
 const dgram = require("dgram");
@@ -418,6 +419,54 @@ function dhcpStart(wc, o) {
 function dhcpStop() { if (dhcp.sock) { try { dhcp.sock.close(); } catch (e) {} dhcp.sock = null; } return { ok: true }; }
 const dhcpLeases = () => [...dhcp.leases].filter(([, l]) => !l.offered && l.until > Date.now()).map(([mac, l]) => ({ mac, ip: l.ip, host: l.host, until: l.until }));
 
+// ---------- WiFi analyzer (owner, 6 Dec 2026: NetSpot's features in NetConfig, "I choose all") ----------
+// The WiFi this computer hears, with the computer's own command: Windows netsh, macOS system_profiler, Linux nmcli.
+// The page reads the text (Talio-Enterprise-Suite src/netconfig/wifiscan.ts), the same as text pasted in a browser.
+// The speed test runs iperf3 (free, open source; not bundled) to a computer in the hotel that runs `iperf3 -s`.
+const runCmd = (cmd, args, ms = 15000) => new Promise((r) => execFile(cmd, args, { timeout: ms, windowsHide: true, maxBuffer: 8e6 }, (e, out, err) => r({ e, out: String(out || ""), err: String(err || "") })));
+const connectedOf = (netshInterfaces) => ((String(netshInterfaces).match(/^\s*SSID\s*:\s*(.+)$/m) || [])[1] || "").trim();
+async function wifiScan() {
+  if (WIN) {
+    const a = await runCmd("netsh", ["wlan", "show", "networks", "mode=bssid"]), i = await runCmd("netsh", ["wlan", "show", "interfaces"]);
+    return { ok: true, os: "windows", text: a.out || a.err, connected: connectedOf(i.out) };
+  }
+  if (MAC) {
+    const a = await runCmd("system_profiler", ["SPAirPortDataType", "-json"], 40000); let connected = "";
+    try { for (const s of JSON.parse(a.out).SPAirPortDataType || []) for (const f of s.spairport_airport_interfaces || []) if (f.spairport_current_network_information) connected = f.spairport_current_network_information._name || connected; } catch (e) { /* not JSON: the page says nothing was found */ }
+    return { ok: true, os: "mac", text: a.out, connected };
+  }
+  const a = await runCmd("nmcli", ["-t", "-f", "SSID,BSSID,CHAN,FREQ,SIGNAL,SECURITY", "dev", "wifi", "list", "--rescan", "auto"]);
+  if (a.e && !a.out) return { ok: false, message: "This computer has no nmcli (NetworkManager), so its WiFi can't be read." };
+  const c = await runCmd("nmcli", ["-t", "-f", "ACTIVE,SSID", "dev", "wifi"]);
+  return { ok: true, os: "linux", text: a.out, connected: (c.out.split(/\r?\n/).find((l) => l.startsWith("yes:")) || "").slice(4) };
+}
+let iperfPath = null;
+const iperfFile = () => path.join(app.getPath("userData"), "iperf.json");
+function iperfBin() {
+  if (iperfPath === null) { try { iperfPath = JSON.parse(fs.readFileSync(iperfFile(), "utf8")).path || ""; } catch (e) { iperfPath = ""; } }
+  if (iperfPath && fs.existsSync(iperfPath)) return iperfPath;
+  const name = WIN ? "iperf3.exe" : "iperf3";
+  for (const p of [process.resourcesPath && path.join(process.resourcesPath, name), path.join(app.getPath("userData"), name)]) if (p && fs.existsSync(p)) return p;
+  return name;   // on the PATH
+}
+async function speed(o) {
+  const host = String(o.host || "").trim(); if (!host || !/^[\w.:-]+$/.test(host)) return { ok: false, message: "Type the address of the computer running iperf3 -s." };
+  const port = Math.max(1, Math.min(65535, +o.port || 5201)), t = Math.max(2, Math.min(30, +o.seconds || 5)), bin = iperfBin();
+  const one = (reverse) => runCmd(bin, ["-c", host, "-p", String(port), "-t", String(t), "-J", ...(reverse ? ["-R"] : [])], (t + 20) * 1000);
+  const down = await one(true);
+  if (down.e && (down.e.code === "ENOENT" || down.e.code === "EACCES")) return { ok: false, code: "noiperf", message: "iperf3 isn't on this computer. Get it free from iperf.fr, then press Choose iperf3 on this computer." };
+  const up = await one(false), pings = [];
+  for (let i = 0; i < 10; i++) { const r = await pingOnce(host, 1000); if (r.alive && r.ms != null) pings.push(r.ms); }
+  return { ok: true, down: down.out || down.err, up: up.out || up.err, pings };
+}
+async function pickIperf(wc) {
+  const w = BrowserWindow.fromWebContents(wc);
+  const r = await dialog.showOpenDialog(w, { title: "Choose iperf3", properties: ["openFile"], filters: WIN ? [{ name: "iperf3", extensions: ["exe"] }] : [] });
+  if (r.canceled || !r.filePaths[0]) return { ok: false };
+  iperfPath = r.filePaths[0]; try { fs.writeFileSync(iperfFile(), JSON.stringify({ path: iperfPath })); } catch (e) { /* kept for this run only */ }
+  return { ok: true, path: iperfPath };
+}
+
 function register(isApp) {
   const okFrom = (e) => isApp(e.senderFrame ? e.senderFrame.url : e.sender.getURL());
   const h = (ch, fn) => ipcMain.handle(ch, async (e, ...a) => { if (!okFrom(e)) return { ok: false, message: "not allowed" }; try { return await fn(e.sender, ...a); } catch (err) { return { ok: false, message: err.message }; } });
@@ -438,8 +487,11 @@ function register(isApp) {
   h("net:sntpStart", (wc, o) => sntpStart(wc, o || {})); h("net:sntpStop", () => sntpStop());
   h("net:dnsStart", (wc, o) => dnsStart(wc, o || {})); h("net:dnsStop", () => dnsStop());
   h("net:dhcpStart", (wc, o) => dhcpStart(wc, o || {})); h("net:dhcpStop", () => dhcpStop());
+  h("net:wifiScan", () => wifiScan());
+  h("net:speed", (wc, o) => speed(o || {}));
+  h("net:pickIperf", (wc) => pickIperf(wc));
   h("net:svcStatus", () => ({ ok: true, sntp: !!sntp.sock, dns: !!dnsSrv.sock, dhcp: !!dhcp.sock, leases: dhcpLeases(), sntpPort: sntp.port, dnsPort: dnsSrv.port }));
 }
 function closeFor(wc) { for (const [, j] of jobs) { try { j.stop(); } catch (e) {} } if (tftp.wc === wc) tftpStop(); if (syslog.wc === wc) syslogStop(); if (sntp.wc === wc) sntpStop(); if (dnsSrv.wc === wc) dnsStop(); if (dhcp.wc === wc) dhcpStop(); }
 
-module.exports = { register, closeFor, _test: { sntpStart, sntpStop, dnsStart, dnsStop, dhcpStart, dhcpStop, dhcpLeases, parseArp, interfaces, parsePorts, pingTime, pingAlive, normMac, dnsName, tftpStart, tftpStop, syslogStart, syslogStop, tftp } };
+module.exports = { register, closeFor, _test: { sntpStart, sntpStop, dnsStart, dnsStop, dhcpStart, dhcpStop, dhcpLeases, parseArp, interfaces, parsePorts, pingTime, pingAlive, normMac, dnsName, tftpStart, tftpStop, syslogStart, syslogStop, tftp, connectedOf } };
