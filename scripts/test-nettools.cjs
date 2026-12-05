@@ -27,5 +27,12 @@ const dgram = require("dgram"), fs = require("fs");
   const got = Buffer.concat(parts), want = fs.readFileSync(ROOT + "/firmware.bin");
   ok(/blksize\x001468/.test(oack) && /tsize\x00300000/.test(oack), "the server agrees blksize 1468 and tells the size (tsize 300000)");
   ok(got.equals(want) && parts[0].length === 1468, "the file arrives in 1468-byte blocks, byte for byte");
+  // The allow-list: a device that isn't on it is refused; one that is gets the file.
+  ok(!(await T.tftpStart(wc, { root: ROOT, port: 6971, allow: "10.0.0.5, nonsense" })).ok, "an allow-list entry that isn't an address or range is refused");
+  const ask = (port) => new Promise((res) => { const k = dgram.createSocket("udp4"), t = setTimeout(() => { k.close(); res("none"); }, 1500);
+    k.on("message", (m, r) => { clearTimeout(t); const op = m.readUInt16BE(0); if (op === 6 || op === 3) { const b = Buffer.alloc(5); b.writeUInt16BE(5, 0); k.send(b, r.port, r.address); } k.close(); res(op === 5 ? "refused" : "sent"); });
+    k.send(Buffer.from("\0\x01firmware.bin\0octet\0", "latin1"), port, "127.0.0.1"); });
+  await T.tftpStart(wc, { root: ROOT, port: 6971, allow: "10.9.9.0/24 192.168.1.10-192.168.1.20" }); ok(await ask(6971) === "refused", "a device not on the allow-list is refused (Access violation)"); T.tftpStop();
+  await T.tftpStart(wc, { root: ROOT, port: 6971, allow: "127.0.0.0/8" }); ok(await ask(6971) === "sent", "a device on the allow-list gets the file"); T.tftpStop();
   console.log(fail ? `FAIL ${fail}` : "OK"); process.exit(fail ? 1 : 0);
 })();

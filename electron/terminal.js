@@ -4,7 +4,9 @@
 //
 // SSH host keys: the first key a device shows is kept (known-hosts.json in the app's data folder) and its fingerprint
 // is shown; if a device later shows a different key the connection is refused until the person trusts the new key.
-// Older switches and routers often only offer older SSH methods, so those are allowed after the modern ones.
+// Older switches and routers often only offer older SSH methods: each session chooses whether those are allowed after
+// the modern ones (oldSsh, on unless the session turns it off).
+// Jump host (like ssh -J): the app signs in to the jump host first, then reaches the device through it.
 const { ipcMain, app } = require("electron");
 const { Client } = require("ssh2");
 const net = require("net");
@@ -32,43 +34,50 @@ function friendly(err) {
   return m || "The connection couldn't be opened.";
 }
 
+const OLD = { kex: { append: ["diffie-hellman-group14-sha1", "diffie-hellman-group-exchange-sha1", "diffie-hellman-group1-sha1"] },
+  cipher: { append: ["aes128-cbc", "aes192-cbc", "aes256-cbc", "3des-cbc"] }, serverHostKey: { append: ["ssh-rsa", "ssh-dss"] }, hmac: { append: ["hmac-sha1"] } };
+const fingerprint = (raw) => "SHA256:" + crypto.createHash("sha256").update(raw).digest("base64").replace(/=+$/, "");
+// The first key a device shows is saved; a different one later is refused. onNew tells the terminal about a new key.
+const verifier = (key, onNew, changed) => (raw) => { const fp = fingerprint(raw), known = readKnown();
+  if (!known[key]) { known[key] = fp; writeKnown(known); onNew(fp); return true; }
+  if (known[key] === fp) return true; changed(); return false; };
+const sshOpts = (o, extra) => ({ username: o.user, password: o.password || undefined, tryKeyboard: true, readyTimeout: 20000, keepaliveInterval: 15000,
+  ...(o.oldSsh !== false ? { algorithms: OLD } : {}), ...extra });
+
 function openSsh(wc, id, o) {
   return new Promise((resolve) => {
     const c = new Client(), dec = new StringDecoder("utf8"), dec2 = new StringDecoder("utf8");
-    let done = false, keyChanged = false;
+    let done = false, keyChanged = "", jumpC = null;
     const finish = (r) => { if (!done) { done = true; resolve(r); } };
     const key = `${o.host}:${o.port}`;
+    const endAll = () => { try { c.end(); } catch (e) {} if (jumpC) try { jumpC.end(); } catch (e) {} };
     c.on("keyboard-interactive", (_n, _i, _l, prompts, cb) => cb(prompts.map(() => o.password || "")));
     c.on("ready", () => c.shell({ term: "xterm-256color", cols: o.cols, rows: o.rows }, (err, stream) => {
-      if (err) { c.end(); return finish({ ok: false, message: `The device didn't open a shell: ${err.message}` }); }
-      sessions.set(id, { wc, write: (t) => stream.write(t), resize: (cols, rows) => { try { stream.setWindow(rows, cols, 0, 0); } catch (e) {} }, close: () => c.end() });
+      if (err) { endAll(); return finish({ ok: false, message: `The device didn't open a shell: ${err.message}` }); }
+      sessions.set(id, { wc, write: (t) => stream.write(t), resize: (cols, rows) => { try { stream.setWindow(rows, cols, 0, 0); } catch (e) {} }, close: endAll });
       stream.on("data", (d) => send(wc, "term:data", id, dec.write(d)));
       stream.stderr.on("data", (d) => send(wc, "term:data", id, dec2.write(d)));
-      stream.on("close", () => { ended(id, { message: "connection closed" }); c.end(); });
+      stream.on("close", () => { ended(id, { message: "connection closed" }); endAll(); });
       finish({ ok: true, id });
     }));
+    const changedMsg = (k) => ({ ok: false, code: "hostkey_changed", host: k, message: `The SSH key of ${k} is not the one saved before. Only trust it if you know the device was replaced or reset.` });
     c.on("error", (err) => {
-      if (!done) finish(keyChanged ? { ok: false, code: "hostkey_changed", message: `The SSH key of ${key} is not the one saved before. Only trust it if you know the device was replaced or reset.` } : { ok: false, message: friendly(err) });
+      if (!done) { endAll(); finish(keyChanged ? changedMsg(keyChanged) : { ok: false, message: friendly(err) }); }
       else ended(id, { message: friendly(err) });
     });
-    c.on("close", () => { if (!done) finish({ ok: false, message: "The device closed the connection." }); else ended(id, { message: "connection closed" }); });
-    c.connect({
-      host: o.host, port: o.port, username: o.user, password: o.password || undefined, tryKeyboard: true,
-      readyTimeout: 20000, keepaliveInterval: 15000,
-      hostVerifier: (raw) => {
-        const fp = "SHA256:" + crypto.createHash("sha256").update(raw).digest("base64").replace(/=+$/, "");
-        const known = readKnown();
-        if (!known[key]) { known[key] = fp; writeKnown(known); send(wc, "term:data", id, `[new device: its SSH key ${fp} is saved]\r\n`); return true; }
-        if (known[key] === fp) return true;
-        keyChanged = true; return false;
-      },
-      algorithms: {
-        kex: { append: ["diffie-hellman-group14-sha1", "diffie-hellman-group-exchange-sha1", "diffie-hellman-group1-sha1"] },
-        cipher: { append: ["aes128-cbc", "aes192-cbc", "aes256-cbc", "3des-cbc"] },
-        serverHostKey: { append: ["ssh-rsa", "ssh-dss"] },
-        hmac: { append: ["hmac-sha1"] },
-      },
-    });
+    c.on("close", () => { if (!done) { endAll(); finish({ ok: false, message: "The device closed the connection." }); } else ended(id, { message: "connection closed" }); });
+    const device = (sock) => c.connect(sshOpts(o, { ...(sock ? { sock } : { host: o.host, port: o.port }),
+      hostVerifier: verifier(key, (fp) => send(wc, "term:data", id, `[new device: its SSH key ${fp} is saved]\r\n`), () => { keyChanged = key; }) }));
+    if (!o.jump) return device(null);
+    // Through a jump host: sign in there, then open a channel from it to the device and run SSH over that channel.
+    const j = o.jump, jkey = `${j.host}:${j.port}`; jumpC = new Client(); let jChanged = false;
+    jumpC.on("keyboard-interactive", (_n, _i, _l, prompts, cb) => cb(prompts.map(() => j.password || "")));
+    jumpC.on("ready", () => { send(wc, "term:data", id, `[signed in to the jump host ${jkey}; connecting to ${key}…]\r\n`);
+      jumpC.forwardOut("127.0.0.1", 0, o.host, o.port, (err, ch) => { if (err) { endAll(); return finish({ ok: false, message: `The jump host couldn't reach ${key}: ${err.message}` }); } device(ch); }); });
+    jumpC.on("error", (err) => { if (!done) { endAll(); finish(jChanged ? changedMsg(jkey) : { ok: false, message: `Jump host ${jkey}: ${friendly(err)}` }); } else ended(id, { message: `Jump host: ${friendly(err)}` }); });
+    jumpC.on("close", () => { if (!done) finish({ ok: false, message: `The jump host ${jkey} closed the connection.` }); else ended(id, { message: "the jump host closed the connection" }); });
+    jumpC.connect(sshOpts({ ...j, oldSsh: o.oldSsh }, { host: j.host, port: j.port,
+      hostVerifier: verifier(jkey, (fp) => send(wc, "term:data", id, `[new jump host: its SSH key ${fp} is saved]\r\n`), () => { jChanged = true; }) }));
   });
 }
 
@@ -125,8 +134,14 @@ function register(isApp) {
     if (!host || host.length > 255 || /\s/.test(host)) return { ok: false, message: "Enter the device's address." };
     if (!(port >= 1 && port <= 65535)) return { ok: false, message: "The port must be 1 to 65535." };
     if (typeof id !== "string" || sessions.has(id)) return { ok: false, message: "not allowed" };
-    const opts = { host, port, user: String(o.user || ""), password: o.password == null ? "" : String(o.password), cols: Number(o.cols) || 80, rows: Number(o.rows) || 24 };
+    const opts = { host, port, user: String(o.user || ""), password: o.password == null ? "" : String(o.password), cols: Number(o.cols) || 80, rows: Number(o.rows) || 24, oldSsh: o.oldSsh !== false };
     if (proto === "ssh" && !opts.user) return { ok: false, message: "Enter the user name." };
+    // Jump host: { host, port, user, password } (SSH only).
+    if (o.jump && proto === "ssh") { const j = o.jump, jh = String(j.host || "").trim(), jp = Number(j.port) || 22;
+      if (!jh || jh.length > 255 || /\s/.test(jh)) return { ok: false, message: "Enter the jump host's address." };
+      if (!(jp >= 1 && jp <= 65535)) return { ok: false, message: "The jump host's port must be 1 to 65535." };
+      if (!j.user) return { ok: false, message: "Enter the user name for the jump host." };
+      opts.jump = { host: jh, port: jp, user: String(j.user), password: j.password == null ? "" : String(j.password) }; }
     return proto === "ssh" ? openSsh(e.sender, id, opts) : openTelnet(e.sender, id, opts);
   });
   ipcMain.handle("term:write", (e, id, t) => { const s = sessions.get(id); if (s && s.wc === e.sender) s.write(String(t)); });

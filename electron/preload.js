@@ -28,7 +28,8 @@ let n = 0;
 contextBridge.exposeInMainWorld("talioDesktop", {
   app: "secure-office",
   term: {
-    // opts: { proto: "ssh" | "telnet", host, port, user, password, cols, rows }. Answers { ok, id } or { ok: false, code, message }.
+    // opts: { proto: "ssh" | "telnet", host, port, user, password, cols, rows, oldSsh, jump: { host, port, user, password } }.
+    // Answers { ok, id } or { ok: false, code, host, message } (host: which key changed, the device or the jump host).
     open: async (opts, onData, onEnd) => {
       const id = `t${Date.now().toString(36)}${(n++).toString(36)}`;
       open.set(id, { onData: (d) => { try { onData(d); } catch (e) {} }, onEnd: (i) => { try { onEnd(i); } catch (e) {} } });

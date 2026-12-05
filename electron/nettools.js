@@ -216,7 +216,17 @@ async function scan(wc, id, o) {
 }
 
 // ---------- TFTP server (RFC 1350, with blksize / tsize / timeout options, RFC 2347-2349) ----------
-const tftp = { sock: null, port: 69, root: "", allowWrite: true, wc: null, peers: new Map() };
+const tftp = { sock: null, port: 69, root: "", allowWrite: true, allow: [], wc: null, peers: new Map() };
+// The allow-list: addresses (10.0.0.5), ranges (10.0.0.0/24) or "a-b" (10.0.0.10-10.0.0.50). Empty: every device may transfer.
+function parseAllow(text) { const out = [], bad = [];
+  for (const raw of String(text || "").split(/[\s,;]+/).filter(Boolean)) {
+    let m;
+    if (isIp(raw)) out.push([ipNum(raw), ipNum(raw)]);
+    else if ((m = raw.match(/^([\d.]+)\/(\d{1,2})$/)) && isIp(m[1]) && +m[2] <= 32) { const size = 2 ** (32 - +m[2]), lo = Math.floor(ipNum(m[1]) / size) * size; out.push([lo, lo + size - 1]); }
+    else if ((m = raw.match(/^([\d.]+)-([\d.]+)$/)) && isIp(m[1]) && isIp(m[2])) out.push([Math.min(ipNum(m[1]), ipNum(m[2])), Math.max(ipNum(m[1]), ipNum(m[2]))]);
+    else bad.push(raw); }
+  return { ranges: out, bad }; }
+const allowed = (ip) => { if (!tftp.allow.length) return true; const a = String(ip).replace(/^::ffff:/, ""); if (!isIp(a)) return false; const n = ipNum(a); return tftp.allow.some(([lo, hi]) => n >= lo && n <= hi); };
 const tlog = (ev) => send(tftp.wc, "net:tftp", { at: Date.now(), ...ev });
 function tftpError(sock, rinfo, code, msg) { const m = Buffer.from(msg); const b = Buffer.alloc(5 + m.length); b.writeUInt16BE(5, 0); b.writeUInt16BE(code, 2); m.copy(b, 4); b[4 + m.length] = 0; sock.send(b, rinfo.port, rinfo.address); }
 function tftpRequest(msg, rinfo) {
@@ -224,6 +234,7 @@ function tftpRequest(msg, rinfo) {
   const file = parts[0] || "", mode = String(parts[1] || "octet").toLowerCase(), opts = {};
   for (let i = 2; i + 1 < parts.length; i += 2) if (parts[i]) opts[parts[i].toLowerCase()] = parts[i + 1];
   const who = `${rinfo.address}:${rinfo.port}`;
+  if (!allowed(rinfo.address)) { if (tftp.sock) tftpError(tftp.sock, rinfo, 2, "Access violation"); tlog({ kind: "error", who, file, message: "refused: this address is not on the allow-list" }); return; }
   // A fresh socket on its own port for this transfer (the TFTP way), so many devices can transfer at once.
   const s = dgram.createSocket("udp4");
   s.on("error", (e) => { tlog({ kind: "error", who, file, message: e.message }); try { s.close(); } catch (x) {} });
@@ -269,11 +280,12 @@ function tftpStart(wc, o) {
   return new Promise((resolve) => {
     tftpStop(); tftp.wc = wc;
     const root = path.resolve(String(o.root || "")); if (!o.root || !fs.existsSync(root) || !fs.statSync(root).isDirectory()) return resolve({ ok: false, message: "Choose the TFTP folder first (the files to send, and where received files are kept)." });
-    tftp.root = root; tftp.allowWrite = o.allowWrite !== false; tftp.port = +o.port || 69;
+    const al = parseAllow(o.allow); if (al.bad.length) return resolve({ ok: false, message: `The allow-list has entries that aren't addresses or ranges: ${al.bad.join(", ")}` });
+    tftp.root = root; tftp.allowWrite = o.allowWrite !== false; tftp.port = +o.port || 69; tftp.allow = al.ranges;
     const s = dgram.createSocket({ type: "udp4", reuseAddr: false });
     s.on("message", (m, r) => { try { const op = m.readUInt16BE(0); if (op === 1 || op === 2) tftpRequest(m, r); } catch (e) {} });
     s.once("error", (e) => { tftp.sock = null; resolve({ ok: false, message: e.code === "EADDRINUSE" ? `Port ${tftp.port} is already used by another program (another TFTP server?). Close it, or choose another port.` : e.code === "EACCES" ? `This computer didn't allow port ${tftp.port}. Run the app as administrator, or choose a port above 1024.` : e.message }); });
-    s.bind(tftp.port, o.address && isIp(o.address) ? o.address : undefined, () => { tftp.sock = s; s.on("error", (e) => tlog({ kind: "error", message: e.message })); tlog({ kind: "server", message: `TFTP server started on port ${tftp.port}, folder ${root}` }); resolve({ ok: true, port: tftp.port, root, addresses: interfaces().map((i) => i.ip) }); });
+    s.bind(tftp.port, o.address && isIp(o.address) ? o.address : undefined, () => { tftp.sock = s; s.on("error", (e) => tlog({ kind: "error", message: e.message })); tlog({ kind: "server", message: `TFTP server started on port ${tftp.port}, folder ${root}${tftp.allow.length ? `, only for ${String(o.allow).trim()}` : ""}` }); resolve({ ok: true, port: tftp.port, root, addresses: interfaces().map((i) => i.ip) }); });
   });
 }
 function tftpStop() { if (tftp.sock) { try { tftp.sock.close(); } catch (e) {} tftp.sock = null; tlog({ kind: "server", message: "TFTP server stopped" }); } return { ok: true }; }
@@ -417,7 +429,7 @@ function register(isApp) {
   h("net:stop", (wc, id) => { const j = jobs.get(id); if (j) j.stop(); return { ok: true }; });
   h("net:tftpStart", (wc, o) => tftpStart(wc, o || {}));
   h("net:tftpStop", () => tftpStop());
-  h("net:tftpStatus", () => ({ ok: true, running: !!tftp.sock, port: tftp.port, root: tftp.root, allowWrite: tftp.allowWrite, files: tftpFiles(), addresses: interfaces().map((i) => i.ip) }));
+  h("net:tftpStatus", () => ({ ok: true, running: !!tftp.sock, port: tftp.port, root: tftp.root, allowWrite: tftp.allowWrite, limited: tftp.allow.length > 0, files: tftpFiles(), addresses: interfaces().map((i) => i.ip) }));
   h("net:tftpFiles", () => tftpFiles());
   h("net:pickFolder", async (wc) => { const w = BrowserWindow.fromWebContents(wc); const r = await dialog.showOpenDialog(w, { title: "Choose the TFTP folder", properties: ["openDirectory", "createDirectory"], defaultPath: tftp.root || app.getPath("documents") }); return r.canceled ? null : r.filePaths[0]; });
   h("net:syslogStart", (wc, o) => syslogStart(wc, o || {}));
