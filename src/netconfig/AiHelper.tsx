@@ -8,7 +8,7 @@ import { useState } from "react";
 import { S } from "../lib/live";
 import { aiReady, aiWhyNot } from "../lib/ai";
 import * as C from "./nc";
-import { DevicePick, factsOf } from "./DevicePick";
+import { DevicePick, factsOf, ALL_DEVICES } from "./DevicePick";
 import { Bot, Copy, Send, Check, Rocket, Layers, Plug, Network, ShieldCheck, Save, Zap, Stethoscope, RotateCcw, ChevronDown, ChevronRight, MessageSquare, CircleAlert } from "lucide-react";
 
 const P = { panel: "#252526", line: "#334155", text: "#E2E8F0", muted: "#94A3B8", inp: "#1e1e1e", card: "#1f2937", accent: "#22D3EE" };
@@ -95,37 +95,51 @@ export function AiHelper({ sendTo, setNote, preset = "", devices = [] }) {
   const [dev, setDev] = useState<any>(null), [own, setOwn] = useState(false), [ask, setAsk] = useState(0), [more, setMore] = useState(false);
   const [o, setO] = useState({ vendor: preset || "Cisco Catalyst 9300", task: "Initial setup and VLAN trunking", extra: "", new: true, hostname: "", mgmtVlan: "", mgmtIp: "", mgmtGw: "", vlans: "", ports: "" });
   const [out, setOut] = useState(""), [busy, setBusy] = useState(false), [offline, setOffline] = useState(false), [follow, setFollow] = useState(""), [chat, setChat] = useState<{ q: string; a: string }[]>([]);
-  const facts = dev && dev.name === o.vendor ? factsOf(dev) : "";
+  // The device Claude is told about: the one picked from the list, or a catalogue model or family whose name was typed
+  // in full (5 Dec 2026, "not accurate": a typed name such as "Cisco Catalyst 9300" sent Claude no facts at all).
+  const typed = String(o.vendor || "").trim().toLowerCase();
+  const known: any = dev && dev.name === o.vendor ? dev : typed ? ALL_DEVICES.find(d => d.name.toLowerCase() === typed) || ALL_DEVICES.find((d: any) => d.family && [d.family, String(d.family).split(" / ")[0]].some(f => `${d.vendor} ${f}`.toLowerCase() === typed)) || null : null;
+  const facts = known ? factsOf(known) : "";
   const given = FIELDS.filter(([k]) => String(o[k] || "").trim()).map(([k, l]) => `${l}: ${String(o[k]).trim()}`).join("; ");
   const fail = (e) => e && e.code === "not_granted" ? "AI wasn't allowed for this page." : e && e.code === "rate_limited" ? "Claude is busy. Try again in a minute." : (e && e.message) || "Claude couldn't answer.";
   // Talio's own commands for this job, laid out like Claude's answer, when Claude isn't there.
-  const local = () => { const cli = dev && dev.name === o.vendor ? dev.cli : null, tasks = OFFLINE[o.task];
-    if (!cli || !C.VENDORS[cli] || C.APP_VENDORS.includes(cli) || !tasks) return "";
+  const builder = () => { const cli = known ? known.cli : null, tasks = OFFLINE[o.task];
+    if (!cli || !C.VENDORS[cli] || C.APP_VENDORS.includes(cli) || !tasks) return null;
     const vl = parseVlans(o.vlans), opt = { hostname: o.hostname, mgmtVlan: o.mgmtVlan, mgmtIp: o.mgmtIp, mgmtGw: o.mgmtGw, vlans: vl.length ? vl : [{ id: 10, name: "Staff" }, { id: 20, name: "Guest" }], port: "", allowed: vl.map(v => v.id), user: "netadmin", dns: "8.8.8.8" };
     const steps = tasks.map(t => [C.TASKS[t], C.generate(cli, t, opt)]).filter(([, c]) => String(c || "").trim());
-    if (!steps.length) return "";
-    return [`## Before you start`, `- Connect the console cable and log in. ${dev.login || ""}`.trim(), `- These are ${C.VENDORS[cli]} commands from Talio's own builder. Change the example values (names, addresses, ports) to yours before you send them.`,
+    return steps.length ? { cli, steps } : null; };
+  const local = () => { const b = builder();
+    if (!b) return "";
+    const { cli, steps } = b;
+    return [`## Before you start`, `- Connect the console cable and log in. ${known.login || ""}`.trim(), `- These are ${C.VENDORS[cli]} commands from Talio's own builder. Change the example values (names, addresses, ports) to yours before you send them.`,
       ...steps.flatMap(([t, c], i) => [`## Step ${i + 1}: ${t}`, "```", String(c).trim(), "```"]), `## If something goes wrong`, `- If the device refuses a command, copy the error. Claude can explain it when AI is on.`].join("\n"); };
   const go = async () => {
     if (!aiReady()) { setNote(aiWhyNot()); const l = local(); setOffline(true); setChat([]); setOut(l); return; }
     setOffline(false); setBusy(true); setOut(""); setChat([]);
+    const b = builder(), ref = b ? `\nTalio's own command builder gives these ${C.VENDORS[b.cli]} commands for this job (example values where no detail was given). Use the same command syntax, keep every part of them the job needs, and correct anything that is wrong for this exact model:\n${b.steps.map(([t, c]) => `[${t}]\n${String(c).trim()}`).join("\n\n")}\n` : "";
     try { const r = await S.sample(`You are a senior network engineer for a hotel group in Laos, helping an IT person ${o.new ? "with no experience of network switches" : "who knows the basics"}. Device: ${o.vendor}. ${facts ? `${facts}. ` : ""}Task: ${o.task}. ${given ? `Details: ${given}. ` : ""}${o.extra ? `Requirements: ${o.extra}.` : ""}
-Where a detail is missing, use a clear example value and say it must be changed. ${o.new ? "Explain each step in one or two plain sentences (what it does and why), say which mode the commands are typed in, and avoid jargon or explain it." : "Keep explanations short."}
+${ref}
+Accuracy rules:
+- Use every detail given exactly as written (every VLAN number and name, every port, name and address). Never leave one out.
+- The steps must do the whole task from start to end. For example a trunk job must set the trunk ports and the VLANs they carry, not only create VLANs.
+- Only give commands that exist on this device's software. If the commands differ between this model's software versions or between CLI families, say which one your commands are for and how to check it (for example the "show version" command).
+- Never invent a command, option or menu. If you are not sure of one, say so plainly instead of guessing.
+- Where a detail is missing, use a clear example value and say it must be changed. ${o.new ? "Explain each step in one or two plain sentences (what it does and why), say which mode the commands are typed in, and avoid jargon or explain it." : "Keep explanations short."}
 Answer in Markdown with these sections, in this order:
 ## Before you start — the cable or address to connect to, how to log in, and the command to back up the current configuration.
 ## Step 1: <short title> — the explanation, then only that step's commands in their own code block. Add as many steps as the job needs.
 ## Check it worked — the commands to verify, in a code block, and what the output should show.
 ## If something goes wrong — the usual errors and how to undo the change.
 Use the vendor's current CLI syntax. If this device is set up in a web page or an app instead of commands, give click-by-click steps instead of code. Keep management on its own VLAN, and say what to check before applying it in production.`,
-      { modelTier: "default", cache: false, onText: ({ text }) => setOut(text) });
+      { modelTier: "complex", cache: false, onText: ({ text }) => setOut(text) });
       setOut(r.text); }
     catch (e) { setOut(fail(e)); }
     setBusy(false); };
   const followUp = async () => { const q = follow.trim(); if (!q) return; if (!aiReady()) return setNote(aiWhyNot());
     const at = chat.length; setChat(c => [...c, { q, a: "" }]); setFollow(""); setBusy(true);
     const before = [out, ...chat.map(x => `Question: ${x.q}\n${x.a}`)].join("\n\n").slice(-8000);
-    try { const r = await S.sample(`You are a senior network engineer helping an IT person ${o.new ? "with no experience of network switches" : ""} on ${o.vendor} (task: ${o.task}). Your earlier answer:\n${before}\n\nThey now say:\n${q}\n\nIf it is an error from the device, say in plain words what it means and give the corrected commands in a code block. Use the same Markdown layout (## headings, steps with their own code blocks). Keep it short.`,
-      { modelTier: "default", cache: false, onText: ({ text }) => setChat(c => c.map((x, i) => i === at ? { ...x, a: text } : x)) });
+    try { const r = await S.sample(`You are a senior network engineer helping an IT person ${o.new ? "with no experience of network switches" : ""} on ${o.vendor}${facts ? ` (${facts})` : ""} (task: ${o.task}${given ? `; details: ${given}` : ""}). Your earlier answer:\n${before}\n\nThey now say:\n${q}\n\nIf it is an error from the device, say in plain words what it means and give the corrected commands in a code block. Only give commands that exist on this device's software; never invent one, and say plainly if you are not sure. Use the same Markdown layout (## headings, steps with their own code blocks). Keep it short.`,
+      { modelTier: "complex", cache: false, onText: ({ text }) => setChat(c => c.map((x, i) => i === at ? { ...x, a: text } : x)) });
       setChat(c => c.map((x, i) => i === at ? { ...x, a: r.text } : x)); }
     catch (e) { setChat(c => c.map((x, i) => i === at ? { ...x, a: fail(e) } : x)); }
     setBusy(false); };
