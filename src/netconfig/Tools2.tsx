@@ -7,7 +7,6 @@ import { useMemo, useState } from "react";
 import { S } from "../lib/live";
 import * as C from "./nc";
 import { Copy, Radar, Download, KeyRound } from "lucide-react";
-import { hotelsOn } from "../lib/live";
 
 const P = { bg: "#1e1e1e", panel: "#252526", line: "#334155", term: "#090d16" };
 const inp = "nc2-in h-8 rounded px-2.5 text-xs w-full mono", btn = "nc2-btn inline-flex items-center gap-1.5 h-8 px-3 rounded text-xs font-medium";
@@ -20,6 +19,16 @@ export const SCAN = {
   junos: ["set cli screen-length 0", "show arp no-resolve", "show ethernet-switching table"], mikrotik: ["/ip arp print without-paging", "/interface bridge host print without-paging"],
   fortios: ["get system arp", "diagnose switch-controller switch-info mac-table"],
 };
+// The IP Scanner asks no "which switch is it" (owner, 5 Dec 2026: "why I need to select the switch, no need to chose"):
+// the make is read from the console's own prompt, and a "name#" prompt gets every read-only command those makes use.
+export function scanCmds(log) {
+  const last = String(log || "").replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").trimEnd().split(/\r?\n/).pop() || "";
+  if (/\[[^\]]*@[^\]]*\]\s*>$/.test(last)) return SCAN.mikrotik;
+  if (/^\S+@\S+[>#%]$/.test(last)) return SCAN.junos;
+  if (/^[<[][^>\]]+[>\]]$/.test(last)) return ["screen-length 0 temporary", "screen-length disable", "display arp", "display mac-address"];
+  if (/^\S+ [#$]$/.test(last)) return SCAN.fortios;
+  return ["terminal length 0", "terminal datadump", "no page", "show ip arp", "show arp", "show mac address-table", "show mac-address-table", "show mac-address"];
+}
 const HOST_CMDS = [["Windows (who this computer has talked to)", "arp -a"], ["Windows: wake the whole /24 first", "for /L %i in (1,1,254) do @ping -n 1 -w 100 192.168.1.%i >nul"], ["macOS / Linux", "arp -a"], ["nmap (ping sweep)", "nmap -sn 192.168.1.0/24"]];
 const normMac = (m) => { const h = String(m).toLowerCase().replace(/[^0-9a-f]/g, ""); return h.length === 12 ? h.match(/../g).join(":") : null; };
 const MAC_RE = /\b([0-9a-f]{2}([:-])[0-9a-f]{2}(?:\2[0-9a-f]{2}){4}|[0-9a-f]{4}\.[0-9a-f]{4}\.[0-9a-f]{4}|[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}|[0-9a-f]{6}-[0-9a-f]{6})\b/i;
@@ -47,10 +56,10 @@ const KIND = [[/cisco|aruba|hewlett|hpe|juniper|fortinet|mikrotik|routerboard|ub
 export const kindOf = (v) => (KIND.find(([r]: any) => r.test(v || "")) || [, ""])[1];
 
 function Scanner({ live, setNote, addScan, onScanNet = null }) {
-  const [pick, setPick] = useState({}), [hotel, setHotel] = useState(String(S.adminScope ?? 0));
+  const [pick, setPick] = useState({}), hotel = String(S.adminScope ?? 0);
   const picked = () => (rows || []).filter(r => pick[r.mac]);
   const add = async (asDevices) => { const list = picked(); if (!list.length) return setNote("Tick the devices to add first.");
-    const r = await addScan(list, hotel, asDevices), where = asDevices ? "Devices" : "the IP plan"; setNote(`${r.added} added to ${where}${r.filled ? `, ${r.filled} MAC address${r.filled === 1 ? "" : "es"} filled in` : ""}${r.skipped ? `, ${r.skipped} already there${asDevices ? "" : " or without an IP"}` : ""} (${(S.HOTELS || [])[+hotel] || "hotel"}).`); setPick({}); };
+    const r = await addScan(list, hotel, asDevices), where = asDevices ? "Devices" : "the IP plan"; setNote(`${r.added} added to ${where}${r.filled ? `, ${r.filled} MAC address${r.filled === 1 ? "" : "es"} filled in` : ""}${r.skipped ? `, ${r.skipped} already there${asDevices ? "" : " or without an IP"}` : ""}.`); setPick({}); };
   const [fam, setFam] = useState("ios"), [txt, setTxt] = useState(""), [rows, setRows] = useState(null), [busy, setBusy] = useState(""), [q, setQ] = useState("");
   const lookup = async (list) => { const out = []; for (const r of list) { let v = ""; try { v = (await C.macVendor(r.mac)).vendor || ""; } catch (e) { v = ""; } out.push({ ...r, vendor: v, kind: kindOf(v) }); } return out; };
   const fromText = async (t) => { const p = parseScan(t); setBusy(p.length ? "Looking up makers…" : ""); setRows(p.length ? await lookup(p) : []); setBusy(""); };
@@ -80,7 +89,6 @@ function Scanner({ live, setNote, addScan, onScanNet = null }) {
         <input aria-label="Filter devices" className={`${inp} !w-48`} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter: VLAN, maker, port…" />
         {rows.length > 0 && <><button type="button" className={btn} onClick={() => { navigator.clipboard && navigator.clipboard.writeText(csv()); setNote("The list is copied."); }}><Copy className="w-3.5 h-3.5" />Copy</button><button type="button" id="ncfScanCsv" className={btn} onClick={save}><Download className="w-3.5 h-3.5" />CSV</button></>}</div>
       {rows.length > 0 && addScan && <div className="flex flex-wrap items-center gap-2" id="ncfScanAdd"><span className="text-slate-400">{picked().length} ticked · add to</span>
-        <select aria-label="Hotel for the devices" className={`${inp} !w-48`} value={hotel} onChange={(e) => setHotel(e.target.value)}>{hotelsOn().map((x, i) => <option key={i} value={i}>{x}</option>)}</select>
         <button type="button" id="ncfScanToIp" className={btn} onClick={() => add(false)}>IP plan</button><button type="button" id="ncfScanToDev" className={btn} onClick={() => add(true)}>Devices</button></div>}
       {!rows.length ? <p className="text-slate-400">No MAC addresses were found in that output. Run it in privileged mode (enable), and make sure paging is off.</p>
         : <div className="max-h-72 overflow-auto rounded border border-slate-700"><table className="w-full text-[11px]" id="ncfScanTable"><thead className="sticky top-0" style={{ background: P.panel }}><tr><th className="px-2 py-1"><input type="checkbox" aria-label="Tick every device shown" checked={shown.length > 0 && shown.every(r => pick[r.mac])} onChange={(e) => setPick(e.target.checked ? Object.fromEntries(shown.map(r => [r.mac, true])) : {})} /></th>{["IP", "MAC", "Maker", "Type", "VLAN", "Port"].map(h => <th key={h} className="text-left px-2 py-1 font-semibold text-slate-300">{h}</th>)}</tr></thead>

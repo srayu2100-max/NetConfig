@@ -32,9 +32,10 @@ if (/Connect a console cable session first/.test(await p.locator("#netConfig").i
 await p.click('[data-rib="session"]'); await W(); await p.click('#ncfEdit [data-proto="serial"]'); await p.fill('#ncfEdit [aria-label="Session Name / Label *"]', "Core"); await p.click("#ncfSave"); await W(700);
 await p.click('[data-term="Core"] [data-connect]'); await W(500);
 await p.locator('[role="tab"]', { hasText: "IP Scanner" }).first().click().catch(async () => { await p.click('[data-rib="tools"]'); await W(300); await p.click('#ncfToolbox [data-tool="ipscan"]'); }); await W(400);
-await p.selectOption("#ncfIpScanRange", "10.10.0.0/24"); await p.click("#ncfIpScanGo"); await W(11500);
+await p.selectOption("#ncfIpScanRange", "10.10.0.0/24"); await p.click("#ncfIpScanGo"); await W(13500);
 const sent = (await p.evaluate(() => window.__sent)).join("|");
 if (/terminal length 0/.test(sent) && /show ip arp/.test(sent) && /show mac address-table/.test(sent)) ok("A: Scan from switch sends the read-only show commands over the console"); else bad("sent " + sent);
+if (!(await p.locator("#ncfIpScanFam").count())) ok("A: there is no switch to choose; the scan works without it"); else bad("the switch choice is still shown");
 const row = (ip) => p.locator(`#ncfIpScanTable tr[data-ip="${ip}"]`).innerText().catch(() => "");
 const sum = () => p.locator("#ncfIpScanSum").innerText().catch(() => "");
 if (/^2 found · 1 new · 1 in the plan did not answer$/.test((await sum()).trim())) ok("A: summary for 10.10.0.0/24 reads '2 found · 1 new · 1 in the plan did not answer'"); else bad("summary " + await sum());

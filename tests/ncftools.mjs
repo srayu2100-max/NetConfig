@@ -21,7 +21,7 @@ await p.evaluate(() => window.__enterSystem("secureoffice")); await W();
 await p.click('#secureOffice [data-open="NetConfig"]'); await W(600);
 await p.click('[data-rib="session"]'); await W(); await p.click('#ncfEdit [data-proto="serial"]'); await p.fill('#ncfEdit [aria-label="Session Name / Label *"]', "Core"); await p.click("#ncfSave"); await W(700);
 await p.click('[data-term="Core"] [data-connect]'); await W(400);
-await p.click('[data-rib="tools"]'); await W(300); await p.click('[data-tool="scanner"]'); await W(200);
+await p.click('[data-rib="tools"]'); await W(300); await p.click('#ncfToolbox [data-tool="find"]'); await W(200); await p.click("#ncfFindWhole"); await W(200);
 await p.click("#ncfScanGo"); await W(11000);
 const sent = (await p.evaluate(() => window.__sent)).join("|");
 const tbl = await p.locator("#ncfScanTable").innerText().catch(() => "");
@@ -41,8 +41,16 @@ if (devs.some(d => /^10\.10\.0\.25\|00:11:22:33:44:55\|Port Gi1\/0\/5, VLAN 10$/
 // paste
 await p.locator("#ncfScanner details summary").click(); await p.fill("#ncfScanPaste", "  Interface: 192.168.1.10 --- 0x6\n  192.168.1.40          3c-22-fb-00-11-22     dynamic\n  192.168.1.41          00-1b-21-00-00-09     dynamic"); await p.click("#ncfScanRead"); await W(1500);
 if (/2 devices found/.test(await p.locator("#ncfScanCount").innerText())) ok("pasted arp -a output from a Windows computer is read too"); else bad("paste " + await p.locator("#ncfScanCount").innerText());
+// Find a device (owner, 6 Dec 2026, tools redesign): an IP or a MAC → the maker, the switch port and VLAN, and the records.
+await p.fill("#ncfFindQ", "10.10.0.25"); await p.click("#ncfFindSwitch"); await W(11000);
+{ const fp = await p.locator("#ncfFindPort").innerText().catch(() => "");
+  if (/Port Gi1\/0\/5 · VLAN 10 · MAC 00:11:22:33:44:55/.test(fp)) ok("Find a device: 10.10.0.25 is on port Gi1/0/5, VLAN 10 (ARP gives the MAC, the MAC table the port)"); else bad("find port " + fp);
+  if (/CIMSYS/.test(await p.locator("#ncfFindMaker").innerText().catch(() => ""))) ok("…with the maker of that MAC"); else bad("find maker");
+  if (/IP plan: .*10\.10\.0\.25/.test(await p.locator("#ncfFindRec").innerText().catch(() => ""))) ok("…and it is in the IP plan"); else bad("find rec " + await p.locator("#ncfFindRec").innerText().catch(() => "")); }
+await p.fill("#ncfFindQ", "00-1B-21-00-00-01"); await p.click("#ncfFindGo"); await W(800);
+if (/Intel/.test(await p.locator("#ncfFindMaker").innerText().catch(() => "")) && /001b\.2100\.0001/.test(await p.locator("#ncfFindFmt").innerText().catch(() => ""))) ok("a MAC in any format gives its maker and its formats (Cisco 001b.2100.0001)"); else bad("find mac");
 // more tools
-await p.click('[data-tool="more"]'); await W(200);
+await p.click('[data-rib="tools"]'); await W(300); await p.click('#ncfToolbox [data-tool="poe"]'); await W(200);
 await p.fill('[aria-label="How many: Wi-Fi 7 access point"]', "6"); await p.fill('[aria-label="How many: IP phone"]', "20"); await W(100);
 if (/400\.0 W of 370 W \(108%\): over budget/.test(await p.locator("#ncfPoeOut").innerText())) ok("PoE budget: 6 Wi-Fi 7 APs and 20 phones is 400 W, over a 370 W switch"); else bad("poe " + await p.locator("#ncfPoeOut").innerText());
 if (/About 3\.0 minutes/.test(await p.locator("#ncfXfer").innerText())) ok("transfer time: 2 GB at 100 Mbit/s is about 3 minutes"); else bad("xfer " + await p.locator("#ncfXfer").innerText());

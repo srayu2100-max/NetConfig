@@ -50,46 +50,54 @@ export function RealTool({ kind, host, setHost }) {
       {lines.length ? lines.join("\n") : job ? "Starting…" : `Runs from this computer. ${kind === "ping" ? "Sends 4 pings." : kind === "traceroute" ? "Shows every router on the way (up to 30)." : "Checks which TCP ports answer."}`}</pre></div>;
 }
 
-// ---------- LAN scan, like LanScan: every device on this computer's network ----------
+// ---------- LAN scan, like LanScan: every device on this computer's networks ----------
+// No network to choose (owner, 5 Dec 2026: "no need to chose, just scanning every network WIFI, LAN"): Start scan goes
+// through each network this computer is on (Wi-Fi and LAN), one after the other.
 // onRows(rows, from): the rows for the IP Scanner's table (compared with the IP plan, added to it, saved as CSV).
 export function LanScan({ onRows, setNote }) {
-  const N = desktopNet(), [nets, setNets] = useState([]), [from, setFrom] = useState(""), [to, setTo] = useState(""), [withPorts, setWithPorts] = useState(false);
-  const [job, setJob] = useState(null), [prog, setProg] = useState(null), rowsR = useRef(new Map());
-  useEffect(() => { N.interfaces().then((l) => { setNets(l || []); if (l && l[0]) { setFrom(l[0].from); setTo(l[0].to); } }).catch(() => {}); }, []);
+  const N = desktopNet(), [nets, setNets] = useState([]), [withPorts, setWithPorts] = useState(false);
+  const [job, setJob] = useState(null), [running, setRunning] = useState(false), [prog, setProg] = useState(null), rowsR = useRef(new Map()), stopR = useRef(false);
+  useEffect(() => { N.interfaces().then((l) => { const seen = new Set(); setNets((l || []).filter(n => n && n.from && n.to && !seen.has(n.cidr) && seen.add(n.cidr))); }).catch(() => {}); }, []);
   useEffect(() => () => { if (job) N.stop(job); }, [job]);
-  const push = () => onRows([...rowsR.current.values()].sort((a, b) => ipNum(a.ip) - ipNum(b.ip)), `this computer's scan (${from} to ${to})`);
-  const start = async () => { if (job) return; rowsR.current = new Map(); setProg({ done: 0, total: 0, phase: "ping" }); push();
-    const r = await N.scan({ from, to, ports: withPorts || undefined }, {
+  const names = nets.map(n => `${n.cidr} (${n.name})`).join(", ");
+  const push = () => onRows([...rowsR.current.values()].sort((a, b) => ipNum(a.ip) - ipNum(b.ip)), `this computer's scan (${names})`);
+  const one = async (n, i): Promise<any> => { let done; const fin = new Promise(r => { done = r; });
+    const r = await N.scan({ from: n.from, to: n.to, ports: withPorts || undefined }, {
       host: async (h) => { const old = rowsR.current.get(h.ip) || { ip: h.ip, mac: "", vendor: "", kind: "", vlan: "", port: "", seen: 1 };
         const row = { ...old, ...h, host: h.mdns || h.netbios || (h.dns || "").replace(/\.$/, "") || old.host || "" };
         if (h.mac && h.mac !== old.mac) { try { row.vendor = (await C.macVendor(h.mac)).vendor || ""; } catch (e) { row.vendor = ""; } row.kind = kindOf(row.vendor); }
         rowsR.current.set(h.ip, row); push(); },
-      progress: (p) => setProg(p), end: (e) => { setJob(null); setProg(p => p ? { ...p, end: true } : p); setNote(e && e.stopped ? "Scan stopped." : `Scan finished: ${rowsR.current.size} device${rowsR.current.size === 1 ? "" : "s"} found.`); } });
-    if (!r.ok) { setProg(null); return setNote(r.message || "The scan couldn't start."); } setJob(r.id); };
+      progress: (p) => setProg({ ...p, net: i }), end: (e) => done(e || {}) });
+    if (!r.ok) return { fail: r.message || "The scan couldn't start." }; setJob(r.id); const e = await fin; setJob(null); return e; };
+  const start = async () => { if (running || !nets.length) return; setRunning(true); stopR.current = false; rowsR.current = new Map(); setProg({ done: 0, total: 0, phase: "ping", net: 0 }); push();
+    const fails = [];
+    for (let i = 0; i < nets.length && !stopR.current; i++) { const e = await one(nets[i], i); if (e.fail) fails.push(`${nets[i].cidr}: ${e.fail}`); if (e.stopped) stopR.current = true; }
+    setRunning(false); setProg(p => p ? { ...p, end: true } : p); const n = rowsR.current.size;
+    setNote(stopR.current ? "Scan stopped." : fails.length === nets.length ? fails.join(" ") : `Scan finished: ${n} device${n === 1 ? "" : "s"} found on ${nets.length} network${nets.length === 1 ? "" : "s"}.${fails.length ? ` Not scanned: ${fails.join(" ")}` : ""}`); };
+  const stop = () => { stopR.current = true; if (job) N.stop(job); };
+  const step = prog && nets.length > 1 ? `Network ${prog.net + 1} of ${nets.length} (${(nets[prog.net] || {}).cidr}) · ` : "";
   return <div className="rounded border border-emerald-800 p-3 space-y-2" style={{ background: P.bg }} id="ncfLanScan">
-    <div className="flex flex-wrap items-end gap-2">
-      <label className="block space-y-1"><span className="text-slate-400 block">This computer's network</span><select id="ncfLanNet" className={`${inp} w-64`} onChange={(e) => { const n = nets[+e.target.value]; if (n) { setFrom(n.from); setTo(n.to); } }}>{nets.map((n, i) => <option key={i} value={i}>{n.cidr}  ({n.name}, this computer {n.ip})</option>)}{!nets.length && <option>No network found</option>}</select></label>
-      <label className="block space-y-1"><span className="text-slate-400 block">Scan from</span><input id="ncfLanFrom" className={`${inp} w-36`} value={from} onChange={(e) => setFrom(e.target.value.trim())} /></label>
-      <label className="block space-y-1"><span className="text-slate-400 block">to</span><input id="ncfLanTo" className={`${inp} w-36`} value={to} onChange={(e) => setTo(e.target.value.trim())} /></label>
+    <div className="flex flex-wrap items-center gap-2">
+      <span className="text-slate-300 flex-1 min-w-[240px]" id="ncfLanNets"><span className="text-slate-400">This computer's networks: </span>{nets.length ? nets.map((n, i) => <span key={i} className="mono">{i ? ", " : ""}{n.cidr} <span className="text-slate-400">({n.name}, this computer {n.ip})</span></span>) : "No network found"}</span>
       <label className="flex items-center gap-1.5 h-8 text-slate-300"><input type="checkbox" id="ncfLanPorts" checked={withPorts} onChange={(e) => setWithPorts(e.target.checked)} />Also scan the 30 most used ports</label>
-      {!job ? <button type="button" id="ncfLanGo" onClick={start} disabled={!from || !to} className="h-8 px-4 rounded text-white font-medium bg-emerald-600 hover:bg-emerald-500 inline-flex items-center gap-1.5 disabled:opacity-50"><Play className="w-4 h-4" />Start scan</button>
-        : <button type="button" id="ncfLanStop" onClick={() => N.stop(job)} className="h-8 px-4 rounded text-white font-medium bg-red-600 hover:bg-red-500 inline-flex items-center gap-1.5"><Square className="w-4 h-4" />Stop</button>}</div>
-    {prog && prog.total > 0 && <Bar done={prog.done} total={prog.total} label={prog.end ? "Scan finished" : prog.phase === "ping" ? "1 of 2 · Pinging every address…" : "2 of 2 · Reading names, MAC addresses and ports…"} />}
-    <p className="text-slate-500">Runs from this computer: it pings every address, reads this computer's ARP table for the MAC addresses, and asks DNS, Bonjour (mDNS) and Windows (NetBIOS) for each device's name.</p></div>;
+      {!running ? <button type="button" id="ncfLanGo" onClick={start} disabled={!nets.length} className="h-8 px-4 rounded text-white font-medium bg-emerald-600 hover:bg-emerald-500 inline-flex items-center gap-1.5 disabled:opacity-50"><Play className="w-4 h-4" />Start scan</button>
+        : <button type="button" id="ncfLanStop" onClick={stop} className="h-8 px-4 rounded text-white font-medium bg-red-600 hover:bg-red-500 inline-flex items-center gap-1.5"><Square className="w-4 h-4" />Stop</button>}</div>
+    {prog && prog.total > 0 && <Bar done={prog.done} total={prog.total} label={prog.end ? "Scan finished" : step + (prog.phase === "ping" ? "1 of 2 · Pinging every address…" : "2 of 2 · Reading names, MAC addresses and ports…")} />}
+    <p className="text-slate-500">Runs from this computer on every network it is on (Wi-Fi and LAN): it pings every address, reads this computer's ARP table for the MAC addresses, and asks DNS, Bonjour (mDNS) and Windows (NetBIOS) for each device's name.</p></div>;
 }
 
 // ---------- TFTP server, like Tftpd64 ----------
-const TFTP_DIR = "talio.netconfig.tftpdir";
+const TFTP_DIR = "talio.netconfig.tftpdir", TFTP_ALLOW = "talio.netconfig.tftpallow";
 export function TftpServer({ cfg, saveCfg, setNote }) {
   const N = desktopNet(), [st, setSt] = useState(null), [root, setRoot] = useState(() => { try { return localStorage.getItem(TFTP_DIR) || ""; } catch (e) { return ""; } });
-  const [port, setPort] = useState("69"), [allowWrite, setAllowWrite] = useState(true), [log, setLog] = useState([]), [busy, setBusy] = useState(false), [live, setLive] = useState({});
+  const [port, setPort] = useState("69"), [allowWrite, setAllowWrite] = useState(true), [allow, setAllow] = useState(() => { try { return localStorage.getItem(TFTP_ALLOW) || ""; } catch (e) { return ""; } }), [log, setLog] = useState([]), [busy, setBusy] = useState(false), [live, setLive] = useState({});
   const refresh = () => N.tftp.status().then(setSt).catch(() => {});
   useEffect(() => { refresh(); return N.tftp.onEvent((ev) => {
     if (ev.kind === "progress") { setLive(x => ({ ...x, [`${ev.who}|${ev.file}`]: ev })); return; }
     if (ev.kind === "done" || ev.kind === "error") setLive(x => { const y = { ...x }; delete y[`${ev.who}|${ev.file}`]; return y; });
     setLog(x => [...x.slice(-500), ev]); if (ev.kind === "done") refresh(); }); }, []);
   const pick = async () => { const d = await N.tftp.pickFolder(); if (d) { setRoot(d); try { localStorage.setItem(TFTP_DIR, d); } catch (e) {} } };
-  const start = async () => { setBusy(true); const r = await N.tftp.start({ root, port: +port || 69, allowWrite }); setBusy(false);
+  const start = async () => { setBusy(true); try { localStorage.setItem(TFTP_ALLOW, allow); } catch (e) {} const r = await N.tftp.start({ root, port: +port || 69, allowWrite, allow: allow.trim() }); setBusy(false);
     if (!r.ok) { setNote(r.message); return; } refresh();
     // The upgrade commands use this computer's address, unless one was typed.
     if (!cfg.tftp && r.addresses && r.addresses[0]) saveCfg({ ...cfg, tftp: r.addresses[0], root: r.root });
@@ -98,12 +106,14 @@ export function TftpServer({ cfg, saveCfg, setNote }) {
   const on = st && st.running;
   return <div className="rounded p-4 space-y-3 border border-emerald-700" style={{ background: P.bg }} id="ncfTftpReal">
     <div className="flex items-center justify-between"><span className="font-bold text-slate-200 flex items-center gap-1.5"><Server className="w-4 h-4" />TFTP server on this computer</span>
-      <span id="ncfTftpState" className={`px-2 py-0.5 rounded text-[10px] ${on ? "bg-emerald-900 text-emerald-300" : "bg-slate-700 text-slate-300"}`}>{on ? `RUNNING · port ${st.port}` : "STOPPED"}</span></div>
+      <span id="ncfTftpState" className={`px-2 py-0.5 rounded text-[10px] ${on ? "bg-emerald-900 text-emerald-300" : "bg-slate-700 text-slate-300"}`}>{on ? `RUNNING · port ${st.port}${st.limited ? " · allow-list on" : ""}` : "STOPPED"}</span></div>
     <div className="flex flex-wrap items-end gap-2 text-[11px]">
       <label className="block space-y-1 flex-1 min-w-[220px]"><span className="text-slate-400 block">Folder (files to send; received files are kept here)</span>
         <span className="flex gap-1.5"><input id="ncfTftpDir" className={`${inp} flex-1`} value={root} readOnly placeholder="Choose a folder" /><button type="button" id="ncfTftpPick" onClick={pick} disabled={on} className={btn}><FolderOpen className="w-3.5 h-3.5" />Browse</button></span></label>
       <label className="block space-y-1"><span className="text-slate-400 block">Port</span><input id="ncfTftpPort" className={`${inp} w-20`} value={port} disabled={on} onChange={(e) => setPort(e.target.value.replace(/\D/g, ""))} /></label>
       <label className="flex items-center gap-1.5 h-8 text-slate-300"><input type="checkbox" checked={allowWrite} disabled={on} onChange={(e) => setAllowWrite(e.target.checked)} />Receive files (config backups)</label>
+      <label className="block space-y-1 w-full"><span className="text-slate-400 block">Only these devices may use it (optional): addresses, ranges like 10.0.0.0/24 or 10.0.0.10-10.0.0.50. Empty: every device.</span>
+        <input id="ncfTftpAllow" aria-label="TFTP allow-list" className={`${inp} w-full mono`} value={allow} disabled={on} placeholder="e.g. 10.10.3.0/24, 192.168.1.1" onChange={(e) => setAllow(e.target.value)} /></label>
       {!on ? <button type="button" id="ncfTftpStart" onClick={start} disabled={!root || busy} className="h-8 px-4 rounded text-white font-medium bg-emerald-600 hover:bg-emerald-500 inline-flex items-center gap-1.5 disabled:opacity-50"><Play className="w-3.5 h-3.5" />Start</button>
         : <button type="button" id="ncfTftpStop" onClick={stop} className="h-8 px-4 rounded text-white font-medium bg-red-600 hover:bg-red-500 inline-flex items-center gap-1.5"><Square className="w-3.5 h-3.5" />Stop</button>}</div>
     {on && <p className="text-[11px] text-slate-300">Devices use <b className="mono text-emerald-300">{(st.addresses || []).join(" or ")}</b> as the TFTP server{st.port !== 69 ? <>, port <b className="mono">{st.port}</b></> : ""}. The first time, Windows or the Mac may ask to allow the app on the network: allow it.</p>}
@@ -208,8 +218,9 @@ export function SntpServer({ setNote }) {
 }
 
 // Tftpd64's tabs in one place: TFTP server, Syslog, DHCP, DNS and SNTP.
-export function Tftpd({ cfg, saveCfg, setNote }) {
-  const [tab, setTab] = useState("tftp");
+export function Tftpd({ cfg, saveCfg, setNote, start = "tftp" }) {
+  const [tab, setTab] = useState(start);
+  useEffect(() => { setTab(start); }, [start]);
   const tabs = [["tftp", "TFTP server"], ["syslog", "Syslog server"], ["dhcp", "DHCP server"], ["dns", "DNS server"], ["sntp", "SNTP server"]];
   return <div className="space-y-3" id="ncfTftpd">
     <div className="flex gap-1 text-xs border-b border-slate-700" role="tablist">{tabs.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} data-svc={k} onClick={() => setTab(k)} className="px-3 py-1.5 rounded-t" style={tab === k ? { background: P.bg, border: `1px solid ${P.line}`, borderBottom: "none", color: "#60A5FA" } : { color: "#94A3B8" }}>{l}</button>)}</div>

@@ -3,9 +3,9 @@
 // pasted result of one command run on the owner's computer (arp -a or nmap). The result is checked against the IP
 // plan: NEW = answered but not in the plan; NO ANSWER = in the plan but not seen in this scan.
 import { useMemo, useState } from "react";
-import { S, hotelsOn } from "../lib/live";
+import { S } from "../lib/live";
 import * as C from "./nc";
-import { parseScan, SCAN, kindOf } from "./Tools2";
+import { parseScan, scanCmds, kindOf } from "./Tools2";
 import { Radar, Download, ClipboardPaste, Plus, Copy } from "lucide-react";
 import { desktopNet, LanScan } from "./DesktopNet";
 
@@ -31,7 +31,7 @@ export function readScan(text) {
 }
 
 export function IpScanner({ live, setNote, addScan, prefixes, ips }) {
-  const [hotel, setHotel] = useState(String(S.adminScope ?? 0)), [range, setRange] = useState(""), [fam, setFam] = useState("ios");
+  const hotel = String(S.adminScope ?? 0), [range, setRange] = useState("");
   const [paste, setPaste] = useState(false), [txt, setTxt] = useState(""), [found, setFound] = useState(null), [busy, setBusy] = useState(""), [from, setFrom] = useState("");
   const PF = useMemo(() => (prefixes || []).filter(p => String(p.hotel) === hotel && p.cidr).sort((a, b) => ipNum(a.cidr.split("/")[0]) - ipNum(b.cidr.split("/")[0])), [prefixes, hotel]);
   const plan = useMemo(() => (ips || []).filter(i => String(i.hotel) === hotel && i.ip), [ips, hotel]);
@@ -40,7 +40,7 @@ export function IpScanner({ live, setNote, addScan, prefixes, ips }) {
     for (const r of list) { let v = ""; if (r.mac) { try { v = (await C.macVendor(r.mac)).vendor || ""; } catch (e) { v = ""; } } out.push({ ...r, vendor: v, kind: kindOf(v) }); }
     setFound(out); setFrom(how); setBusy(""); };
   const fromSwitch = async () => { const c = (live()[0] || [])[1]; if (!c) return setNote("Connect a console cable session first, or use Paste a scan.");
-    const start = (c.log ? c.log() : "").length; for (const cmd of SCAN[fam]) { c.write(cmd); await new Promise(r => setTimeout(r, 700)); }
+    const before = c.log ? c.log() : "", start = before.length; for (const cmd of scanCmds(before)) { c.write(cmd); await new Promise(r => setTimeout(r, 700)); }
     for (let s = 6; s > 0; s--) { setBusy(`Reading the switch's tables… ${s}`); await new Promise(r => setTimeout(r, 1000)); }
     const got = c.log ? c.log().slice(start) : ""; setBusy(""); if (!got.trim()) return setNote("Nothing came back from the switch. Check you are logged in (privileged mode), then scan again.");
     await read(got, `the switch (${c.name || "console"})`); };
@@ -53,7 +53,7 @@ export function IpScanner({ live, setNote, addScan, prefixes, ips }) {
   const real = (found || []).some(r => "ping" in r || "host" in r);
   const fresh = (rows || []).filter(r => r.flag === "NEW"), quiet = (rows || []).filter(r => r.flag === "NO ANSWER"), up = (rows || []).filter(r => r.flag !== "NO ANSWER");
   const add = async () => { if (!fresh.length) return setNote("Nothing new to add: every device that answered is already in the IP plan.");
-    const r = await addScan(fresh, hotel, false); setNote(`${r.added} added to the IP plan (${(S.HOTELS || [])[+hotel] || "hotel"}).`); };
+    const r = await addScan(fresh, hotel, false); setNote(`${r.added} added to the IP plan.`); };
   const csv = () => [real ? "IP,MAC,Hostname,Ping ms,Maker,Open ports,Name,In IP plan,Note" : "IP,MAC,Maker,Name,In IP plan,Note", ...(rows || []).map(r => (real ? [r.ip, r.mac, r.host, r.ms, r.vendor, (r.ports || []).map(p => p.port).join(" "), r.name, r.inPlan ? "Yes" : "No", r.flag] : [r.ip, r.mac, r.vendor, r.name, r.inPlan ? "Yes" : "No", r.flag]).map(x => `"${String(x || "").replace(/"/g, '""')}"`).join(","))].join("\r\n");
   const save = async () => { const data = new Blob([csv()], { type: "text/csv" }), filename = `IP scan ${cidr ? cidr.replace("/", "-") + " " : ""}${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.csv`;
     try { if (S.downloads) await S.downloads.save({ filename, data }); else { const a = document.createElement("a"); a.href = URL.createObjectURL(data); a.download = filename; a.click(); } setNote(`${filename} is in your downloads.`); } catch (e) {} };
@@ -63,12 +63,10 @@ export function IpScanner({ live, setNote, addScan, prefixes, ips }) {
       <button type="button" id="ncfIpScanGo" disabled={!!busy} onClick={fromSwitch} className="h-8 px-4 rounded text-white font-medium bg-emerald-600 hover:bg-emerald-500 inline-flex items-center gap-1.5 disabled:opacity-60"><Radar className="w-4 h-4" />Scan from switch</button>
       <button type="button" id="ncfIpScanPaste" aria-expanded={paste} onClick={() => setPaste(x => !x)} className={btn}><ClipboardPaste className="w-4 h-4" />Paste a scan</button></div>
     <div className="flex flex-wrap items-end gap-2">
-      <label className="block space-y-1"><span className="text-slate-400 block">Hotel</span><select id="ncfIpScanHotel" className={`${inp} w-48`} value={hotel} onChange={(e) => { setHotel(e.target.value); setRange(""); }}>{hotelsOn().map((x, i) => <option key={i} value={i}>{x}</option>)}</select></label>
-      <label className="block space-y-1"><span className="text-slate-400 block">Range (from the IP plan)</span><select id="ncfIpScanRange" className={`${inp} w-64`} value={cidr} onChange={(e) => setRange(e.target.value)}><option value="">Everything found</option>{PF.map(p => <option key={p.id || p.cidr} value={p.cidr}>{p.cidr}{p.name ? `  ${p.name}` : ""}</option>)}</select></label>
-      <label className="block space-y-1"><span className="text-slate-400 block">The connected switch is</span><select id="ncfIpScanFam" className={`${inp} w-72`} value={fam} onChange={(e) => setFam(e.target.value)}>{Object.keys(SCAN).map(k => <option key={k} value={k}>{C.VENDORS[k]}</option>)}</select></label></div>
-    {!PF.length && <p className="text-slate-500">This hotel has no subnets in the IP plan yet, so the scan shows everything found.</p>}
+      <label className="block space-y-1"><span className="text-slate-400 block">Range (from the IP plan)</span><select id="ncfIpScanRange" className={`${inp} w-64`} value={cidr} onChange={(e) => setRange(e.target.value)}><option value="">Everything found</option>{PF.map(p => <option key={p.id || p.cidr} value={p.cidr}>{p.cidr}{p.name ? `  ${p.name}` : ""}</option>)}</select></label></div>
+    {!PF.length && <p className="text-slate-500">The IP plan has no subnets yet, so the scan shows everything found.</p>}
     {desktopNet() && <LanScan setNote={setNote} onRows={(list, how) => { setFound(list); setFrom(how); }} />}
-    <p className="text-slate-500">{desktopNet() ? "" : "A web page cannot ping the network itself. "}Scan from switch reads the switch's own tables over the console cable (sends: <span className="mono">{SCAN[fam].join(" · ")}</span>). Paste a scan reads the result of a command you run on your computer.</p>
+    <p className="text-slate-500">{desktopNet() ? "" : "A web page cannot ping the network itself. "}Scan from switch reads the switch's own tables over the console cable, with read-only show commands for its make (found from its prompt, so there is nothing to choose). Paste a scan reads the result of a command you run on your computer.</p>
     {paste && <div className="rounded border border-slate-700 p-2 space-y-2" style={{ background: P.bg }} id="ncfIpScanBox">
       <div className="flex flex-wrap items-center gap-2"><span className="text-slate-400">1. Run one of these on your computer:</span>{cmds.map(([l, c]) => <button key={l} type="button" title={`${l}: copy`} className="px-2 h-6 rounded bg-slate-700 mono text-[11px] inline-flex items-center gap-1" onClick={() => { navigator.clipboard && navigator.clipboard.writeText(c); setNote(`Copied: ${c}`); }}><Copy className="w-3 h-3" />{c}</button>)}</div>
       <label className="block space-y-1"><span className="text-slate-400">2. Paste what it printed here:</span><textarea id="ncfIpScanText" className="nc2-in w-full h-28 rounded p-2 mono text-[11px]" value={txt} onChange={(e) => setTxt(e.target.value)} placeholder="Paste arp -a or nmap output here. Switch output (show ip arp, display arp) works too." /></label>

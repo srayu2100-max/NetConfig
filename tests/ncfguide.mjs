@@ -12,7 +12,7 @@ await p.goto("file://" + path.join(ROOT, "bundle.html")); await p.waitForTimeout
 const W = (ms = 300) => p.waitForTimeout(ms);
 await p.evaluate(() => window.__enterSystem("secureoffice")); await W();
 await p.click('#secureOffice [data-open="NetConfig"]'); await W(600);
-await p.click('[data-rib="guide"]'); await W(400);
+await p.click('[data-rib="more"]'); await W(200); await p.click('#ncfMore [data-rib="guide"]'); await W(400);
 const vendors = await p.locator("#ncfGuideVendor option").allInnerTexts();
 if (vendors.some(v => /^Cisco \(\d+\)/.test(v)) && vendors.some(v => /^HPE \(\d+\)/.test(v)) && ["Fortinet", "MikroTik", "Ubiquiti", "TP-Link", "Huawei", "Juniper"].every(n => vendors.some(v => v.startsWith(n)))) ok("the vendor list has Cisco, HPE and the other popular vendors: " + vendors.slice(1).map(v => v.split(" (")[0]).join(", ")); else bad("vendors " + vendors);
 const cisco = await p.locator('#ncfModelList [data-model]').evaluateAll(xs => xs.map(x => x.dataset.model));

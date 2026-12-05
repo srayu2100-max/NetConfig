@@ -9,7 +9,6 @@ import * as C from "./nc";
 import { MODELS, VENDOR_NAMES, GLOSSARY } from "./models";
 import { serialAllowed } from "./console";
 import { Copy, Send, Search, Cpu, Bot, Usb, BookOpen, Check, Download } from "lucide-react";
-import { hotelsOn } from "../lib/live";
 
 const P = { bg: "#1e1e1e", panel: "#252526", line: "#334155", text: "#E2E8F0", muted: "#94A3B8", inp: "#1e1e1e", term: "#090d16" };
 const btn = "nc2-btn inline-flex items-center gap-1.5 h-8 px-3 rounded text-xs font-medium", inp = "nc2-in h-8 rounded px-2.5 text-xs w-full mono";
@@ -86,7 +85,6 @@ export function Guide({ start = null, vendor: _v, vlans, prefixes, sendTo, setNo
         : <>
         <div className="rounded-lg p-3 grid sm:grid-cols-2 lg:grid-cols-4 gap-2" style={{ background: P.panel, border: `1px solid ${P.line}` }} id="ncfGuideForm">
           <p className="sm:col-span-2 lg:col-span-4 font-semibold">Your answers (the commands below change as you type)</p>
-          <label className="block space-y-1"><span>Hotel (its VLANs)</span><select aria-label="Hotel" className={inp} value={o.hotel} onChange={(e) => setO({ ...o, hotel: e.target.value })}>{hotelsOn().map((x, i) => <option key={i} value={i}>{x}</option>)}</select></label>
           {f("hostname", "Switch name", "IDF1-SW1")}{f("user", "Admin user", "netadmin")}{f("mgmtVlan", "Management VLAN", "99")}
           {f("mgmtIp", "Management address/prefix", "10.99.0.11/24")}{f("mgmtGw", "Gateway", gwOf)}
           <label className="block space-y-1"><span>VLAN for device ports</span><select aria-label="VLAN for device ports" className={inp} value={o.accessVlan || vl[0].id} onChange={(e) => setO({ ...o, accessVlan: e.target.value })}>{vl.map(v => <option key={v.id} value={v.id}>{v.id} {v.name}</option>)}</select></label>

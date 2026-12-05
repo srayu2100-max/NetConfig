@@ -24,16 +24,16 @@ if (await p.locator('#secureOffice [data-open="NetConfig"]').count()) ok("Secure
 await p.click('#secureOffice [data-open="NetConfig"]'); await p.waitForTimeout(600);
 // One toolbar, each action once (owner, 27 Nov 2026, option A): no menu line, no icons under Sessions, rare ones in More.
 { const labels = await p.locator('#netConfig header button').evaluateAll(xs => xs.map(x => x.innerText.trim()).filter(Boolean));
-  const dup = labels.filter((l, i) => labels.indexOf(l) !== i), want = ["New session", "Sessions list", "Split", "Tunneling", "Broadcast", "Snippets", "AI Config", "TFTP/FTP", "Tools", "Devices", "Backups", "Builder", "Setup guide", "Vault", "More ▾", "Settings", "Help", "About", "Exit"];
+  const dup = labels.filter((l, i) => labels.indexOf(l) !== i), want = ["New session", "Sessions list", "Split", "Broadcast", "Snippets", "Devices", "Backups", "Builder", "AI Config", "Tools", "More ▾", "Settings", "Help", "About", "Exit"];
   if (!dup.length && labels.join("|") === want.join("|") && !(await p.locator('#netConfig nav[aria-label="Menu"], #netConfig aside button[aria-label="TFTP firmware"]').count())) ok("one toolbar, every action once: " + labels.join(", ")); else bad("toolbar: " + labels.join("|") + " dup " + dup); }
 await p.click('[data-rib="more"]'); await p.waitForTimeout(200);
-{ const m = await p.locator("#ncfMore").innerText().catch(() => ""); if (/X server[\s\S]*Install terminal[\s\S]*Import sessions[\s\S]*Export sessions/.test(m)) ok("More: X server, Install terminal, Import sessions, Export sessions"); else bad("more " + m); }
+{ const m = await p.locator("#ncfMore").innerText().catch(() => ""); if (/Setup guide[\s\S]*Vault[\s\S]*Install terminal[\s\S]*Import sessions[\s\S]*Export sessions/.test(m) && !/X server/.test(m)) ok("More: Setup guide, Vault, Install terminal, Import sessions, Export sessions"); else bad("more " + m); }
 await p.keyboard.press("Escape"); await p.mouse.click(5, 880); await p.waitForTimeout(200);
 if (await p.locator("#ncfHome").count()) ok("it opens on Home, with the sessions tree and the ribbon"); else bad("no home");
 const W = (ms = 300) => p.waitForTimeout(ms);
 
 console.log("\nVault");
-await p.click('[data-rib="vault"]'); await W();
+await p.click('[data-rib="more"]'); await W(200); await p.click('#ncfMore [data-rib="vault"]'); await W();
 await p.fill("#ncfPass", "short"); await p.fill("#ncfPass2", "short"); await p.click("#ncfCreate"); await W(400);
 if (/at least 10 characters/.test(await p.locator("#ncfVault").innerText())) ok("a short master password is refused"); else bad("short pass");
 await p.fill("#ncfPass", "correct horse battery"); await p.fill("#ncfPass2", "correct horse battery"); await p.click("#ncfCreate"); await W(3000);
@@ -111,23 +111,25 @@ await p.keyboard.press("Escape"); await W();
 
 console.log("\nMock-up layout and its tools");
 const tb = await p.locator("#netConfig [data-rib]").evaluateAll(xs => xs.map(x => x.dataset.rib).join());
-if (tb === "session,sessions,split,tunnel,multi,snippets,ai,tftp,tools,devices,backups,builder,guide,vault,more,settings,help,exit") ok("toolbar in the redesign's order: Connect, Run on many, Help me, Network, More, then Settings, Help, About, Exit"); else bad("toolbar: " + tb);
+if (tb === "session,sessions,split,multi,snippets,devices,backups,builder,ai,tools,more,settings,help,exit") ok("toolbar after the tools redesign: Connect, Run on many, Network, Tools, More, then Settings, Help, About, Exit"); else bad("toolbar: " + tb);
 if (/^Open \d{2}:\d{2}:\d{2}$/.test(await p.locator("#ncfClock").innerText()) && /Console cable: ready/.test(await p.locator("#ncfStatus").innerText())) ok("clock in the menu line, and a status bar that says what is true (console cable ready)"); else bad("status: " + await p.locator("#ncfStatus").innerText());
 await p.fill("#ncfQuick", "netops@10.99.0.20:2222"); await p.press("#ncfQuick", "Enter"); await W(700);
 if (/ssh netops@10\.99\.0\.20 -p 2222/.test(await p.locator('[data-term="10.99.0.20"] .xterm-rows').innerText().catch(() => ""))) ok("Quick connect netops@10.99.0.20:2222 opens a tab with ssh netops@10.99.0.20 -p 2222"); else bad("quick connect");
-await p.click('[data-rib="tftp"]'); await W(); await p.fill("#ncfTftpIp", "10.99.0.5");
+await p.click('[data-rib="tools"]'); await W(); await p.click('#ncfToolbox [data-tool="tftp"]'); await W(); await p.fill("#ncfTftpIp", "10.99.0.5");
 const [fw] = await Promise.all([p.waitForEvent("filechooser"), p.click('#ncfModal label:has-text("Add Firmware File")')]); await fw.setFiles({ name: "cat9k_iosxe.17.12.04.SPA.bin", mimeType: "application/octet-stream", buffer: Buffer.alloc(2048) }); await W(600);
 if (await p.locator('#ncfFirmware td:has-text("cat9k_iosxe.17.12.04.SPA.bin")').count() && /Cisco Catalyst 9000/.test(await p.locator("#ncfFirmware").innerText())) ok("TFTP/FTP: Add Firmware File lists it with the switch model"); else bad("firmware");
 await p.click("#ncfUpGo"); await W();
 if (/copy tftp:\/\/10\.99\.0\.5\/cat9k_iosxe\.17\.12\.04\.SPA\.bin flash:/.test(await p.locator("#ncfUpOut").innerText())) ok("…and Generate Upgrade Script uses your TFTP server and that file"); else bad("upgrade: " + await p.locator("#ncfUpOut").innerText());
 if (/NOT SET|SET/.test(await p.locator("#ncfTftpServer").innerText()) && /can't run a TFTP server/.test(await p.locator("#ncfTftpServer").innerText())) ok("…and says plainly that a web page can't run the TFTP server itself"); else bad("tftp honesty");
 await p.keyboard.press("Escape"); await W();
-await p.click('[data-rib="tools"]'); await W(); await p.fill('#ncfToolbox [aria-label="Target"]', "10.10.0.1"); await p.click('#ncfToolbox [data-run="ping"]'); await W(500);
-if ((await p.evaluate(() => window.__serialSent.join(""))).includes("ping 10.10.0.1\r") && /Sent to the connected console/.test(await p.locator("#ncfToolOut").innerText())) ok("Toolbox › Ping runs on the connected switch over the console cable"); else bad("ping: " + await p.locator("#ncfToolOut").innerText());
-await p.click('#ncfToolbox [data-tool="portscanner"]'); await p.click('#ncfToolbox [data-run="portscanner"]'); await W();
-if (/nmap -Pn -p 22,23,80,443/.test(await p.locator("#ncfToolOut").innerText())) ok("Port Scanner gives the nmap command to run on your computer"); else bad("scan");
-await p.click('#ncfToolbox [data-tool="tunnel"]'); await W();
+await p.click('[data-rib="tools"]'); await W(); await p.click('#ncfToolbox [data-tool="check"]'); await W(); await p.fill('#ncfCheck [aria-label="Target"]', "10.10.0.1"); await p.click('#ncfCheck [data-run="ping"]'); await W(500);
+if ((await p.evaluate(() => window.__serialSent.join(""))).includes("ping 10.10.0.1\r") && /Sent to the connected console/.test(await p.locator("#ncfToolOut").innerText())) ok("Tools › Check a host › Ping runs on the connected switch over the console cable"); else bad("ping: " + await p.locator("#ncfToolOut").innerText());
+await p.click('#ncfCheck [data-tool="portscanner"]'); await p.click('#ncfCheck [data-run="portscanner"]'); await W();
+if (/nmap -Pn -p 22,23,80,443,161,3389,8291 10\.10\.0\.1/.test(await p.locator("#ncfToolOut").innerText())) ok("Port check gives the nmap command to run on your computer, for the same target"); else bad("scan");
+await p.click('[data-rib="tools"]'); await W(); await p.click('#ncfToolbox [data-tool="tunnel"]'); await W();
 if (/ssh -N -L 8080:10\.99\.0\.11:443 admin@10\.99\.0\.11/.test(await p.locator("#ncfTunnel").innerText())) ok("Tunneling builds the ssh -L command"); else bad("tunnel: " + await p.locator("#ncfTunnel").innerText());
+await p.click('#ncfTunnelTool button:has-text("Copy command")'); await W(200);
+if (/tunnel command is copied/.test(await p.locator("#ncfNote").innerText().catch(() => ""))) ok("Copy command says it copied"); else bad("tunnel copy note");
 await p.keyboard.press("Escape"); await W();
 await p.click('[data-rib="multi"]'); await W(); await p.fill('#ncfMulti input[aria-label="Command for the chosen sessions"]', "show clock"); await p.press('#ncfMulti input[aria-label="Command for the chosen sessions"]', "Enter"); await W(400);
 if ((await p.evaluate(() => window.__serialSent.join(""))).includes("show clock\r") && /Sent to 1 session/.test(await p.locator("#ncfNote").innerText()) && /BROADCAST ON/.test(await p.locator("#ncfMulti").innerText()) && await p.locator("[data-bcmark]").count()) ok("Broadcast: BROADCAST ON bar, the connected session is chosen and marked ◆, and a command goes to it"); else bad("broadcast: " + await p.locator("#ncfMulti").innerText().catch(() => ""));
@@ -149,8 +151,7 @@ if (panes === 2) ok("Split shows two tabs side by side"); else bad("split: " + p
 await p.click('[data-rib="split"]');
 await p.click('[data-rib="more"]'); await W(200); await p.click('#ncfExport'); await W(600);
 if (await p.evaluate(() => [...window.__store.entries()].some(([k, v]) => /pdfd-/.test(k) && /^NetConfig sessions .*\.json$/.test(v.name)))) ok("Export saves the sessions to My Documents (without passwords)"); else bad("export: " + await p.locator("#ncfNote").innerText().catch(() => ""));
-await p.click('[data-rib="more"]'); await W(200); await p.click('[data-rib="x"]'); await W();
-if (/can't run an X server/.test(await p.locator("#ncfModal").innerText())) ok("X server says plainly it can't run in a web page"); else bad("x");
+if (!(await p.locator('[data-rib="x"], [data-rib="tftp"], [data-rib="tunnel"]').count())) ok("X server, TFTP/FTP and Tunneling are no longer toolbar buttons (they are in Tools)"); else bad("x");
 await p.keyboard.press("Escape"); await W();
 if (!/MobaXterm|UNREGISTERED/i.test(await p.locator("#netConfig").innerText())) ok("branded NetConfig: no other product's name on screen"); else bad("branding");
 if (process.env.SHOTS) { await p.click('[data-tabk="s:' + (await p.evaluate(() => [...window.__store.entries()].find(([k, v]) => /netconfig\/d\/sessions/.test(k) && v.name === "Core console")[0].split("/").pop())) + '"]'); await W(400); await p.screenshot({ path: `${process.env.SHOTS}/netconfig.png` }); }
