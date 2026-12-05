@@ -1,5 +1,5 @@
 // NetConfig inside claude.ai (owner, 17 Nov 2026): when the page's permissions policy blocks USB serial ports, the
-// Session window says so plainly and offers Download console; the downloaded Talio Console page works on its own.
+// Session window says so plainly and offers the Terminal app (5 Dec 2026: Install terminal, with the Windows and Mac installers).
 // Also: the "Open" timer starts at 00:00:00 when NetConfig opens; SSH sessions get an Open in my terminal app link.
 import { chromium } from "playwright"; import fs from "fs"; import path from "path"; import { SEED } from "./seed.mjs";
 const DIR = import.meta.dirname, ROOT = path.resolve(DIR, "..");
@@ -25,18 +25,9 @@ await p.click('#ncfEdit button:has-text("Connect Hardware USB")'); await W(300);
 const msg = await p.locator('#ncfEdit [role="alert"]').innerText();
 if (/claude\.ai doesn't let pages inside it use USB serial ports/.test(msg) && !/Failed to execute/.test(msg)) ok("the blocked port is explained in plain words, not the raw browser error"); else bad("msg: " + msg);
 await p.click("#ncfGetConsole"); await W(500);
-const saved = await p.evaluate(() => (window.__saves || []).slice(-1)[0]), html = await p.evaluate(async () => window.__lastBlob ? await window.__lastBlob.text() : "");
-if (saved === "Core console - Talio Console.html" && /<option selected>115200<\/option>/.test(html) && /navigator\.serial\.requestPort/.test(html) && !/https?:\/\//.test(html)) ok("Download console gives Core console - Talio Console.html at 115200 baud, with nothing loaded from the internet"); else bad("console " + saved + " " + html.length);
-// The console page on its own (a stand-in serial port that echoes).
-fs.writeFileSync("/tmp/talio-console.html", html);
-const q = await ctx.newPage(); q.on("pageerror", e => bad("console pageerror: " + e.message));
-await q.addInitScript(`Object.defineProperty(navigator, "serial", { value: { addEventListener(){}, requestPort: async () => { let push; const rs = new ReadableStream({ start(c) { push = c; } });
-  return { readable: rs, writable: new WritableStream({ write(ch) { window.__sent = (window.__sent || "") + new TextDecoder().decode(ch); push.enqueue(ch); } }), open: async (o) => { window.__opened = o; push && push.enqueue(new TextEncoder().encode("Switch>")); }, close: async () => {}, setSignals: async (s) => { window.__brk = (window.__brk || 0) + 1; } }; } } });`);
-await q.goto("file:///tmp/talio-console.html"); await q.waitForTimeout(300);
-await q.click("#go"); await q.waitForTimeout(300); await q.click("#out"); await q.keyboard.type("en"); await q.keyboard.press("Enter"); await q.waitForTimeout(300);
-const opened = await q.evaluate(() => window.__opened), sent = await q.evaluate(() => window.__sent), out = await q.locator("#out").innerText();
-if (opened && opened.baudRate === 115200 && sent === "en\r" && /Switch>en/.test(out) && /Connected at 115200/.test(await q.locator("#state").innerText())) ok("the console opens the port at 115200, sends what you type and shows what comes back"); else bad("console: " + JSON.stringify({ opened, sent, out }));
-await q.click("#brk"); await q.waitForTimeout(500); if (await q.evaluate(() => window.__brk) === 2) ok("Send break works"); else bad("break");
+// Talio Terminal is an app for Windows and Mac (owner, 5 Dec 2026): the button opens Install terminal with its installers.
+if (/Talio-Terminal-Setup\.exe$/.test(await p.locator("#ncfTermWin").getAttribute("href").catch(() => "")) && /Talio-Terminal\.dmg$/.test(await p.locator("#ncfTermMac").getAttribute("href").catch(() => ""))) ok("the button opens Install terminal, with the Windows and Mac installers"); else bad("install window");
+await p.click('[aria-label="Install Talio Terminal on this computer"] button[aria-label="Close"]'); await W(300);
 // SSH: Open in my terminal app
 await p.click('#ncfEdit button:has-text("Cancel")'); await W();
 await p.click('[data-rib="session"]'); await W(); await p.click('#ncfEdit [data-proto="ssh"]'); await p.fill('#ncfEdit [aria-label="Session Name / Label *"]', "FW"); await p.fill('#ncfEdit [aria-label="Remote Host / IP Address *"]', "10.99.0.1"); await p.fill('#ncfEdit [aria-label="Username"]', "netadmin"); await p.click("#ncfSave"); await W(800);

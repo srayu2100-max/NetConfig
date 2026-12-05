@@ -18,7 +18,7 @@ import { useCol, newId, put, del, me } from "../suite/data";
 import { saveDoc, saveDocAsk } from "../pdf/store";
 import * as C from "./nc";
 import { MORE_NEED, MORE_LABELS } from "./more";
-import { serialAllowed, consoleHtml, consoleName } from "./console";
+import { serialAllowed } from "./console";
 import { desktopTerm } from "../lib/desktop";
 import { Guide } from "./Guide";
 import { Scanner, MoreTools } from "./Tools2";
@@ -42,16 +42,13 @@ const cmdOf = (s) => s.proto === "telnet" ? `telnet ${s.host}${s.port && +s.port
   : s.proto === "ftp" ? `ftp ${s.host}${s.port && +s.port !== 21 ? ` ${s.port}` : ""}` : s.proto === "rdp" ? `mstsc /v:${s.host}${s.port && +s.port !== 3389 ? `:${s.port}` : ""}` : `ssh ${s.user ? `${s.user}@` : ""}${s.host}${s.port && +s.port !== 22 ? ` -p ${s.port}` : ""}`;
 // The console cable from inside claude.ai (owner, 17 Nov 2026): claude.ai blocks USB serial ports for the pages it shows,
 // so NetConfig gives a small console page (Talio Console) to open in Chrome or Edge on this computer.
-const BLOCKED = "claude.ai doesn't let pages inside it use USB serial ports. Press Terminal app: open the file on this computer in Chrome or Edge, and the console cable works there.";
-// Talio Terminal (netconfig/terminal.html, built beside the page): the full serial terminal, with this session's name and
-// speed filled in. If it can't be fetched, the small console page is handed over instead.
-async function getConsole(name, baud, setNote) {
-  let html = null, fn = `Talio Terminal${name ? ` - ${String(name).replace(/[\\/:*?"<>|\u0000-\u001f]+/g, "_").slice(0, 50)}` : ""}.html`;
-  try { const r = await fetch("netconfig/terminal.html"); if (r.ok) { const t = await r.text(); if (t.includes("/*CFG*/") || t.includes('id="cfg"')) html = t.replace('<script id="cfg" type="application/json">{}</script>', () => `<script id="cfg" type="application/json">${JSON.stringify({ name: String(name || "").slice(0, 60), baud: Number(baud) || 9600 }).replace(/</g, "\\u003c")}</script>`); } } catch (e) {}
-  if (!html) { html = consoleHtml(name, baud); fn = consoleName(name); }
-  const data = new Blob([html], { type: "text/html" });
-  try { if (S.downloads) await S.downloads.save({ filename: fn, data }); else { const a = document.createElement("a"); a.href = URL.createObjectURL(data); a.download = fn; a.click(); }
-    setNote(`${fn} is in your downloads. Open it in Chrome or Edge, plug in the cable and press Connect.`); } catch (e) { setNote("The download was cancelled."); } }
+const BLOCKED = "claude.ai doesn't let pages inside it use USB serial ports. Press Terminal app to install Talio Terminal on this computer (Windows or Mac), and the console cable works there.";
+// Talio Terminal is an add-on app for Windows and Mac (owner, 5 Dec 2026: "it need to be install for windows and mac, this
+// the add on service"), built in Talio-Secure-Office-APP (terminal-app/, Actions › Build Talio Terminal): every
+// "Terminal app" button opens Install terminal, which gives its installers, instead of handing over an HTML file.
+let openTermInstall = null;
+function getConsole(_name, _baud, setNote) { if (openTermInstall) openTermInstall(); else setNote("Open More › Install terminal to install Talio Terminal on this computer."); }
+const TERM_DL = "https://github.com/srayu2100-max/Talio-Secure-Office-APP/releases/download/terminal-latest/";
 // Open in my terminal app: ssh://, telnet://, sftp:// and ftp:// links open the program this computer uses for them.
 const urlOf = (s) => s.proto === "rdp" ? null : `${s.proto}://${s.user && s.proto !== "telnet" ? `${encodeURIComponent(s.user)}@` : ""}${s.host}${s.port && +s.port !== PORT[s.proto] ? `:${s.port}` : ""}`;
 const SET = "talio.netconfig.settings";
@@ -111,8 +108,9 @@ export function NetConfig() {
     ["devices", "Devices", HardDrive, "#A78BFA", () => openTab("devices", "Devices", HardDrive, "#A78BFA")],
     ["backups", "Backups", History, "#A78BFA", () => openTab("backups", "Backups", History, "#A78BFA")], ["builder", "Builder", Wrench, "#A78BFA", () => openTab("builder", "Config builder", Wrench, "#A78BFA")], ["guide", "Setup guide", BookOpen, "#22D3EE", () => openTab("guide", "Setup guide", BookOpen, "#22D3EE")],
     ["vault", "Vault", KeyRound, "#A78BFA", () => openTab("vault", "Vault", KeyRound, "#A78BFA")]];
-    const MORE = [["x", "X server", X, "#EF4444", () => setModal("x")], ["termapp", "Install terminal", TerminalSquare, "#34D399", () => setModal("terminst")], ["export", "Export sessions", FileOutput, "#94A3B8", () => exportSessions()]];
+    const MORE = [["x", "X server", X, "#EF4444", () => setModal("x")], ...(desktopTerm() ? [] : [["termapp", "Install terminal", TerminalSquare, "#34D399", () => setModal("terminst")]]), ["export", "Export sessions", FileOutput, "#94A3B8", () => exportSessions()]];
   const [more, setMore] = useState(false);
+  useEffect(() => { openTermInstall = () => setModal("terminst"); return () => { openTermInstall = null; }; }, []);
   const tabView = (t) => <>
     {t.k === "home" && <Welcome sessions={sessions} devices={devices} configs={configs} vault={vault} cfg={cfg} />}
     {t.k.startsWith("s:") && sessOf(t.k.slice(2)) && <Session s={sessOf(t.k.slice(2))} reg={(api) => { consoles.current[t.k] = api; }} vault={vault} vkey={vkey} setNote={setNote} cfg={cfg} />}
@@ -206,7 +204,7 @@ export function NetConfig() {
     {modal === "x" && <Modal title="X server" I={X} c="#EF4444" onClose={() => setModal(null)} narrow><p className="text-slate-300">A web page can't run an X server, so remote graphical programs can't open here. Network devices don't need one: switches, routers and firewalls are managed from their console, SSH or web page.</p>
       <p className="text-slate-400">If you need remote graphical programs, run an X server on your computer and connect with <span className="mono text-emerald-400">ssh -X user@host</span> from your own terminal.</p></Modal>}
     {modal === "settings" && <Modal title="NetConfig Settings" I={Settings} c="#3B82F6" onClose={() => setModal(null)} narrow><SettingsBox cfg={cfg} saveCfg={saveCfg} /></Modal>}
-    {modal === "terminst" && <Modal title="Install Talio Terminal on this computer" I={TerminalSquare} c="#34D399" onClose={() => setModal(null)} ok="Done"><TermInstall cfg={cfg} setNote={setNote} /></Modal>}
+    {modal === "terminst" && <Modal title="Install Talio Terminal on this computer" I={TerminalSquare} c="#34D399" onClose={() => setModal(null)} ok="Done" top><TermInstall cfg={cfg} setNote={setNote} /></Modal>}
     {modal === "help" && <Modal title="NetConfig Help" I={BookOpen} c="#67E8F9" onClose={() => setModal(null)} ok="Got it"><Help /></Modal>}
     {edit && edit.kind === "session" && <SessionModal v={edit.v} vault={vault} cfg={cfg} onClose={(s) => { setEdit(null); if (s) launch(s); }} setNote={setNote} />}
     {edit && edit.kind !== "session" && <Editor edit={edit} setEdit={setEdit} vault={vault} sessions={sessions} setNote={setNote} />}
@@ -214,8 +212,8 @@ export function NetConfig() {
 }
 
 const btn = "nc2-btn inline-flex items-center gap-1.5 h-8 px-3 rounded text-xs font-medium", pri = "nc2-btn nc2-pri inline-flex items-center gap-1.5 h-8 px-3 rounded text-xs font-medium", inp = "nc2-in h-8 rounded px-2.5 text-xs w-full mono";
-function Modal({ title, I, c, children, onClose, wide, narrow, ok = "Close" }: any) {
-  return <div className="absolute inset-0 z-50 grid place-items-center p-4" style={{ background: "rgba(0,0,0,.7)", backdropFilter: "blur(4px)" }} role="dialog" aria-modal="true" aria-label={title} id="ncfModal">
+function Modal({ title, I, c, children, onClose, wide, narrow, top, ok = "Close" }: any) {
+  return <div className={`absolute inset-0 ${top ? "z-[70]" : "z-50"} grid place-items-center p-4`} style={{ background: "rgba(0,0,0,.7)", backdropFilter: "blur(4px)" }} role="dialog" aria-modal="true" aria-label={title} id="ncfModal">
     <div className={`w-full ${wide ? "max-w-4xl" : narrow ? "max-w-xl" : "max-w-3xl"} rounded-xl overflow-hidden shadow-2xl flex flex-col max-h-[85vh] border border-slate-700`} style={{ background: P.panel }}>
       <div className="px-5 py-3 flex items-center justify-between text-xs" style={{ background: P.bg, borderBottom: `1px solid ${P.line}` }}><h3 className="font-semibold flex items-center gap-2" style={{ color: c }}><I className="w-4 h-4" />{title}</h3>
         <button type="button" aria-label="Close" onClick={onClose} className="text-slate-400 hover:text-white"><X className="w-4 h-4" /></button></div>
@@ -232,13 +230,13 @@ function Welcome({ sessions, devices, configs, vault, cfg }) {
       <div className="text-center text-emerald-400 font-bold text-sm mb-4">• NetConfig for Talio Secure Office •<br /><span className="text-slate-400 text-xs font-normal">(console cable, sessions, IP plan, config backups and network tools)</span></div>
       <div className="space-y-1.5 text-slate-300">
         <div>▸ {sessions.length} saved session{sessions.length === 1 ? "" : "s"}; Quick connect takes <span className="text-blue-400">user@host</span> or <span className="text-blue-400">com3:9600</span></div>
-        <div>▸ The console cable connects from here at <span className="text-emerald-400">{cfg.baud}</span> baud (Chrome or Edge on a computer)</div>
+        <div>▸ The console cable connects from here at <span className="text-emerald-400">{cfg.baud}</span> baud ({desktopTerm() ? "inside this app" : "Chrome or Edge on a computer"})</div>
         <div>▸ Firmware upgrades use <span className="text-purple-400">your TFTP server</span>{cfg.tftp ? <> at <span className="text-emerald-400">{cfg.tftp}</span></> : " (set it in TFTP/FTP)"}</div>
         <div>▸ {devices.length} device{devices.length === 1 ? "" : "s"}; {stale ? <span className="text-amber-300">{stale} not backed up this week</span> : <span className="text-emerald-400">all backed up this week</span>}</div>
         <div>▸ Passwords: {vault ? <span className="text-emerald-400">{Object.keys(vault.items || {}).length} in the encrypted vault</span> : <span className="text-amber-300">set up the Vault to keep them encrypted</span>}</div>
         <div>▸ Each check shows its result as <span className="text-emerald-400">✓</span> or <span className="text-red-400">✗</span></div>
       </div>
-      <div className="pt-3 text-[11px] text-amber-300" style={{ borderTop: "1px solid #334155" }}><strong>• Important:</strong><br />A page inside claude.ai can't open SSH, Telnet, SFTP, RDP or FTP connections itself: those sessions give you the command or file to run on your computer, with the password from the vault. The console cable works from here.</div>
+      <div className="pt-3 text-[11px] text-amber-300" style={{ borderTop: "1px solid #334155" }}><strong>• Important:</strong><br />{desktopTerm() ? "SSH and Telnet sessions connect here, in the desktop app. SFTP, RDP and FTP sessions give you the command or file to run on your computer, with the password from the vault. The console cable works from here." : "A page inside claude.ai can't open SSH, Telnet, SFTP, RDP or FTP connections itself: those sessions give you the command or file to run on your computer, with the password from the vault. The console cable works from here."}</div>
     </div></div>;
 }
 
@@ -267,12 +265,12 @@ function Session({ s, reg, vault, vkey, setNote, cfg }) {
     const cm = (e) => { if (!writer.current) return; e.preventDefault(); paste(); }; box.current.addEventListener("contextmenu", cm);
     if (serial) t.writeln(`\x1b[33m${s.name}\x1b[0m — console cable. Press Connect USB Hardware and choose the USB serial port.`);
     else if (remoteOk) { t.writeln(`\x1b[36m${s.name}\x1b[0m — ${(PROTO[s.proto] || PROTO.ssh)[0]} to ${s.host}${s.port ? `:${s.port}` : ""}`); t.writeln("Press Connect."); }
-    else { t.writeln(`\x1b[36m${s.name}\x1b[0m — ${(PROTO[s.proto] || PROTO.ssh)[0]} to ${s.host}${s.port ? `:${s.port}` : ""}`); t.writeln(""); t.writeln("A page inside claude.ai can't open this connection itself."); t.writeln(s.proto === "rdp" ? "Download the .rdp file above, or run this on Windows:" : "Run this in your own terminal:"); t.writeln(""); t.writeln(`  \x1b[32m${cmd}\x1b[0m`); t.writeln(""); t.writeln("Copy command and Copy password are above."); }
+    else { t.writeln(`\x1b[36m${s.name}\x1b[0m — ${(PROTO[s.proto] || PROTO.ssh)[0]} to ${s.host}${s.port ? `:${s.port}` : ""}`); t.writeln(""); t.writeln(DT ? "The desktop app connects SSH and Telnet itself; it can't open this kind of connection." : "A page inside claude.ai can't open this connection itself."); t.writeln(s.proto === "rdp" ? "Download the .rdp file above, or run this on Windows:" : "Run this in your own terminal:"); t.writeln(""); t.writeln(`  \x1b[32m${cmd}\x1b[0m`); t.writeln(""); t.writeln("Copy command and Copy password are above."); }
     t.onData(d => { if (askR.current) { askR.current(d); return; } if (!writer.current) return; if (d === "\r") d = EOL[optR.current.eol]; out(d); if (optR.current.echo) t.write(d.replace(/\r(?!\n)/g, "\r\n")); });
     reg({ log: () => stat.current.log, write: (text) => { if (writer.current) out(text.replace(/\n/g, "\r") + "\r"); else t.writeln("\r\n[not connected: commands weren't sent]"); }, live: () => !!writer.current, name: s.name });
     const el = box.current; return () => { ro.disconnect(); el.removeEventListener("contextmenu", cm); disconnect(); t.dispose(); }; }, []);
   const connect = async () => { setErr("");
-    if (!("serial" in navigator)) return setErr("This browser can't use a console cable. Press Terminal app and open it in Chrome or Edge on a computer.");
+    if (!("serial" in navigator)) return setErr("This browser can't use a console cable. Press Terminal app to install Talio Terminal on this computer (Windows or Mac).");
     if (!serialAllowed()) return setErr(BLOCKED);
     try { const p = await (navigator.serial as any).requestPort(); await p.open({ baudRate: baud, dataBits: +opt.dbits, stopBits: +opt.sbits, parity: opt.parity, flowControl: opt.flow }); port.current = p; writer.current = p.writable.getWriter();
       const info = p.getInfo ? p.getInfo() : {}; stat.current = { ...stat.current, since: Date.now(), adapter: info.usbVendorId ? `USB ${info.usbVendorId.toString(16).padStart(4, "0")}:${(info.usbProductId || 0).toString(16).padStart(4, "0")}` : "Serial port" };
@@ -325,7 +323,7 @@ function Session({ s, reg, vault, vkey, setNote, cfg }) {
           <select aria-label="Enter sends" title="What the Enter key sends" className="nc2-in h-6 rounded px-1 text-[10px]" value={opt.eol} onChange={(e) => setOpt({ ...opt, eol: e.target.value })}><option value="cr">Enter: CR</option><option value="crlf">Enter: CR+LF</option><option value="lf">Enter: LF</option></select>
           <label className="flex items-center gap-1 text-[10px] text-slate-400" title="Show what you type, for devices that don't echo"><input type="checkbox" aria-label="Local echo" checked={opt.echo} onChange={(e) => setOpt({ ...opt, echo: e.target.checked })} />Echo</label>
           {!live ? <button type="button" data-connect onClick={connect} className="px-2 py-0.5 rounded text-[10px] text-white bg-amber-600 hover:bg-amber-500 flex items-center gap-1"><Usb className="w-3 h-3" />Connect USB Hardware</button> : <button type="button" onClick={disconnect} className="px-2 py-0.5 rounded text-[10px] bg-slate-700 flex items-center gap-1"><Unplug className="w-3 h-3" />Disconnect</button>}
-          {!live && <button type="button" data-console onClick={() => getConsole(s.name, baud, setNote)} title="A console page to open in Chrome or Edge on this computer" className="px-2 py-0.5 rounded text-[10px] text-white bg-emerald-700 hover:bg-emerald-600 flex items-center gap-1"><Download className="w-3 h-3" />Terminal app</button>}
+          {!live && !DT && <button type="button" data-console onClick={() => getConsole(s.name, baud, setNote)} title="Install Talio Terminal on this computer (Windows or Mac)" className="px-2 py-0.5 rounded text-[10px] text-white bg-emerald-700 hover:bg-emerald-600 flex items-center gap-1"><Download className="w-3 h-3" />Terminal app</button>}
           {cred && <button type="button" disabled={!live} onClick={async () => { const p = await secret(); if (p && writer.current) out(p + "\r"); }} className="px-2 py-0.5 rounded text-[10px] bg-slate-700 flex items-center gap-1 disabled:opacity-50"><KeyRound className="w-3 h-3" />Type password</button>}
           <button type="button" data-brk disabled={!live} onClick={brk} title="Send a break (ROMMON, password recovery)" className="px-2 py-0.5 rounded text-[10px] bg-slate-700 disabled:opacity-50">Break</button>
           <button type="button" data-clear onClick={() => { term.current && term.current.clear(); }} className="px-2 py-0.5 rounded text-[10px] bg-slate-700">Clear</button>
@@ -355,18 +353,15 @@ function Session({ s, reg, vault, vkey, setNote, cfg }) {
 // Talio Terminal's website (GitHub Pages, branch gh-pages, built by scripts/terminal-pages.mjs): only the terminal.
 const TERM_SITE = "https://srayu2100-max.github.io/Talio-Enterprise-Suite/";
 // ---------- Install Talio Terminal (owner, 17 Nov 2026): download it, then keep it as an app with its own window ----------
-function TermInstall({ cfg, setNote }) {
-  const [got, setGot] = useState(false);
+function TermInstall({ cfg: _cfg, setNote: _setNote }) {
   const step = (n, t, body) => <li className="flex gap-3"><span className="shrink-0 grid place-items-center w-6 h-6 rounded-full text-[11px] font-bold bg-blue-600 text-white">{n}</span><div><b>{t}</b><p className="text-slate-400 mt-0.5">{body}</p></div></li>;
+  const dl = (id, href, label) => <a id={id} href={href} className="inline-flex items-center gap-2 h-10 px-4 rounded-lg text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-500"><Download className="w-4 h-4" />{label}</a>;
   return <div className="space-y-4 text-xs" id="ncfTermInstall">
-    <p>Talio Terminal is the serial terminal for console cables (the same as NetConfig's console sessions). It runs in Chrome or Edge on Windows, macOS, Linux or ChromeOS, where the browser can use the USB port. Nothing to install from the internet: it is one file.</p>
-    <button type="button" id="ncfTermDl" onClick={async () => { await getConsole("", cfg.baud, setNote); setGot(true); }} className="inline-flex items-center gap-2 h-10 px-4 rounded-lg text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-500"><Download className="w-4 h-4" />Download Talio Terminal</button>
-    {got && <p className="text-emerald-400 font-semibold" role="status">Talio Terminal.html is in your Downloads folder. Now:</p>}
+    <p>Talio Terminal is the serial terminal for console cables (the same as NetConfig's console sessions), as an app for Windows and Mac. Install it once: it opens from the Start menu or Applications in its own window, uses the USB console cable itself and works offline.</p>
+    <div className="flex flex-wrap gap-2">{dl("ncfTermWin", `${TERM_DL}Talio-Terminal-Setup.exe`, "Download for Windows (.exe)")}{dl("ncfTermMac", `${TERM_DL}Talio-Terminal.dmg`, "Download for Mac (.dmg)")}</div>
     <ol className="space-y-3 list-none p-0">
-      {step(1, "Keep the file", "Move Talio Terminal.html from Downloads to Documents (or anywhere it won't be cleaned up).")}
-      {step(2, "Open it in Chrome or Edge", "Right-click the file › Open with › Google Chrome or Microsoft Edge. Other browsers (Firefox, Safari) can't use a console cable.")}
-      {step(3, "Make it an app with its own window", <>Chrome: <b>⋮</b> menu › <b>Cast, save and share</b> › <b>Create shortcut…</b> › tick <b>Open as window</b> if it's offered › <b>Create</b>. Edge: <b>⋯</b> menu › <b>More tools</b> › <b>Pin to taskbar</b> (Windows) or <b>Create shortcut</b>.</>)}
-      {step(4, "Open it from the desktop or the taskbar", "Plug in the console cable, press Connect and choose the port. It remembers your speed, Enter setting and text size.")}
+      {step(1, "Install it", <>Windows: open <b>Talio-Terminal-Setup.exe</b>. If Windows says "Windows protected your PC", press <b>More info</b> › <b>Run anyway</b>. Mac: open <b>Talio-Terminal.dmg</b> and drag Talio Terminal to Applications. The first time, if the Mac refuses to open it, go to <b>System Settings</b> › <b>Privacy &amp; Security</b> › <b>Open Anyway</b>.</>)}
+      {step(2, "Open it from the Start menu, the desktop or Applications", "Plug in the console cable, press Connect and choose the port. It remembers your speed, Enter setting and text size.")}
     </ol>
     <div className="rounded-lg p-3 border border-emerald-700/60 space-y-1" id="ncfTermWeb"><b>Or install it from its website, in one click</b>
       <p className="text-slate-400">Open <a href={TERM_SITE} target="_blank" rel="noopener noreferrer" className="text-emerald-400 underline mono">{TERM_SITE.replace(/^https:\/\//, "")}</a> in Chrome or Edge and press <b>Install</b> (in Talio Terminal, or the install icon in the address bar). It then opens from the Start menu, Dock or desktop in its own window, works offline and updates itself.</p></div>
@@ -466,7 +461,7 @@ function SessionModal({ v, vault, cfg, onClose, setNote }) {
     const { id, ...d } = s, key = id || newId(), rec = { ...d, name: String(d.name).trim().slice(0, 60), port: s.proto === "serial" ? null : Number(d.port) || PORT[s.proto], baud: Number(d.baud) || cfg.baud, updatedAt: new Date().toISOString() };
     await put(COL.sessions, key, rec, `NetConfig session ${rec.name}`); setNote("Saved."); onClose(launch ? { id: key, ...rec } : null); };
   const [blocked, setBlocked] = useState(false);
-  const hw = async () => { setErr(""); if (!("serial" in navigator) || !serialAllowed()) { setBlocked(true); return setErr("serial" in navigator ? BLOCKED : "This browser can't use a console cable. Press Terminal app and open it in Chrome or Edge on a computer."); }
+  const hw = async () => { setErr(""); if (!("serial" in navigator) || !serialAllowed()) { setBlocked(true); return setErr("serial" in navigator ? BLOCKED : "This browser can't use a console cable. Press Terminal app to install Talio Terminal on this computer (Windows or Mac)."); }
     try { await (navigator.serial as any).requestPort(); setNote("The cable is allowed; Save & Launch, then Connect."); } catch (e) { if (e && (e.name === "SecurityError" || /permissions policy/i.test(e.message || ""))) { setBlocked(true); setErr(BLOCKED); } else if (e && e.name !== "NotFoundError") setErr((e && e.message) || "The port couldn't be chosen."); } };
   return <div className="absolute inset-0 z-50 grid place-items-center p-4" style={{ background: "rgba(0,0,0,.7)", backdropFilter: "blur(4px)" }} role="dialog" aria-modal="true" aria-label="Session" id="ncfEdit">
     <form className="w-full max-w-2xl rounded-xl overflow-hidden shadow-2xl flex flex-col border border-slate-700 text-xs" style={{ background: P.panel }} onSubmit={(e) => { e.preventDefault(); save(true); }}>
@@ -485,7 +480,7 @@ function SessionModal({ v, vault, cfg, onClose, setNote }) {
           {F("folder", "Folder", "Core, Floor 3, Firewalls…")}
           <div className="col-span-2"><label className="block font-medium text-slate-400 mb-1">Password from the vault</label><select aria-label="Password from the vault" className="w-full nc2-in rounded px-3 py-1.5" value={s.cred || ""} onChange={(e) => setS({ ...s, cred: e.target.value })}><option value="">None</option>{Object.entries((vault && vault.items) || {}).map(([id, c]: any) => <option key={id} value={id}>{c.label}{c.user ? ` (${c.user})` : ""}</option>)}</select>{!vault && <p className="text-slate-500 mt-1">Set up the Vault (toolbar) to keep device passwords encrypted.</p>}</div></div>
         {err && <p role="alert" className="font-semibold text-red-400">{err}</p>}
-        {s.proto === "serial" && blocked && <button type="button" id="ncfGetConsole" onClick={() => getConsole(String(s.name || "").trim() || "Console", s.baud || 9600, setNote)} className="px-3 py-1.5 rounded text-white font-semibold bg-emerald-700 hover:bg-emerald-600 inline-flex items-center gap-1.5"><Download className="w-3.5 h-3.5" />Download the terminal app ({s.baud || 9600} baud)</button>}
+        {s.proto === "serial" && blocked && <button type="button" id="ncfGetConsole" onClick={() => getConsole(String(s.name || "").trim() || "Console", s.baud || 9600, setNote)} className="px-3 py-1.5 rounded text-white font-semibold bg-emerald-700 hover:bg-emerald-600 inline-flex items-center gap-1.5"><Download className="w-3.5 h-3.5" />Install the terminal app (Windows or Mac)</button>}
         <div className="pt-3 flex justify-between gap-2" style={{ borderTop: `1px solid ${P.line}` }}>{!isNew ? <button type="button" className={btn} onClick={async () => { await del(COL.sessions, s.id, `NetConfig session ${s.name}`); onClose(null); }}><Trash2 className="w-3.5 h-3.5" />Remove</button> : <span />}
           <span className="flex gap-2"><button type="button" className={btn} onClick={() => onClose(null)}>Cancel</button>{!isNew && <button type="button" className={btn} onClick={() => save(false)}>Save</button>}<button type="submit" id="ncfSave" className={pri}>Save & Launch</button></span></div>
       </div></form></div>;
