@@ -46,7 +46,7 @@ const KIND = [[/cisco|aruba|hewlett|hpe|juniper|fortinet|mikrotik|routerboard|ub
   [/hp inc|canon|epson|brother|xerox|ricoh|kyocera|lexmark|zebra|star micronics/i, "Printer"], [/ingenico|verifone|pax|castles|newland/i, "Payment terminal"], [/intel|dell|lenovo|asustek|micro-star|gigabyte|realtek|liteon|azurewave/i, "PC or laptop"], [/vmware|microsoft|xensource|qemu|proxmox/i, "Virtual machine"]];
 export const kindOf = (v) => (KIND.find(([r]: any) => r.test(v || "")) || [, ""])[1];
 
-function Scanner({ live, setNote, addScan }) {
+function Scanner({ live, setNote, addScan, onScanNet = null }) {
   const [pick, setPick] = useState({}), [hotel, setHotel] = useState(String(S.adminScope ?? 0));
   const picked = () => (rows || []).filter(r => pick[r.mac]);
   const add = async (asDevices) => { const list = picked(); if (!list.length) return setNote("Tick the devices to add first.");
@@ -63,7 +63,10 @@ function Scanner({ live, setNote, addScan }) {
   const save = async () => { const data = new Blob([csv()], { type: "text/csv" }), filename = `Network scan ${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.csv`;
     try { if (S.downloads) await S.downloads.save({ filename, data }); else { const a = document.createElement("a"); a.href = URL.createObjectURL(data); a.download = filename; a.click(); } setNote(`${filename} is in your downloads.`); } catch (e) {} };
   return <div className="space-y-3 text-xs" id="ncfScanner">
-    <p className="text-slate-400">Finds the devices on the network from the switch's own tables: who has which address (ARP), and which port and VLAN each device is on (MAC table). A web page can't ping or scan the network itself.</p>
+    {/* The desktop app scans the network itself (IP Scanner, like LanScan; owner, 5 Dec 2026). */}
+    {onScanNet && <div className="rounded border border-emerald-800 p-3 flex flex-wrap items-center gap-3" style={{ background: "#1e1e1e" }} id="ncfScanNet"><span className="text-slate-300 flex-1 min-w-[240px]"><b className="text-slate-100">Scan this computer's network.</b> Pings every address and shows each device's IP, MAC, name, maker and open ports.</span>
+      <button type="button" id="ncfScanNetGo" onClick={onScanNet} className="h-8 px-4 rounded text-white font-medium bg-emerald-600 hover:bg-emerald-500 inline-flex items-center gap-1.5"><Radar className="w-4 h-4" />Open IP Scanner</button></div>}
+    <p className="text-slate-400">Finds the devices on the network from the switch's own tables: who has which address (ARP), and which port and VLAN each device is on (MAC table).{onScanNet ? "" : " A web page can't ping or scan the network itself."}</p>
     <div className="grid md:grid-cols-[1fr_auto] gap-2 items-end">
       <label className="block space-y-1"><span className="text-slate-400">The connected switch is</span><select id="ncfScanFam" className={inp} value={fam} onChange={(e) => setFam(e.target.value)}>{Object.keys(SCAN).map(k => <option key={k} value={k}>{C.VENDORS[k]}</option>)}</select></label>
       <button type="button" id="ncfScanGo" disabled={!!busy} onClick={fromSwitch} className="h-8 px-4 rounded text-white font-medium bg-emerald-600 hover:bg-emerald-500 inline-flex items-center gap-1.5 disabled:opacity-60"><Radar className="w-4 h-4" />Scan from the switch</button></div>

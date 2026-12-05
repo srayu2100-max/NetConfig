@@ -23,6 +23,7 @@ import { desktopTerm } from "../lib/desktop";
 import { Guide } from "./Guide";
 import { Scanner, MoreTools } from "./Tools2";
 import { IpScanner } from "./IpScanner";
+import { desktopNet, RealTool, Tftpd } from "./DesktopNet";
 import { DevicePick } from "./DevicePick";
 import { AiHelper } from "./AiHelper";
 import { TerminalSquare, Usb, Server, Folder, FolderOpen, Plus, Search, X, Copy, Send, Bot, Calculator, Wrench, KeyRound, Lock, LockOpen, History, Globe, Trash2, Upload, Plug, Unplug, ListTree, HardDrive,
@@ -384,10 +385,11 @@ function Tftp({ firmware, cfg, saveCfg, setNote, sendTo }) {
   const fmt = (n) => n > 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n > 1e6 ? `${Math.round(n / 1e6)} MB` : `${Math.round(n / 1e3)} KB`;
   const gen = () => setOut(C.generate(vendor, "upgrade", { tftp: cfg.tftp || "10.99.0.5", file: file || (firmware[0] || {}).name || "image.bin" }));
   return <>
+    {desktopNet() && <div className="mb-4"><Tftpd cfg={cfg} saveCfg={saveCfg} setNote={setNote} /></div>}
     <div className="grid gap-4 md:grid-cols-3">
       <div className="rounded p-4 space-y-3 border border-slate-700" style={{ background: P.bg }} id="ncfTftpServer">
         <div className="flex items-center justify-between"><span className="font-bold text-slate-200">Your TFTP server</span><span className={`px-2 py-0.5 rounded text-[10px] ${cfg.tftp ? "bg-emerald-900 text-emerald-300" : "bg-amber-900 text-amber-300"}`}>{cfg.tftp ? "SET" : "NOT SET"}</span></div>
-        <p className="text-[11px] text-slate-400">A web page can't run a TFTP server. Run one on a computer in the management VLAN (Windows: Tftpd64; Linux: tftpd-hpa) and put its address here; the commands below use it.</p>
+        <p className="text-[11px] text-slate-400">{desktopNet() ? "The address the commands below use. Starting the TFTP server on this computer (above) fills it in, or type another server's address." : "A web page can't run a TFTP server. Run one on a computer in the management VLAN (Windows: Tftpd64; Linux: tftpd-hpa) and put its address here; the commands below use it."}</p>
         <label className="block space-y-1 text-[11px]"><span className="text-slate-400">Server IP</span><input id="ncfTftpIp" className={inp} value={cfg.tftp} placeholder="10.99.0.5" onChange={(e) => saveCfg({ ...cfg, tftp: e.target.value.trim() })} /></label>
         <label className="block space-y-1 text-[11px]"><span className="text-slate-400">Root folder</span><input className={inp} value={cfg.root} onChange={(e) => saveCfg({ ...cfg, root: e.target.value })} /></label>
         <p className="text-[11px] text-slate-400">Port: <span className="mono text-slate-200">69 (UDP)</span></p></div>
@@ -417,7 +419,7 @@ function Toolbox2({ start, sendTo, live, openTab, setNote = () => {}, addScan })
   const tabs = [["ping", "Ping"], ["traceroute", "Traceroute"], ["scanner", "Network Scanner"], ["portscanner", "Port Scanner"], ["tunnel", "Tunneling"], ["more", "More tools"], ["subnet", "Subnet, VLSM, MAC"], ["ipam", "IP plan"], ["ipscan", "IP Scanner"]];
   return <div id="ncfToolbox"><div className="flex gap-2 -mx-6 -mt-6 mb-4 px-4 pt-2 text-xs" style={{ background: P.bg, borderBottom: `1px solid ${P.line}` }}>
     {tabs.map(([k, l]) => <button key={k} type="button" data-tool={k} onClick={() => k === "subnet" ? openTab("subnet", "Subnet tools") : k === "ipam" ? openTab("ipam", "IP plan") : k === "ipscan" ? openTab("ipscan", "IP Scanner") : setT(k)} className="px-3 py-2 rounded-t" style={t === k ? { background: P.panel, border: `1px solid ${P.line}`, borderBottom: "none", color: "#60A5FA", fontWeight: 500 } : { color: "#94A3B8" }}>{l}</button>)}</div>
-    {t === "scanner" ? <Scanner live={live} setNote={setNote} addScan={addScan} /> : t === "more" ? <MoreTools setNote={setNote} /> : t !== "tunnel" ? <div className="space-y-3"><div className="flex gap-2"><input aria-label="Target" className="flex-1 nc2-in rounded px-3 py-1.5 mono" value={h[t]} onChange={(e) => setH({ ...h, [t]: e.target.value })} onKeyDown={(e) => { if (e.key === "Enter") run(t); }} />
+    {t === "scanner" ? <Scanner live={live} setNote={setNote} addScan={addScan} onScanNet={desktopNet() ? () => openTab("ipscan", "IP Scanner") : null} /> : t === "more" ? <MoreTools setNote={setNote} /> : t !== "tunnel" && desktopNet() ? <RealTool key={t} kind={t} host={h[t]} setHost={(v) => setH({ ...h, [t]: v })} /> : t !== "tunnel" ? <div className="space-y-3"><div className="flex gap-2"><input aria-label="Target" className="flex-1 nc2-in rounded px-3 py-1.5 mono" value={h[t]} onChange={(e) => setH({ ...h, [t]: e.target.value })} onKeyDown={(e) => { if (e.key === "Enter") run(t); }} />
         <button type="button" data-run={t} onClick={() => run(t)} className={`px-4 py-1.5 rounded text-white font-medium ${t === "ping" ? "bg-blue-600 hover:bg-blue-500" : t === "traceroute" ? "bg-purple-600 hover:bg-purple-500" : "bg-emerald-600 hover:bg-emerald-500"}`}>{t === "ping" ? "Run Ping" : t === "traceroute" ? "Start Trace" : "Scan Ports"}</button></div>
       <pre id="ncfToolOut" className={`rounded p-3 mono text-[11px] h-44 overflow-y-auto border border-slate-700 ${t === "ping" ? "text-emerald-400" : t === "traceroute" ? "text-blue-300" : "text-slate-300"}`} style={{ background: P.bg }}>{out[t] || (t === "ping" ? `Ready to ping target... ${n ? `(it runs on the ${n === 1 ? "connected switch" : "first connected switch"})` : ""}` : t === "traceroute" ? "Ready for traceroute..." : "Ready for port scanning...")}</pre></div>
     : <div className="rounded p-3 space-y-3 border border-slate-700" style={{ background: P.bg }}><h4 className="font-bold text-slate-200">Port Forwarding Tunnels (-L / -R / -D)</h4>
