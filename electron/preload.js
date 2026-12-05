@@ -1,11 +1,28 @@
 // What the Talio page gets from the desktop app, as window.talioDesktop (Talio-Enterprise-Suite src/lib/desktop.ts):
 //   app: "secure-office"  the page shows Secure Office only after signing in
 //   term                  NetConfig's SSH and Telnet sessions, connected by the app itself (terminal.js)
+//   net                   NetConfig's network tools run from this computer (nettools.js)
 const { contextBridge, ipcRenderer } = require("electron");
 
 const open = new Map();   // session id -> { onData, onEnd }
 ipcRenderer.on("term:data", (_e, id, data) => { const h = open.get(id); if (h) h.onData(data); });
 ipcRenderer.on("term:end", (_e, id, info) => { const h = open.get(id); if (!h) return; open.delete(id); h.onEnd({ ...(info || {}), id }); });
+
+// Network tools: a job (ping, trace, port scan, LAN scan) reports lines, ports, hosts and progress, then its end.
+const nets = new Map();   // job id -> handlers
+const on = (ch, key) => ipcRenderer.on(ch, (_e, id, x) => { const h = nets.get(id); if (h && h[key]) { try { h[key](x); } catch (e) {} } if (key === "end") nets.delete(id); });
+on("net:line", "line"); on("net:port", "port"); on("net:host", "host"); on("net:progress", "progress"); on("net:end", "end");
+const listeners = { tftp: new Set(), syslog: new Set(), svc: new Set() };
+ipcRenderer.on("net:tftp", (_e, ev) => { for (const f of listeners.tftp) { try { f(ev); } catch (e) {} } });
+ipcRenderer.on("net:svc", (_e, ev) => { for (const f of listeners.svc) { try { f(ev); } catch (e) {} } });
+ipcRenderer.on("net:syslog", (_e, ev) => { for (const f of listeners.syslog) { try { f(ev); } catch (e) {} } });
+let j = 0;
+const job = (ch) => async (opts, handlers) => {
+  const id = `n${Date.now().toString(36)}${(j++).toString(36)}`; nets.set(id, handlers || {});
+  const r = await ipcRenderer.invoke(ch, id, opts || {});
+  if (!r || !r.ok) nets.delete(id);
+  return { ...(r || { ok: false }), id };
+};
 
 let n = 0;
 contextBridge.exposeInMainWorld("talioDesktop", {
@@ -23,5 +40,30 @@ contextBridge.exposeInMainWorld("talioDesktop", {
     resize: (id, cols, rows) => ipcRenderer.invoke("term:resize", id, cols, rows),
     close: (id) => ipcRenderer.invoke("term:close", id),
     forgetHost: (host, port) => ipcRenderer.invoke("term:forget", host, port),
+  },
+  net: {
+    interfaces: () => ipcRenderer.invoke("net:interfaces"),
+    // each of these: (opts, { line, port, host, progress, end }) answers { ok, id } or { ok: false, message }
+    ping: job("net:ping"), trace: job("net:trace"), ports: job("net:ports"), scan: job("net:scan"),
+    stop: (id) => ipcRenderer.invoke("net:stop", id),
+    tftp: {
+      start: (o) => ipcRenderer.invoke("net:tftpStart", o), stop: () => ipcRenderer.invoke("net:tftpStop"),
+      status: () => ipcRenderer.invoke("net:tftpStatus"), files: () => ipcRenderer.invoke("net:tftpFiles"),
+      pickFolder: () => ipcRenderer.invoke("net:pickFolder"),
+      onEvent: (f) => { listeners.tftp.add(f); return () => listeners.tftp.delete(f); },
+    },
+    // DHCP, DNS and SNTP servers (like Tftpd64's)
+    services: {
+      status: () => ipcRenderer.invoke("net:svcStatus"),
+      sntpStart: (o) => ipcRenderer.invoke("net:sntpStart", o), sntpStop: () => ipcRenderer.invoke("net:sntpStop"),
+      dnsStart: (o) => ipcRenderer.invoke("net:dnsStart", o), dnsStop: () => ipcRenderer.invoke("net:dnsStop"),
+      dhcpStart: (o) => ipcRenderer.invoke("net:dhcpStart", o), dhcpStop: () => ipcRenderer.invoke("net:dhcpStop"),
+      onEvent: (f) => { listeners.svc.add(f); return () => listeners.svc.delete(f); },
+    },
+    syslog: {
+      start: (o) => ipcRenderer.invoke("net:syslogStart", o), stop: () => ipcRenderer.invoke("net:syslogStop"),
+      status: () => ipcRenderer.invoke("net:syslogStatus"),
+      onEvent: (f) => { listeners.syslog.add(f); return () => listeners.syslog.delete(f); },
+    },
   },
 });
