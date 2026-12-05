@@ -79,17 +79,17 @@ export function LanScan({ onRows, setNote }) {
 }
 
 // ---------- TFTP server, like Tftpd64 ----------
-const TFTP_DIR = "talio.netconfig.tftpdir", TFTP_ALLOW = "talio.netconfig.tftpallow";
+const TFTP_DIR = "talio.netconfig.tftpdir";
 export function TftpServer({ cfg, saveCfg, setNote }) {
   const N = desktopNet(), [st, setSt] = useState(null), [root, setRoot] = useState(() => { try { return localStorage.getItem(TFTP_DIR) || ""; } catch (e) { return ""; } });
-  const [port, setPort] = useState("69"), [allowWrite, setAllowWrite] = useState(true), [allow, setAllow] = useState(() => { try { return localStorage.getItem(TFTP_ALLOW) || ""; } catch (e) { return ""; } }), [log, setLog] = useState([]), [busy, setBusy] = useState(false), [live, setLive] = useState({});
+  const [port, setPort] = useState("69"), [allowWrite, setAllowWrite] = useState(true), [log, setLog] = useState([]), [busy, setBusy] = useState(false), [live, setLive] = useState({});
   const refresh = () => N.tftp.status().then(setSt).catch(() => {});
   useEffect(() => { refresh(); return N.tftp.onEvent((ev) => {
     if (ev.kind === "progress") { setLive(x => ({ ...x, [`${ev.who}|${ev.file}`]: ev })); return; }
     if (ev.kind === "done" || ev.kind === "error") setLive(x => { const y = { ...x }; delete y[`${ev.who}|${ev.file}`]; return y; });
     setLog(x => [...x.slice(-500), ev]); if (ev.kind === "done") refresh(); }); }, []);
   const pick = async () => { const d = await N.tftp.pickFolder(); if (d) { setRoot(d); try { localStorage.setItem(TFTP_DIR, d); } catch (e) {} } };
-  const start = async () => { setBusy(true); try { localStorage.setItem(TFTP_ALLOW, allow); } catch (e) {} const r = await N.tftp.start({ root, port: +port || 69, allowWrite, allow: allow.trim() }); setBusy(false);
+  const start = async () => { setBusy(true); const r = await N.tftp.start({ root, port: +port || 69, allowWrite }); setBusy(false);
     if (!r.ok) { setNote(r.message); return; } refresh();
     // The upgrade commands use this computer's address, unless one was typed.
     if (!cfg.tftp && r.addresses && r.addresses[0]) saveCfg({ ...cfg, tftp: r.addresses[0], root: r.root });
@@ -98,14 +98,12 @@ export function TftpServer({ cfg, saveCfg, setNote }) {
   const on = st && st.running;
   return <div className="rounded p-4 space-y-3 border border-emerald-700" style={{ background: P.bg }} id="ncfTftpReal">
     <div className="flex items-center justify-between"><span className="font-bold text-slate-200 flex items-center gap-1.5"><Server className="w-4 h-4" />TFTP server on this computer</span>
-      <span id="ncfTftpState" className={`px-2 py-0.5 rounded text-[10px] ${on ? "bg-emerald-900 text-emerald-300" : "bg-slate-700 text-slate-300"}`}>{on ? `RUNNING · port ${st.port}${st.limited ? " · allow-list on" : ""}` : "STOPPED"}</span></div>
+      <span id="ncfTftpState" className={`px-2 py-0.5 rounded text-[10px] ${on ? "bg-emerald-900 text-emerald-300" : "bg-slate-700 text-slate-300"}`}>{on ? `RUNNING · port ${st.port}` : "STOPPED"}</span></div>
     <div className="flex flex-wrap items-end gap-2 text-[11px]">
       <label className="block space-y-1 flex-1 min-w-[220px]"><span className="text-slate-400 block">Folder (files to send; received files are kept here)</span>
         <span className="flex gap-1.5"><input id="ncfTftpDir" className={`${inp} flex-1`} value={root} readOnly placeholder="Choose a folder" /><button type="button" id="ncfTftpPick" onClick={pick} disabled={on} className={btn}><FolderOpen className="w-3.5 h-3.5" />Browse</button></span></label>
       <label className="block space-y-1"><span className="text-slate-400 block">Port</span><input id="ncfTftpPort" className={`${inp} w-20`} value={port} disabled={on} onChange={(e) => setPort(e.target.value.replace(/\D/g, ""))} /></label>
       <label className="flex items-center gap-1.5 h-8 text-slate-300"><input type="checkbox" checked={allowWrite} disabled={on} onChange={(e) => setAllowWrite(e.target.checked)} />Receive files (config backups)</label>
-      <label className="block space-y-1 w-full"><span className="text-slate-400 block">Only these devices may use it (optional): addresses, ranges like 10.0.0.0/24 or 10.0.0.10-10.0.0.50. Empty: every device.</span>
-        <input id="ncfTftpAllow" aria-label="TFTP allow-list" className={`${inp} w-full mono`} value={allow} disabled={on} placeholder="e.g. 10.10.3.0/24, 192.168.1.1" onChange={(e) => setAllow(e.target.value)} /></label>
       {!on ? <button type="button" id="ncfTftpStart" onClick={start} disabled={!root || busy} className="h-8 px-4 rounded text-white font-medium bg-emerald-600 hover:bg-emerald-500 inline-flex items-center gap-1.5 disabled:opacity-50"><Play className="w-3.5 h-3.5" />Start</button>
         : <button type="button" id="ncfTftpStop" onClick={stop} className="h-8 px-4 rounded text-white font-medium bg-red-600 hover:bg-red-500 inline-flex items-center gap-1.5"><Square className="w-3.5 h-3.5" />Stop</button>}</div>
     {on && <p className="text-[11px] text-slate-300">Devices use <b className="mono text-emerald-300">{(st.addresses || []).join(" or ")}</b> as the TFTP server{st.port !== 69 ? <>, port <b className="mono">{st.port}</b></> : ""}. The first time, Windows or the Mac may ask to allow the app on the network: allow it.</p>}
