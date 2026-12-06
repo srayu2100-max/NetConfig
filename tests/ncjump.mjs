@@ -2,6 +2,8 @@
 // host, can turn old SSH methods off for that device, and the TFTP server can be limited to an allow-list.
 // The desktop app is stood in for by window.netconfigDesktop, which records what NetConfig asks it to do.
 import { chromium } from "playwright"; import { APP } from "./_serve.mjs"; import fs from "fs"; import path from "path"; import { SEED } from "./seed.mjs";
+// Save & Launch and quick connect now connect by themselves (6 Dec 2026); a console cable still has its Connect button.
+const connectIfNeeded = async (p, sel) => { const l = p.locator(sel); if (await l.count()) await l.first().click(); };
 const DIR = import.meta.dirname, ROOT = path.resolve(DIR, "..");
 const errors = [], ok = (m) => console.log("  ✓ " + m), bad = (m) => { errors.push(m); console.log("  ✗ " + m); };
 const b = await chromium.launch({ executablePath: process.env.CHROME || undefined });
@@ -22,7 +24,7 @@ if (await p.locator("#ncfSshMore").count() && await p.locator('#ncfEdit [aria-la
 await p.fill('#ncfEdit [aria-label="Session Name / Label *"]', "Core via bastion"); await p.fill('#ncfEdit [aria-label="Remote Host / IP Address *"]', "10.99.0.11");
 await p.fill('#ncfEdit [aria-label="Username"]', "admin"); await p.fill('#ncfEdit [aria-label="Jump host (optional)"]', "ops@bastion.example:2222");
 await p.click("#ncfSave"); await W(800);
-await p.click('[data-term="Core via bastion"] [data-connect]'); await W(400);
+await connectIfNeeded(p, '[data-term="Core via bastion"] [data-connect]'); await W(400);
 await p.keyboard.type("jumppw\r"); await W(200); await p.keyboard.type("devpw\r"); await W(600);
 let o = await p.evaluate(() => window.__opens.at(-1));
 if (o && o.jump && o.jump.host === "bastion.example" && o.jump.port === 2222 && o.jump.user === "ops" && o.jump.password === "jumppw" && o.password === "devpw" && o.host === "10.99.0.11" && o.oldSsh === true) ok("Connect asks for the jump host's password, then the device's, and goes through bastion.example:2222");
@@ -31,7 +33,7 @@ else bad("open: " + JSON.stringify(o));
 await p.click('[data-rib="session"]'); await W(); await p.click('#ncfEdit [data-proto="ssh"]'); await W(200);
 await p.fill('#ncfEdit [aria-label="Session Name / Label *"]', "New firewall"); await p.fill('#ncfEdit [aria-label="Remote Host / IP Address *"]', "10.99.0.1"); await p.fill('#ncfEdit [aria-label="Username"]', "admin");
 await p.uncheck('#ncfEdit [aria-label="Allow old SSH methods"]'); await p.click("#ncfSave"); await W(800);
-await p.click('[data-term="New firewall"] [data-connect]'); await W(400); await p.keyboard.type("pw\r"); await W(600);
+await connectIfNeeded(p, '[data-term="New firewall"] [data-connect]'); await W(400); await p.keyboard.type("pw\r"); await W(600);
 o = await p.evaluate(() => window.__opens.at(-1));
 if (o && o.host === "10.99.0.1" && o.oldSsh === false && !o.jump) ok("a session with old SSH methods off asks the app for modern methods only"); else bad("oldSsh: " + JSON.stringify(o));
 console.log("TFTP allow-list");

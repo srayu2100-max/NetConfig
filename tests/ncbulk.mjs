@@ -1,6 +1,8 @@
 // Run on many (the plan's Phase 2, 6 Dec 2026): a template with a value per device, a dry run, a confirmation naming the
 // devices, checks before and after with their output kept, a refused command stops the run, and Save keeps the output.
 import { chromium } from "playwright"; import { APP } from "./_serve.mjs"; import fs from "fs"; import { SEED } from "./seed.mjs";
+// Save & Launch and quick connect now connect by themselves (6 Dec 2026); a console cable still has its Connect button.
+const connectIfNeeded = async (p, sel) => { const l = p.locator(sel); if (await l.count()) await l.first().click(); };
 const DIR = import.meta.dirname;
 const errors = [], ok = (m) => console.log("  ✓ " + m), bad = (m) => { errors.push(m); console.log("  ✗ " + m); };
 const b = await chromium.launch({ executablePath: process.env.CHROME || undefined });
@@ -21,7 +23,7 @@ await p.goto(APP); await W(2500);
 for (const [n, h] of [["Floor 1", "10.99.0.71"], ["Floor 2", "10.99.0.72"]]) {
   await p.click('[data-rib="session"]'); await W(); await p.click('#ncfEdit [data-proto="telnet"]'); await W(200);
   await p.fill('#ncfEdit [aria-label="Session Name / Label *"]', n); await p.fill('#ncfEdit [aria-label="Remote Host / IP Address *"]', h);
-  await p.click("#ncfSave"); await W(800); await p.click(`[data-term="${n}"] [data-connect]`); await W(500); }
+  await p.click("#ncfSave"); await W(800); await connectIfNeeded(p, `[data-term="${n}"] [data-connect]`); await W(500); }
 await p.click('[data-rib="more"]'); await W(200); await p.click('#ncfMore [data-rib="bulk"]'); await W(600);
 await p.fill("#ncfBulkTpl", "conf t\nvlan {vlan}\n name {vlan_name}\nend");
 await p.fill('#ncfBulk [aria-label="Checks after (output kept)"]', "show vlan brief"); await p.fill('#ncfBulk [aria-label="Save the config at the end"]', "write memory"); await W(200);

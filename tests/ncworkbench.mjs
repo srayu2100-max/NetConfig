@@ -5,6 +5,8 @@ import fs from "fs";
 import http from "http";
 import path from "path";
 import { SEED } from "./seed.mjs";
+// Save & Launch and quick connect now connect by themselves (6 Dec 2026); a console cable still has its Connect button.
+const connectIfNeeded = async (p, sel) => { const l = p.locator(sel); if (await l.count()) await l.first().click(); };
 const DIR = import.meta.dirname, ROOT = path.resolve(DIR, "..");
 const CHROME = process.env.CHROME || undefined;
 const srv = http.createServer((q, r) => { const f = path.join(ROOT, decodeURIComponent(q.url.split("?")[0])); if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); return r.end(); }
@@ -28,7 +30,7 @@ await p.evaluate(() => { const sent = window.__serialSent = []; let push;
   Object.defineProperty(navigator, "serial", { value: { requestPort: async () => port }, configurable: true }); });
 await p.fill("#ncfQuick", "com3:9600"); await p.press("#ncfQuick", "Enter"); await W(700);
 const T = '[data-term="COM3 console"]';
-await p.click(`${T} [data-connect]`); await W(600);
+await connectIfNeeded(p, `${T} [data-connect]`); await W(600);
 await p.evaluate(() => window.__push("\r\nVlan10   10.10.0.1   up\r\nGi1/0/7  unassigned  down\r\nGi1/0/9  unassigned  err-disabled\r\nSW1#"));
 await W(500);
 const col = await p.evaluate((sel) => { const spans = [...document.querySelectorAll(`${sel} .xterm-rows span`)]; const c = (w) => { const s = spans.find(x => x.textContent.trim() === w); return s ? s.className : ""; }; return { down: c("down"), err: c("err-disabled"), up: c("up"), ip: c("10.10.0.1") }; }, T);

@@ -29,7 +29,7 @@ function Bar({ done, total, label }) {
 
 // ---------- Ping, Traceroute and Port Scanner in the Network Toolbox ----------
 // kind: "ping" | "traceroute" | "portscanner". Runs from this computer and shows each line as it comes.
-export function RealTool({ kind, host, setHost }) {
+export function RealTool({ kind, host, setHost, autoRun = false, onAuto = () => {} }) {
   const N = desktopNet(), [lines, setLines] = useState([]), [job, setJob] = useState(null), [prog, setProg] = useState(null), [ports, setPorts] = useState("");
   const out = useRef(null);
   useEffect(() => { if (out.current) out.current.scrollTop = out.current.scrollHeight; }, [lines]);
@@ -39,6 +39,7 @@ export function RealTool({ kind, host, setHost }) {
     const h = { line: add, port: (p) => add(`  ${String(p.port).padEnd(6)} open   ${p.service}`), progress: (p) => setProg(p), end: () => { setJob(null); } };
     const r = kind === "ping" ? await N.ping({ host, count: 4 }, h) : kind === "traceroute" ? await N.trace({ host }, h) : await N.ports({ host, ports: ports.trim() || undefined }, h);
     if (!r.ok) { add(r.message || "It couldn't start."); return; } setJob(r.id); };
+  useEffect(() => { if (autoRun && String(host || "").trim()) { onAuto(); run(); } }, [autoRun, host]);
   const stop = () => { if (job) N.stop(job); };
   return <div className="space-y-3" id="ncfRealTool" data-kind={kind}>
     <div className="flex gap-2"><input aria-label="Target" className="flex-1 nc2-in rounded px-3 py-1.5 mono" value={host} onChange={(e) => setHost(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") run(); }} />
@@ -55,21 +56,29 @@ export function RealTool({ kind, host, setHost }) {
 // through each network this computer is on (Wi-Fi and LAN), one after the other.
 // onRows(rows, from): the rows for the IP Scanner's table (compared with the IP plan, added to it, saved as CSV).
 export function LanScan({ onRows, setNote }) {
-  const N = desktopNet(), [nets, setNets] = useState([]), [withPorts, setWithPorts] = useState(false);
+  const N = desktopNet(), [nets0, setNets] = useState([]), [withPorts, setWithPorts] = useState(false), [what, setWhat] = useState("");
+  // A range you type (test, 6 Dec 2026: only this computer's own networks could be scanned): 10.20.30.0/24,
+  // 10.20.30.1-10.20.30.254 or 10.20.30.1-254. Empty: every network this computer is on.
+  const typed = (() => { const v = what.trim(); if (!v) return null; const IPR = "(\\d{1,3}(?:\\.\\d{1,3}){3})";
+    let m = v.match(new RegExp(`^${IPR}/(\\d{1,2})$`)); if (m) return { cidr: v, name: "", custom: true };
+    m = v.match(new RegExp(`^${IPR}\\s*(?:-|to|\\s)\\s*${IPR}$`)); if (m) return { from: m[1], to: m[2], cidr: `${m[1]}-${m[2]}`, name: "", custom: true };
+    m = v.match(new RegExp(`^${IPR}\\s*-\\s*(\\d{1,3})$`)); if (m) { const to = m[1].replace(/\d+$/, m[2]); return { from: m[1], to, cidr: `${m[1]}-${to}`, name: "", custom: true }; }
+    return { bad: true }; })();
+  const nets = typed && !typed.bad ? [typed] : nets0;
   const [job, setJob] = useState(null), [running, setRunning] = useState(false), [prog, setProg] = useState(null), rowsR = useRef(new Map()), stopR = useRef(false);
   useEffect(() => { N.interfaces().then((l) => { const seen = new Set(); setNets((l || []).filter(n => n && n.from && n.to && !seen.has(n.cidr) && seen.add(n.cidr))); }).catch(() => {}); }, []);
   useEffect(() => () => { if (job) N.stop(job); }, [job]);
-  const names = nets.map(n => `${n.cidr} (${n.name})`).join(", ");
+  const names = nets.map(n => n.name ? `${n.cidr} (${n.name})` : n.cidr).join(", ");
   const push = () => onRows([...rowsR.current.values()].sort((a, b) => ipNum(a.ip) - ipNum(b.ip)), `this computer's scan (${names})`);
   const one = async (n, i): Promise<any> => { let done; const fin = new Promise(r => { done = r; });
-    const r = await N.scan({ from: n.from, to: n.to, ports: withPorts || undefined }, {
+    const r = await N.scan(n.custom && !n.from ? { cidr: n.cidr, ports: withPorts || undefined } : { from: n.from, to: n.to, ports: withPorts || undefined }, {
       host: async (h) => { const old = rowsR.current.get(h.ip) || { ip: h.ip, mac: "", vendor: "", kind: "", vlan: "", port: "", seen: 1 };
         const row = { ...old, ...h, host: h.mdns || h.netbios || (h.dns || "").replace(/\.$/, "") || old.host || "" };
         if (h.mac && h.mac !== old.mac) { try { row.vendor = (await C.macVendor(h.mac)).vendor || ""; } catch (e) { row.vendor = ""; } row.kind = kindOf(row.vendor); }
         rowsR.current.set(h.ip, row); push(); },
       progress: (p) => setProg({ ...p, net: i }), end: (e) => done(e || {}) });
     if (!r.ok) return { fail: r.message || "The scan couldn't start." }; setJob(r.id); const e = await fin; setJob(null); return e; };
-  const start = async () => { if (running || !nets.length) return; setRunning(true); stopR.current = false; rowsR.current = new Map(); setProg({ done: 0, total: 0, phase: "ping", net: 0 }); push();
+  const start = async () => { if (typed && typed.bad) return setNote("Type the range as 10.20.30.0/24, 10.20.30.1-10.20.30.254 or 10.20.30.1-254, or leave it empty for this computer's networks."); if (running || !nets.length) return; setRunning(true); stopR.current = false; rowsR.current = new Map(); setProg({ done: 0, total: 0, phase: "ping", net: 0 }); push();
     const fails = [];
     for (let i = 0; i < nets.length && !stopR.current; i++) { const e = await one(nets[i], i); if (e.fail) fails.push(`${nets[i].cidr}: ${e.fail}`); if (e.stopped) stopR.current = true; }
     setRunning(false); setProg(p => p ? { ...p, end: true } : p); const n = rowsR.current.size;
@@ -78,12 +87,13 @@ export function LanScan({ onRows, setNote }) {
   const step = prog && nets.length > 1 ? `Network ${prog.net + 1} of ${nets.length} (${(nets[prog.net] || {}).cidr}) · ` : "";
   return <div className="rounded border border-emerald-800 p-3 space-y-2" style={{ background: P.bg }} id="ncfLanScan">
     <div className="flex flex-wrap items-center gap-2">
-      <span className="text-slate-300 flex-1 min-w-[240px]" id="ncfLanNets"><span className="text-slate-400">This computer's networks: </span>{nets.length ? nets.map((n, i) => <span key={i} className="mono">{i ? ", " : ""}{n.cidr} <span className="text-slate-400">({n.name}, this computer {n.ip})</span></span>) : "No network found"}</span>
+      <label className="block space-y-1"><span className="text-slate-400 block">What to scan</span><input id="ncfLanWhat" aria-label="What to scan" className="nc2-in h-8 rounded px-2 w-64 mono" value={what} disabled={running} placeholder="This computer's networks, or 10.20.30.0/24" onChange={(e) => setWhat(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") start(); }} /></label>
+      <span className="text-slate-300 flex-1 min-w-[240px]" id="ncfLanNets"><span className="text-slate-400">{typed && !typed.bad ? "Scans: " : "This computer's networks: "}</span>{typed && !typed.bad ? <span className="mono">{typed.cidr} <span className="text-slate-400">(MAC addresses only for the network this computer is on)</span></span> : nets.length ? nets.map((n, i) => <span key={i} className="mono">{i ? ", " : ""}{n.cidr} <span className="text-slate-400">({n.name}, this computer {n.ip})</span></span>) : "No network found"}</span>
       <label className="flex items-center gap-1.5 h-8 text-slate-300"><input type="checkbox" id="ncfLanPorts" checked={withPorts} onChange={(e) => setWithPorts(e.target.checked)} />Also scan the 30 most used ports</label>
-      {!running ? <button type="button" id="ncfLanGo" onClick={start} disabled={!nets.length} className="h-8 px-4 rounded text-white font-medium bg-emerald-600 hover:bg-emerald-500 inline-flex items-center gap-1.5 disabled:opacity-50"><Play className="w-4 h-4" />Start scan</button>
+      {!running ? <button type="button" id="ncfLanGo" onClick={start} disabled={!nets.length && !typed} className="h-8 px-4 rounded text-white font-medium bg-emerald-600 hover:bg-emerald-500 inline-flex items-center gap-1.5 disabled:opacity-50"><Play className="w-4 h-4" />Start scan</button>
         : <button type="button" id="ncfLanStop" onClick={stop} className="h-8 px-4 rounded text-white font-medium bg-red-600 hover:bg-red-500 inline-flex items-center gap-1.5"><Square className="w-4 h-4" />Stop</button>}</div>
     {prog && prog.total > 0 && <Bar done={prog.done} total={prog.total} label={prog.end ? "Scan finished" : step + (prog.phase === "ping" ? "1 of 2 · Pinging every address…" : "2 of 2 · Reading names, MAC addresses and ports…")} />}
-    <p className="text-slate-500">Runs from this computer on every network it is on (Wi-Fi and LAN): it pings every address, reads this computer's ARP table for the MAC addresses, and asks DNS, Bonjour (mDNS) and Windows (NetBIOS) for each device's name.</p></div>;
+    <p className="text-slate-500">Runs from this computer on every network it is on (Wi-Fi and LAN), or on the range you type: it pings every address, reads this computer's ARP table for the MAC addresses, and asks DNS, Bonjour (mDNS) and Windows (NetBIOS) for each device's name.</p></div>;
 }
 
 // ---------- TFTP server, like Tftpd64 ----------
@@ -146,12 +156,15 @@ export function TftpServer({ cfg, saveCfg, setNote, sendTo = null }) {
       <div><div className="text-slate-400 text-[11px] mb-1">Transfers</div><div className="rounded border border-slate-700 h-36 overflow-y-auto mono text-[11px] p-2" id="ncfTftpLog">
         {log.length ? log.slice().reverse().map((e: any, i) => <div key={i} className={e.kind === "error" ? "text-red-400" : e.kind === "done" ? "text-emerald-400" : "text-slate-300"}>{hhmmss(e.at)} {e.kind === "server" ? e.message : e.kind === "start" ? `${e.dir === "send" ? "→ sending" : "← receiving"} ${e.file} ${e.dir === "send" ? "to" : "from"} ${e.who}${e.size ? ` (${fmt(e.size)})` : ""}` : e.kind === "done" ? `✓ ${e.file} ${e.dir === "send" ? "sent to" : "received from"} ${e.who} (${fmt(e.size)})${e.savedAs ? `, saved as ${e.savedAs}` : ""}` : `✗ ${e.file ? `${e.file}: ` : ""}${e.message}`}</div>) : <span className="text-slate-500">No transfers yet.</span>}</div></div></div>
     {(() => { const ip = (st && st.addresses && st.addresses[0]) || cfg.tftp || "10.99.0.5", V = TFTP_CMDS[cmd.vendor] || TFTP_CMDS.ios, files = (st && st.files) || [];
-      const file = cmd.file || (files[0] && files[0].name) || "image.bin", name = cmd.name || "switch-config.cfg";
+      // A firmware image first, not a config a switch just sent (test, 6 Dec 2026: the list jumped to sw1-confg.cfg).
+      const img = files.find((f: any) => !/\.(cfg|conf|txt|rsc|log|gz)$/i.test(f.name)) || files[0];
+      const file = (cmd.file && files.some((f: any) => f.name === cmd.file) ? cmd.file : "") || (img && img.name) || "image.bin", name = cmd.name || "switch-config.cfg";
       const lines = [V[1](ip, file), V[2](ip, name)];
       return <div className="rounded border border-slate-700 p-3 space-y-2 text-[11px]" id="ncfTftpCmds"><div className="font-bold text-slate-200">Commands for the device</div>
         <div className="flex flex-wrap gap-2"><select aria-label="Device type" className={`${inp} w-48`} value={cmd.vendor} onChange={(e) => setCmd({ ...cmd, vendor: e.target.value })}>{Object.entries(TFTP_CMDS).map(([k, v]) => <option key={k} value={k}>{v[0]}</option>)}</select>
           <select aria-label="File to send" className={`${inp} w-56`} value={file} onChange={(e) => setCmd({ ...cmd, file: e.target.value })}>{files.length ? files.map((f: any) => <option key={f.name} value={f.name}>{f.name}</option>) : <option value="image.bin">image.bin (no files in the folder yet)</option>}</select>
           <input aria-label="Name for the device's config" className={`${inp} w-48`} value={cmd.name} placeholder="switch-config.cfg" onChange={(e) => setCmd({ ...cmd, name: e.target.value.replace(/[\\/\s]/g, "") })} /></div>
+        {on && st.port !== 69 && <p className="text-amber-300" id="ncfTftpPortNote">These commands use the standard port 69, and most switches can't choose another. Stop the server and start it on port 69 for them.</p>}
         {lines.map((l, i) => <div key={i} className="flex items-center gap-2"><span className="text-slate-400 w-40 shrink-0">{i ? "Send its config here" : "Fetch the file"}</span><code className="mono text-emerald-300 flex-1 break-all" data-tftpcmd={i}>{l}</code>
           <button type="button" className={btn} onClick={() => { navigator.clipboard && navigator.clipboard.writeText(l); setNote("The command is copied."); }}><Copy className="w-3.5 h-3.5" /></button>
           {sendTo && <button type="button" data-sendcmd={i} className={btn} onClick={() => sendTo(l)}>Send to console</button>}</div>)}</div>; })()}
@@ -250,9 +263,10 @@ export function SntpServer({ setNote }) {
 }
 
 // Tftpd64's tabs in one place: TFTP server, Syslog, DHCP, DNS and SNTP.
-export function Tftpd({ cfg, saveCfg, setNote, start = "tftp", sendTo = null }) {
+export function Tftpd({ cfg, saveCfg, setNote, start = "tftp", sendTo = null, onTab = (k: string) => {} }) {
   const [tab, setTab] = useState(start);
   useEffect(() => { setTab(start); }, [start]);
+  useEffect(() => { onTab(tab); }, [tab]);
   const tabs = [["tftp", "TFTP server"], ["syslog", "Syslog server"], ["dhcp", "DHCP server"], ["dns", "DNS server"], ["sntp", "SNTP server"]];
   return <div className="space-y-3" id="ncfTftpd">
     <div className="flex gap-1 text-xs border-b border-slate-700" role="tablist">{tabs.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} data-svc={k} onClick={() => setTab(k)} className="px-3 py-1.5 rounded-t" style={tab === k ? { background: P.bg, border: `1px solid ${P.line}`, borderBottom: "none", color: "#60A5FA" } : { color: "#94A3B8" }}>{l}</button>)}</div>

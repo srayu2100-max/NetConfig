@@ -1,6 +1,8 @@
 // Config drift and compliance (the plan's Phase 2, 6 Dec 2026): Read the config from a connected session, keep it,
 // an alert when the config changed since the last backup, the rule check with fixes, and Back up and check connected devices.
 import { chromium } from "playwright"; import { APP } from "./_serve.mjs"; import fs from "fs"; import { SEED } from "./seed.mjs";
+// Save & Launch and quick connect now connect by themselves (6 Dec 2026); a console cable still has its Connect button.
+const connectIfNeeded = async (p, sel) => { const l = p.locator(sel); if (await l.count()) await l.first().click(); };
 const DIR = import.meta.dirname;
 const errors = [], ok = (m) => console.log("  ✓ " + m), bad = (m) => { errors.push(m); console.log("  ✗ " + m); };
 const b = await chromium.launch({ executablePath: process.env.CHROME || undefined });
@@ -20,7 +22,7 @@ await p.click('[data-rib="devices"]'); await W(); await p.click("#ncfAddDevice")
 await p.fill('#ncfEdit [aria-label="Name"]', "Core-SW-01"); await p.fill('#ncfEdit [aria-label="Management IP"]', "10.99.0.11"); await p.click("#ncfSave"); await W(500);
 await p.click('[data-rib="session"]'); await W(); await p.click('#ncfEdit [data-proto="telnet"]'); await W(200);
 await p.fill('#ncfEdit [aria-label="Session Name / Label *"]', "Core telnet"); await p.fill('#ncfEdit [aria-label="Remote Host / IP Address *"]', "10.99.0.11");
-await p.click("#ncfSave"); await W(800); await p.click('[data-term="Core telnet"] [data-connect]'); await W(600);
+await p.click("#ncfSave"); await W(800); await connectIfNeeded(p, '[data-term="Core telnet"] [data-connect]'); await W(600);
 const cfg1 = "hostname Core-SW-01\nenable password cisco\nline vty 0 4\n transport input telnet ssh\nip http server\nsnmp-server community public RO\n";
 await p.evaluate((c) => { window.__cfg = c; }, cfg1);
 await p.click('[data-rib="backups"]'); await W(); await p.selectOption('#ncfBackups [aria-label="Device"]', { index: 1 }); await W();

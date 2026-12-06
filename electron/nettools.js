@@ -556,4 +556,8 @@ function register(isApp) {
 }
 function closeFor(wc) { for (const [, j] of jobs) { try { j.stop(); } catch (e) {} } if (tftp.wc === wc) tftpStop(); if (syslog.wc === wc) syslogStop(); if (sntp.wc === wc) sntpStop(); if (dnsSrv.wc === wc) dnsStop(); if (dhcp.wc === wc) dhcpStop(); }
 
-module.exports = { register, closeFor, _test: { captureCmd, captureStart, captureStop, sntpStart, sntpStop, dnsStart, dnsStop, dhcpStart, dhcpStop, dhcpLeases, parseArp, interfaces, parsePorts, pingTime, pingAlive, normMac, dnsName, tftpStart, tftpStop, syslogStart, syslogStop, tftp, connectedOf } };
+// What is running now, for the question before NetConfig closes (main.js).
+const busy = () => [tftp.sock && (tftp.active > 0 ? `TFTP server with ${tftp.active} transfer${tftp.active === 1 ? "" : "s"} in progress` : "TFTP server"),
+  syslog.sock && "Syslog server", sntp.sock && "SNTP server", dnsSrv.sock && "DNS server", dhcp.sock && "DHCP server", (cap.p || cap.win) && "Packet capture"].filter(Boolean);
+
+module.exports = { register, closeFor, busy, _test: { captureCmd, captureStart, captureStop, sntpStart, sntpStop, dnsStart, dnsStop, dhcpStart, dhcpStop, dhcpLeases, parseArp, interfaces, parsePorts, pingTime, pingAlive, normMac, dnsName, tftpStart, tftpStop, syslogStart, syslogStop, tftp, connectedOf } };

@@ -31,7 +31,7 @@ import { ShieldCheck, RefreshCw, Layers, LayoutGrid, ScreenShare, Cable, ArrowRi
 import { Bulk } from "./Bulk";
 import { Guide } from "./Guide";
 import { MoreTools } from "./Tools2";
-import { ToolsHub, CheckHost, FindDevice, TOOLS } from "./Hub";
+import { ToolsHub, CheckHost, FindDevice, TOOLS, presetCheck } from "./Hub";
 import { WifiAnalyzer } from "./Wifi";
 import { IpScanner } from "./IpScanner";
 import { desktopNet, Tftpd } from "./DesktopNet";
@@ -45,7 +45,13 @@ import { TerminalSquare, Usb, Server, Folder, FolderOpen, Plus, Search, X, Copy,
 
 export const openNetConfig = () => { S.netconfig = true; S.secureOffice = false; S.hub = false; bump(); };
 // Exit closes the NetConfig window (the desktop app then quits).
-const closeNetConfig = () => { try { window.close(); } catch (e) {} };
+// Exit: in the desktop app the window is closed by the app, which asks first when sessions or servers are running
+// (window.close() from the page closed it with no question; test, 6 Dec 2026).
+const closeNetConfig = () => { try { const d = desktop(); if (d && d.close) d.close(); else window.close(); } catch (e) {} };
+// Save & Launch and the box at the top connect at once (test, 6 Dec 2026: the tab opened and said "Press Connect").
+// A console cable still waits for its button: choosing the port needs a click.
+const AUTO = new Set<string>();
+const autoConnect = (s) => { if (s && s.id && s.proto !== "serial" && desktopTerm()) AUTO.add(`s:${s.id}`); };
 const COL = { sessions: "netconfig/d/sessions", devices: "netconfig/d/devices", vlans: "netconfig/d/vlans", prefixes: "netconfig/d/prefixes", ips: "netconfig/d/ips", configs: "netconfig/d/configs", firmware: "netconfig/d/firmware" };
 const hotelName = (i) => (S.HOTELS || [])[i] || "My network";
 const ago = (iso) => { if (!iso) return "never"; const h = (Date.now() - new Date(iso).getTime()) / 36e5; return h < 1 ? "within the hour" : h < 48 ? `${Math.round(h)} h ago` : `${Math.round(h / 24)} days ago`; };
@@ -90,7 +96,6 @@ export function NetConfig() {
   // Time open (owner, 17 Nov 2026): starts at 00:00:00 when NetConfig opens and stops when it's closed.
   const opened = useRef(Date.now()), up = Math.max(0, Math.floor((Date.now() - opened.current) / 1000)), upTxt = [Math.floor(up / 3600), Math.floor(up / 60) % 60, up % 60].map(n => String(n).padStart(2, "0")).join(":");
   // Esc belongs to the terminal (editors and pagers on the device use it), so it doesn't close NetConfig; Esc closes a window.
-  useEffect(() => { const k = (e) => { if (e.key === "Escape" && (edit || modal)) { setEdit(null); setModal(null); } }; document.addEventListener("keydown", k); return () => document.removeEventListener("keydown", k); }, [edit, modal]);
   const openTab = (k, t, I = Wrench, c = "#94A3B8") => { setTabs(ts => ts.some(x => x.k === k) ? ts : [...ts, { k, t, I, c }]); setCur(k); };
   const closeTab = (k) => { setTabs(ts => { const n = ts.filter(x => x.k !== k); if (cur === k) setCur(n.length ? n[n.length - 1].k : "home"); return n.length ? n : [{ k: "home", t: "Home", I: House, c: "#60A5FA" }]; }); if (split === k) setSplit(null); };
   const consoles = useRef({});
@@ -98,6 +103,10 @@ export function NetConfig() {
   const [bcKeys, setBcKeys] = useState(() => new Set<string>()), [snip, setSnip] = useState(false), bcRef = useRef<any>({ on: false, keys: new Set(), send: () => {} });
   bcRef.current = { on: multi, keys: bcKeys, send: (from, d) => { for (const k of bcKeys) if (k !== from && consoles.current[k] && consoles.current[k].raw) consoles.current[k].raw(d); } };
   const live = () => Object.entries(consoles.current).filter(([, c]: any) => c.live && c.live());
+  // Asked by the desktop app before it closes (electron/main.js): the console cables open in this page. SSH, Telnet,
+  // tunnels and servers are counted by the app itself.
+  (window as any).__ncBusy = () => { const n = live().filter(([k]) => { const x = k.startsWith("s:") && sessOf(k.slice(2)); return !x || x.proto === "serial"; }).length;
+    return n ? [`${n} console cable session${n === 1 ? "" : "s"} connected`] : []; };
   // Scanner › IP plan or Devices (owner, 17 Nov 2026): each found device once per hotel; an address already in the
   // plan only gets its MAC filled in when it had none.
   const addScan = async (rows, hotel, asDevices) => { const h = Number(hotel) || 0; let added = 0, filled = 0, skipped = 0;
@@ -117,10 +126,18 @@ export function NetConfig() {
   const sessOf = (id) => sessions.find(s => s.id === id) || quickS[id];
   const launch = (s) => openTab(`s:${s.id}`, s.name, PROTO[s.proto || "ssh"][1], PROTO[s.proto || "ssh"][2]);
   const quick = (val) => { const v = val.trim(); if (!v) return; const com = v.match(/^(com\d+|\/dev\/\S+)(?::(\d+))?$/i);
+    // Commands (test, 6 Dec 2026: "ping 10.0.0.1" and "subnet 10.0.0.0/22" did nothing): ping, trace, ports, subnet.
+    const cmd = v.match(/^(ping|trace|traceroute|tracert|ports?|portscan|scan|nmap|subnet|calc|cidr)\s+(.+)$/i), cidr = v.match(/^\d{1,3}(\.\d{1,3}){3}\s*(\/\d{1,2}|\s+\d{1,3}(\.\d{1,3}){3})$/);
+    if (cidr || (cmd && /^(subnet|calc|cidr)$/i.test(cmd[1]))) { presetSubnet(cidr ? v : cmd[2].trim()); openTool("subnet"); setQc(""); return; }
+    if (cmd) { const k = /^ping$/i.test(cmd[1]) ? "ping" : /^trace/i.test(cmd[1]) ? "traceroute" : "portscanner"; presetCheck(k, cmd[2].trim()); openTool("check"); setQc(""); return; }
     const s = com ? { id: `q-${newId()}`, name: `${com[1].toUpperCase()} console`, proto: "serial", baud: +(com[2] || cfg.baud) }
-      : (() => { const m = v.match(/^(?:(ssh|telnet|sftp|ftp|rdp)(?::\/\/|\s+))?(?:([^@\s]+)@)?([\w.-]+)(?::(\d+))?$/i); if (!m) return null; const proto = (m[1] || "ssh").toLowerCase(); return { id: `q-${newId()}`, name: `${m[3]}`, proto, user: m[2] || "", host: m[3], port: m[4] || PORT[proto] }; })();
-    if (!s) return setNote("Quick connect: type user@host, telnet host, sftp user@host, or com3:9600 for a console cable.");
-    setQuickS(x => ({ ...x, [s.id]: s })); launch(s); setQc(""); };
+      : (() => { const m = v.match(/^(?:(ssh|telnet|sftp|ftp|rdp)(?::\/\/|\s+))?(?:([^@\s]+)@)?([\w.-]+|\[[0-9a-f:]+\])(?:(?::|\s+)(\d+))?$/i); if (!m) return null;
+        // A plain word is a search, not a device (test: "zzzz" opened an SSH tab): a device needs an address, a dotted
+        // name, user@ or ssh/telnet/… in front.
+        if (!m[1] && !m[2] && !/[.:\[]/.test(m[3]) && !/^localhost$/i.test(m[3])) return null;
+        const proto = (m[1] || "ssh").toLowerCase(), host = m[3].replace(/^\[|\]$/g, ""); return { id: `q-${newId()}`, name: host, proto, user: m[2] || "", host, port: m[4] || PORT[proto] }; })();
+    if (!s) return setNote(`Nothing matches "${v}". Type user@host, telnet host 23, com3:9600, ping 10.0.0.1, subnet 10.0.0.0/22, or a tool or session name.`);
+    setQuickS(x => ({ ...x, [s.id]: s })); autoConnect(s); launch(s); setQc(""); };
   const shown = sessions.filter(s => !q.trim() || `${s.name} ${s.host || ""} ${s.folder || ""}`.toLowerCase().includes(q.trim().toLowerCase()));
   const tree = useMemo(() => { const t = {}; for (const s of shown) { const h = hotelName(s.hotel), f = s.folder || ""; ((t[h] = t[h] || {})[f] = t[h][f] || []).push(s); } return t; }, [shown]);
   const exportSessions = async () => { const data = JSON.stringify(sessions.map(({ id, cred, ...s }) => s), null, 1), name = `NetConfig sessions ${new Date().toISOString().slice(0, 10)}.json`;
@@ -152,6 +169,8 @@ export function NetConfig() {
       ["import", "Import sessions", FileInput, "#94A3B8", () => setModal("import")], ["export", "Export sessions", FileOutput, "#94A3B8", () => exportSessions()],
       ["backup", "Back up all data", DatabaseBackup, "#34D399", () => backupAll().then((t) => t && setNote(t)).catch(() => setNote("The backup couldn't be saved."))], ["restore", "Restore from backup", ArchiveRestore, "#34D399", () => (canRestore() ? restoreAll().then((t) => t && setNote(t)) : setModal("settings"))]];
   const [more, setMore] = useState(false), [svc, setSvc] = useState("tftp");
+  // Escape closes the window in front, or the More menu (test, 6 Dec 2026: Escape left the More menu open).
+  useEffect(() => { const k = (e) => { if (e.key !== "Escape") return; if (edit || modal) { setEdit(null); setModal(null); } else if (more) setMore(false); }; document.addEventListener("keydown", k); return () => document.removeEventListener("keydown", k); }, [edit, modal, more]);
   // The menu on the left (redesign): [data-rib, label, icon, open, is it the page shown]. Servers opens the TFTP and servers window.
   const RAIL = [["home", "Home", House, () => setCur("home"), cur === "home"], ["sessions", "Sessions", TerminalSquare, () => setSide(x => !x), side],
     ["devices", "Devices", HardDrive, () => openTab("devices", "Devices", HardDrive, P.muted), cur === "devices"], ["backups", "Backups", History, () => openTab("backups", "Backups", History, P.muted), cur === "backups"],
@@ -202,7 +221,7 @@ export function NetConfig() {
     {t.k === "bulk" && <Bulk live={live} setNote={setNote} />}
     {t.k === "vault" && <Vault vault={vault} setVault={setVault} vkey={vkey} setVkey={setVkey} setNote={setNote} />}</>;
   const rowBtn = "w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-left hover:bg-[#1f2328]";
-  return <div className="shell fixed inset-0 z-50 flex flex-col overflow-hidden select-none" id="netConfig" role="dialog" aria-modal="true" aria-label="NetConfig" style={{ background: P.bg, color: P.text, fontFamily: "Inter, system-ui, sans-serif" }}>
+  return <div className="shell fixed inset-0 z-50 flex flex-col overflow-hidden select-none" id="netConfig" style={{ background: P.bg, color: P.text, fontFamily: "Inter, system-ui, sans-serif" }}>
     <style>{`#netConfig .nc2-in{background:${P.inp};border:1px solid ${P.line};color:${P.text}}#netConfig .nc2-btn{border:1px solid #33383f;background:#22262b;color:#E6E8EB}#netConfig .nc2-btn:hover{background:#2a2f35}#netConfig .nc2-nav:hover{background:#1f2328;color:#fff}@media (max-height:780px){#netConfig .nc2-nav{padding-top:3px;padding-bottom:3px;gap:2px}#netConfig .nc2-nav svg{width:18px;height:18px}}
       #netConfig .nc2-pri{background:#2fb36d;border-color:#2fb36d;color:#08140d}#netConfig .nc2-pri:hover{background:#3cc47c}#netConfig :focus-visible{outline:2px solid #5fd897;outline-offset:1px}
       #netConfig .nc2-tb:hover{background:#334155}#netConfig .nc2-tb:hover svg{transform:scale(1.1)}#netConfig .nc2-tb svg{transition:transform .15s}
@@ -286,18 +305,19 @@ export function NetConfig() {
     </div>
     {/* The status bar (redesign): only what is true now, in words. */}
     <footer className="shrink-0 flex flex-wrap items-center gap-x-5 gap-y-1 px-4 py-1.5 text-[12px]" style={{ background: P.panel, borderTop: `1px solid ${P.line}`, color: P.muted }} id="ncfStatus">
-      <span className={serialAllowed() ? "text-emerald-400" : "text-amber-400"}>● Console cable: {serialAllowed() ? "ready" : "serial" in navigator ? "not allowed in this window" : "use Chrome or Edge on a computer"}</span>
+      {/* Only what is true (test, 6 Dec 2026: "ready" showed with no cable plugged in): connected, or not. */}
+      {(() => { const n = (window as any).__ncBusy ? (window as any).__ncBusy().length : 0; return <span className={n ? "text-emerald-400" : ""} id="ncfCable">● Console cable: {!serialAllowed() ? ("serial" in navigator ? "not allowed in this window" : "not available") : n ? "connected" : "not connected"}</span>; })()}
       <span>{live().length} session{live().length === 1 ? "" : "s"} connected</span><span>TFTP: {cfg.tftp ? cfg.tftp : "off"}</span>
       <span>{sessions.length} saved sessions · {devices.length} devices</span>
       <span className="ml-auto">Saved on this computer only · no account</span><span className="mono" id="ncfClock" title={`NetConfig has been open since ${new Date(opened.current).toLocaleTimeString("en-GB")}`}>Open {upTxt}</span>
     </footer>
     {modal === "ai" && <Modal title="Setup helper: step-by-step switch and router setup" I={Sparkles} c="#22D3EE" wide onClose={() => { setModal(null); setAiPreset(""); }}><AiHelper key={aiPreset} preset={aiPreset} sendTo={sendTo} setNote={setNote} devices={devices || []} /></Modal>}
-    {modal === "tftp" && <Modal title="TFTP/FTP Firmware Library for Switch Upgrades" I={Server} c="#FBBF24" wide onClose={() => setModal(null)}><Tftp firmware={firmware} cfg={cfg} saveCfg={saveCfg} setNote={setNote} sendTo={sendTo} svc={svc} /></Modal>}
+    {modal === "tftp" && <Modal title={desktopNet() ? "Servers on this computer" : "TFTP/FTP Firmware Library for Switch Upgrades"} I={Server} c="#FBBF24" wide onClose={() => setModal(null)}><Tftp firmware={firmware} cfg={cfg} saveCfg={saveCfg} setNote={setNote} sendTo={sendTo} svc={svc} /></Modal>}
     {modal === "settings" && <Modal title="NetConfig Settings" I={Settings} c="#3B82F6" onClose={() => setModal(null)} narrow><SettingsBox cfg={cfg} saveCfg={saveCfg} /></Modal>}
     {modal === "workspaces" && <Modal title="Workspaces" I={LayoutGrid} c="#60A5FA" onClose={() => setModal(null)}><Workspaces tabs={tabs} cur={cur} split={split} keepable={keepable} onOpen={openWs} setNote={setNote} /></Modal>}
     {modal === "import" && <Modal title="Import sessions from PuTTY, MobaXterm, SecureCRT or CSV" I={FileInput} c="#94A3B8" onClose={() => setModal(null)}><ImportSessions hotel={S.adminScope ?? 0} existing={sessions} sessCol={COL.sessions} setNote={setNote} onDone={() => setModal(null)} /></Modal>}
     {modal === "help" && <Modal title="NetConfig Help" I={BookOpen} c="#67E8F9" onClose={() => setModal(null)} ok="Got it"><Help /></Modal>}
-    {edit && edit.kind === "session" && <SessionModal v={edit.v} vault={vault} cfg={cfg} onClose={(s) => { setEdit(null); if (s) launch(s); }} setNote={setNote} />}
+    {edit && edit.kind === "session" && <SessionModal v={edit.v} vault={vault} cfg={cfg} onClose={(s) => { setEdit(null); if (s) { autoConnect(s); launch(s); } }} setNote={setNote} />}
     {edit && edit.kind !== "session" && <Editor edit={edit} setEdit={setEdit} vault={vault} sessions={sessions} setNote={setNote} />}
   </div>;
 }
@@ -542,7 +562,11 @@ function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
   const credsR = useRef(null), retryR = useRef({ n: 0, timer: null }), userEnd = useRef(false);
   const stopRetry = () => { if (retryR.current.timer) clearTimeout(retryR.current.timer); retryR.current = { n: 0, timer: null }; };
   connR.current = remoteOk ? () => connectRemote() : null;
-  const connectRemote = async (again = false) => { if (!DT || live || askR.current || remote.current) return; setErr(""); setKeyChanged(false); const t = term.current, port = +(s.port || PORT[s.proto]);
+  useEffect(() => { if (AUTO.has(tk) && remoteOk) { const t = setTimeout(() => { if (!AUTO.delete(tk)) return; connR.current && connR.current(); }, 300); return () => clearTimeout(t); } }, []);
+  // One connection attempt at a time (Save & Launch connects by itself; a click on Connect meanwhile is ignored).
+  const busyR = useRef(false), [dialing, setDialing] = useState(false);
+  const connectRemote = async (again = false) => { if (busyR.current) return; busyR.current = true; setDialing(true); try { return await connectRemote0(again); } finally { busyR.current = false; setDialing(false); } };
+  const connectRemote0 = async (again = false) => { if (!DT || live || askR.current || remote.current) return; setErr(""); setKeyChanged(false); const t = term.current, port = +(s.port || PORT[s.proto]);
     userEnd.current = false; if (!again) stopRetry();
     const auth = s.proto === "ssh" ? (s.auth === "key" || s.auth === "agent" || s.auth === "fido" ? s.auth : "password") : "password";
     let user = s.user || "", password = null, jump = null, passphrase = "";
@@ -588,7 +612,7 @@ function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
   return <div className="h-full flex flex-col mono text-xs" data-term={s.name}>
     <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 text-[11px]" style={{ background: P.panel, borderBottom: `1px solid ${P.line}` }}>
       <span style={{ color: col }} className="flex items-center gap-1.5"><I className="w-3.5 h-3.5" />{serial ? `Serial Console Cable (${baud} baud)` : `${s.user ? `${s.user}@` : ""}${s.host}:${s.port || PORT[s.proto]} (${(PROTO[s.proto] || PROTO.ssh)[0]})`}{serial && <span className={live ? "text-emerald-400" : "text-slate-500"}>· {live ? "connected" : "not connected"}</span>}</span>
-      <span className="flex items-center gap-1.5">
+      <span className="flex flex-wrap items-center justify-end gap-1.5" data-sessbar>
         {serial ? <><select aria-label="Baud rate" className="nc2-in h-6 rounded px-1 text-[10px]" value={baud} onChange={(e) => setBaud(+e.target.value)} disabled={live}>{[1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600].map(b => <option key={b} value={b}>{b}</option>)}</select>
           <select aria-label="Data bits" title="Data bits" className="nc2-in h-6 rounded px-1 text-[10px]" value={opt.dbits} disabled={live} onChange={(e) => setOpt({ ...opt, dbits: +e.target.value })}><option value={8}>8 bits</option><option value={7}>7 bits</option></select>
           <select aria-label="Parity" title="Parity" className="nc2-in h-6 rounded px-1 text-[10px]" value={opt.parity} disabled={live} onChange={(e) => setOpt({ ...opt, parity: e.target.value })}><option value="none">No parity</option><option value="even">Even</option><option value="odd">Odd</option></select>
@@ -606,7 +630,7 @@ function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
           <button type="button" data-log onClick={saveLog} title="Download everything the device sent" className="px-2 py-0.5 rounded text-[10px] bg-slate-700">Save log</button>
           <button type="button" aria-label="Smaller text" onClick={() => setFont(f => Math.max(9, f - 1))} className="px-1.5 py-0.5 rounded text-[10px] bg-slate-700">A−</button><button type="button" aria-label="Larger text" onClick={() => setFont(f => Math.min(28, f + 1))} className="px-1.5 py-0.5 rounded text-[10px] bg-slate-700">A+</button></>
         : <>{fileOnly && <button type="button" data-connect data-openfiles onClick={openFiles} className="px-2 py-0.5 rounded text-[10px] text-white bg-emerald-600 hover:bg-emerald-500 flex items-center gap-1"><Folder className="w-3 h-3" />{files ? "Close the files" : "Open the files"}</button>}
-          {remoteOk && <>{!live ? <button type="button" data-connect onClick={() => connectRemote()} className="px-2 py-0.5 rounded text-[10px] text-white bg-emerald-600 hover:bg-emerald-500 flex items-center gap-1"><Plug className="w-3 h-3" />Connect</button> : <button type="button" onClick={disconnect} className="px-2 py-0.5 rounded text-[10px] bg-slate-700 flex items-center gap-1"><Unplug className="w-3 h-3" />Disconnect</button>}
+          {remoteOk && <>{dialing && !live ? <span className="px-2 py-0.5 text-[10px] text-emerald-300" data-dialing>Connecting…</span> : !live ? <button type="button" data-connect onClick={() => connectRemote()} className="px-2 py-0.5 rounded text-[10px] text-white bg-emerald-600 hover:bg-emerald-500 flex items-center gap-1"><Plug className="w-3 h-3" />Connect</button> : <button type="button" onClick={disconnect} className="px-2 py-0.5 rounded text-[10px] bg-slate-700 flex items-center gap-1"><Unplug className="w-3 h-3" />Disconnect</button>}
           {s.proto === "ssh" && desktop() && desktop().sftp && <button type="button" data-files disabled={!live && !files} onClick={() => setFiles(f => !f)} title="Browse, download and upload files on the device (SFTP)" className={`px-2 py-0.5 rounded text-[10px] flex items-center gap-1 disabled:opacity-50 ${files ? "bg-blue-600 text-white" : "bg-slate-700"}`}><Folder className="w-3 h-3" />Files</button>}
           {keyChanged && <button type="button" onClick={trustNewKey} title="The device's SSH key is not the one saved before. Only trust it if you know the device was replaced or reset." className="px-2 py-0.5 rounded text-[10px] text-white bg-red-700 hover:bg-red-600">Trust the new key</button>}
           {cred && <button type="button" disabled={!live} onClick={async () => { const p = await secret(); if (p && writer.current) out(p + "\r", { hidden: "[hidden: the vault password]", via: "Type password" }); }} className="px-2 py-0.5 rounded text-[10px] bg-slate-700 flex items-center gap-1 disabled:opacity-50"><KeyRound className="w-3 h-3" />Type password</button>}
@@ -653,9 +677,14 @@ function Tftp({ firmware, cfg, saveCfg, setNote, sendTo, svc = "tftp" }) {
     await put(COL.firmware, newId(), { name: f.name, size: f.size, model, by: me(), at: new Date().toISOString() }, `NetConfig firmware ${f.name}`); setFile(f.name); setNote(`${f.name} is listed. Copy the file into your TFTP server's folder (${cfg.root}).`); };
   const fmt = (n) => n > 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n > 1e6 ? `${Math.round(n / 1e6)} MB` : `${Math.round(n / 1e3)} KB`;
   const gen = () => setOut(C.generate(vendor, "upgrade", { tftp: cfg.tftp || "10.99.0.5", file: file || (firmware[0] || {}).name || "image.bin" }));
+  // In the desktop app the TFTP server above has the real address, port and folder, so the old "Your TFTP server" card
+  // and firmware list are not shown (test, 6 Dec 2026: they said "Port 69, no files" beside a server on 6969 with files),
+  // and the upgrade script shows only on the TFTP tab.
+  const D = desktopNet(), [tab, setTab] = useState(svc);
   return <>
-    {desktopNet() && <div className="mb-4"><Tftpd cfg={cfg} saveCfg={saveCfg} setNote={setNote} start={svc} sendTo={sendTo} /></div>}
-    <div className="grid gap-4 md:grid-cols-3">
+    {D && <div className="mb-4"><Tftpd cfg={cfg} saveCfg={saveCfg} setNote={setNote} start={svc} sendTo={sendTo} onTab={setTab} /></div>}
+    {D && tab !== "tftp" ? null : <>
+    {!D && <div className="grid gap-4 md:grid-cols-3">
       <div className="rounded p-4 space-y-3 border border-slate-700" style={{ background: P.bg }} id="ncfTftpServer">
         <div className="flex items-center justify-between"><span className="font-bold text-slate-200">Your TFTP server</span><span className={`px-2 py-0.5 rounded text-[10px] ${cfg.tftp ? "bg-emerald-900 text-emerald-300" : "bg-amber-900 text-amber-300"}`}>{cfg.tftp ? "SET" : "NOT SET"}</span></div>
         <p className="text-[11px] text-slate-400">{desktopNet() ? "The address the commands below use. Starting the TFTP server on this computer (above) fills it in, or type another server's address." : "A web page can't run a TFTP server. Run one on a computer in the management VLAN (Windows: Tftpd64; Linux: tftpd-hpa) and put its address here; the commands below use it."}</p>
@@ -667,12 +696,13 @@ function Tftp({ firmware, cfg, saveCfg, setNote, sendTo, svc = "tftp" }) {
         <div className="flex-1 overflow-y-auto border border-slate-700 rounded p-2 mono text-[11px]"><table className="w-full" id="ncfFirmware"><thead><tr className="text-slate-400"><th>Filename</th><th>Size</th><th>Switch Model</th><th>Action</th></tr></thead>
           <tbody>{!firmware.length && <tr><td colSpan={4} className="text-slate-500">No files listed yet. Add Firmware File records a file you keep on the TFTP server (only its name and size are kept here).</td></tr>}
             {firmware.map(f => <tr key={f.id}><td className="text-blue-400">{f.name}</td><td>{fmt(f.size)}</td><td>{f.model}</td><td className="whitespace-nowrap"><button type="button" className="text-cyan-400 hover:underline" onClick={() => { setFile(f.name); setOut(C.generate(vendor, "upgrade", { tftp: cfg.tftp || "10.99.0.5", file: f.name })); }}>Use</button> · <button type="button" className="text-slate-400 hover:text-red-400" onClick={() => del(COL.firmware, f.id, `NetConfig firmware ${f.name}`)}>Remove</button></td></tr>)}</tbody></table></div></div>
-    </div>
+    </div>}
     <div className="rounded p-4 space-y-2 border border-slate-700" style={{ background: P.bg }}><h4 className="font-bold text-slate-200">Switch Upgrade Command Generator</h4>
-      <div className="flex gap-2"><select id="ncfUpVendor" className="nc2-in rounded px-3 py-1 mono flex-1" value={vendor} onChange={(e) => setVendor(e.target.value)}>{Object.entries(C.VENDORS).filter(([k]) => !C.APP_VENDORS.includes(k)).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+      <div className="flex gap-2">{D && <input aria-label="Firmware file" className="nc2-in rounded px-3 py-1 mono w-64" value={file} placeholder="Firmware file, e.g. cat9k_iosxe.17.12.04.SPA.bin" onChange={(e) => setFile(e.target.value.trim())} />}<select id="ncfUpVendor" className="nc2-in rounded px-3 py-1 mono flex-1" value={vendor} onChange={(e) => setVendor(e.target.value)}>{Object.entries(C.VENDORS).filter(([k]) => !C.APP_VENDORS.includes(k)).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
         <button type="button" id="ncfUpGo" onClick={gen} className="px-4 py-1 rounded text-white font-medium bg-emerald-600 hover:bg-emerald-500">Generate Upgrade Script</button></div>
       <pre id="ncfUpOut" className="rounded p-3 mono text-[11px] text-emerald-400 h-28 overflow-y-auto border border-slate-700" style={{ background: P.bg }}>{out}</pre>
       <div className="flex justify-end gap-2"><button type="button" className={btn} onClick={() => { navigator.clipboard && navigator.clipboard.writeText(out); setNote("The upgrade script is copied."); }}><Copy className="w-3.5 h-3.5" />Copy CLI</button><button type="button" className={pri} onClick={() => sendTo(out.split("\n").filter(l => !/^[!#]/.test(l.trim())).join("\n"))}><TerminalSquare className="w-3.5 h-3.5" />Send to Console</button></div></div>
+    </>}
   </>;
 }
 
@@ -783,16 +813,17 @@ function SettingsBox({ cfg, saveCfg }) {
 }
 function Help() {
   return <div className="space-y-3 leading-relaxed" id="ncfHelp">
-    <div className="rounded p-4 border border-slate-700" style={{ background: P.bg }}><h4 className="font-bold text-blue-400 mb-1">What works from here</h4>
-      <ul className="list-disc list-inside space-y-1 text-slate-400"><li><b className="text-slate-200">Console cable</b> (Web Serial) for Cisco, Aruba, Juniper, MikroTik and Fortinet consoles, in Chrome or Edge on a computer; Broadcast types into every session you choose.</li>
-        <li><b className="text-slate-200">Snippets and the button bar</b>: saved commands with {"{values}"} to fill in, sent to this session, the broadcast group or every connected session. Find searches everything a session showed; a paste of several lines asks first and can go line by line.</li>
-        <li><b className="text-slate-200">Import sessions</b> (More): from PuTTY, MobaXterm, SecureCRT or a CSV file, without passwords.</li>
-        <li><b className="text-slate-200">Sessions</b> by folder; Quick connect; SSH, Telnet, SFTP and FTP give the command to run, RDP gives a .rdp file; passwords come from the vault.</li>
-        <li><b className="text-slate-200">Devices, IP plan and Backups</b>: VLANs and subnets with the next free address, and config versions with what changed.</li>
-        <li><b className="text-slate-200">Config builder and Setup helper</b>: commands for Cisco, Aruba CX, MikroTik, FortiGate, Juniper and UniFi, laid out step by step.</li>
-        <li><b className="text-slate-200">TFTP/FTP</b>: the firmware list and upgrade commands for your own TFTP server.</li></ul></div>
-    <div className="rounded p-4 border border-slate-700" style={{ background: P.bg }}><h4 className="font-bold text-amber-400 mb-1">What a web page can't do</h4>
-      <p className="text-slate-400">Open SSH, Telnet, SFTP, RDP or FTP connections, run a TFTP or X server, or send ping and port scans from your computer. NetConfig gives the command to run instead, or runs ping and traceroute on a switch through the console cable.</p></div>
+    <div className="rounded p-4 border border-slate-700" style={{ background: P.bg }}><h4 className="font-bold text-blue-400 mb-1">What NetConfig does</h4>
+      <ul className="list-disc list-inside space-y-1 text-slate-400"><li><b className="text-slate-200">Sessions</b>: console cable (USB serial), SSH (also through a jump host) and Telnet connect inside the app. SFTP and FTP open a file browser, VNC shows the screen in its tab, RDP opens this computer's Remote Desktop. Passwords come from the vault.</li>
+        <li><b className="text-slate-200">The box at the top</b> (Ctrl K): admin@10.0.0.1, telnet 10.0.0.1 23, com3:9600, ping 10.0.0.1, trace 10.0.0.1, ports 10.0.0.1, subnet 10.0.0.0/22, or the name of a tool or session.</li>
+        <li><b className="text-slate-200">Broadcast, Snippets and Run on many</b>: the same commands to several devices, saved commands with {"{values}"} to fill in, and a dry run with checks before and after.</li>
+        <li><b className="text-slate-200">Devices, IP plan and Backups</b>: VLANs and subnets with the next free address, and config versions with what changed and the security rules.</li>
+        <li><b className="text-slate-200">Config builder and Setup helper</b>: commands for Cisco, Aruba, Juniper, Huawei, MikroTik, FortiGate and more, step by step.</li>
+        <li><b className="text-slate-200">Tools</b>: ping, traceroute, port check, IP scanner, subnet and VLSM, MAC lookup, tunnels, the Wi-Fi analyzer and speed tests. They run from this computer.</li>
+        <li><b className="text-slate-200">Servers</b>: TFTP, Syslog, DHCP, DNS and SNTP on this computer, for firmware upgrades and config backups.</li>
+        <li><b className="text-slate-200">Import sessions</b> (More): from PuTTY, MobaXterm, SecureCRT or a CSV file, without passwords.</li></ul></div>
+    <div className="rounded p-4 border border-slate-700" style={{ background: P.bg }}><h4 className="font-bold text-amber-400 mb-1">Your data</h4>
+      <p className="text-slate-400">Everything is kept in one file on this computer. There is no account and no cloud. Settings › Your data backs it all up into one file and restores it; NetConfig also keeps a copy by itself each day.</p></div>
     <p className="text-slate-500">Layout after the classic remote-session managers; NetConfig isn't related to any of them.</p></div>;
 }
 
@@ -987,13 +1018,17 @@ function Builder({ vlans, prefixes, sendTo, setNote, devices = [] }) {
 // ---------- the switch setup helper, in AiHelper.tsx ----------
 
 // ---------- tools ----------
+// "subnet 10.0.0.0/22" (or a bare 10.0.0.0/22) in the box at the top opens Subnet tools with it.
+const SUBNET: any = { v: null };
+const presetSubnet = (v) => { SUBNET.v = v; try { window.dispatchEvent(new Event("nc:subnet")); } catch (e) {} };
 function Tools({  }) {
-  const [c, setC] = useState("10.10.0.25/24"), s = C.subnet(c), [base, setBase] = useState("10.0.0.0/16"), [needs, setNeeds] = useState("Guest Wi-Fi 600\nStaff 120\nIPTV 300\nPOS 30\nManagement 20"), [mac, setMac] = useState(""), [mv, setMv] = useState(null);
+  useEffect(() => { const take = () => { if (SUBNET.v) { setC(SUBNET.v); SUBNET.v = null; } }; take(); window.addEventListener("nc:subnet", take); return () => window.removeEventListener("nc:subnet", take); }, []);
+  const [c, setC] = useState(SUBNET.v || "10.10.0.25/24"), s = C.subnet(c), [base, setBase] = useState("10.0.0.0/16"), [needs, setNeeds] = useState("Guest Wi-Fi 600\nStaff 120\nIPTV 300\nPOS 30\nManagement 20"), [mac, setMac] = useState(""), [mv, setMv] = useState(null);
   const plan = C.vlsm(base, needs.split("\n").map(l => { const m = l.trim().match(/^(.*?)\s+(\d+)$/); return m ? { name: m[1], hosts: +m[2] } : null; }).filter(Boolean));
   const card = { background: P.panel, border: `1px solid ${P.line}` };
   return <div className="p-4 grid gap-4 lg:grid-cols-3 text-xs" id="ncfTools">
     <section className="rounded-xl p-3 space-y-2" style={card}><h2 className="font-bold text-sm">Subnet calculator</h2><input id="ncfCidr" className={inp} value={c} onChange={(e) => setC(e.target.value)} placeholder="10.10.0.25/24 or 10.10.0.25 255.255.255.0" />
-      {s ? <table className="w-full" id="ncfSubnet"><tbody>{[["Network", s.cidr], ["Mask", s.mask], ["Wildcard", s.wildcard], ["First host", s.first], ["Last host", s.last], ["Broadcast", s.broadcast], ["Usable hosts", s.hosts.toLocaleString()], ["Type", s.kind]].map(([k, v]) => <tr key={k}><th className="font-semibold">{k}</th><td className="font-mono">{v}</td></tr>)}</tbody></table> : <p style={{ color: "#DC2626" }}>Type an address with /prefix or a mask.</p>}</section>
+      {s ? <table className="w-full" id="ncfSubnet"><tbody>{[["Network", s.cidr], ["Mask", s.mask], ["Wildcard", s.wildcard], ["First host", s.first], ["Last host", s.last], ["Broadcast", s.prefix === 31 ? "none (/31 point-to-point link, RFC 3021)" : s.prefix === 32 ? "none (/32 is one address)" : s.broadcast], ["Usable hosts", s.hosts.toLocaleString()], ["Type", s.kind]].map(([k, v]) => <tr key={k}><th className="font-semibold">{k}</th><td className="font-mono">{v}</td></tr>)}</tbody></table> : <p style={{ color: "#DC2626" }}>Type an address with /prefix or a mask.</p>}</section>
     <section className="rounded-xl p-3 space-y-2" style={card}><h2 className="font-bold text-sm">VLSM planner</h2><input aria-label="Network to split" className={inp} value={base} onChange={(e) => setBase(e.target.value)} />
       <textarea aria-label="Networks and hosts" className="nc2-in w-full h-24 rounded-md p-2 font-mono" value={needs} onChange={(e) => setNeeds(e.target.value)} />
       {plan.err && <p style={{ color: "#DC2626" }}>{plan.err}</p>}
@@ -1012,7 +1047,7 @@ function Vault({ vault, setVault, vkey, setVkey, setNote }) {
   const run = async (f) => { setErr(""); setBusy(true); try { await f(); } catch (e) { setErr((e && e.message) || "That didn't work."); } setBusy(false); };
   if (vault === undefined) return <p className="p-4 text-xs">Loading…</p>;
   return <div className="p-4 max-w-xl space-y-3 text-xs" id="ncfVault"><h2 className="font-bold text-sm">Password vault</h2>
-    <p style={{ color: P.muted }}>Device passwords are encrypted in this browser with your master password (PBKDF2 600,000 rounds, AES-256-GCM) and kept on this computer. NetConfig never stores the master password, so nobody else, not even an administrator, can read them. If you forget it, the passwords can't be recovered.</p>
+    <p style={{ color: P.muted }}>Device passwords are encrypted on this computer with your master password (PBKDF2 600,000 rounds, AES-256-GCM) and kept on this computer. NetConfig never stores the master password, so nobody else, not even an administrator, can read them. If you forget it, the passwords can't be recovered.</p>
     {!vault ? <div className="space-y-2"><input type="password" id="ncfPass" className={inp} value={pass} onChange={(e) => setPass(e.target.value)} placeholder="New master password (10+ characters)" autoComplete="new-password" />
         <input type="password" id="ncfPass2" className={inp} value={pass2} onChange={(e) => setPass2(e.target.value)} placeholder="Type it again" autoComplete="new-password" />
         <button type="button" id="ncfCreate" className={btn} disabled={busy} onClick={() => run(async () => { if (pass !== pass2) throw new Error("The two passwords aren't the same."); const r = await C.vaultCreate(pass); setVault(r.v); setVkey(r.key); setPass(""); setPass2(""); setNote("The vault is ready and unlocked."); })}><Lock className="w-4 h-4" />Create vault</button></div>

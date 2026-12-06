@@ -259,4 +259,7 @@ function register(isApp) {
 // A window closed: its connections are closed too.
 function closeFor(wc) { for (const [id, s] of sessions) if (s.wc === wc) { sessions.delete(id); try { s.close(); } catch (e) {} } }
 
-module.exports = { register, closeFor, dial, readKey };
+// What is open now, for the question before NetConfig closes (main.js).
+const busy = () => (sessions.size ? [`${sessions.size} SSH/Telnet session${sessions.size === 1 ? "" : "s"} connected`] : []);
+
+module.exports = { register, closeFor, dial, readKey, busy };

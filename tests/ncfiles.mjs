@@ -2,6 +2,8 @@
 // sign-in, lists the device's folder, opens sub-folders, downloads, uploads, makes and renames folders and deletes.
 // window.netconfigDesktop stands in for the desktop app and records what is asked.
 import { chromium } from "playwright"; import { APP } from "./_serve.mjs"; import fs from "fs"; import { SEED } from "./seed.mjs";
+// Save & Launch and quick connect now connect by themselves (6 Dec 2026); a console cable still has its Connect button.
+const connectIfNeeded = async (p, sel) => { const l = p.locator(sel); if (await l.count()) await l.first().click(); };
 const DIR = import.meta.dirname;
 const errors = [], ok = (m) => console.log("  ✓ " + m), bad = (m) => { errors.push(m); console.log("  ✗ " + m); };
 const b = await chromium.launch({ executablePath: process.env.CHROME || undefined });
@@ -28,7 +30,7 @@ await p.fill('#ncfEdit [aria-label="Session Name / Label *"]', "Linux jump box")
 await p.click("#ncfSave"); await W(800);
 const T = '[data-term="Linux jump box"]';
 if (await p.locator(`${T} [data-files]`).isDisabled()) ok("Files waits until the session is connected"); else bad("Files enabled before connecting");
-await p.click(`${T} [data-connect]`); await W(400); await p.keyboard.type("pw\r"); await W(600);
+await connectIfNeeded(p, `${T} [data-connect]`); await W(400); await p.keyboard.type("pw\r"); await W(600);
 await p.click(`${T} [data-files]`); await W(800);
 let c = await calls();
 if (c[0] && c[0][0] === "open" && c[0][1].host === "10.99.0.30" && c[0][1].user === "admin" && c[0][1].password === "pw") ok("Files opens SFTP with the terminal's sign-in, without asking again"); else bad("open: " + JSON.stringify(c[0]));

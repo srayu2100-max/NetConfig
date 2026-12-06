@@ -92,4 +92,6 @@ function register(isApp, dial) {
 }
 function closeFor(wc) { for (const [id, t] of tunnels) if (t.wc === wc) { tunnels.delete(id); try { t.stop(); } catch (e) {} } }
 
-module.exports = { register, closeFor };
+const busy = () => (tunnels.size ? [`${tunnels.size} tunnel${tunnels.size === 1 ? "" : "s"} running`] : []);
+
+module.exports = { register, closeFor, busy };

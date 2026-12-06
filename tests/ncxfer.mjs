@@ -2,6 +2,8 @@
 // console cable, hex view and Send bytes, Xmodem receive over SSH, and a Zmodem start noticed in an SSH session.
 // navigator.serial and window.netconfigDesktop are stand-ins that record the bytes NetConfig writes.
 import { chromium } from "playwright"; import { APP } from "./_serve.mjs"; import fs from "fs"; import { SEED } from "./seed.mjs";
+// Save & Launch and quick connect now connect by themselves (6 Dec 2026); a console cable still has its Connect button.
+const connectIfNeeded = async (p, sel) => { const l = p.locator(sel); if (await l.count()) await l.first().click(); };
 const DIR = import.meta.dirname;
 const errors = [], ok = (m) => console.log("  ✓ " + m), bad = (m) => { errors.push(m); console.log("  ✗ " + m); };
 const b = await chromium.launch({ executablePath: process.env.CHROME || undefined });
@@ -22,7 +24,7 @@ const crc16 = (a) => { let c = 0; for (const x of a) { c ^= x << 8; for (let k =
 console.log("Xmodem send over the console cable");
 await p.click('[data-rib="session"]'); await W(); await p.click('#ncfEdit [data-proto="serial"]'); await p.fill('#ncfEdit [aria-label="Session Name / Label *"]', "ROMMON"); await p.click("#ncfSave"); await W(800);
 const T = '[data-term="ROMMON"]';
-await p.click(`${T} [data-connect]`); await W(500);
+await connectIfNeeded(p, `${T} [data-connect]`); await W(500);
 const img = Buffer.from(Array.from({ length: 300 }, (_, i) => i & 0xff)); fs.writeFileSync("/tmp/ncx-image.bin", img);
 const chooser = p.waitForEvent("filechooser"); await p.selectOption(`${T} [aria-label="Transfer a file"]`, "x"); await (await chooser).setFiles("/tmp/ncx-image.bin"); await W(300);
 if (/waiting for the device/i.test(await p.locator(T).innerText())) ok("it waits for the device to ask for the file"); else bad("no waiting note");
@@ -54,7 +56,7 @@ await p.click('[data-rib="session"]'); await W(); await p.click('#ncfEdit [data-
 await p.fill('#ncfEdit [aria-label="Session Name / Label *"]', "Box"); await p.fill('#ncfEdit [aria-label="Remote Host / IP Address *"]', "10.99.0.41"); await p.fill('#ncfEdit [aria-label="Username"]', "admin");
 await p.click("#ncfSave"); await W(800);
 const B = '[data-term="Box"]';
-await p.click(`${B} [data-connect]`); await W(400); await p.keyboard.type("pw\r"); await W(600);
+await connectIfNeeded(p, `${B} [data-connect]`); await W(400); await p.keyboard.type("pw\r"); await W(600);
 await p.evaluate(() => { window.__wbin = []; window.__bin = []; });
 await p.selectOption(`${B} [aria-label="Transfer a file"]`, "rx"); await W(300);
 if ((await p.evaluate(() => window.__bin)).at(-1) === true && (await p.evaluate(() => window.__wbin))[0] === 0x43) ok("receive turns on binary mode and asks with C"); else bad("rx start: " + JSON.stringify(await p.evaluate(() => [window.__bin, window.__wbin])));

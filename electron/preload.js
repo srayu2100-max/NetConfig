@@ -44,6 +44,8 @@ let n = 0;
 contextBridge.exposeInMainWorld("netconfigDesktop", {
   app: "netconfig",
   user: ipcRenderer.sendSync("app:user") || "",
+  // Exit: the window closes through the app, so it asks first when something is still running (main.js).
+  close: () => ipcRenderer.invoke("app:close"),
   store: {
     load: () => ipcRenderer.invoke("store:load"),
     save: (obj) => ipcRenderer.invoke("store:save", obj),

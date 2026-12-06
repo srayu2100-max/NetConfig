@@ -1,6 +1,8 @@
 // The TFTP window's added controls (the plan's Phase 1, 6 Dec 2026): network card, a folder for received files, the
 // rule for a name already there, stop after 15 idle minutes, and the device commands with Send to console.
 import { chromium } from "playwright"; import { APP } from "./_serve.mjs"; import fs from "fs"; import { SEED } from "./seed.mjs";
+// Save & Launch and quick connect now connect by themselves (6 Dec 2026); a console cable still has its Connect button.
+const connectIfNeeded = async (p, sel) => { const l = p.locator(sel); if (await l.count()) await l.first().click(); };
 const DIR = import.meta.dirname;
 const errors = [], ok = (m) => console.log("  ✓ " + m), bad = (m) => { errors.push(m); console.log("  ✗ " + m); };
 const b = await chromium.launch({ executablePath: process.env.CHROME || undefined });
@@ -20,7 +22,7 @@ await p.goto(APP); await W(2500);
 // A connected session to send to.
 await p.click('[data-rib="session"]'); await W(); await p.click('#ncfEdit [data-proto="telnet"]'); await W(200);
 await p.fill('#ncfEdit [aria-label="Session Name / Label *"]', "Access sw"); await p.fill('#ncfEdit [aria-label="Remote Host / IP Address *"]', "10.99.0.40");
-await p.click("#ncfSave"); await W(800); await p.click('[data-term="Access sw"] [data-connect]'); await W(600);
+await p.click("#ncfSave"); await W(800); await connectIfNeeded(p, '[data-term="Access sw"] [data-connect]'); await W(600);
 await p.click('[data-rib="tools"]'); await W(300); await p.click('#ncfToolbox [data-tool="tftp"]'); await W(800);
 if (await p.locator("#ncfTftpNic option").count() === 3) ok("the network cards of this computer are offered"); else bad("nics: " + await p.locator("#ncfTftpNic option").count());
 await p.selectOption("#ncfTftpNic", "10.99.0.5"); await p.click("#ncfTftpRecvPick"); await W(300);

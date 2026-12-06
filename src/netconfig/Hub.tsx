@@ -3,7 +3,7 @@
 // often hotel IT reaches for it. Three tools are new screens made from the old ones: Check a host (Ping, Traceroute and
 // Port check on one target), Find a device (maker, switch port and VLAN of a MAC or IP, plus the whole switch table) and
 // the WiFi analyzer (Wifi.tsx). Every card keeps its data-tool name, so a tool is found the same way it always was.
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Search, Radar, Copy } from "lucide-react";
 import * as C from "./nc";
 import { parseScan, SCAN, Scanner } from "./Tools2";
@@ -68,8 +68,13 @@ export function ToolsHub({ open }) {
 }
 
 // ---------- Check a host: Ping, Traceroute and Port check on one target ----------
+// The box at the top ("ping 10.0.0.1", "trace …", "ports …") opens Check a host with the target and runs it.
+const PRESET: any = { check: null };
+export const presetCheck = (kind, host) => { PRESET.check = { kind, host }; try { window.dispatchEvent(new Event("nc:check")); } catch (e) {} };
 export function CheckHost({ sendTo, live }) {
-  const [kind, setKind] = useState("ping"), [host, setHost] = useState("8.8.8.8"), [out, setOut] = useState({}), n = live().length;
+  const [kind, setKind] = useState("ping"), [host, setHost] = useState("8.8.8.8"), [out, setOut] = useState({}), n = live().length, [auto, setAuto] = useState("");
+  useEffect(() => { const take = () => { const p = PRESET.check; if (!p) return; PRESET.check = null; setKind(p.kind); setHost(p.host); setAuto(p.kind); };
+    take(); window.addEventListener("nc:check", take); return () => window.removeEventListener("nc:check", take); }, []);
   const CMD = { ping: (x) => `ping ${x}`, traceroute: (x) => `traceroute ${x}`, portscanner: (x) => `nmap -Pn -p 22,23,80,443,161,3389,8291 ${x}` };
   const run = (k) => { const x = String(host || "").trim(); if (!x) return; const c = CMD[k](x);
     if (k !== "portscanner" && n) { sendTo(c); setOut({ ...out, [k]: `▸ Sent to the connected console: ${c}\n  The device answers in its session tab.` }); }
@@ -77,7 +82,7 @@ export function CheckHost({ sendTo, live }) {
   return <div className="p-4 space-y-3 text-xs" id="ncfCheck"><h2 className="font-bold text-sm">Check a host</h2>
     <div className="flex gap-1 rounded-lg p-0.5 border border-slate-700 w-fit" role="tablist" style={{ background: P.panel }}>{[["ping", "Ping"], ["traceroute", "Traceroute"], ["portscanner", "Port check"]].map(([k, l]) => <button key={k} type="button" role="tab" data-tool={k} aria-selected={kind === k} onClick={() => setKind(k)} className="px-3 py-1.5 rounded-md" style={kind === k ? { background: "#37373d", color: "#fff", fontWeight: 600 } : { color: "#CBD5E1" }}>{l}</button>)}</div>
     <p className="text-slate-400">The target stays the same when you switch between Ping, Traceroute and Port check.</p>
-    {desktopNet() ? <RealTool key={kind} kind={kind} host={host} setHost={setHost} /> : <div className="space-y-3"><div className="flex gap-2"><input aria-label="Target" className="flex-1 nc2-in rounded px-3 py-1.5 mono" value={host} onChange={(e) => setHost(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") run(kind); }} />
+    {desktopNet() ? <RealTool key={kind} kind={kind} host={host} setHost={setHost} autoRun={auto === kind} onAuto={() => setAuto("")} /> : <div className="space-y-3"><div className="flex gap-2"><input aria-label="Target" className="flex-1 nc2-in rounded px-3 py-1.5 mono" value={host} onChange={(e) => setHost(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") run(kind); }} />
         <button type="button" data-run={kind} onClick={() => run(kind)} className={`px-4 py-1.5 rounded text-white font-medium ${kind === "ping" ? "bg-blue-600 hover:bg-blue-500" : kind === "traceroute" ? "bg-purple-600 hover:bg-purple-500" : "bg-emerald-600 hover:bg-emerald-500"}`}>{kind === "ping" ? "Run Ping" : kind === "traceroute" ? "Start Trace" : "Check ports"}</button></div>
       <pre id="ncfToolOut" className={`rounded p-3 mono text-[11px] h-56 overflow-y-auto border border-slate-700 ${kind === "ping" ? "text-emerald-400" : kind === "traceroute" ? "text-blue-300" : "text-slate-300"}`} style={{ background: P.bg }}>{out[kind] || (kind === "ping" ? `Ready to ping the target... ${n ? `(it runs on the ${n === 1 ? "connected switch" : "first connected switch"})` : ""}` : kind === "traceroute" ? "Ready for traceroute..." : "Ready to check ports...")}</pre></div>}
   </div>;

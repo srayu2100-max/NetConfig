@@ -7,6 +7,8 @@ import fs from "fs";
 import http from "http";
 import path from "path";
 import { SEED } from "./seed.mjs";
+// Save & Launch and quick connect now connect by themselves (6 Dec 2026); a console cable still has its Connect button.
+const connectIfNeeded = async (p, sel) => { const l = p.locator(sel); if (await l.count()) await l.first().click(); };
 const DIR = import.meta.dirname, ROOT = path.resolve(DIR, "..");
 const CHROME = process.env.CHROME || undefined;
 const mock = fs.readFileSync(`${DIR}/mock.js`, "utf8");
@@ -65,7 +67,7 @@ await p.evaluate(() => { const sent = window.__serialSent = []; let push;
   const port = { open: async (o) => { window.__baud = o.baudRate; }, close: async () => {}, readable: new ReadableStream({ start(c) { push = c; c.enqueue(new TextEncoder().encode("\r\nCore-SW-01>")); } }),
     writable: new WritableStream({ write(chunk) { const t = new TextDecoder().decode(chunk); sent.push(t); push.enqueue(new TextEncoder().encode(t)); } }) };
   Object.defineProperty(navigator, "serial", { value: { requestPort: async () => port }, configurable: true }); });
-await p.click('[data-term="Core console"] [data-connect]'); await W(800);
+await connectIfNeeded(p, '[data-term="Core console"] [data-connect]'); await W(800);
 const scr = await p.locator('[data-term="Core console"] .xterm-rows').innerText().catch(() => "");
 if (/connected at 9600 baud/.test(scr) && /Core-SW-01>/.test(scr) && await p.evaluate(() => window.__baud) === 9600) ok("Connect opens the cable at 9600 baud and shows the switch's prompt"); else bad("serial: " + scr.slice(-200));
 await p.click('[data-term="Core console"] button:has-text("Type password")'); await W(500);
@@ -115,7 +117,7 @@ await p.keyboard.press("Escape"); await W();
 console.log("\nMock-up layout and its tools");
 const tb = await p.locator("#netConfig [data-rib]").evaluateAll(xs => xs.map(x => x.dataset.rib).join());
 if (tb === "vaultbar,session,home,sessions,devices,backups,tools,wifian,servers,more,settings,help,exit,split,multi,snippets") ok("redesign: Vault and New session at the top; Home, Sessions, Devices, Backups, Tools, Wi-Fi, Servers, More, Settings, Help, About, Exit on the left; Split, Broadcast, Snippets beside the tabs"); else bad("layout: " + tb);
-if (/^Open \d{2}:\d{2}:\d{2}$/.test(await p.locator("#ncfClock").innerText()) && /Console cable: ready/.test(await p.locator("#ncfStatus").innerText())) ok("time open in the status bar, and a status bar that says what is true (console cable ready)"); else bad("status: " + await p.locator("#ncfStatus").innerText());
+if (/^Open \d{2}:\d{2}:\d{2}$/.test(await p.locator("#ncfClock").innerText()) && /Console cable: connected/.test(await p.locator("#ncfStatus").innerText())) ok("time open in the status bar, and a status bar that says what is true (console cable ready)"); else bad("status: " + await p.locator("#ncfStatus").innerText());
 await p.fill("#ncfQuick", "netops@10.99.0.20:2222"); await p.press("#ncfQuick", "Enter"); await W(700);
 if (/ssh netops@10\.99\.0\.20 -p 2222/.test(await p.locator('[data-term="10.99.0.20"] .xterm-rows').innerText().catch(() => ""))) ok("Quick connect netops@10.99.0.20:2222 opens a tab with ssh netops@10.99.0.20 -p 2222"); else bad("quick connect");
 await p.click('[data-rib="tools"]'); await W(); await p.click('#ncfToolbox [data-tool="tftp"]'); await W(); await p.fill("#ncfTftpIp", "10.99.0.5");
