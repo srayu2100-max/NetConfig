@@ -9,7 +9,7 @@ import * as C from "./nc";
 import { parseScan, SCAN, Scanner } from "./Tools2";
 import { desktopNet, RealTool } from "./DesktopNet";
 
-const P = { bg: "#1e1e1e", panel: "#252526", line: "#334155" };
+const P = { bg: "#121417", panel: "#1a1d21", line: "#2c3036" };
 const inp = "nc2-in h-8 rounded px-2.5 text-xs mono", btn = "nc2-btn inline-flex items-center gap-1.5 h-8 px-3 rounded text-xs font-medium";
 
 // [data-tool, name, what it does, group, rank, tag, search words]
@@ -43,24 +43,24 @@ export function ToolsHub({ open }) {
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const hit = (t) => words.every(w => `${t[1]} ${t[2]} ${t[6]}`.toLowerCase().includes(w));
   const shown = TOOLS.filter(hit).filter(t => g === "all" || t[3] === g);
-  const card = (t, big = false) => <button key={t[0]} type="button" data-tool={t[0]} onClick={() => open(t[0])} className={`text-left rounded-lg border border-slate-700 hover:border-blue-400 ${big ? "p-4 space-y-2" : "p-3 space-y-1.5"} min-h-[84px]`} style={{ background: P.panel }}>
-    <div className="flex items-center gap-2">{big ? <span className="w-8 h-8 rounded-lg grid place-items-center font-bold text-slate-900" style={{ background: (GROUPS.find(x => x[0] === t[3]) || [])[3] }}>{t[4]}</span> : <span className="mono text-slate-400">#{t[4]}</span>}
-      <span className={`font-semibold flex-1 ${big ? "text-[15px]" : ""}`}>{t[1]}</span>{t[5] && <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${TAG[t[5]]}`}>{t[5] === "Desktop" && desktopNet() ? "This computer" : t[5]}</span>}</div>
-    <div className="text-slate-400 leading-snug">{t[2]}</div></button>;
-  return <div className="flex flex-wrap min-h-full text-xs" id="ncfToolbox">
-    <aside className="w-56 shrink-0 p-3 space-y-0.5" style={{ background: P.panel, borderRight: `1px solid ${P.line}` }} aria-label="Tool groups">
+  // Calmer cards (redesign, 6 Dec 2026): the name and one line; no rank numbers or "Merged"/"New" labels.
+  const card = (t, big = false) => <button key={t[0]} type="button" data-tool={t[0]} onClick={() => open(t[0])} className={`text-left rounded-xl border border-[#2c3036] hover:border-[#4a5058] ${big ? "p-4" : "p-3.5"} space-y-1 min-h-[76px]`} style={{ background: P.panel }}>
+    <div className="flex items-center gap-2"><span className={`font-semibold flex-1 text-slate-50 ${big ? "text-[15px]" : "text-[14px]"}`}>{t[1]}</span>{t[5] === "Desktop" && !desktopNet() && <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-950 text-amber-300">Desktop app</span>}</div>
+    <div className="text-[12.5px] leading-snug" style={{ color: "#A4ABB5" }}>{t[2]}</div></button>;
+  return <div className="flex flex-wrap min-h-full text-[13px]" id="ncfToolbox" style={{ background: P.bg }}>
+    <aside className="w-56 shrink-0 p-3 space-y-0.5" style={{ background: "#16191c", borderRight: `1px solid ${P.line}` }} aria-label="Tool groups">
       <div className="text-[10.5px] uppercase tracking-wider text-slate-400 font-semibold px-2 pb-1.5">Groups</div>
-      {[["all", "All tools", "", "#94A3B8"], ...GROUPS].map(([k, l, , c]) => <button key={k} type="button" data-group={k} aria-pressed={g === k} onClick={() => setG(k)} className="w-full flex items-center gap-2.5 h-10 px-2.5 rounded-md text-left hover:bg-slate-700" style={{ background: g === k ? "#37373d" : undefined, color: g === k ? "#fff" : "#CBD5E1" }}>
-        <span className="w-2.5 h-2.5 rounded-sm" style={{ background: c }} /><span className="flex-1">{l}</span><span className="text-slate-400">{TOOLS.filter(t => k === "all" || t[3] === k).length}</span></button>)}
-      <p className="mt-4 p-2.5 rounded-lg border border-slate-700 text-slate-400 leading-relaxed">Tools marked <b className="text-amber-300">Desktop</b> run from this computer, in the NetConfig desktop app.</p></aside>
-    <div className="flex-1 min-w-0 p-5 space-y-5">
-      <div className="flex flex-wrap items-center gap-3"><h2 className="text-lg font-bold">Tools</h2>
-        <label className="flex-1 min-w-[260px] flex items-center gap-2 h-10 px-3 rounded-lg border border-slate-700" style={{ background: "#090d16" }}><Search className="w-4 h-4 text-slate-400" />
-          <input id="ncfToolSearch" aria-label="Search tools" autoFocus className="flex-1 bg-transparent outline-none text-slate-100" placeholder="Search tools, e.g. ping, subnet, MAC, TFTP, WiFi" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && shown[0]) open(shown[0][0]); }} /></label></div>
-      {g === "all" && !words.length && <section><h3 className="font-bold text-sm">Most used</h3><p className="text-slate-400 mb-2">The six tools ranked highest. Each opens in its own tab.</p>
+      {[["all", "All tools", "", "#94A3B8"], ...GROUPS].map(([k, l, , c]) => <button key={k} type="button" data-group={k} aria-pressed={g === k} onClick={() => setG(k)} className="w-full flex items-center gap-2.5 h-10 px-2.5 rounded-lg text-left hover:bg-[#1f2328]" style={{ background: g === k ? "#1f2a24" : undefined, color: g === k ? "#fff" : "#C9CED4" }}>
+<span className="flex-1">{l}</span><span className="text-slate-400">{TOOLS.filter(t => k === "all" || t[3] === k).length}</span></button>)}
+      </aside>
+    <div className="flex-1 min-w-0 p-6 space-y-6 max-w-[1240px]">
+      <div className="flex flex-wrap items-center gap-3"><h2 className="text-[24px] font-bold text-white">Tools</h2>
+        <label className="flex-1 min-w-[260px] flex items-center gap-2 h-10 px-3 rounded-[10px] border border-[#33383f]" style={{ background: "#0f1113" }}><Search className="w-4 h-4 text-slate-400" />
+          <input id="ncfToolSearch" aria-label="Search tools" autoFocus className="flex-1 bg-transparent !outline-none text-slate-100" placeholder="Search tools, e.g. ping, subnet, MAC, TFTP, WiFi" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && shown[0]) open(shown[0][0]); }} /></label></div>
+      {g === "all" && !words.length && <section><h3 className="font-semibold text-[15px] text-white">Most used</h3><p className="mb-2.5" style={{ color: "#A4ABB5" }}>Each tool opens in its own tab.</p>
         <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fill,minmax(250px,1fr))" }} id="ncfTopTools">{TOP.map(k => card(TOOLS.find(t => t[0] === k), true))}</div></section>}
       {GROUPS.filter(([k]) => g === "all" || g === k).map(([k, l, d, c]) => { const list = shown.filter(t => t[3] === k).sort((a, b) => a[4] - b[4]); if (!list.length) return null;
-        return <section key={k} data-groupsec={k}><div className="flex items-center gap-2 mb-2"><span className="w-2.5 h-2.5 rounded-sm" style={{ background: c }} /><h3 className="font-bold text-sm">{l}</h3><span className="text-slate-400">{d}</span></div>
+        return <section key={k} data-groupsec={k}><div className="flex items-baseline gap-2.5 mb-2.5"><h3 className="font-semibold text-[15px] text-white">{l}</h3><span style={{ color: "#A4ABB5" }}>{d}</span></div>
           <div className="grid gap-2.5" style={{ gridTemplateColumns: "repeat(auto-fill,minmax(220px,1fr))" }}>{list.map(t => card(t))}</div></section>; })}
       {!shown.length && <p className="text-slate-400" id="ncfToolNone">No tool matches "{q}".</p>}
     </div>

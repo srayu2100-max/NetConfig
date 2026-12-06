@@ -21,14 +21,18 @@ p.on("pageerror", e => bad("pageerror: " + e.message));
 await p.goto(`http://127.0.0.1:${srv.address().port}/dist/index.html`); await p.waitForTimeout(2500);
 if (await p.locator("#netConfig").count() && !/Talio|Secure Office/.test(await p.locator("#netConfig").innerText())) ok("NetConfig opens on its own, with no Talio or Secure Office name"); else bad("opens");
 
-// One toolbar, each action once (owner, 27 Nov 2026, option A): no menu line, no icons under Sessions, rare ones in More.
-{ const labels = await p.locator('#netConfig header button').evaluateAll(xs => xs.map(x => x.innerText.trim()).filter(Boolean));
-  const dup = labels.filter((l, i) => labels.indexOf(l) !== i), want = ["New session", "Sessions list", "Split", "Broadcast", "Snippets", "Devices", "Backups", "Builder", "Setup helper", "Tools", "More ▾", "Settings", "Help", "About", "Exit"];
-  if (!dup.length && labels.join("|") === want.join("|") && !(await p.locator('#netConfig nav[aria-label="Menu"], #netConfig aside button[aria-label="TFTP firmware"]').count())) ok("one toolbar, every action once: " + labels.join(", ")); else bad("toolbar: " + labels.join("|") + " dup " + dup); }
+// The redesign (owner, 6 Dec 2026, draft approved): no toolbar. A top bar with one connect/search box, the Vault and New session;
+// a menu on the left with every place once; Split, Broadcast and Snippets beside the tabs.
+{ const top = await p.locator('#netConfig header button').evaluateAll(xs => xs.map(x => x.innerText.trim()).filter(Boolean));
+  const rail = await p.locator('#ncfRail button').evaluateAll(xs => xs.map(x => x.innerText.trim()).filter(Boolean));
+  const acts = await p.locator('#netConfig [aria-label="Session actions"] button').evaluateAll(xs => xs.map(x => x.innerText.trim()));
+  const wantRail = ["Home", "Sessions", "Devices", "Backups", "Tools", "Wi-Fi", "Servers", "More", "Settings", "Help", "About", "Exit"];   // About is the AboutButton
+  if (top.length === 2 && /Vault/.test(top[0]) && top[1] === "New session" && rail.join("|") === wantRail.join("|") && acts.join("|") === "Split|Broadcast|Snippets" && !(await p.locator('#netConfig [role="toolbar"]').count()))
+    ok("top bar: Vault, New session; menu: " + rail.join(", ") + "; beside the tabs: " + acts.join(", ")); else bad("layout: " + top.join("|") + " / " + rail.join("|") + " / " + acts.join("|")); }
 await p.click('[data-rib="more"]'); await p.waitForTimeout(200);
-{ const m = await p.locator("#ncfMore").innerText().catch(() => ""); if (/Setup guide[\s\S]*Vault[\s\S]*Import sessions[\s\S]*Export sessions/.test(m) && !/X server|Install terminal/.test(m)) ok("More: Setup guide, Vault, Import sessions, Export sessions"); else bad("more " + m); }
+{ const m = await p.locator("#ncfMore").innerText().catch(() => ""); if (/Config builder[\s\S]*Setup helper[\s\S]*Setup guide[\s\S]*Vault[\s\S]*Import sessions[\s\S]*Export sessions/.test(m) && !/X server|Install terminal/.test(m)) ok("More: Config builder, Setup helper, Setup guide, Vault, Import sessions, Export sessions"); else bad("more " + m); }
 await p.keyboard.press("Escape"); await p.mouse.click(5, 880); await p.waitForTimeout(200);
-if (await p.locator("#ncfHome").count()) ok("it opens on Home, with the sessions tree and the ribbon"); else bad("no home");
+if (await p.locator("#ncfHome").count()) ok("it opens on Home, with the sessions list and the menu"); else bad("no home");
 const W = (ms = 300) => p.waitForTimeout(ms);
 
 console.log("\nVault");
@@ -91,7 +95,7 @@ const df = await p.locator("#ncfDiff").innerText().catch(() => "");
 if (/- +switchport access vlan 10/.test(df) && /\+ +switchport access vlan 20/.test(df)) ok("a changed config is kept, and What changed shows the line taken out and the line put in"); else bad("diff: " + df);
 
 console.log("\nConfig builder, tools, AI");
-await p.click('[data-rib="builder"]'); await W(); await p.selectOption("#ncfTask", "trunk"); await p.fill('#ncfBuilder [aria-label="Port"]', "Gi1/0/48"); await W();
+await p.click('[data-rib="more"]'); await p.click('#ncfMore [data-rib="builder"]'); await W(); await p.selectOption("#ncfTask", "trunk"); await p.fill('#ncfBuilder [aria-label="Port"]', "Gi1/0/48"); await W();
 const out = await p.locator("#ncfOut").innerText();
 if (/interface Gi1\/0\/48/.test(out) && /switchport trunk allowed vlan 10,20,30,40,50,60,70,80,99/.test(out)) ok("Cisco trunk: allowed VLANs come from the hotel's IP plan"); else bad("builder: " + out);
 await p.selectOption("#ncfVendor", "mikrotik"); await p.selectOption("#ncfTask", "dhcp"); await W();
@@ -102,16 +106,16 @@ if (/192\.168\.10\.64\/26/.test(sub) && /192\.168\.10\.127/.test(sub) && /62/.te
 if (/Guest Wi-Fi.*10\.0\.0\.0\/22/s.test(await p.locator("#ncfVlsm").innerText())) ok("VLSM puts the largest network first (Guest Wi-Fi, 600 hosts → /22)"); else bad("vlsm");
 await p.fill("#ncfMac", "00:00:0C:12:34:56"); await p.click("#ncfMacGo"); await W(1500);
 if (/cisco/i.test(await p.locator("#ncfMacOut").innerText())) ok("MAC vendor: 00:00:0C is Cisco"); else bad("mac: " + await p.locator("#ncfMacOut").innerText().catch(() => ""));
-await p.click('[data-rib="builder"]'); await W(); await p.selectOption("#ncfVendor", "ios"); await p.selectOption("#ncfTask", "vlans"); await p.click('#ncfBuilder button:has-text("Send to console")'); await W(500);
+await p.click('[data-rib="more"]'); await p.click('#ncfMore [data-rib="builder"]'); await W(); await p.selectOption("#ncfVendor", "ios"); await p.selectOption("#ncfTask", "vlans"); await p.click('#ncfBuilder button:has-text("Send to console")'); await W(500);
 if ((await p.evaluate(() => window.__serialSent.join(""))).includes("vlan 10\r name STAFF")) ok("Send to console types the built config into the connected switch"); else bad("send to console: " + await p.locator("#ncfNote").innerText().catch(() => ""));
-await p.click('[data-rib="ai"]'); await W(); await p.click("#ncfAiGo"); await W(600);
+await p.click('[data-rib="more"]'); await p.click('#ncfMore [data-rib="ai"]'); await W(); await p.click("#ncfAiGo"); await W(600);
 if (/vlan 10/.test(await p.locator("#ncfAiOut").innerText()) && !/Claude/.test(await p.locator("#ncfAi").innerText())) ok("Setup helper shows the steps with commands to copy for the device and task, with no AI"); else bad("setup helper");
 await p.keyboard.press("Escape"); await W();
 
 console.log("\nMock-up layout and its tools");
 const tb = await p.locator("#netConfig [data-rib]").evaluateAll(xs => xs.map(x => x.dataset.rib).join());
-if (tb === "session,sessions,split,multi,snippets,devices,backups,builder,ai,tools,more,settings,help,exit") ok("toolbar after the tools redesign: Connect, Run on many, Network, Tools, More, then Settings, Help, About, Exit"); else bad("toolbar: " + tb);
-if (/^Open \d{2}:\d{2}:\d{2}$/.test(await p.locator("#ncfClock").innerText()) && /Console cable: ready/.test(await p.locator("#ncfStatus").innerText())) ok("clock in the menu line, and a status bar that says what is true (console cable ready)"); else bad("status: " + await p.locator("#ncfStatus").innerText());
+if (tb === "vaultbar,session,home,sessions,devices,backups,tools,wifian,servers,more,settings,help,exit,split,multi,snippets") ok("redesign: Vault and New session at the top; Home, Sessions, Devices, Backups, Tools, Wi-Fi, Servers, More, Settings, Help, About, Exit on the left; Split, Broadcast, Snippets beside the tabs"); else bad("layout: " + tb);
+if (/^Open \d{2}:\d{2}:\d{2}$/.test(await p.locator("#ncfClock").innerText()) && /Console cable: ready/.test(await p.locator("#ncfStatus").innerText())) ok("time open in the status bar, and a status bar that says what is true (console cable ready)"); else bad("status: " + await p.locator("#ncfStatus").innerText());
 await p.fill("#ncfQuick", "netops@10.99.0.20:2222"); await p.press("#ncfQuick", "Enter"); await W(700);
 if (/ssh netops@10\.99\.0\.20 -p 2222/.test(await p.locator('[data-term="10.99.0.20"] .xterm-rows').innerText().catch(() => ""))) ok("Quick connect netops@10.99.0.20:2222 opens a tab with ssh netops@10.99.0.20 -p 2222"); else bad("quick connect");
 await p.click('[data-rib="tools"]'); await W(); await p.click('#ncfToolbox [data-tool="tftp"]'); await W(); await p.fill("#ncfTftpIp", "10.99.0.5");

@@ -58,7 +58,7 @@ if (/0011\.2233\.4455|001a\.2b3c\.4d5e/.test(await p.locator("#ncfMacFmt").inner
 await p.fill('#ncfMoreTools [aria-label="Find a port"]', "radius"); if ((await p.locator("#ncfPorts tr").count()) === 3) ok("the ports list finds RADIUS (1645, 1812, 1813)"); else bad("ports");
 await p.keyboard.press("Escape"); await p.click('#ncfModal button:has-text("Close")').catch(() => {}); await W(200);
 // builder tasks
-await p.click('[data-rib="builder"]'); await W(300);
+await p.click('[data-rib="more"]'); await p.click('#ncfMore [data-rib="builder"]'); await W(300);
 const tasks = await p.locator("#ncfTask option").allInnerTexts();
 if (["Voice VLAN for IP phones", "Link aggregation (LACP) uplink", "Spanning tree: make this the root", "Time (NTP) and time zone", "Logging (syslog) and SNMP", "DHCP snooping (stop rogue DHCP)", "Port security (MAC limit)", "Static route", "Back up the config (TFTP)"].every(t => tasks.includes(t))) ok(`the builder has ${tasks.length} tasks, including the 9 new ones`); else bad("tasks " + tasks);
 const check = async (v, t, re, what) => { await p.selectOption("#ncfVendor", v); await p.selectOption("#ncfTask", { label: t }); await W(150); const o = await p.locator("#ncfOut").innerText(); if (re.test(o)) ok(what); else bad(`${v} ${t}: ${o.slice(0, 200)}`); };
