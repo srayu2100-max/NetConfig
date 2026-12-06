@@ -1,11 +1,11 @@
 // NetConfig toolbox additions and config builder tasks (owner, 17 Nov 2026): the network scanner (from the switch's ARP
 // and MAC tables over the console, or pasted output), PoE budget, transfer time, password, MAC formats, ports, and
 // the new builder tasks for every command family.
-import { chromium } from "playwright"; import fs from "fs"; import path from "path"; import { SEED } from "./seed.mjs";
+import { chromium } from "playwright"; import { APP } from "./_serve.mjs"; import fs from "fs"; import path from "path"; import { SEED } from "./seed.mjs";
 const DIR = import.meta.dirname, ROOT = path.resolve(DIR, "..");
 const errors = [], ok = (m) => console.log("  ✓ " + m), bad = (m) => { errors.push(m); console.log("  ✗ " + m); };
 const b = await chromium.launch({ executablePath: process.env.CHROME || undefined });
-const p = await (await b.newContext({ viewport: { width: 1500, height: 920 } })).newPage();
+const p = await (await b.newContext({ permissions: ["clipboard-read", "clipboard-write"], viewport: { width: 1500, height: 920 } })).newPage();
 await p.route(/cdnjs|jsdelivr|fonts\.(googleapis|gstatic)/, r => r.abort());
 // A switch on the cable that answers show ip arp / show mac address-table.
 await p.addInitScript(`window.__SEED=${JSON.stringify(SEED)};window.__EDIT=true;window.__UID="uid-admin";window.__sent=[];
@@ -15,7 +15,7 @@ await p.addInitScript(`window.__SEED=${JSON.stringify(SEED)};window.__EDIT=true;
 p.on("pageerror", e => bad("pageerror: " + e.message));
 const srvFetch = fs.readFileSync(path.join(ROOT, "public/netconfig/oui.json"));
 await p.route(/netconfig\/oui\.json$/, r => r.fulfill({ status: 200, contentType: "application/json", body: srvFetch }));
-await p.goto("file://" + path.join(ROOT, "dist", "index.html")); await p.waitForTimeout(2500);
+await p.goto(APP); await p.waitForTimeout(2500);
 const W = (ms = 300) => p.waitForTimeout(ms);
 
 await p.click('[data-rib="session"]'); await W(); await p.click('#ncfEdit [data-proto="serial"]'); await p.fill('#ncfEdit [aria-label="Session Name / Label *"]', "Core"); await p.click("#ncfSave"); await W(700);

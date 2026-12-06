@@ -12,7 +12,7 @@ const srv = http.createServer((q, r) => { const f = path.join(ROOT, decodeURICom
 const origin = `http://127.0.0.1:${srv.address().port}`;
 const errors = [], ok = (m) => console.log("  ✓ " + m), bad = (m) => { errors.push(m); console.log("  ✗ " + m); };
 const b = await chromium.launch({ executablePath: CHROME });
-const ctx = await b.newContext({ viewport: { width: 1500, height: 920 } }); await ctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin });
+const ctx = await b.newContext({ permissions: ["clipboard-read", "clipboard-write"], viewport: { width: 1500, height: 920 } }); await ctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin });
 const p = await ctx.newPage();
 await p.route(/cdnjs|jsdelivr|fonts\.(googleapis|gstatic)/, r => r.abort());
 await p.addInitScript(`window.__SEED=${JSON.stringify(SEED)};window.__EDIT=true;window.__UID="uid-admin";` + fs.readFileSync(`${DIR}/mock.js`, "utf8"));

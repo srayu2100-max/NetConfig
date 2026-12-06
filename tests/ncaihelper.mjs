@@ -2,17 +2,17 @@
 // no work experience configure network switches of all brands"). Job buttons in plain words, the details you know,
 // the answer laid out as numbered steps with Copy and Send to console on each step's commands, a follow-up for an
 // error the switch printed, and, without AI, NetConfig's own commands for a device it knows.
-import { chromium } from "playwright"; import fs from "fs"; import path from "path"; import { SEED } from "./seed.mjs";
+import { chromium } from "playwright"; import { APP } from "./_serve.mjs"; import fs from "fs"; import path from "path"; import { SEED } from "./seed.mjs";
 const DIR = import.meta.dirname, ROOT = path.resolve(DIR, "..");
 const errors = [], ok = (m) => console.log("  ✓ " + m), bad = (m) => { errors.push(m); console.log("  ✗ " + m); };
 const b = await chromium.launch({ executablePath: process.env.CHROME });
 const ANSWER = "## Before you start\n- Plug in the **console cable** and log in.\n```\nshow running-config\n```\n## Step 1: Name the switch\nGives it a name you can recognise.\n```\nconfigure terminal\nhostname SW-LOBBY-1\n```\n## Step 2: Make the VLANs\n```\nvlan 10\n name STAFF\n```\n## Check it worked\n```\nshow vlan brief\n```\n## If something goes wrong\n- Type `no vlan 10` to undo.";
 const open = async (withAi) => {
-  const p = await (await b.newContext({ viewport: { width: 1600, height: 950 } })).newPage();
+  const p = await (await b.newContext({ permissions: ["clipboard-read", "clipboard-write"], viewport: { width: 1600, height: 950 } })).newPage();
   await p.route(/cdnjs|jsdelivr|fonts\.(googleapis|gstatic)/, r => r.abort());
   await p.addInitScript(`window.__SEED=${JSON.stringify(SEED)};window.__EDIT=true;window.__UID="uid-admin";` + (withAi ? `window.__SAMPLE=async (input, o) => { (window.__asks = window.__asks || []).push(input); (window.__tiers = window.__tiers || []).push(o && o.modelTier); const t = /They now say/.test(input) ? "## What it means\\nThe VLAN name has a space.\\n\`\`\`\\nvlan 20\\n name GUEST\\n\`\`\`" : ${JSON.stringify(ANSWER)}; o && o.onText && o.onText({ text: t }); return { text: t }; };` : "") + fs.readFileSync(`${DIR}/mock.js`, "utf8"));
   p.on("pageerror", e => bad("pageerror: " + e.message));
-  await p.goto("file://" + path.join(ROOT, "dist", "index.html")); await p.waitForTimeout(2500);
+  await p.goto(APP); await p.waitForTimeout(2500);
   
   await p.click('[data-rib="ai"]'); await p.waitForTimeout(400);
   return p; };

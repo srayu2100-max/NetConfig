@@ -1,14 +1,14 @@
 // NetConfig's screen language (owner, 6 Dec 2026): Settings › Select System Language turns the screens into Lao,
 // Thai, French or Chinese, is remembered on this computer, and English puts every word back.
-import { chromium } from "playwright"; import path from "path"; import { SEED } from "./seed.mjs";
+import { chromium } from "playwright"; import { APP } from "./_serve.mjs"; import path from "path"; import { SEED } from "./seed.mjs";
 const DIR = import.meta.dirname, ROOT = path.resolve(DIR, "..");
 const errors = [], ok = (m) => console.log("  ✓ " + m), bad = (m) => { errors.push(m); console.log("  ✗ " + m); };
 const b = await chromium.launch({ executablePath: process.env.CHROME || undefined });
-const p = await (await b.newContext({ viewport: { width: 1500, height: 920 } })).newPage();
+const p = await (await b.newContext({ permissions: ["clipboard-read", "clipboard-write"], viewport: { width: 1500, height: 920 } })).newPage();
 await p.addInitScript(`window.__SEED=${JSON.stringify(SEED)};`);
 p.on("pageerror", e => bad("pageerror: " + e.message));
 const W = (ms = 300) => p.waitForTimeout(ms);
-await p.goto("file://" + path.join(ROOT, "dist", "index.html")); await W(1500);
+await p.goto(APP); await W(1500);
 const bar = () => p.locator("#netConfig header").innerText();
 if (/New session/.test(await bar())) ok("English to start with"); else bad("start " + await bar());
 await p.click('[data-rib="settings"]'); await W();

@@ -1,18 +1,18 @@
 // When the window's permissions policy blocks USB serial ports, the Session window says so plainly. NetConfig is a
 // desktop app, so there is no separate terminal to install (5 Dec 2026: NetConfig on its own, without Talio).
 // Also: the "Open" timer starts at 00:00:00 when NetConfig opens; SSH sessions get an Open in my terminal app link.
-import { chromium } from "playwright"; import fs from "fs"; import path from "path"; import { SEED } from "./seed.mjs";
+import { chromium } from "playwright"; import { APP } from "./_serve.mjs"; import fs from "fs"; import path from "path"; import { SEED } from "./seed.mjs";
 const DIR = import.meta.dirname, ROOT = path.resolve(DIR, "..");
 const errors = [], ok = (m) => console.log("  ✓ " + m), bad = (m) => { errors.push(m); console.log("  ✗ " + m); };
 const b = await chromium.launch({ executablePath: process.env.CHROME || undefined });
-const ctx = await b.newContext({ viewport: { width: 1500, height: 920 } }), p = await ctx.newPage();
+const ctx = await b.newContext({ permissions: ["clipboard-read", "clipboard-write"], viewport: { width: 1500, height: 920 } }), p = await ctx.newPage();
 await p.route(/cdnjs|jsdelivr|fonts\.(googleapis|gstatic)/, r => r.abort());
 // claude.ai's frame: serial exists but the permissions policy blocks it.
 await p.addInitScript(`window.__SEED=${JSON.stringify(SEED)};window.__EDIT=true;window.__UID="uid-admin";
   if (!navigator.serial) Object.defineProperty(navigator, "serial", { value: { requestPort: async () => { throw new DOMException("Failed to execute 'requestPort' on 'Serial': Access to the feature \\"serial\\" is disallowed by permissions policy.", "SecurityError"); } } });
   Object.defineProperty(document, "permissionsPolicy", { value: { allowsFeature: (f) => f !== "serial" } });` + fs.readFileSync(`${DIR}/mock.js`, "utf8"));
 p.on("pageerror", e => bad("pageerror: " + e.message));
-await p.goto("file://" + path.join(ROOT, "dist", "index.html")); await p.waitForTimeout(2500);
+await p.goto(APP); await p.waitForTimeout(2500);
 const W = (ms = 300) => p.waitForTimeout(ms);
 
 const c1 = await p.locator("#ncfClock").innerText(); await W(2200); const c2 = await p.locator("#ncfClock").innerText();

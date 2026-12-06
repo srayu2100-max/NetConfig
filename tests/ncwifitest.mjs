@@ -16,7 +16,7 @@ const srv = http.createServer((q, r) => { const u = new URL(q.url, "http://x"), 
 const origin = `http://127.0.0.1:${srv.address().port}`;
 const errors = [], ok = (m) => console.log("  ✓ " + m), bad = (m) => { errors.push(m); console.log("  ✗ " + m); };
 const b = await chromium.launch({ executablePath: CHROME });
-const p = await (await b.newContext({ viewport: { width: 1500, height: 950 } })).newPage();
+const p = await (await b.newContext({ permissions: ["clipboard-read", "clipboard-write"], viewport: { width: 1500, height: 950 } })).newPage();
 await p.route(/cdnjs|jsdelivr|fonts\.(googleapis|gstatic)|google\.com|facebook|amazon|chatgpt|wikipedia|cloudflare\.com/, r => r.abort());
 await p.addInitScript(`window.__SEED=${JSON.stringify(SEED)};window.__EDIT=true;window.__UID="uid-admin";localStorage.setItem("talio.netconfig.settings", JSON.stringify({ speedServers: [{ name: "Local test server", url: "${origin}/srv" }], speedChoice: "${origin}/srv" }));` + fs.readFileSync(`${DIR}/mock.js`, "utf8"));
 p.on("pageerror", e => bad("pageerror: " + e.message));

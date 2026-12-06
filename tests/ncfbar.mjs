@@ -1,15 +1,15 @@
 // NetConfig's toolbar has no scroll bar (owner, 28 Nov 2026: "I don't like the move bar"): the tools that don't fit
 // the window go into More, and come back when the window is wide again.
-import { chromium } from "playwright"; import fs from "fs"; import path from "path"; import { SEED } from "./seed.mjs";
+import { chromium } from "playwright"; import { APP } from "./_serve.mjs"; import fs from "fs"; import path from "path"; import { SEED } from "./seed.mjs";
 const DIR = import.meta.dirname, ROOT = path.resolve(DIR, "..");
 const errors = [], ok = (m) => console.log("  ✓ " + m), bad = (m) => { errors.push(m); console.log("  ✗ " + m); };
 const b = await chromium.launch({ executablePath: process.env.CHROME });
-const p = await (await b.newContext({ viewport: { width: 1600, height: 900 } })).newPage();
+const p = await (await b.newContext({ permissions: ["clipboard-read", "clipboard-write"], viewport: { width: 1600, height: 900 } })).newPage();
 await p.route(/cdnjs|jsdelivr|fonts\.(googleapis|gstatic)/, r => r.abort());
 await p.addInitScript(`window.__SEED=${JSON.stringify(SEED)};window.__EDIT=true;window.__UID="uid-admin";` + fs.readFileSync(`${DIR}/mock.js`, "utf8"));
 p.on("pageerror", e => bad("pageerror: " + e.message));
 const W = (ms = 300) => p.waitForTimeout(ms);
-await p.goto("file://" + path.join(ROOT, "dist", "index.html")); await W(2500);
+await p.goto(APP); await W(2500);
 
 const state = () => p.evaluate(() => { const bar = document.querySelector('#netConfig [role="toolbar"]'), mid = bar.children[2], vw = window.innerWidth;
   const inBar = [...bar.querySelectorAll("[data-rib]")].map(e => e.dataset.rib), rect = (k) => { const e = bar.querySelector(`[data-rib="${k}"]`); return e ? e.getBoundingClientRect() : null; };

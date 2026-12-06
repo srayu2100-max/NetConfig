@@ -14,7 +14,7 @@ const srv = http.createServer((q, r) => { const f = path.join(ROOT, decodeURICom
   r.writeHead(200, { "content-type": f.endsWith(".json") ? "application/json" : f.endsWith(".html") ? "text/html" : "application/octet-stream" }); fs.createReadStream(f).pipe(r); }).listen(0);
 const errors = [], ok = (m) => console.log("  ✓ " + m), bad = (m) => { errors.push(m); console.log("  ✗ " + m); };
 const b = await chromium.launch({ executablePath: CHROME });
-const p = await (await b.newContext({ viewport: { width: 1500, height: 920 } })).newPage();
+const p = await (await b.newContext({ permissions: ["clipboard-read", "clipboard-write"], viewport: { width: 1500, height: 920 } })).newPage();
 await p.route(/cdnjs|jsdelivr|fonts\.(googleapis|gstatic)/, r => r.abort());
 await p.addInitScript(`window.__SEED=${JSON.stringify(SEED)};window.__EDIT=true;window.__UID="uid-admin";window.__SAMPLE=async (input, o) => { window.__asked = input; const t = "1. Steps\\n\`\`\`\\nvlan 10\\n name STAFF\\n\`\`\`"; o && o.onText && o.onText({ text: t }); return { text: t }; };` + mock);
 p.on("pageerror", e => bad("pageerror: " + e.message));

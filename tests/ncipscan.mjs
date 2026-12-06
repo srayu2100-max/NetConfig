@@ -1,10 +1,10 @@
 // NetConfig › IP Scanner (owner, 28 Nov 2026: "ok add IP Scanner", both ways): (A) scan from the switch over the
 // console cable, (B) paste a scan from your own computer. The result is checked against the IP plan: NEW and NO ANSWER.
-import { chromium } from "playwright"; import fs from "fs"; import path from "path"; import { SEED } from "./seed.mjs";
+import { chromium } from "playwright"; import { APP } from "./_serve.mjs"; import fs from "fs"; import path from "path"; import { SEED } from "./seed.mjs";
 const DIR = import.meta.dirname, ROOT = path.resolve(DIR, "..");
 const errors = [], ok = (m) => console.log("  ✓ " + m), bad = (m) => { errors.push(m); console.log("  ✗ " + m); };
 const b = await chromium.launch({ executablePath: process.env.CHROME });
-const p = await (await b.newContext({ viewport: { width: 1600, height: 920 } })).newPage();
+const p = await (await b.newContext({ permissions: ["clipboard-read", "clipboard-write"], viewport: { width: 1600, height: 920 } })).newPage();
 await p.route(/cdnjs|jsdelivr|fonts\.(googleapis|gstatic)/, r => r.abort());
 await p.addInitScript(`window.__SEED=${JSON.stringify(SEED)};window.__EDIT=true;window.__UID="uid-admin";window.__sent=[];
   const ANS={"show ip arp\\r":"\\r\\nInternet  10.10.0.1  -  00aa.bb00.0001  ARPA  Vlan10\\r\\nInternet  10.10.0.25  3  0011.2233.4455  ARPA  Vlan10\\r\\nInternet  10.20.0.7  3  001b.2100.0001  ARPA  Vlan20\\r\\nSW1#","show mac address-table\\r":"\\r\\n  10    0011.2233.4455    DYNAMIC     Gi1/0/5\\r\\nSW1#"};
@@ -14,7 +14,7 @@ p.on("pageerror", e => bad("pageerror: " + e.message));
 const oui = fs.readFileSync(path.join(ROOT, "public/netconfig/oui.json"));
 await p.route(/netconfig\/oui\.json$/, r => r.fulfill({ status: 200, contentType: "application/json", body: oui }));
 const W = (ms = 300) => p.waitForTimeout(ms);
-await p.goto("file://" + path.join(ROOT, "dist", "index.html")); await W(2500);
+await p.goto(APP); await W(2500);
 await p.evaluate(() => { const s = window.__store, now = new Date().toISOString();
   s.set("netconfig/d/ips/t-gw", { hotel: 0, ip: "10.10.0.1", name: "Core gateway", mac: "", updatedAt: now });
   s.set("netconfig/d/ips/t-pr", { hotel: 0, ip: "10.10.0.60", name: "Front desk printer", mac: "", updatedAt: now }); });

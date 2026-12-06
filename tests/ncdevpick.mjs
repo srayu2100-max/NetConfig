@@ -1,16 +1,16 @@
 // NetConfig › the device list in AI Config and in the Config builder (owner, 28 Nov 2026: "list all devices and make
 // it useful, you have device data from NetCraft", "this one also"). Every model of the shared catalogue plus the
 // hotel's own devices; choosing one shows how it is set up, tells Claude, and sets the builder's vendor.
-import { chromium } from "playwright"; import fs from "fs"; import path from "path"; import { SEED } from "./seed.mjs";
+import { chromium } from "playwright"; import { APP } from "./_serve.mjs"; import fs from "fs"; import path from "path"; import { SEED } from "./seed.mjs";
 const DIR = import.meta.dirname, ROOT = path.resolve(DIR, "..");
 const errors = [], ok = (m) => console.log("  ✓ " + m), bad = (m) => { errors.push(m); console.log("  ✗ " + m); };
 const b = await chromium.launch({ executablePath: process.env.CHROME });
-const p = await (await b.newContext({ viewport: { width: 1600, height: 950 } })).newPage();
+const p = await (await b.newContext({ permissions: ["clipboard-read", "clipboard-write"], viewport: { width: 1600, height: 950 } })).newPage();
 await p.route(/cdnjs|jsdelivr|fonts\.(googleapis|gstatic)/, r => r.abort());
 await p.addInitScript(`window.__SEED=${JSON.stringify(SEED)};window.__EDIT=true;window.__UID="uid-admin";window.__SAMPLE=async (input, o) => { window.__asked = input; const t = "Guide"; o && o.onText && o.onText({ text: t }); return { text: t }; };` + fs.readFileSync(`${DIR}/mock.js`, "utf8"));
 p.on("pageerror", e => bad("pageerror: " + e.message));
 const W = (ms = 300) => p.waitForTimeout(ms);
-await p.goto("file://" + path.join(ROOT, "dist", "index.html")); await W(2500);
+await p.goto(APP); await W(2500);
 await p.evaluate(() => window.__store.set("netconfig/d/devices/t-core", { name: "Core-SW1", hotel: 0, role: "Core switch", vendor: "aruba", model: "6300M", ip: "10.99.0.2", mac: "", location: "", updatedAt: new Date().toISOString() }));
 
 

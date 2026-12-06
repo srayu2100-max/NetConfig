@@ -1,14 +1,14 @@
 // NetConfig › Setup guide (owner, 17 Nov 2026): the model catalogue (Cisco, HPE and the other popular vendors), and
 // step-by-step help for someone who has never configured a switch, with the commands for the chosen model.
-import { chromium } from "playwright"; import fs from "fs"; import path from "path"; import { SEED } from "./seed.mjs";
+import { chromium } from "playwright"; import { APP } from "./_serve.mjs"; import fs from "fs"; import path from "path"; import { SEED } from "./seed.mjs";
 const DIR = import.meta.dirname, ROOT = path.resolve(DIR, "..");
 const errors = [], ok = (m) => console.log("  ✓ " + m), bad = (m) => { errors.push(m); console.log("  ✗ " + m); };
 const b = await chromium.launch({ executablePath: process.env.CHROME || undefined });
-const p = await (await b.newContext({ viewport: { width: 1500, height: 920 } })).newPage();
+const p = await (await b.newContext({ permissions: ["clipboard-read", "clipboard-write"], viewport: { width: 1500, height: 920 } })).newPage();
 await p.route(/cdnjs|jsdelivr|fonts\.(googleapis|gstatic)/, r => r.abort());
 await p.addInitScript(`window.__SEED=${JSON.stringify(SEED)};window.__EDIT=true;window.__UID="uid-admin";` + fs.readFileSync(`${DIR}/mock.js`, "utf8"));
 p.on("pageerror", e => bad("pageerror: " + e.message));
-await p.goto("file://" + path.join(ROOT, "dist", "index.html")); await p.waitForTimeout(2500);
+await p.goto(APP); await p.waitForTimeout(2500);
 const W = (ms = 300) => p.waitForTimeout(ms);
 
 await p.click('[data-rib="more"]'); await W(200); await p.click('#ncfMore [data-rib="guide"]'); await W(400);
