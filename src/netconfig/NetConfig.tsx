@@ -18,6 +18,7 @@ import { saveDoc, saveDocAsk } from "../pdf/store";
 import * as C from "./nc";
 import { MORE_NEED, MORE_LABELS } from "./more";
 import { serialAllowed } from "./console";
+import { LANGS, getLang, setLang } from "../lib/i18n";
 import { desktopTerm } from "../lib/desktop";
 import { Guide } from "./Guide";
 import { MoreTools } from "./Tools2";
@@ -456,7 +457,10 @@ function Tunnel({ setNote }) {
 }
 
 function SettingsBox({ cfg, saveCfg }) {
+  const [lang, setL] = useState(getLang());
   return <div className="space-y-3" id="ncfSettings">
+    {/* The screen language (owner, 6 Dec 2026). Its heading stays in English, so it can be found in any language. */}
+    <label className="block space-y-1" data-notx><span className="text-slate-400">Select System Language</span><select id="ncfLang" className={inp} value={lang} onChange={(e) => { setL(e.target.value); setLang(e.target.value); }}>{LANGS.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></label>
     <label className="block space-y-1"><span className="text-slate-400">Terminal font size</span><input type="number" min={9} max={24} className={inp} value={cfg.fontSize} onChange={(e) => saveCfg({ ...cfg, fontSize: Math.max(9, Math.min(24, +e.target.value || 13)) })} /></label>
     <label className="block space-y-1"><span className="text-slate-400">Default console baud rate</span><select className={inp} value={cfg.baud} onChange={(e) => saveCfg({ ...cfg, baud: +e.target.value })}>{[9600, 19200, 38400, 57600, 115200].map(b => <option key={b} value={b}>{b}{b === 9600 ? " (Cisco, Aruba, Juniper)" : b === 115200 ? " (MikroTik, many FortiGates)" : ""}</option>)}</select></label>
     <label className="flex items-center gap-2"><input type="checkbox" id="ncfSetHl" checked={cfg.hl !== false} onChange={(e) => saveCfg({ ...cfg, hl: e.target.checked })} /><span>Colour words in device output: <span className="text-red-400">down, err-disabled, errors</span>, <span className="text-emerald-400">up</span>, <span className="text-cyan-400">IP addresses</span></span></label>

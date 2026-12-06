@@ -16,6 +16,7 @@ it runs on.
   calculators, TFTP, Syslog, DHCP, DNS and SNTP servers.
 - **WiFi:** the WiFi analyzer (the networks this computer hears), a WiFi survey on a floor plan, and the Wi-Fi and
   LAN speed test with PDF reports.
+- **Languages:** English, Lao, Thai, French and Chinese (Settings › Select System Language), remembered on this computer.
 - **Vault:** device passwords kept encrypted with a master password (PBKDF2, AES-256-GCM), on this computer only.
 
 ## Where the data is kept
