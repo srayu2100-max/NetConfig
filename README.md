@@ -6,16 +6,42 @@ it runs on.
 
 ## What it does
 
-- **Sessions:** console cable (USB serial), SSH (with a jump host) and Telnet connect inside the app. SFTP, FTP and
-  RDP open in the computer's own programs. Quick connect, a sessions list with folders, split view, and Import sessions
-  from PuTTY, MobaXterm, SecureCRT or CSV.
+- **Sessions:** console cable (USB serial), SSH (with a jump host) and Telnet connect inside the app. SSH signs in with
+  a password, a private key file (passphrase from the vault or asked) or the SSH agent. Logon actions wait for a prompt
+  and type the answer; a session can reconnect by itself when the link drops. **Files** opens an SFTP browser beside
+  an SSH terminal (download, upload, new folder, rename, delete). FTP and RDP open in the computer's own programs.
+  Quick connect, a sessions list with folders, split view, and Import sessions from PuTTY, MobaXterm, SecureCRT or CSV.
+- **Audit log** (More): every connection, every line sent to a device (typed, broadcast, snippet, logon action, Send
+  to console) and every SFTP file moved, with the computer's user. Passwords are logged hidden. Each entry is chained
+  to the one before by its SHA-256 hash, so Check the log finds an entry changed or removed; Export CSV for an audit.
+- **Tunnels:** SSH port forwarding (-L, -R and a SOCKS proxy, -D) runs inside the app and keeps running until Stop.
 - **Run on many:** Broadcast sends the same keys to several sessions. Snippets are saved commands with fill-in values.
+  More › Run on many sends a template or script to many devices, with a dry run and checks before and after.
+- **Sign-in security:** SSH uses the post-quantum hybrid key exchange (ML-KEM-768 with X25519, as OpenSSH 9.9+)
+  first whenever the device offers it, and a session can refuse anything else. X11 forwarding opens the device's
+  graphical programs on this computer's X server (XQuartz, VcXsrv, X410, Xorg). A one-time code (MFA) the device or jump
+  host asks for is asked in the terminal, or filled in from a TOTP key kept in the vault.
+- **VNC, RDP and FTP:** a VNC session shows the remote screen in its tab (noVNC through the app, no proxy needed:
+  password, fit to window, view only, Ctrl+Alt+Del, send clipboard). An RDP session opens this computer's Remote Desktop
+  client signed in as the session's user, or saves a .rdp file. An FTP session opens the file browser (FTPS when the
+  server has TLS).
+- **File transfer in a session:** Transfer ▸ sends a file with Xmodem, Xmodem-1K, Ymodem or Zmodem (for a ROMMON image
+  over the console cable, or rz/sz on a server) and receives with Xmodem or Zmodem; sz on the device is noticed by
+  itself. The console cable has a Hex view that shows the bytes and sends bytes typed in hex.
+- **Macros and workspaces:** ● Rec in a session records what you type; keep it under a name and play it from Macros in
+  any session (a vault password is kept as {password}, never the password). More › Workspaces saves the open tabs and
+  the split view under a name and opens them again, connecting the sessions.
 - **Network:** Devices, config Backups with the differences between versions, the config Builder, the Setup helper
   (NetConfig's own commands for a job, step by step, for the chosen device), and the Setup guide for each model.
 - **Tools:** IP plan, IP scanner, ping, traceroute, port scan, LAN scan, MAC vendor lookup, subnet and VLSM
-  calculators, TFTP, Syslog, DHCP, DNS and SNTP servers.
+  calculators, TFTP (choose the network card, a folder for received files, what to do with a name already there,
+  stop after 15 idle minutes, and the device's copy commands with Send to console), Syslog, DHCP, DNS and SNTP servers.
 - **WiFi:** the WiFi analyzer (the networks this computer hears), a WiFi survey on a floor plan, and the Wi-Fi and
-  LAN speed test with PDF reports. The installers carry iperf3 for the speed test.
+  LAN speed test with PDF reports. The installers carry iperf3 for the speed test. The survey map shows signal,
+  second access point, SNR, 5/6 GHz, speed, ping, jitter, overlap and pass/fail against a requirement (voice, data,
+  basic, IoT), and the PDF report says which points fail and why. Plan mode places access points and walls on the plan
+  and shows the predicted signal. Roaming and capture watches the access point you are joined to while you walk (every
+  roam and drop, with the gap) and saves a packet capture for Wireshark (monitor mode on a Mac).
 - **Languages:** English, Lao, Thai, French and Chinese (Settings › Select System Language), remembered on this computer.
 - **Vault:** device passwords kept encrypted with a master password (PBKDF2, AES-256-GCM), on this computer only.
 - **Backup and updates:** Settings › Your data backs up everything into one file and restores it; NetConfig checks
@@ -68,7 +94,11 @@ npm run dist:win     # or dist:mac, dist:linux: the installer, in release/
 npm run build
 node tests/run-all.mjs            # the screens, in Chromium (Playwright)
 node scripts/test-nettools.cjs    # ping, scans, TFTP, WiFi parsing
-node scripts/test-terminal.cjs    # SSH, jump host, old SSH methods
+node scripts/test-terminal.cjs    # SSH, jump host, old SSH methods, key files, SSH agent
+node scripts/test-tunnels.cjs     # tunnels: -L, -R and SOCKS (-D)
+node scripts/test-sftp.cjs        # the SFTP file browser
+node scripts/test-audit.cjs       # the audit log and its hash chain
+node scripts/test-xmodem.mjs       # Xmodem, Xmodem-1K and Ymodem send and receive, and the hex view
 node scripts/test-services.cjs    # DHCP, DNS, SNTP (as administrator / root: ports 53 and 67)
 ```
 
@@ -77,7 +107,7 @@ node scripts/test-services.cjs    # DHCP, DNS, SNTP (as administrator / root: po
 - `src/` — the screens (React). `src/netconfig/` is NetConfig itself; `src/lib/store.ts` keeps the records on this
   computer; `src/lib/files.ts` saves files with the computer's own Save dialog.
 - `electron/` — the desktop app: the window, the data file and its backups (`main.js`), what the screens may use
-  (`preload.js`), SSH and Telnet (`terminal.js`), the network tools (`nettools.js`) and automatic updates (`updater.js`).
+  (`preload.js`), SSH and Telnet (`terminal.js`), tunnels (`tunnels.js`), the SFTP browser (`sftp.js`), the network tools (`nettools.js`) and automatic updates (`updater.js`).
 - `build/` — the app icon (`icon.svg`, drawn into `icon.png`) and the Mac signing entitlements.
 - `server/speedtest-worker.js` — an optional test server for the Wi-Fi and LAN test, free on your own Cloudflare
   account (Workers, free plan). The test also works without it.

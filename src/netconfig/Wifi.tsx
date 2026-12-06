@@ -64,10 +64,11 @@ export function WifiAnalyzer({ setNote, start = "networks" }) {
   return <div className="p-4 space-y-3 text-xs" id="ncfWifiAn">
     <div className="flex flex-wrap items-center gap-2"><h2 className="font-bold text-sm flex items-center gap-1.5 mr-2"><WifiIcon className="w-4 h-4 text-sky-400" />WiFi analyzer</h2>
       <div className="flex gap-1 rounded-lg p-0.5 border border-slate-700" role="tablist" aria-label="WiFi analyzer views" style={{ background: P.panel }}>
-        {[["networks", "Networks"], ["survey", "Floor heatmap"], ["speed", "Speed test"]].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={view === k} data-wview={k} onClick={() => setView(k)} className="px-3 py-1.5 rounded-md" style={view === k ? { background: "#37373d", color: "#fff", fontWeight: 600 } : { color: "#CBD5E1" }}>{l}</button>)}</div>
+        {[["networks", "Networks"], ["survey", "Floor heatmap"], ["speed", "Speed test"], ["roaming", "Roaming and capture"]].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={view === k} data-wview={k} onClick={() => setView(k)} className="px-3 py-1.5 rounded-md" style={view === k ? { background: "#37373d", color: "#fff", fontWeight: 600 } : { color: "#CBD5E1" }}>{l}</button>)}</div>
       <span className="flex-1" /><span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${desk ? "bg-emerald-900 text-emerald-200" : "bg-amber-950 text-amber-300"}`} id="ncfWifiMode">{desk ? "Desktop app: reads this computer's WiFi" : "Browser: paste a scan (the desktop app scans by itself)"}</span></div>
     <div style={{ display: view === "networks" ? "" : "none" }}><Networks aps={aps} setAps={setAps} setNote={setNote} /></div>
     <div style={{ display: view === "survey" ? "" : "none" }}><Survey setNote={setNote} addHist={addHist} /></div>
+    <div style={{ display: view === "roaming" ? "" : "none" }}><Roaming setNote={setNote} /></div>
     <div style={{ display: view === "speed" ? "" : "none" }}><Speed setNote={setNote} hist={hist} addHist={addHist} clear={() => { setHist([]); keep({ ...kept(), hist: [] }); }} /></div>
   </div>;
 }
@@ -116,12 +117,19 @@ function Networks({ aps, setAps, setNote }) {
 }
 
 // ---------- Floor heatmap ----------
-type Survey = { name: string; image: string; w: number; h: number; mPerPx: number | null; points: W.Point[] };
-const METRICS: [W.Metric, string][] = [["signal", "Signal"], ["down", "Download"], ["up", "Upload"], ["overlap", "Overlap"], ["count", "Access points heard"]];
+type Survey = { name: string; image: string; w: number; h: number; mPerPx: number | null; points: W.Point[]; plan?: { aps: W.PlanAp[]; walls: W.Wall[] } };
+const METRICS: [W.Metric, string][] = [["signal", "Signal"], ["second", "Second AP"], ["snr", "SNR"], ["fast", "5/6 GHz"], ["down", "Download"], ["up", "Upload"], ["ping", "Ping"], ["jitter", "Jitter"], ["overlap", "Overlap"], ["count", "Access points heard"], ["pass", "Pass / fail"]];
+const PLAN_METRICS: W.Metric[] = ["signal", "second", "overlap", "count", "pass"];
+const CHANS = { "2.4 GHz": [1, 6, 11], "5 GHz": [36, 52, 100, 116, 132, 149], "6 GHz": [5, 21, 37, 53, 69, 85] };
 function Survey({ setNote, addHist }) {
   const [sv, setSv] = useState<Survey>({ name: "Floor survey", image: "", w: 0, h: 0, mPerPx: null, points: [] });
   const [ssid, setSsid] = useState(""), [metric, setMetric] = useState<W.Metric>("signal"), [speed, setSpeed] = useState(false), [busy, setBusy] = useState(""), [pending, setPending] = useState<{ x: number; y: number } | null>(null);
   const [scaleStep, setScaleStep] = useState<{ x: number; y: number }[] | null>(null), [scaleM, setScaleM] = useState(""), [label, setLabel] = useState("");
+  // Pass/fail: the requirement the readings (or the plan) are graded against.
+  const [reqKey, setReqKey] = useState(""), req = reqKey ? W.REQS[reqKey] : undefined, graded = useMemo(() => req ? W.gradeAll(sv.points, req, ssid) : null, [sv.points, req, ssid]);
+  // Planning: access points and walls placed on the plan; the map shows the predicted signal.
+  const [mode, setMode] = useState<"survey" | "plan">("survey"), [tool, setTool] = useState<null | "ap" | "wall">(null), [wallKind, setWallKind] = useState("drywall"), [apBand, setApBand] = useState<W.PlanAp["band"]>("5 GHz"), [apPower, setApPower] = useState(20), [wallA, setWallA] = useState<{ x: number; y: number } | null>(null);
+  const plan = sv.plan || { aps: [], walls: [] }, setPlan = (f) => setSv(s => ({ ...s, plan: f(s.plan || { aps: [], walls: [] }) }));
   const canvas = useRef<HTMLCanvasElement>(null), box = useRef<HTMLDivElement>(null), imgFile = useRef<HTMLInputElement>(null), svFile = useRef<HTMLInputElement>(null);
   const ssids = useMemo(() => [...new Set(sv.points.flatMap(p => p.aps.map(a => a.ssid)).filter(Boolean))].sort(), [sv.points]);
   const loadImage = (f) => { if (!f) return; const r = new FileReader(); r.onload = () => { const im = new Image(); im.onload = () => setSv(s => ({ ...s, image: String(r.result), w: im.naturalWidth, h: im.naturalHeight, mPerPx: null, points: [] })); im.src = String(r.result); }; r.readAsDataURL(f); };
@@ -131,6 +139,11 @@ function Survey({ setNote, addHist }) {
     if ((sp as any).down != null || (sp as any).up != null) { const best = aps.slice().sort((a, b) => b.dbm - a.dbm)[0]; addHist({ at: p.at, where: p.label, ssid: best ? best.ssid : "", bssid: best ? best.bssid : "", dbm: best ? best.dbm : null, ...sp }); } };
   const click = async (e) => { if (!sv.image || busy) return; const at = pos(e);
     if (scaleStep) { const n = [...scaleStep, at]; if (n.length < 2) return setScaleStep(n); setScaleStep(n); return; }
+    if (mode === "plan") { if (!sv.mPerPx) return setNote("Set the scale first: the plan needs metres to work out the signal.");
+      if (tool === "ap") { const used = plan.aps.filter(a => a.band === apBand).length, ch = CHANS[apBand][used % CHANS[apBand].length];
+        setPlan(pl => ({ ...pl, aps: [...pl.aps, { id: `ap${Date.now().toString(36)}`, x: at.x, y: at.y, band: apBand, power: apPower, channel: ch, name: `AP ${pl.aps.length + 1}` }] })); return; }
+      if (tool === "wall") { if (!wallA) return setWallA(at); setPlan(pl => ({ ...pl, walls: [...pl.walls, { id: `w${Date.now().toString(36)}`, a: wallA, b: at, kind: wallKind }] })); setWallA(null); return; }
+      return setNote("Choose Place access point or Draw wall first."); }
     if (!wifiApi()) { setPending(at); return; }
     setBusy("Scanning the WiFi here…"); const r = await readWifi(); if (r.err && !r.aps.length) { setBusy(""); setNote(r.err); return; }
     let sp = {}; const o = kept(); if (speed) { if (!o.host) { setBusy(""); setNote("Type the speed test server in Speed test first, or untick the speed test."); return; } setBusy("Running the speed test here…"); const s = await runSpeed(o); if (s.err) setNote(s.err); else sp = s; }
@@ -140,26 +153,40 @@ function Survey({ setNote, addHist }) {
   // Draws the heat over the plan, at a lower resolution, then smooths it.
   useEffect(() => { const c = canvas.current; if (!c || !sv.w) return; const step = Math.max(4, Math.round(Math.max(sv.w, sv.h) / 160)), cw = Math.ceil(sv.w / step), ch = Math.ceil(sv.h / step);
     c.width = cw; c.height = ch; const g = c.getContext("2d")!; const img = g.createImageData(cw, ch);
-    const pts = sv.points.map(p => ({ x: p.x, y: p.y, v: W.valueAt(p, metric, ssid) })).filter(p => p.v != null) as { x: number; y: number; v: number }[];
+    if (mode === "plan") { if (sv.mPerPx && plan.aps.length) for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
+        const v = W.valueAt(W.plannedPoint(plan.aps, x * step + step / 2, y * step + step / 2, sv.mPerPx, plan.walls), metric, "", req); if (v == null) continue;
+        const [r, gg, b] = W.colour(W.goodness(v, metric)), i = (y * cw + x) * 4; img.data[i] = r; img.data[i + 1] = gg; img.data[i + 2] = b; img.data[i + 3] = 150; }
+      g.putImageData(img, 0, 0); return; }
+    const pts = sv.points.map(p => ({ x: p.x, y: p.y, v: W.valueAt(p, metric, ssid, req) })).filter(p => p.v != null) as { x: number; y: number; v: number }[];
     const radius = sv.mPerPx ? 15 / sv.mPerPx : Math.max(sv.w, sv.h) * 0.25;
     if (pts.length) for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) { const v = W.idw(pts, x * step + step / 2, y * step + step / 2, radius); if (v == null) continue; const [r, gg, b] = W.colour(W.goodness(v, metric)), i = (y * cw + x) * 4; img.data[i] = r; img.data[i + 1] = gg; img.data[i + 2] = b; img.data[i + 3] = 150; }
-    g.putImageData(img, 0, 0); }, [sv, metric, ssid]);
+    g.putImageData(img, 0, 0); }, [sv, metric, ssid, mode, req]);
   // Each access point at the reading where it was strongest.
   const apMarks = useMemo(() => { const best = new Map<string, { a: W.Ap; p: W.Point }>(); for (const p of sv.points) for (const a of p.aps) { if (ssid && a.ssid !== ssid) continue; const k = a.bssid || `${a.ssid}|${a.channel}`, b = best.get(k); if (!b || a.dbm > b.a.dbm) best.set(k, { a, p }); }
     return [...best.values()].filter(x => x.a.dbm >= -60); }, [sv.points, ssid]);
   const saveSurvey = () => saveBlob(`${sv.name || "WiFi survey"} ${stamp()}.wifisurvey.json`, new Blob([JSON.stringify({ kind: "netconfig-wifi-survey", v: 1, ...sv })], { type: "application/json" }), setNote);
-  const openSurvey = (f) => { if (!f) return; f.text().then(t => { const j = JSON.parse(t); if (!["netconfig-wifi-survey", "talio-wifi-survey"].includes(j.kind) || !j.image) throw new Error(); setSv({ name: j.name || "", image: j.image, w: j.w, h: j.h, mPerPx: j.mPerPx || null, points: j.points || [] }); setNote(`${f.name} is open: ${(j.points || []).length} readings.`); }).catch(() => setNote("That file isn't a NetConfig WiFi survey.")); };
+  const openSurvey = (f) => { if (!f) return; f.text().then(t => { const j = JSON.parse(t); if (!["netconfig-wifi-survey", "talio-wifi-survey"].includes(j.kind) || !j.image) throw new Error(); setSv({ name: j.name || "", image: j.image, w: j.w, h: j.h, mPerPx: j.mPerPx || null, points: j.points || [], plan: j.plan || { aps: [], walls: [] } }); setNote(`${f.name} is open: ${(j.points || []).length} readings.`); }).catch(() => setNote("That file isn't a NetConfig WiFi survey.")); };
   // The plan, the heat and the numbered points as one picture (for the PDF).
   const picture = async () => { const im = new Image(); im.src = sv.image; await im.decode(); const c = document.createElement("canvas"), k = Math.min(1, 1600 / sv.w); c.width = Math.round(sv.w * k); c.height = Math.round(sv.h * k);
     const g = c.getContext("2d")!; g.drawImage(im, 0, 0, c.width, c.height); g.imageSmoothingEnabled = true; g.drawImage(canvas.current!, 0, 0, c.width, c.height);
-    sv.points.forEach((p, i) => { const x = p.x * k, y = p.y * k; g.fillStyle = "#0f172a"; g.strokeStyle = "#fff"; g.lineWidth = 2; g.beginPath(); g.arc(x, y, 11, 0, 7); g.fill(); g.stroke(); g.fillStyle = "#fff"; g.font = "bold 11px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(String(i + 1), x, y); });
+    if (mode === "plan") { g.lineWidth = 4; for (const w of plan.walls) { g.strokeStyle = "#475569"; g.beginPath(); g.moveTo(w.a.x * k, w.a.y * k); g.lineTo(w.b.x * k, w.b.y * k); g.stroke(); }
+      for (const a of plan.aps) { g.fillStyle = "#1E3A8A"; g.fillRect(a.x * k - 30, a.y * k - 9, 60, 18); g.fillStyle = "#fff"; g.font = "bold 10px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(`${a.name} ch${a.channel}`, a.x * k, a.y * k); } }
+    if (mode !== "plan") sv.points.forEach((p, i) => { const x = p.x * k, y = p.y * k; g.fillStyle = "#0f172a"; g.strokeStyle = "#fff"; g.lineWidth = 2; g.beginPath(); g.arc(x, y, 11, 0, 7); g.fill(); g.stroke(); g.fillStyle = "#fff"; g.font = "bold 11px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(String(i + 1), x, y); });
     return c; };
-  const report = async () => { if (!sv.points.length) return setNote("Take some readings first."); try {
+  const report = async () => { if (!sv.points.length && !(mode === "plan" && plan.aps.length)) return setNote("Take some readings first."); try {
     const w: any = window; if (!(w.jspdf && w.jspdf.jsPDF)) throw new Error("the PDF maker isn't loaded"); const c = await picture(), doc = new w.jspdf.jsPDF({ unit: "mm", format: "a4", orientation: c.width > c.height ? "landscape" : "portrait" });
     const pw = doc.internal.pageSize.getWidth(), ph = doc.internal.pageSize.getHeight(), M = 12;
-    doc.setFontSize(16); doc.text(sv.name || "WiFi survey", M, 16); doc.setFontSize(9); doc.text(`${METRICS.find(m => m[0] === metric)![1]}${ssid ? ` · ${ssid}` : " · all networks"} · ${sv.points.length} readings · ${new Date().toLocaleString("en-GB")}`, M, 22);
+    doc.setFontSize(16); doc.text(`${sv.name || "WiFi survey"}${mode === "plan" ? " (plan)" : ""}`, M, 16); doc.setFontSize(9); doc.text(mode === "plan" ? `Predicted ${METRICS.find(m => m[0] === metric)![1].toLowerCase()} · ${plan.aps.length} planned access points · ${plan.walls.length} walls · ${new Date().toLocaleString("en-GB")}` : `${METRICS.find(m => m[0] === metric)![1]}${ssid ? ` · ${ssid}` : " · all networks"} · ${sv.points.length} readings${graded ? ` · ${graded.passed} of ${graded.total} pass ${req!.name} (${graded.pct}%)` : ""} · ${new Date().toLocaleString("en-GB")}`, M, 22);
     const iw = pw - 2 * M, ih = Math.min(ph - 40, iw * c.height / c.width); doc.addImage(c.toDataURL("image/png"), "PNG", M, 26, ih * c.width / c.height, ih);
     doc.text(`${W.LEGEND[metric][0]}  →  ${W.LEGEND[metric][1]}  (red to green)`, M, 30 + ih);
+    if (mode === "plan") { doc.addPage(); doc.setFontSize(12); doc.text("Planned access points", M, 16); doc.setFontSize(8); let yy = 24;
+      plan.aps.forEach((a) => { doc.text(`${a.name}   ${a.band}   channel ${a.channel}   ${a.power} dBm`, M, yy); yy += 5.5; });
+      yy += 4; doc.text(`Model: indoor log-distance, n = ${W.PATH_N}, walls: ${Object.values(W.WALLS).map(([l, d]) => `${l} ${d} dB`).join(", ")} (5 GHz). Check with a walk survey after installing.`, M, yy, { maxWidth: pw - 2 * M });
+      await saveBlob(`${sv.name || "WiFi plan"} plan ${stamp()}.pdf`, doc.output("blob"), setNote); return; }
+    if (graded) { doc.addPage(); doc.setFontSize(12); doc.text(`Pass / fail: ${req!.name}`, M, 16); doc.setFontSize(9);
+      doc.text(`${graded.passed} of ${graded.total} points pass (${graded.pct}%). ${graded.passed === graded.total ? "PASS" : "FAIL"}`, M, 23);
+      doc.setFontSize(8); doc.text(`Needs: ${[req!.signal != null && `signal ${req!.signal} dBm or better`, req!.second != null && `second access point ${req!.second} dBm`, req!.snr != null && `SNR ${req!.snr} dB`, req!.overlap != null && `at most ${req!.overlap} on the same channel`, req!.down != null && `download ${req!.down} Mbit/s`, req!.up != null && `upload ${req!.up} Mbit/s`, req!.ping != null && `ping ${req!.ping} ms or less`].filter(Boolean).join(", ")}`, M, 29, { maxWidth: pw - 2 * M });
+      let gy = 38; sv.points.forEach((p, i) => { const r = graded.list[i]; if (gy > ph - 12) { doc.addPage(); gy = 16; } doc.text(`${i + 1}. ${p.label || ""}   ${r.pass ? "PASS" : "FAIL: " + r.fails.join("; ")}`, M, gy, { maxWidth: pw - 2 * M }); gy += 5.5; }); }
     doc.addPage(); doc.setFontSize(12); doc.text("Readings", M, 16); doc.setFontSize(8); let y = 24;
     sv.points.forEach((p, i) => { const best = p.aps.filter(a => !ssid || a.ssid === ssid).sort((a, b) => b.dbm - a.dbm)[0]; if (y > ph - 12) { doc.addPage(); y = 16; }
       doc.text(`${i + 1}. ${p.label || ""}   ${best ? `${best.ssid} ${best.dbm} dBm ch ${best.channel} (${best.band})` : "no signal"}${p.down != null ? `   down ${W.mbps(p.down)}` : ""}${p.up != null ? `   up ${W.mbps(p.up)}` : ""}${p.ping != null ? `   ping ${p.ping} ms` : ""}`, M, y); y += 5.5; });
@@ -175,39 +202,98 @@ function Survey({ setNote, addHist }) {
         {scaleStep && <div className="space-y-1.5 rounded p-2 border border-sky-800" style={{ background: "#0c2d48" }} id="ncfSurveyScaleBox"><p className="text-sky-100">{scaleStep.length < 2 ? `Click ${scaleStep.length ? "the second" : "the first"} of two points on the plan.` : "Now type the distance between them."}</p>
           <div className="flex gap-1.5"><input aria-label="Distance in metres" id="ncfSurveyMetres" className={`${inp} w-24`} value={scaleM} placeholder="metres" onChange={(e) => setScaleM(e.target.value)} /><button type="button" className={btn} id="ncfSurveyScaleOk" onClick={setScale}>Set</button><button type="button" className={btn} onClick={() => setScaleStep(null)}>Cancel</button></div></div>}
         <p className="text-slate-500">{sv.mPerPx ? `Scale: 1 m = ${(1 / sv.mPerPx).toFixed(1)} pixels. The map colours up to 15 m from each reading.` : "A PNG or JPG of the floor (a photo of the fire-escape plan works). Set the scale so the map colours only near your readings."}</p></section>
+      <div className="flex gap-1" role="tablist" aria-label="Survey or plan">{[["survey", "Walk survey"], ["plan", "Plan access points"]].map(([k, l]) => <button key={k} type="button" role="tab" data-smode={k} aria-selected={mode === k} onClick={() => { setMode(k as any); setTool(null); setWallA(null); if (k === "plan" && !PLAN_METRICS.includes(metric)) setMetric("signal"); }} className="flex-1 h-8 rounded border border-slate-700" style={{ background: mode === k ? "#37373d" : "transparent" }}>{l}</button>)}</div>
+      {mode === "plan" && <section className="rounded-xl p-3 border border-sky-800 space-y-2" style={{ background: "#0c2d48" }} id="ncfPlan"><h3 className="font-bold text-sm">Plan</h3>
+        <p className="text-sky-100">Place access points and draw the walls; the map shows the signal they would give. {sv.mPerPx ? "" : "Set the scale first."}</p>
+        <div className="flex flex-wrap gap-1.5"><button type="button" id="ncfPlanAp" aria-pressed={tool === "ap"} className={btn} style={{ background: tool === "ap" ? "#2563EB" : undefined }} onClick={() => { setTool(tool === "ap" ? null : "ap"); setWallA(null); }}>Place access point</button>
+          <button type="button" id="ncfPlanWall" aria-pressed={tool === "wall"} className={btn} style={{ background: tool === "wall" ? "#2563EB" : undefined }} onClick={() => { setTool(tool === "wall" ? null : "wall"); setWallA(null); }}>Draw wall</button></div>
+        {tool === "ap" && <div className="flex gap-1.5"><select aria-label="Access point band" className={inp} value={apBand} onChange={(e) => setApBand(e.target.value as any)}>{["2.4 GHz", "5 GHz", "6 GHz"].map(b => <option key={b}>{b}</option>)}</select>
+          <select aria-label="Access point power" className={inp} value={apPower} onChange={(e) => setApPower(+e.target.value)}>{[14, 17, 20, 23].map(d => <option key={d} value={d}>{d} dBm</option>)}</select></div>}
+        {tool === "wall" && <div className="flex items-center gap-1.5"><select aria-label="Wall material" className={inp} value={wallKind} onChange={(e) => setWallKind(e.target.value)}>{Object.entries(W.WALLS).map(([k, [l, d]]) => <option key={k} value={k}>{l} ({d} dB)</option>)}</select><span className="text-sky-100">{wallA ? "Click the wall's other end." : "Click one end of the wall."}</span></div>}
+        <div className="space-y-1 max-h-40 overflow-y-auto" id="ncfPlanList">{plan.aps.map(a => <div key={a.id} data-planap={a.name} className="flex items-center gap-1.5"><span className="flex-1 truncate">{a.name} · {a.band} ch {a.channel} · {a.power} dBm</span>
+          <button type="button" aria-label={`Remove ${a.name}`} className="text-red-300" onClick={() => setPlan(pl => ({ ...pl, aps: pl.aps.filter(x => x.id !== a.id) }))}>✕</button></div>)}</div>
+        <div className="flex gap-1.5"><span className="text-slate-300 flex-1">{plan.walls.length} wall{plan.walls.length === 1 ? "" : "s"}</span><button type="button" className={btn} disabled={!plan.walls.length} onClick={() => setPlan(pl => ({ ...pl, walls: pl.walls.slice(0, -1) }))}>Undo last wall</button></div></section>}
       <section className="rounded-xl p-3 border border-slate-700 space-y-2" style={{ background: P.panel }}><h3 className="font-bold text-sm">2. What the map shows</h3>
         <label className="block space-y-1"><span className="text-slate-400">Network</span><select id="ncfSurveySsid" className={`${inp} w-full`} value={ssid} onChange={(e) => setSsid(e.target.value)}><option value="">All networks (the strongest)</option>{ssids.map(s => <option key={s} value={s}>{s}</option>)}</select></label>
-        <div className="flex flex-wrap gap-1.5">{METRICS.map(([k, l]) => <button key={k} type="button" data-metric={k} aria-pressed={metric === k} onClick={() => setMetric(k)} className="h-7 px-2.5 rounded-full border border-slate-700" style={{ background: metric === k ? "#37373d" : "transparent" }}>{l}</button>)}</div></section>
+        <label className="block space-y-1"><span className="text-slate-400">Pass / fail against</span><select id="ncfSurveyReq" aria-label="Requirement" className={`${inp} w-full`} value={reqKey} onChange={(e) => setReqKey(e.target.value)}><option value="">No grading</option>{Object.entries(W.REQS).map(([k, r]) => <option key={k} value={k}>{r.name}</option>)}</select></label>
+        {graded && mode === "survey" && <p id="ncfSurveyGrade" className="font-semibold" style={{ color: graded.passed === graded.total ? "#10B981" : "#F87171" }}>{graded.total ? `${graded.passed} of ${graded.total} points pass (${graded.pct}%): ${graded.passed === graded.total ? "PASS" : "FAIL"}` : "No readings to grade yet."}</p>}
+        <div className="flex flex-wrap gap-1.5">{METRICS.filter(([k]) => mode === "survey" || PLAN_METRICS.includes(k)).map(([k, l]) => <button key={k} type="button" data-metric={k} aria-pressed={metric === k} onClick={() => { setMetric(k); if (k === "pass" && !reqKey) setReqKey("voice"); }} className="h-7 px-2.5 rounded-full border border-slate-700" style={{ background: metric === k ? "#37373d" : "transparent" }}>{l}</button>)}</div></section>
       <section className="rounded-xl p-3 border border-slate-700 space-y-1.5" style={{ background: P.panel }}><h3 className="font-bold text-sm">3. Readings ({sv.points.length})</h3>
         <label className="block space-y-1"><span className="text-slate-400">Name the next point (optional)</span><input id="ncfSurveyLabel" className={`${inp} w-full`} placeholder="Room 305" value={label} onChange={(e) => setLabel(e.target.value)} /></label>
         <label className="flex items-center gap-1.5 text-slate-300"><input type="checkbox" id="ncfSurveySpeed" checked={speed} onChange={(e) => setSpeed(e.target.checked)} />Run a speed test at each point</label>
         <div className="max-h-56 overflow-y-auto space-y-1" id="ncfSurveyList">{sv.points.map((p, i) => { const v = W.valueAt(p, "signal", ssid); return <div key={p.id} className="grid grid-cols-[22px_1fr_auto] gap-1.5 items-center" data-point={i + 1}>
           <span className="w-5 h-5 rounded-full bg-slate-200 text-slate-900 text-[10px] font-bold grid place-items-center">{i + 1}</span><span className="truncate text-slate-300">{p.label}</span>
-          <span className="mono" style={{ color: v == null ? "#94A3B8" : sigCol(v) }}>{v == null ? "–" : `${v} dBm`}{p.down != null ? ` · ${W.mbps(p.down)}` : ""}</span></div>; })}</div></section>
+          <span className="mono" style={{ color: v == null ? "#94A3B8" : sigCol(v) }}>{v == null ? "–" : `${v} dBm`}{p.down != null ? ` · ${W.mbps(p.down)}` : ""}{graded ? <b data-grade={graded.list[i].pass ? "pass" : "fail"} title={graded.list[i].fails.join("; ")} style={{ color: graded.list[i].pass ? "#10B981" : "#F87171" }}>{graded.list[i].pass ? " ✓" : " ✗"}</b> : null}</span></div>; })}</div></section>
     </aside>
     <div className="flex-1 min-w-[480px] space-y-2">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="px-3 py-1.5 rounded text-sky-100" style={{ background: "#0c2d48" }} id="ncfSurveyHint">{busy || (!sv.image ? "Load a floor plan to start." : scaleStep ? "Setting the scale: click two points." : wifiApi() ? "Click where you are standing. NetConfig scans the WiFi there and adds the point." : "Click where you are standing, then paste a scan from that spot.")}</span>
+        <span className="px-3 py-1.5 rounded text-sky-100" style={{ background: "#0c2d48" }} id="ncfSurveyHint">{busy || (!sv.image ? "Load a floor plan to start." : scaleStep ? "Setting the scale: click two points." : mode === "plan" ? (tool === "ap" ? "Click where an access point goes." : tool === "wall" ? "Click both ends of a wall." : "Plan: choose Place access point or Draw wall.") : wifiApi() ? "Click where you are standing. NetConfig scans the WiFi there and adds the point." : "Click where you are standing, then paste a scan from that spot.")}</span>
         <span className="flex-1" />
         <button type="button" className={btn} id="ncfSurveyUndo" disabled={!sv.points.length} onClick={() => setSv(s => ({ ...s, points: s.points.slice(0, -1) }))}><Undo2 className="w-3.5 h-3.5" />Undo last point</button>
         <input ref={svFile} type="file" accept=".json,application/json" className="hidden" id="ncfSurveyOpenFile" onChange={(e) => { openSurvey(e.target.files && e.target.files[0]); e.target.value = ""; }} />
         <button type="button" className={btn} id="ncfSurveyOpen" onClick={() => svFile.current!.click()}><FolderOpen className="w-3.5 h-3.5" />Open survey</button>
         <button type="button" className={btn} id="ncfSurveySave" disabled={!sv.image} onClick={saveSurvey}><Download className="w-3.5 h-3.5" />Save survey</button>
         <button type="button" className={btn} id="ncfSurveyCsv" disabled={!sv.points.length} onClick={csv}><Download className="w-3.5 h-3.5" />CSV</button>
-        <button type="button" className={go} id="ncfSurveyPdf" disabled={!sv.points.length} onClick={report}><FileText className="w-3.5 h-3.5" />Save report (PDF)</button></div>
+        <button type="button" className={go} id="ncfSurveyPdf" disabled={!sv.points.length && !(mode === "plan" && plan.aps.length)} onClick={report}><FileText className="w-3.5 h-3.5" />Save report (PDF)</button></div>
       {pending && <div id="ncfSurveyPending"><PasteBox id="ncfSurveyBox" cmds={SCAN_CMDS} setNote={setNote} label="Add this point" onRead={(t) => { const l = W.parseWifi(t); if (!l.length) return setNote(W.needsLocation(t) ? LOCATION : "No WiFi networks were found in that text."); addPoint(pending, l); setPending(null); }}>
         <button type="button" className={btn} onClick={() => setPending(null)}>Cancel this point</button></PasteBox></div>}
       {sv.image ? <div className="relative rounded border border-slate-700 overflow-hidden select-none" style={{ background: "#F1F5F9", cursor: busy ? "progress" : "crosshair" }}>
         <div ref={box} className="relative" onClick={click} id="ncfSurveyMap" style={{ aspectRatio: `${sv.w} / ${sv.h}` }}>
           <img src={sv.image} alt="Floor plan" className="absolute inset-0 w-full h-full" draggable={false} />
           <canvas ref={canvas} className="absolute inset-0 w-full h-full" style={{ imageRendering: "auto", filter: "blur(6px)" }} aria-hidden="true" />
-          {apMarks.map(({ a, p }) => <span key={`${a.bssid}|${a.ssid}`} className="absolute px-1.5 rounded text-[10px] font-bold text-white -translate-x-1/2 -translate-y-[160%] pointer-events-none" style={{ left: `${(p.x / sv.w) * 100}%`, top: `${(p.y / sv.h) * 100}%`, background: "#1E3A8A" }} title={`${a.ssid} ${a.bssid}`}>AP {a.ssid.slice(0, 10)}</span>)}
-          {sv.points.map((p, i) => <span key={p.id} data-dot={i + 1} title={`${p.label}`} className="absolute w-6 h-6 -ml-3 -mt-3 rounded-full grid place-items-center text-[11px] font-bold text-white border-2 border-white pointer-events-none" style={{ left: `${(p.x / sv.w) * 100}%`, top: `${(p.y / sv.h) * 100}%`, background: "#0f172a" }}>{i + 1}</span>)}
+          {mode === "survey" && apMarks.map(({ a, p }) => <span key={`${a.bssid}|${a.ssid}`} className="absolute px-1.5 rounded text-[10px] font-bold text-white -translate-x-1/2 -translate-y-[160%] pointer-events-none" style={{ left: `${(p.x / sv.w) * 100}%`, top: `${(p.y / sv.h) * 100}%`, background: "#1E3A8A" }} title={`${a.ssid} ${a.bssid}`}>AP {a.ssid.slice(0, 10)}</span>)}
+          {mode === "plan" && <svg className="absolute inset-0 w-full h-full pointer-events-none" viewBox={`0 0 ${sv.w} ${sv.h}`} preserveAspectRatio="none">{plan.walls.map(w => <line key={w.id} data-wall={w.kind} x1={w.a.x} y1={w.a.y} x2={w.b.x} y2={w.b.y} stroke={w.kind === "concrete" || w.kind === "metal" ? "#111827" : "#475569"} strokeWidth={Math.max(3, sv.w / 250)} />)}
+            {wallA && <circle cx={wallA.x} cy={wallA.y} r={Math.max(4, sv.w / 200)} fill="#0EA5E9" />}</svg>}
+          {mode === "plan" && plan.aps.map(a => <span key={a.id} data-planmark={a.name} className="absolute px-1.5 rounded text-[10px] font-bold text-white -translate-x-1/2 -translate-y-1/2 pointer-events-none" style={{ left: `${(a.x / sv.w) * 100}%`, top: `${(a.y / sv.h) * 100}%`, background: "#1E3A8A" }}>{a.name} ch{a.channel}</span>)}
+          {mode === "survey" && sv.points.map((p, i) => <span key={p.id} data-dot={i + 1} title={`${p.label}`} className="absolute w-6 h-6 -ml-3 -mt-3 rounded-full grid place-items-center text-[11px] font-bold text-white border-2 border-white pointer-events-none" style={{ left: `${(p.x / sv.w) * 100}%`, top: `${(p.y / sv.h) * 100}%`, background: "#0f172a" }}>{i + 1}</span>)}
           {scaleStep && scaleStep.map((p, i) => <span key={i} className="absolute w-3 h-3 -ml-1.5 -mt-1.5 rounded-full bg-sky-500 border-2 border-white pointer-events-none" style={{ left: `${(p.x / sv.w) * 100}%`, top: `${(p.y / sv.h) * 100}%` }} />)}
         </div></div> : <div className="rounded border border-dashed border-slate-600 h-80 grid place-items-center text-slate-400">No floor plan yet. Load floor plan image, or Open survey.</div>}
       <div className="flex flex-wrap items-center gap-2 text-slate-400"><span id="ncfSurveyLegendL">{W.LEGEND[metric][0]}</span><span className="w-64 h-3 rounded-full" style={{ background: "linear-gradient(90deg,#EF4444,#F59E0B,#84CC16,#10B981)" }} /><span>{W.LEGEND[metric][1]}</span>
         <span className="flex-1" /><span>AP = an access point, placed at the reading where it was strongest.</span></div>
     </div>
+  </div>;
+}
+
+// ---------- Roaming history and packet capture ----------
+// Watches the access point this computer is joined to while you walk: every roam (another access point), every drop
+// (no WiFi) and how long it took, with the signal over time. A capture saves the packets as a file for Wireshark.
+function Roaming({ setNote }) {
+  const A = wifiApi(), [on, setOn] = useState(false), [samples, setSamples] = useState<W.Sample[]>([]), timer = useRef<any>(null), busy = useRef(false);
+  const [capOn, setCapOn] = useState<null | { file: string; at: number }>(null), [iface, setIface] = useState(""), [monitor, setMonitor] = useState(false), [capDone, setCapDone] = useState<any>(null), [, tick] = useState(0);
+  const poll = async () => { if (busy.current || !A || !A.link) return; busy.current = true; try { const r = await A.link(); const link = r && r.ok ? W.parseLink(r.text) : null; setSamples(x => [...x, { t: Date.now(), link }].slice(-5000)); } finally { busy.current = false; } };
+  const start = () => { if (!A || !A.link) return setNote("Roaming history needs the NetConfig desktop app."); setOn(true); poll(); timer.current = setInterval(poll, /Mac/i.test(navigator.userAgent) ? 6000 : 2000); };
+  const stop = () => { setOn(false); clearInterval(timer.current); };
+  useEffect(() => () => clearInterval(timer.current), []);
+  useEffect(() => { if (!capOn) return; const t = setInterval(() => tick(x => x + 1), 1000); return () => clearInterval(t); }, [capOn]);
+  const ev = useMemo(() => W.roamEvents(samples), [samples]), cur = samples.length ? samples[samples.length - 1].link : null;
+  const fmtT = (t) => new Date(t).toLocaleTimeString("en-GB"), apName = (l) => l ? `${l.bssid || l.ssid} · ch ${l.channel}${l.dbm != null ? ` · ${l.dbm} dBm` : ""}` : "–";
+  const pts = samples.filter(x => x.link && x.link.dbm != null), t0 = samples.length ? samples[0].t : 0, t1 = samples.length ? samples[samples.length - 1].t : 1;
+  const C = A && A.capture;
+  const capStart = async () => { if (!C) return setNote("Packet capture needs the NetConfig desktop app."); setCapDone(null); const r = await C.start({ iface, monitor }); if (!r || !r.ok) return setNote((r && r.message) || "The capture didn't start."); setCapOn({ file: r.file, at: Date.now() }); };
+  const capStop = async () => { const r = await C.stop(); setCapOn(null); if (!r || !r.ok) return setNote((r && r.message) || "The capture couldn't be saved."); setCapDone(r); setNote(`The capture is saved: ${r.file}. Open it with Wireshark.`); };
+  return <div className="space-y-3" id="ncfRoam">
+    <section className="rounded-xl p-3 border border-slate-700 space-y-2" style={{ background: P.panel }}>
+      <div className="flex flex-wrap items-center gap-2"><h3 className="font-bold text-sm">Roaming history</h3>
+        {!on ? <button type="button" id="ncfRoamStart" className={go} onClick={start}><Play className="w-3.5 h-3.5" />Start watching</button> : <button type="button" id="ncfRoamStop" className={btn} onClick={stop}>Stop</button>}
+        <button type="button" className={btn} disabled={!samples.length} onClick={() => saveBlob(`WiFi roaming ${stamp()}.csv`, new Blob([W.roamCsv(samples)], { type: "text/csv" }), setNote)}><Download className="w-3.5 h-3.5" />CSV</button>
+        <button type="button" className={btn} disabled={!samples.length || on} onClick={() => setSamples([])}>Clear</button>
+        <span className="text-slate-400" id="ncfRoamNow">{on ? (cur ? `Joined to ${cur.ssid}: ${apName(cur)}${cur.rate ? ` · ${cur.rate} Mbit/s` : ""}` : "No WiFi link right now") : "Walk the building with the laptop; NetConfig notes every change of access point."}</span></div>
+      {pts.length > 1 && <svg viewBox="0 0 600 80" className="w-full h-20 rounded" style={{ background: "#1e1e1e" }} id="ncfRoamChart" aria-label="Signal over time">
+        <polyline fill="none" stroke="#38BDF8" strokeWidth="1.5" points={pts.map(x => `${(600 * (x.t - t0)) / Math.max(1, t1 - t0)},${80 - ((x.link!.dbm! + 95) / 60) * 80}`).join(" ")} />
+        {ev.map((e, i) => <line key={i} x1={(600 * (e.t - t0)) / Math.max(1, t1 - t0)} x2={(600 * (e.t - t0)) / Math.max(1, t1 - t0)} y1="0" y2="80" stroke={e.kind === "roam" ? "#FBBF24" : "#EF4444"} strokeDasharray="3 2" />)}</svg>}
+      <p className="text-slate-400">{samples.length} readings · {ev.filter(e => e.kind === "roam").length} roams · {ev.filter(e => e.kind === "drop").length} drops{ev.length ? ` · longest gap ${(Math.max(...ev.map(e => e.gapMs)) / 1000).toFixed(1)} s` : ""}</p>
+      <table className="w-full mono text-[11px]" id="ncfRoamTable"><thead><tr className="text-left text-slate-400"><th>When</th><th>What</th><th>From</th><th>To</th><th>Gap</th></tr></thead>
+        <tbody>{ev.slice().reverse().map((e, i) => <tr key={i} data-roam={e.kind} className="border-t border-slate-700"><td>{fmtT(e.t)}</td><td style={{ color: e.kind === "roam" ? "#FBBF24" : "#F87171" }}>{e.kind === "roam" ? "Roamed" : "Dropped"}</td><td>{apName(e.from)}</td><td>{apName(e.to)}</td><td>{e.gapMs ? `${(e.gapMs / 1000).toFixed(1)} s` : "none"}</td></tr>)}</tbody></table>
+      {!ev.length && <p className="text-slate-500">No roams yet.</p>}</section>
+    <section className="rounded-xl p-3 border border-slate-700 space-y-2" style={{ background: P.panel }} id="ncfCapture">
+      <h3 className="font-bold text-sm">Packet capture</h3>
+      <p className="text-slate-400">Saves the packets to a .pcapng file in Downloads for Wireshark. Windows uses its own pktmon (run NetConfig as administrator). Mac and Linux use tcpdump; on a Mac, Monitor mode captures the WiFi frames themselves (beacons, probes, roaming) and leaves the network while it runs.</p>
+      <div className="flex flex-wrap items-center gap-2"><input aria-label="Network card" className={`${inp} w-32`} value={iface} placeholder={/Mac/i.test(navigator.userAgent) ? "en0" : "wlan0"} onChange={(e) => setIface(e.target.value)} disabled={!!capOn} />
+        <label className="flex items-center gap-1 text-slate-300"><input type="checkbox" aria-label="Monitor mode" checked={monitor} disabled={!!capOn} onChange={(e) => setMonitor(e.target.checked)} />Monitor mode (WiFi frames)</label>
+        {!capOn ? <button type="button" id="ncfCapStart" className={go} onClick={capStart}><Play className="w-3.5 h-3.5" />Start capture</button>
+          : <button type="button" id="ncfCapStop" className={btn} onClick={capStop}>Stop and save ({Math.round((Date.now() - capOn.at) / 1000)} s)</button>}
+        {capDone && <button type="button" className={btn} onClick={() => C.show(capDone.file)}><FolderOpen className="w-3.5 h-3.5" />Show the file</button>}</div>
+      {capDone && <p className="text-emerald-300" id="ncfCapDone">Saved {capDone.file}{capDone.size ? ` (${Math.round(capDone.size / 1024)} KB)` : ""}, {capDone.seconds} s.</p>}</section>
   </div>;
 }
 

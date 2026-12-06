@@ -39,7 +39,7 @@ await p.click("#ncfGuideAsk"); await W(400);
 const v = await p.locator('#ncfAi #ncfAiDev').inputValue();
 if (/^Palo Alto Networks PA-410$/.test(v)) ok("Open in Setup helper opens it with the model filled in"); else bad("ai preset " + v);
 const opts = +((await p.locator("#ncfAi #ncfDevAll").innerText()).match(/\((\d+)\)/) || [])[1]; if (opts > 100) ok(`the Setup helper's device list has ${opts} names`); else bad("device list " + opts);
-await p.keyboard.press("Escape"); await p.click('[data-rib="builder"]').catch(() => {}); await W(300);
+await p.keyboard.press("Escape"); await p.click('[data-rib="more"]').catch(() => {}); await p.click('#ncfMore [data-rib="builder"]').catch(() => {}); await W(300);
 const bv = await p.locator("#ncfVendor option").allInnerTexts();
 if (bv.length >= 13 && bv.some(x => /AOS-S/.test(x)) && bv.some(x => /Comware/.test(x)) && bv.some(x => /Huawei/.test(x))) ok(`the config builder has ${bv.length} command families, including AOS-S, Comware and Huawei`); else bad("builder " + bv);
 await b.close();

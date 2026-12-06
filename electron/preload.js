@@ -9,6 +9,11 @@ const { contextBridge, ipcRenderer } = require("electron");
 
 const open = new Map();   // session id -> { onData, onEnd }
 ipcRenderer.on("term:data", (_e, id, data) => { const h = open.get(id); if (h) h.onData(data); });
+ipcRenderer.on("term:prompt", async (_e, id, q) => { const h = open.get(id); let a = null; try { if (h && h.onPrompt) a = await h.onPrompt(q); } catch (e) {} ipcRenderer.invoke("term:answer", id, a); });
+ipcRenderer.on("term:bin", (_e, id, data) => { const h = open.get(id); if (h) h.onData(data); });
+const vncs = new Map();   // VNC id -> { onData, onClose }
+ipcRenderer.on("vnc:data", (_e, id, d) => { const h = vncs.get(id); if (h) h.onData(d); });
+ipcRenderer.on("vnc:close", (_e, id) => { const h = vncs.get(id); if (h) { vncs.delete(id); h.onClose(); } });
 ipcRenderer.on("term:end", (_e, id, info) => { const h = open.get(id); if (!h) return; open.delete(id); h.onEnd({ ...(info || {}), id }); });
 
 // Network tools: a job (ping, trace, port scan, LAN scan) reports lines, ports, hosts and progress, then its end.
@@ -26,6 +31,14 @@ const job = (ch) => async (opts, handlers) => {
   if (!r || !r.ok) nets.delete(id);
   return { ...(r || { ok: false }), id };
 };
+
+// Tunnels: events { id, kind: "conn" | "end" | "error", conns, message } for every running tunnel.
+const tunL = new Set();
+ipcRenderer.on("tun:event", (_e, ev) => { for (const f of tunL) { try { f(ev); } catch (e) {} } });
+
+// SFTP: events { id, kind: "progress" | "end", name, got, total, message }.
+const sftpL = new Set();
+ipcRenderer.on("sftp:event", (_e, ev) => { for (const f of sftpL) { try { f(ev); } catch (e) {} } });
 
 let n = 0;
 contextBridge.exposeInMainWorld("netconfigDesktop", {
@@ -50,20 +63,69 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
     // name, bytes (Uint8Array) -> { ok, name, path } or { ok: false } when the person cancelled
     save: (name, bytes) => ipcRenderer.invoke("file:save", name, bytes),
   },
+  // VNC: open({ host, port, session }, onData(bytes), onClose()) answers { ok, id }; send(id, bytes); close(id).
+  // Remote Desktop: open({ host, port, user, session }) starts this computer's RDP client; answers { ok, client } or { ok: false, message }.
+  rdp: { open: (o) => ipcRenderer.invoke("rdp:open", o) },
+  vnc: {
+    open: async (opts, onData, onClose) => { const id = `v${Date.now().toString(36)}${(n++).toString(36)}`; vncs.set(id, { onData, onClose });
+      const r = await ipcRenderer.invoke("vnc:open", id, opts); if (!r || !r.ok) vncs.delete(id); return r; },
+    send: (id, bytes) => ipcRenderer.invoke("vnc:send", id, Uint8Array.from(bytes)),
+    close: (id) => ipcRenderer.invoke("vnc:close", id),
+  },
   term: {
-    // opts: { proto: "ssh" | "telnet", host, port, user, password, cols, rows, oldSsh, jump: { host, port, user, password } }.
-    // Answers { ok, id } or { ok: false, code, host, message } (host: which key changed, the device or the jump host).
-    open: async (opts, onData, onEnd) => {
+    // opts: { proto: "ssh" | "telnet", host, port, user, password, cols, rows, oldSsh, jump: { host, port, user, password },
+    //         auth: "password" | "key" | "agent", keyPath, passphrase }.
+    // Answers { ok, id } or { ok: false, code, host, message } (host: which key changed, the device or the jump host;
+    // code "need_passphrase" / "bad_passphrase": ask for the key's passphrase). onEnd gets { message, lost } (lost: the link dropped).
+    // onPrompt({ instructions, prompts: [{ prompt, echo }] }) answers a sign-in question (a one-time code): a list of answers, or null.
+    open: async (opts, onData, onEnd, onPrompt) => {
       const id = `t${Date.now().toString(36)}${(n++).toString(36)}`;
-      open.set(id, { onData: (d) => { try { onData(d); } catch (e) {} }, onEnd: (i) => { try { onEnd(i); } catch (e) {} } });
+      open.set(id, { onData: (d) => { try { onData(d); } catch (e) {} }, onEnd: (i) => { try { onEnd(i); } catch (e) {} }, onPrompt });
       const r = await ipcRenderer.invoke("term:open", id, opts);
       if (!r || !r.ok) open.delete(id);
       return r;
     },
     write: (id, data) => ipcRenderer.invoke("term:write", id, String(data)),
+    // binary(id, true): what the device sends comes to onData as a Uint8Array (file transfers); writeBin sends bytes.
+    binary: (id, on) => ipcRenderer.invoke("term:binary", id, !!on),
+    writeBin: (id, bytes) => ipcRenderer.invoke("term:writeBin", id, Uint8Array.from(bytes)),
     resize: (id, cols, rows) => ipcRenderer.invoke("term:resize", id, cols, rows),
     close: (id) => ipcRenderer.invoke("term:close", id),
     forgetHost: (host, port) => ipcRenderer.invoke("term:forget", host, port),
+    // Choose a private key file: answers { ok, path, locked } (locked: it has a passphrase), { ok: false, message } or null.
+    pickKey: () => ipcRenderer.invoke("term:pickKey"),
+    // Is an SSH agent running on this computer? { ok, path }
+    agent: () => ipcRenderer.invoke("term:agent"),
+  },
+  // The audit log: add({ kind, session, host, proto, text, via }); list({ q, from, to, session, limit }) newest first;
+  // verify() answers { ok, count } or { ok: false, at, message }; export(q) saves a CSV with the Save dialog.
+  audit: {
+    add: (o) => ipcRenderer.invoke("audit:add", o),
+    list: (q) => ipcRenderer.invoke("audit:list", q || {}),
+    verify: () => ipcRenderer.invoke("audit:verify"),
+    export: (q) => ipcRenderer.invoke("audit:export", q || {}),
+    openFolder: () => ipcRenderer.invoke("audit:open"),
+  },
+  // The SFTP file browser beside an SSH session: open(same sign-in as term.open) answers { ok, id, home }; list(id, dir)
+  // answers { ok, path, items: [{ name, dir, link, size, mtime }] }; download and upload use the computer's dialogs.
+  sftp: {
+    open: (o) => ipcRenderer.invoke("sftp:open", `f${Date.now().toString(36)}${(n++).toString(36)}`, o),
+    list: (id, dir) => ipcRenderer.invoke("sftp:list", id, dir),
+    download: (id, file) => ipcRenderer.invoke("sftp:download", id, file),
+    upload: (id, dir) => ipcRenderer.invoke("sftp:upload", id, dir),
+    mkdir: (id, p) => ipcRenderer.invoke("sftp:mkdir", id, p),
+    rename: (id, a, b) => ipcRenderer.invoke("sftp:rename", id, a, b),
+    remove: (id, p, isDir) => ipcRenderer.invoke("sftp:remove", id, p, !!isDir),
+    close: (id) => ipcRenderer.invoke("sftp:close", id),
+    onEvent: (f) => { sftpL.add(f); return () => sftpL.delete(f); },
+  },
+  // SSH port-forwarding tunnels run by the app: start({ type: "L"|"R"|"D", lport, target, tport, host, port, user, password,
+  // auth, keyPath, passphrase, oldSsh, jump }) answers { ok, id, ... } or { ok: false, code, message }.
+  tunnels: {
+    start: async (o) => ipcRenderer.invoke("tun:start", `u${Date.now().toString(36)}${(n++).toString(36)}`, o),
+    stop: (id) => ipcRenderer.invoke("tun:stop", id),
+    list: () => ipcRenderer.invoke("tun:list"),
+    onEvent: (f) => { tunL.add(f); return () => tunL.delete(f); },
   },
   net: {
     interfaces: () => ipcRenderer.invoke("net:interfaces"),
@@ -73,7 +135,7 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
     tftp: {
       start: (o) => ipcRenderer.invoke("net:tftpStart", o), stop: () => ipcRenderer.invoke("net:tftpStop"),
       status: () => ipcRenderer.invoke("net:tftpStatus"), files: () => ipcRenderer.invoke("net:tftpFiles"),
-      pickFolder: () => ipcRenderer.invoke("net:pickFolder"),
+      pickFolder: (title) => ipcRenderer.invoke("net:pickFolder", title),
       onEvent: (f) => { listeners.tftp.add(f); return () => listeners.tftp.delete(f); },
     },
     // DHCP, DNS and SNTP servers (like Tftpd64's)
@@ -88,6 +150,10 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
     // { ok, down, up, pings } (iperf3 -J output each way) or { ok: false, code: "noiperf", message }; pickIperf() chooses iperf3.
     wifi: {
       scan: () => ipcRenderer.invoke("net:wifiScan"),
+      // link(): the access point joined now, as the computer's own text { ok, os, text } (the page reads it).
+      link: () => ipcRenderer.invoke("net:wifiLink"),
+      // capture: start({ iface, monitor }) answers { ok, file }; stop() answers { ok, file, size, seconds }.
+      capture: { start: (o) => ipcRenderer.invoke("net:captureStart", o), stop: () => ipcRenderer.invoke("net:captureStop"), show: (f) => ipcRenderer.invoke("net:showFile", f) },
       speed: (o) => ipcRenderer.invoke("net:speed", o),
       pickIperf: () => ipcRenderer.invoke("net:pickIperf"),
     },

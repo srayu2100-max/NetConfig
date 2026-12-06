@@ -8,7 +8,7 @@
 // the modern ones (oldSsh, on unless the session turns it off).
 // Jump host (like ssh -J): the app signs in to the jump host first, then reaches the device through it.
 const { ipcMain, app } = require("electron");
-const { Client } = require("ssh2");
+const { Client, utils } = require("ssh2");
 const net = require("net");
 const fs = require("fs");
 const path = require("path");
@@ -41,60 +41,141 @@ const fingerprint = (raw) => "SHA256:" + crypto.createHash("sha256").update(raw)
 const verifier = (key, onNew, changed) => (raw) => { const fp = fingerprint(raw), known = readKnown();
   if (!known[key]) { known[key] = fp; writeKnown(known); onNew(fp); return true; }
   if (known[key] === fp) return true; changed(); return false; };
+// How to sign in: a password (also answers keyboard-interactive prompts), a private key file (OpenSSH, PuTTY .ppk or PEM;
+// the passphrase, if any, comes from the vault or is asked), or the SSH agent already running on this computer
+// (ssh-agent / the OpenSSH agent on Windows / Pageant). The key file is read here and never sent to the page.
+const agentPath = () => {
+  if (process.env.SSH_AUTH_SOCK) return process.env.SSH_AUTH_SOCK;
+  if (process.platform === "win32") { const pipe = "\\\\.\\pipe\\openssh-ssh-agent"; try { if (fs.existsSync(pipe)) return pipe; } catch (e) {} return "pageant"; }
+  return null;
+};
+// Answers { privateKey, passphrase } or { error: { code, message } }.
+function readKey(file, passphrase) {
+  let buf; try { const st = fs.statSync(file); if (!st.isFile() || st.size > 64 * 1024) throw new Error("size"); buf = fs.readFileSync(file); }
+  catch (e) { return { error: { code: "key_unreadable", message: `The key file ${path.basename(String(file))} couldn't be opened.` } }; }
+  const k = utils.parseKey(buf, passphrase || undefined);
+  if (k instanceof Error) {
+    if (/encrypted|passphrase/i.test(k.message) && !passphrase) return { error: { code: "need_passphrase", message: "This key file has a passphrase." } };
+    if (/bad decrypt|integrity|passphrase/i.test(k.message)) return { error: { code: "bad_passphrase", message: "The passphrase for the key file is not right." } };
+    return { error: { code: "key_unreadable", message: `That file is not a private key NetConfig can use: ${k.message}` } };
+  }
+  return { privateKey: buf, passphrase: passphrase || undefined };
+}
+const authOf = (o) => {
+  if (o.auth === "agent") { const a = agentPath(); if (!a) return { error: { code: "no_agent", message: "No SSH agent is running on this computer (SSH_AUTH_SOCK is not set)." } }; return { agent: a }; }
+  if (o.auth === "key") { if (!o.keyPath) return { error: { code: "key_unreadable", message: "Choose the key file for this session." } }; return readKey(o.keyPath, o.passphrase); }
+  return {};
+};
+// pqOnly: only the post-quantum hybrid key exchange (ML-KEM-768 with X25519, as OpenSSH 9.9+ offers); a device without it is refused.
+const PQ = "mlkem768x25519-sha256";
 const sshOpts = (o, extra) => ({ username: o.user, password: o.password || undefined, tryKeyboard: true, readyTimeout: 20000, keepaliveInterval: 15000,
-  ...(o.oldSsh !== false ? { algorithms: OLD } : {}), ...extra });
+  ...(o.pqOnly ? { algorithms: { kex: [PQ] } } : o.oldSsh !== false ? { algorithms: OLD } : {}), ...o.authOpts, ...extra });
 
-function openSsh(wc, id, o) {
+// Signs in to a device (through the jump host when there is one). Answers { ok, client, endAll } or { ok: false, ... }.
+// note(text) shows progress in the terminal; onLost(message) is called when an open connection drops later.
+function dial(o, note, onLost) {
   return new Promise((resolve) => {
-    const c = new Client(), dec = new StringDecoder("utf8"), dec2 = new StringDecoder("utf8");
+    const c = new Client();
     let done = false, keyChanged = "", jumpC = null;
     const finish = (r) => { if (!done) { done = true; resolve(r); } };
     const key = `${o.host}:${o.port}`;
     const endAll = () => { try { c.end(); } catch (e) {} if (jumpC) try { jumpC.end(); } catch (e) {} };
-    c.on("keyboard-interactive", (_n, _i, _l, prompts, cb) => cb(prompts.map(() => o.password || "")));
-    c.on("ready", () => c.shell({ term: "xterm-256color", cols: o.cols, rows: o.rows }, (err, stream) => {
-      if (err) { endAll(); return finish({ ok: false, message: `The device didn't open a shell: ${err.message}` }); }
-      sessions.set(id, { wc, write: (t) => stream.write(t), resize: (cols, rows) => { try { stream.setWindow(rows, cols, 0, 0); } catch (e) {} }, close: endAll });
-      stream.on("data", (d) => send(wc, "term:data", id, dec.write(d)));
-      stream.stderr.on("data", (d) => send(wc, "term:data", id, dec2.write(d)));
-      stream.on("close", () => { ended(id, { message: "connection closed" }); endAll(); });
-      finish({ ok: true, id });
-    }));
+    const a = authOf(o); if (a.error) return finish({ ok: false, ...a.error });
+    o = { ...o, authOpts: a };
+    // Keyboard-interactive: the password answers the first password prompt; anything else (a one-time code, a token,
+    // a second password) is asked in the terminal through o.ask, when the caller gives one.
+    let pwUsed = false;
+    c.on("keyboard-interactive", async (name, instr, _l, prompts, cb) => {
+      const isPw = (p) => /pass(word|phrase)?\b/i.test(p.prompt) && !/one.?time|otp|token|verification|code|pin\b/i.test(p.prompt);
+      const ans = prompts.map((p) => (isPw(p) && !pwUsed && o.password ? o.password : null));
+      if (ans.some((a) => a !== null)) pwUsed = true;
+      const need = prompts.map((p, i) => [p, i]).filter(([, i]) => ans[i] === null);
+      if (need.length && o.ask) { try { const got = await o.ask({ instructions: [name, instr].filter(Boolean).join("\n"), prompts: need.map(([p]) => ({ prompt: p.prompt, echo: !!p.echo })) });
+        need.forEach(([, i], k) => { ans[i] = got && got[k] != null ? String(got[k]) : ""; }); } catch (e) {} }
+      cb(ans.map((a) => a == null ? (prompts.length === 1 && !pwUsed ? o.password || "" : "") : a));
+    });
+    c.on("ready", () => finish({ ok: true, client: c, endAll }));
+    c.on("handshake", (n) => { if (!done) note(`[key exchange ${n.kex}${n.kex === PQ ? " (post-quantum)" : ""}, cipher ${n.cs && n.cs.cipher}]\r\n`); });
     const changedMsg = (k) => ({ ok: false, code: "hostkey_changed", host: k, message: `The SSH key of ${k} is not the one saved before. Only trust it if you know the device was replaced or reset.` });
     c.on("error", (err) => {
-      if (!done) { endAll(); finish(keyChanged ? changedMsg(keyChanged) : { ok: false, message: friendly(err) }); }
-      else ended(id, { message: friendly(err) });
+      if (!done) { endAll(); finish(keyChanged ? changedMsg(keyChanged) : o.pqOnly && /key exchange|kex/i.test(err.message || "") ? { ok: false, code: "no_pq", message: "The device doesn't offer post-quantum key exchange (ML-KEM, OpenSSH 9.9 or later). Turn off \"Only post-quantum key exchange\" for this session to connect." } : { ok: false, message: friendly(err) }); }
+      else onLost(friendly(err));
     });
-    c.on("close", () => { if (!done) { endAll(); finish({ ok: false, message: "The device closed the connection." }); } else ended(id, { message: "connection closed" }); });
+    c.on("close", () => { if (!done) { endAll(); finish({ ok: false, message: "The device closed the connection." }); } else onLost("connection closed"); });
     const device = (sock) => c.connect(sshOpts(o, { ...(sock ? { sock } : { host: o.host, port: o.port }),
-      hostVerifier: verifier(key, (fp) => send(wc, "term:data", id, `[new device: its SSH key ${fp} is saved]\r\n`), () => { keyChanged = key; }) }));
+      hostVerifier: verifier(key, (fp) => note(`[new device: its SSH key ${fp} is saved]\r\n`), () => { keyChanged = key; }) }));
     if (!o.jump) return device(null);
     // Through a jump host: sign in there, then open a channel from it to the device and run SSH over that channel.
+    // The jump host uses the agent when the session does; otherwise its own password.
     const j = o.jump, jkey = `${j.host}:${j.port}`; jumpC = new Client(); let jChanged = false;
     jumpC.on("keyboard-interactive", (_n, _i, _l, prompts, cb) => cb(prompts.map(() => j.password || "")));
-    jumpC.on("ready", () => { send(wc, "term:data", id, `[signed in to the jump host ${jkey}; connecting to ${key}…]\r\n`);
+    jumpC.on("ready", () => { note(`[signed in to the jump host ${jkey}; connecting to ${key}…]\r\n`);
       jumpC.forwardOut("127.0.0.1", 0, o.host, o.port, (err, ch) => { if (err) { endAll(); return finish({ ok: false, message: `The jump host couldn't reach ${key}: ${err.message}` }); } device(ch); }); });
-    jumpC.on("error", (err) => { if (!done) { endAll(); finish(jChanged ? changedMsg(jkey) : { ok: false, message: `Jump host ${jkey}: ${friendly(err)}` }); } else ended(id, { message: `Jump host: ${friendly(err)}` }); });
-    jumpC.on("close", () => { if (!done) finish({ ok: false, message: `The jump host ${jkey} closed the connection.` }); else ended(id, { message: "the jump host closed the connection" }); });
-    jumpC.connect(sshOpts({ ...j, oldSsh: o.oldSsh }, { host: j.host, port: j.port,
-      hostVerifier: verifier(jkey, (fp) => send(wc, "term:data", id, `[new jump host: its SSH key ${fp} is saved]\r\n`), () => { jChanged = true; }) }));
+    jumpC.on("error", (err) => { if (!done) { endAll(); finish(jChanged ? changedMsg(jkey) : { ok: false, message: `Jump host ${jkey}: ${friendly(err)}` }); } else onLost(`Jump host: ${friendly(err)}`); });
+    jumpC.on("close", () => { if (!done) finish({ ok: false, message: `The jump host ${jkey} closed the connection.` }); else onLost("the jump host closed the connection"); });
+    jumpC.connect(sshOpts({ ...j, oldSsh: o.oldSsh, authOpts: o.auth === "agent" ? a : {} }, { host: j.host, port: j.port,
+      hostVerifier: verifier(jkey, (fp) => note(`[new jump host: its SSH key ${fp} is saved]\r\n`), () => { jChanged = true; }) }));
   });
+}
+
+// DISPLAY as a socket: ":0" is /tmp/.X11-unix/X0; "host:N" is TCP 6000+N; a path ending in ":N" is that socket (XQuartz).
+function x11Display(display) {
+  const name = display || process.env.DISPLAY || (process.platform === "win32" ? "localhost:0.0" : "");
+  if (!name) return null;
+  const m = /^(.*):(\d+)(?:\.\d+)?$/.exec(name); if (!m) return null;
+  const host = m[1], n = Number(m[2]);
+  if (host.startsWith("/")) return { name, path: name.replace(/\.\d+$/, "") };
+  if (!host || host === "unix") return { name, path: `/tmp/.X11-unix/X${n}` };
+  return { name, host, port: 6000 + n };
+}
+// The local X server's cookie (xauth list), so the device's programs are let in; none means the X server allows all.
+function xauthCookie(display) {
+  try { const out = require("child_process").execFileSync("xauth", ["list", display], { encoding: "utf8", timeout: 3000, stdio: ["ignore", "pipe", "ignore"] });
+    const m = /\s(MIT-MAGIC-COOKIE-1)\s+([0-9a-f]+)/i.exec(out); if (m) return { protocol: m[1], cookie: m[2] }; } catch (e) {}
+  return {};
+}
+
+async function openSsh(wc, id, o) {
+  const dec = new StringDecoder("utf8"), dec2 = new StringDecoder("utf8");
+  const r = await dial(o, (t) => send(wc, "term:data", id, t), (m) => ended(id, { message: m, lost: true }));
+  if (!r.ok) return r;
+  // X11 forwarding: the device's graphical programs open on this computer's X server (Xorg/XWayland, XQuartz, VcXsrv/X410).
+  let x11 = null;
+  if (o.x11) { const d = x11Display(o.display); if (!d) send(wc, "term:data", id, "[X11: no X server is set (DISPLAY). Start XQuartz, VcXsrv or X410, or set the display in the session.]\r\n");
+    else { x11 = { ...xauthCookie(d.name) };
+      r.client.on("x11", (_info, accept, reject) => { const sock = net.connect(d.path ? { path: d.path } : { host: d.host, port: d.port }); let ch = null;
+        sock.on("connect", () => { ch = accept(); ch.pipe(sock).pipe(ch); ch.on("close", () => sock.destroy()); });
+        sock.on("error", () => { if (!ch) reject(); else ch.close(); }); });
+      send(wc, "term:data", id, `[X11 forwarding to ${d.name}: graphical programs on the device open here]\r\n`); } }
+  return new Promise((resolve) => r.client.shell({ term: "xterm-256color", cols: o.cols, rows: o.rows }, x11 ? { x11 } : {}, (err, stream) => {
+    if (err) { r.endAll(); return resolve({ ok: false, message: `The device didn't open a shell: ${err.message}` }); }
+    const S = { wc, bin: false, write: (t) => stream.write(t), writeBin: (b) => stream.write(Buffer.from(b)), resize: (cols, rows) => { try { stream.setWindow(rows, cols, 0, 0); } catch (e) {} }, close: r.endAll };
+    sessions.set(id, S);
+    // Binary mode (a Zmodem/Xmodem transfer): the bytes go to the page as they are, not as text.
+    stream.on("data", (d) => S.bin ? send(wc, "term:bin", id, new Uint8Array(d)) : send(wc, "term:data", id, dec.write(d)));
+    stream.stderr.on("data", (d) => send(wc, "term:data", id, dec2.write(d)));
+    // "exit": the shell ended (the person typed exit); otherwise a closed channel means the link dropped.
+    let clean = false; stream.on("exit", () => { clean = true; });
+    stream.on("close", () => { ended(id, clean ? { message: "connection closed" } : { message: "the connection dropped", lost: true }); r.endAll(); });
+    resolve({ ok: true, id });
+  }));
 }
 
 // Telnet with the few options a terminal needs: echo and go-ahead from the device, window size and terminal type from us.
 const IAC = 255, DONT = 254, DO = 253, WONT = 252, WILL = 251, SB = 250, SE = 240;
-const ECHO = 1, SGA = 3, TTYPE = 24, NAWS = 31;
+const BINARY = 0, ECHO = 1, SGA = 3, TTYPE = 24, NAWS = 31;
 function openTelnet(wc, id, o) {
   return new Promise((resolve) => {
     const sock = net.connect({ host: o.host, port: o.port }), dec = new StringDecoder("utf8");
-    let done = false, size = [o.cols || 80, o.rows || 24], naws = false;
+    let done = false, size = [o.cols || 80, o.rows || 24], naws = false, S = null;
     const finish = (r) => { if (!done) { done = true; resolve(r); } };
     const raw = (bytes) => { try { sock.write(Buffer.from(bytes)); } catch (e) {} };
     const sendSize = () => { if (!naws) return; const [c, r] = size; raw([IAC, SB, NAWS, c >> 8, c & 255, r >> 8, r & 255, IAC, SE]); };
     sock.setTimeout(20000, () => { if (!done) { sock.destroy(); finish({ ok: false, message: friendly({ code: "ETIMEDOUT" }) }); } });
     sock.on("connect", () => {
       sock.setTimeout(0);
-      sessions.set(id, { wc,
+      sessions.set(id, S = { wc, bin: false,
+        writeBin: (b) => { const out = []; for (const x of b) { out.push(x); if (x === IAC) out.push(IAC); } raw(out); },
         write: (t) => { const b = Buffer.from(t.replace(/\r(?!\n)/g, "\r\0"), "utf8"), out = []; for (const x of b) { out.push(x); if (x === IAC) out.push(IAC); } raw(out); },
         resize: (c, r) => { size = [c, r]; sendSize(); },
         close: () => sock.end() });
@@ -108,20 +189,32 @@ function openTelnet(wc, id, o) {
         if (st === 0) { if (x === IAC) st = 1; else text.push(x); }
         else if (st === 1) { if (x === IAC) { text.push(IAC); st = 0; } else if (x === SB) { st = 3; sb = []; } else if (x >= WILL && x <= DONT) { cmd = x; st = 2; } else st = 0; }
         else if (st === 2) {
-          if (cmd === WILL) raw([IAC, x === ECHO || x === SGA ? DO : DONT, x]);
-          else if (cmd === DO) { if (x === NAWS) { raw([IAC, WILL, NAWS]); naws = true; sendSize(); } else if (x === TTYPE || x === SGA) raw([IAC, WILL, x]); else raw([IAC, WONT, x]); }
+          if (cmd === WILL) raw([IAC, x === ECHO || x === SGA || x === BINARY ? DO : DONT, x]);
+          else if (cmd === DO) { if (x === NAWS) { raw([IAC, WILL, NAWS]); naws = true; sendSize(); } else if (x === TTYPE || x === SGA || x === BINARY) raw([IAC, WILL, x]); else raw([IAC, WONT, x]); }
           st = 0;
         }
         else if (st === 3) { if (x === IAC) st = 4; else sb.push(x); }
         else if (st === 4) { if (x === SE) { if (sb[0] === TTYPE && sb[1] === 1) raw([IAC, SB, TTYPE, 0, ...Buffer.from("XTERM-256COLOR"), IAC, SE]); st = 0; } else { sb.push(x); st = 3; } }
       }
-      if (text.length) send(wc, "term:data", id, dec.write(Buffer.from(text)));
+      if (text.length) { if (S && S.bin) send(wc, "term:bin", id, new Uint8Array(text)); else send(wc, "term:data", id, dec.write(Buffer.from(text))); }
     });
     sock.on("error", (err) => { if (!done) finish({ ok: false, message: friendly(err) }); else ended(id, { message: friendly(err) }); });
     sock.on("close", () => { if (!done) finish({ ok: false, message: "The device closed the connection." }); else ended(id, { message: "connection closed" }); });
   });
 }
 
+// A FIDO2 security key: this computer's OpenSSH does the sign-in (sysssh.js).
+async function openSys(wc, id, o) {
+  const dec = new StringDecoder("utf8"); let S = null;
+  const r = await require("./sysssh.js").open(o, app.getPath("userData"), (d) => { if (typeof d === "string") return send(wc, "term:data", id, d); S && S.bin ? send(wc, "term:bin", id, new Uint8Array(d)) : send(wc, "term:data", id, dec.write(d)); },
+    (info) => ended(id, info), process.env.NC_SSH_BIN || "ssh");
+  if (!r.ok) return r;
+  sessions.set(id, S = { wc, bin: false, ...r.session });
+  send(wc, "term:data", id, `[signing in with this computer's OpenSSH: touch the security key when it blinks]\r\n`);
+  return { ok: true, id };
+}
+
+const asks = new Map();   // session id -> answer for a sign-in prompt
 // Only the app's own page may open connections.
 function register(isApp) {
   const fromApp = (e) => { try { return isApp(e.senderFrame.url); } catch (x) { return false; } };
@@ -134,7 +227,8 @@ function register(isApp) {
     if (!host || host.length > 255 || /\s/.test(host)) return { ok: false, message: "Enter the device's address." };
     if (!(port >= 1 && port <= 65535)) return { ok: false, message: "The port must be 1 to 65535." };
     if (typeof id !== "string" || sessions.has(id)) return { ok: false, message: "not allowed" };
-    const opts = { host, port, user: String(o.user || ""), password: o.password == null ? "" : String(o.password), cols: Number(o.cols) || 80, rows: Number(o.rows) || 24, oldSsh: o.oldSsh !== false };
+    const opts = { host, port, user: String(o.user || ""), password: o.password == null ? "" : String(o.password), cols: Number(o.cols) || 80, rows: Number(o.rows) || 24, oldSsh: o.oldSsh !== false, pqOnly: !!o.pqOnly, x11: !!o.x11, display: o.display ? String(o.display).slice(0, 200) : "",
+      auth: o.auth === "key" || o.auth === "agent" ? o.auth : "password", keyPath: o.keyPath ? String(o.keyPath) : "", passphrase: o.passphrase == null ? "" : String(o.passphrase) };
     if (proto === "ssh" && !opts.user) return { ok: false, message: "Enter the user name." };
     // Jump host: { host, port, user, password } (SSH only).
     if (o.jump && proto === "ssh") { const j = o.jump, jh = String(j.host || "").trim(), jp = Number(j.port) || 22;
@@ -142,14 +236,27 @@ function register(isApp) {
       if (!(jp >= 1 && jp <= 65535)) return { ok: false, message: "The jump host's port must be 1 to 65535." };
       if (!j.user) return { ok: false, message: "Enter the user name for the jump host." };
       opts.jump = { host: jh, port: jp, user: String(j.user), password: j.password == null ? "" : String(j.password) }; }
+    // A one-time code or other prompt during sign-in: asked in the page's terminal, answered with term:answer.
+    const wc = e.sender; opts.ask = (q) => new Promise((res) => { asks.set(id, res); send(wc, "term:prompt", id, q); setTimeout(() => { if (asks.get(id) === res) { asks.delete(id); res(null); } }, 180000); });
+    if (proto === "ssh" && o.auth === "fido") return openSys(e.sender, id, opts);
     return proto === "ssh" ? openSsh(e.sender, id, opts) : openTelnet(e.sender, id, opts);
   });
   ipcMain.handle("term:write", (e, id, t) => { const s = sessions.get(id); if (s && s.wc === e.sender) s.write(String(t)); });
+  ipcMain.handle("term:answer", (e, id, answers) => { if (!fromApp(e)) return; const r = asks.get(id); if (r) { asks.delete(id); r(Array.isArray(answers) ? answers.map(String) : null); } });
+  ipcMain.handle("term:binary", (e, id, on) => { const s = sessions.get(id); if (s && s.wc === e.sender) s.bin = !!on; });
+  ipcMain.handle("term:writeBin", (e, id, b) => { const s = sessions.get(id); if (s && s.wc === e.sender && b && b.length != null) s.writeBin(b); });
   ipcMain.handle("term:resize", (e, id, c, r) => { const s = sessions.get(id); if (s && s.wc === e.sender && c > 0 && r > 0) s.resize(Math.floor(c), Math.floor(r)); });
   ipcMain.handle("term:close", (e, id) => { const s = sessions.get(id); if (s && s.wc === e.sender) { sessions.delete(id); s.close(); } });
+  // Choose a private key file with the computer's own dialog; answers its path, or null.
+  ipcMain.handle("term:pickKey", async (e) => { if (!fromApp(e)) return null; const { dialog, BrowserWindow } = require("electron");
+    const home = require("os").homedir(), ssh = path.join(home, ".ssh");
+    const r = await dialog.showOpenDialog(BrowserWindow.fromWebContents(e.sender), { title: "Choose the private key file", defaultPath: fs.existsSync(ssh) ? ssh : home, properties: ["openFile", "showHiddenFiles"] });
+    if (r.canceled || !r.filePaths[0]) return null; const k = readKey(r.filePaths[0], "");
+    return k.error && k.error.code === "key_unreadable" ? { ok: false, message: k.error.message } : { ok: true, path: r.filePaths[0], locked: !!(k.error && k.error.code === "need_passphrase") }; });
+  ipcMain.handle("term:agent", (e) => fromApp(e) ? { ok: !!agentPath(), path: agentPath() } : null);
   ipcMain.handle("term:forget", (e, host, port) => { if (!fromApp(e)) return; const k = readKnown(); delete k[`${String(host).trim()}:${Number(port) || 22}`]; writeKnown(k); });
 }
 // A window closed: its connections are closed too.
 function closeFor(wc) { for (const [id, s] of sessions) if (s.wc === wc) { sessions.delete(id); try { s.close(); } catch (e) {} } }
 
-module.exports = { register, closeFor };
+module.exports = { register, closeFor, dial, readKey };

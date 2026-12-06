@@ -1,0 +1,31 @@
+// Checks audit.js without Electron: node scripts/test-audit.cjs
+const Module = require("module"), os = require("os"), fs = require("fs"), path = require("path");
+const DATA = fs.mkdtempSync(path.join(os.tmpdir(), "audit-")), handlers = {};
+const fake = { ipcMain: { handle: (ch, f) => { handlers[ch] = f; } }, app: { getPath: () => DATA }, dialog: { showSaveDialog: async () => ({ canceled: false, filePath: path.join(DATA, "out.csv") }) }, BrowserWindow: { fromWebContents: () => null } };
+const o = Module._load; Module._load = function (r, ...a) { return r === "electron" ? fake : o.call(this, r, ...a); };
+const A = require("../electron/audit.js"); A.register(() => true);
+let fail = 0; const ok = (c, m) => { console.log((c ? "  ✓ " : "  ✗ ") + m); if (!c) fail++; };
+const ev = { sender: {}, senderFrame: { url: "https://netconfig.invalid/" } };
+(async () => {
+  await handlers["audit:add"](ev, { kind: "connect", session: "Core", host: "10.0.0.1", proto: "ssh", text: "connected as admin" });
+  await handlers["audit:add"](ev, { kind: "command", session: "Core", host: "10.0.0.1", proto: "ssh", text: "show run", via: "" });
+  await handlers["audit:add"](ev, { kind: "command", session: "Edge", host: "10.0.0.2", proto: "ssh", text: "conf t\u0007", via: "broadcast bar" });
+  let rows = await handlers["audit:list"](ev, {});
+  ok(rows.length === 3 && rows[0].session === "Edge" && rows[0].text === "conf t" && rows[0].user && rows[0].seq === 3, "entries are kept newest first, with the user and without control characters");
+  ok(rows[2].prev === "" && rows[1].prev === rows[2].hash && rows[0].prev === rows[1].hash, "each entry carries the hash of the one before");
+  ok((await handlers["audit:list"](ev, { q: "show run" })).length === 1, "search finds a command");
+  let v = await handlers["audit:verify"](ev); ok(v.ok && v.count === 3, "Check the log: 3 entries unchanged");
+  const F = A._test.FILE(), ls = fs.readFileSync(F, "utf8").split("\n");
+  fs.writeFileSync(F, ls.map((l) => l.replace('"show run"', '"show version"')).join("\n"));
+  v = await handlers["audit:verify"](ev); ok(!v.ok && v.at === 2 && /changed/.test(v.message), `an entry changed later is found: ${v.message}`);
+  fs.writeFileSync(F, [ls[0], ls[2], ""].join("\n"));
+  v = await handlers["audit:verify"](ev); ok(!v.ok && v.at === 3 && /removed/.test(v.message), `an entry removed is found: ${v.message}`);
+  fs.writeFileSync(F, ls.join("\n")); A._test.reset();
+  await handlers["audit:add"](ev, { kind: "send", session: "Core", host: "10.0.0.1", proto: "ssh", text: "[hidden: the vault password]" });
+  v = await handlers["audit:verify"](ev); ok(v.ok && v.count === 4, "after the app restarts, new entries continue the same chain");
+  const r = await handlers["audit:export"](ev, {}); const csv = fs.readFileSync(r.path, "utf8");
+  ok(r.ok && r.count === 4 && /chain checked: 4 entries unchanged/.test(csv) && /^seq,at,user/m.test(csv) && csv.includes("broadcast bar"), "Export writes a CSV that says the chain was checked");
+  A.register(() => false); const n = (await handlers["audit:list"](ev, {})).length;
+  ok(n === 0 && !(await handlers["audit:add"](ev, { text: "x" })).ok, "a page that isn't NetConfig can't read or add entries");
+  console.log(fail ? `FAIL ${fail}` : "OK"); process.exit(fail ? 1 : 0);
+})();

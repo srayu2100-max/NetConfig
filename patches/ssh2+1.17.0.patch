@@ -1,0 +1,99 @@
+diff --git a/node_modules/ssh2/lib/protocol/constants.js b/node_modules/ssh2/lib/protocol/constants.js
+index ad77592..b501b96 100644
+--- a/node_modules/ssh2/lib/protocol/constants.js
++++ b/node_modules/ssh2/lib/protocol/constants.js
+@@ -51,6 +51,8 @@ const DEFAULT_KEX = [
+ if (curve25519Supported) {
+   DEFAULT_KEX.unshift('curve25519-sha256');
+   DEFAULT_KEX.unshift('curve25519-sha256@libssh.org');
++  // Post-quantum hybrid first, as in OpenSSH 10 (added for NetConfig).
++  DEFAULT_KEX.unshift('mlkem768x25519-sha256');
+ }
+ const SUPPORTED_KEX = DEFAULT_KEX.concat([
+   // https://tools.ietf.org/html/rfc4419#section-4
+diff --git a/node_modules/ssh2/lib/protocol/kex.js b/node_modules/ssh2/lib/protocol/kex.js
+index 811e631..1bafef0 100644
+--- a/node_modules/ssh2/lib/protocol/kex.js
++++ b/node_modules/ssh2/lib/protocol/kex.js
+@@ -12,6 +12,14 @@ const {
+ } = require('crypto');
+ 
+ const { Ber } = require('asn1');
++// ML-KEM-768 from @noble/post-quantum (pure JS), loaded when first needed. Added for NetConfig.
++let mlkem;
++function MLKEM() {
++  if (mlkem === undefined) {
++    try { mlkem = require('@noble/post-quantum/ml-kem.js').ml_kem768; } catch (e) { mlkem = null; }
++  }
++  return mlkem;
++}
+ 
+ const {
+   COMPAT,
+@@ -1351,6 +1359,55 @@ const createKeyExchange = (() => {
+     }
+   }
+ 
++  // mlkem768x25519-sha256 (post-quantum hybrid, OpenSSH 9.9+; draft-ietf-sshm-mlkem-hybrid-kex). Added for NetConfig.
++  // C_INIT = ML-KEM-768 public key || X25519 public key; S_REPLY = ML-KEM ciphertext || X25519 public key;
++  // K = SHA-256(K_PQ || K_CL), encoded as a string (not an mpint).
++  class MLKEMHybridExchange extends KeyExchange {
++    constructor(...args) {
++      super(...args);
++      this.type = 'mlkem768x25519';
++      this.hashName = 'sha256';
++      this._x = null;
++      this._kem = null;
++      this._reply = null;
++    }
++    _xkeys() { if (!this._x) this._x = generateKeyPairSync('x25519'); return this._x; }
++    _xpub() { return this._xkeys().publicKey.export({ type: 'spki', format: 'der' }).slice(-32); }
++    _xshared(raw) {
++      const pub = createPublicKey({ key: { kty: 'OKP', crv: 'X25519', x: Buffer.from(raw).toString('base64url') }, format: 'jwk' });
++      return diffieHellman({ privateKey: this._xkeys().privateKey, publicKey: pub });
++    }
++    getPublicKey() {
++      if (this._protocol._server) {
++        if (!this._reply) throw new Error('mlkem768x25519: reply asked for before the client key');
++        return this._reply;
++      }
++      if (!this._kem) this._kem = MLKEM().keygen();
++      return Buffer.concat([Buffer.from(this._kem.publicKey), this._xpub()]);
++    }
++    convertPublicKey(key) { return key; }
++    computeSecret(other) {
++      try {
++        const kem = MLKEM();
++        let kpq, kcl;
++        if (this._protocol._server) {
++          if (other.length !== 1184 + 32) throw new Error('bad client key length');
++          const enc = kem.encapsulate(other.subarray(0, 1184));
++          kpq = enc.sharedSecret;
++          kcl = this._xshared(other.subarray(1184));
++          this._reply = Buffer.concat([Buffer.from(enc.cipherText), this._xpub()]);
++        } else {
++          if (other.length !== 1088 + 32) throw new Error('bad server reply length');
++          kpq = kem.decapsulate(other.subarray(0, 1088), this._kem.secretKey);
++          kcl = this._xshared(other.subarray(1088));
++        }
++        return createHash('sha256').update(Buffer.from(kpq)).update(kcl).digest();
++      } catch (ex) {
++        return ex;
++      }
++    }
++  }
++
+   class ECDHExchange extends KeyExchange {
+     constructor(curveName, hashName, ...args) {
+       super(...args);
+@@ -1587,6 +1644,10 @@ const createKeyExchange = (() => {
+     if (typeof kexType === 'string') {
+       args = [negotiated, ...args];
+       switch (kexType) {
++        case 'mlkem768x25519-sha256':
++          if (!curve25519Supported || !MLKEM())
++            break;
++          return new MLKEMHybridExchange(...args);
+         case 'curve25519-sha256':
+         case 'curve25519-sha256@libssh.org':
+           if (!curve25519Supported)

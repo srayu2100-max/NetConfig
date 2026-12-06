@@ -1,5 +1,4 @@
-// NetConfig's toolbar has no scroll bar (owner, 28 Nov 2026: "I don't like the move bar"): the tools that don't fit
-// the window go into More, and come back when the window is wide again.
+// NetConfig's menu and top bar (redesign, 6 Dec 2026), and the Tools page.
 import { chromium } from "playwright"; import { APP } from "./_serve.mjs"; import fs from "fs"; import path from "path"; import { SEED } from "./seed.mjs";
 const DIR = import.meta.dirname, ROOT = path.resolve(DIR, "..");
 const errors = [], ok = (m) => console.log("  ✓ " + m), bad = (m) => { errors.push(m); console.log("  ✗ " + m); };
@@ -11,30 +10,33 @@ p.on("pageerror", e => bad("pageerror: " + e.message));
 const W = (ms = 300) => p.waitForTimeout(ms);
 await p.goto(APP); await W(2500);
 
-const state = () => p.evaluate(() => { const bar = document.querySelector('#netConfig [role="toolbar"]'), mid = bar.children[2], vw = window.innerWidth;
-  const inBar = [...bar.querySelectorAll("[data-rib]")].map(e => e.dataset.rib), rect = (k) => { const e = bar.querySelector(`[data-rib="${k}"]`); return e ? e.getBoundingClientRect() : null; };
-  return { inBar, scroll: mid.scrollWidth > mid.clientWidth + 1, overflow: getComputedStyle(mid).overflowX, page: document.documentElement.scrollWidth > vw + 1, exit: rect("exit") && rect("exit").right <= vw, more: rect("more") && rect("more").right <= vw && rect("more").width > 10 }; });
-// After the tools redesign (owner, 6 Dec 2026), with Broadcast and Snippets: 10 tools in the bar; TFTP/FTP and Tunneling are in Tools, Setup guide and Vault in More.
-const TOOLS = ["session", "sessions", "split", "multi", "snippets", "devices", "backups", "builder", "ai", "tools"];
-for (const [w, label] of [[1600, "wide"], [1100, "narrow"], [820, "small"]]) { await p.setViewportSize({ width: w, height: 900 }); await W(500);
-  const s = await state(), shown = s.inBar.filter(k => !["more", "settings", "help", "exit", "about"].includes(k));
-  if (!s.scroll && s.overflow === "hidden" && !s.page && s.exit && s.more) ok(`${label} (${w} px): no scroll bar, and More, Settings and Exit are all on screen (${shown.length} tools in the bar)`); else bad(`${label}: ${JSON.stringify(s)}`);
+// The redesign (owner, 6 Dec 2026): the toolbar became a menu on the left. At every width the whole menu, More and Exit
+// stay on screen, the page never scrolls sideways, and the rarer tools are in More.
+const state = () => p.evaluate(() => { const rail = document.querySelector("#ncfRail"), vw = window.innerWidth, vh = window.innerHeight;
+  const rect = (k) => { const e = rail.querySelector(`[data-rib="${k}"]`); return e ? e.getBoundingClientRect() : null; };
+  return { inRail: [...rail.querySelectorAll("[data-rib]")].map(e => e.dataset.rib), page: document.documentElement.scrollWidth > vw + 1,
+    exit: !!rect("exit") && rect("exit").bottom <= vh, more: !!rect("more") && rect("more").bottom <= vh, toolbar: !!document.querySelector('#netConfig [role="toolbar"]') }; });
+const PLACES = ["home", "sessions", "devices", "backups", "tools", "wifian", "servers", "more", "settings", "help", "exit"];
+for (const [w, h, label] of [[1600, 900, "wide"], [1100, 800, "narrow"], [820, 700, "small"]]) { await p.setViewportSize({ width: w, height: h }); await W(500);
+  const s = await state();
+  if (!s.page && !s.toolbar && s.exit && s.more && PLACES.every(k => s.inRail.includes(k))) ok(`${label} (${w}×${h}): the whole menu, More and Exit are on screen, no sideways scroll`); else bad(`${label}: ${JSON.stringify(s)}`);
   await p.click('#netConfig [data-rib="more"]'); await W(250); const menu = await p.locator("#ncfMore [data-rib]").evaluateAll(es => es.map(e => e.dataset.rib)); await p.keyboard.press("Escape"); await W(150);
   if (await p.locator("#ncfMore").count()) { await p.mouse.click(5, 400); await W(150); }
-  const all = [...shown, ...menu];
-  if (TOOLS.every(k => shown.includes(k) || menu.includes(k)) && ["guide", "vault", "export"].every(k => menu.includes(k)) && !["tftp", "tunnel", "x"].some(k => shown.includes(k) || menu.includes(k))) ok(`${label}: every tool is either in the bar or in More (${menu.length} in More)`); else bad(`${label}: bar ${shown.join(",")} / more ${menu.join(",")} / ${all.length}`);
-  if (w === 1600 && shown.length < 10) bad("wide: not all 10 tools in the bar: " + shown.length);
-  if (w === 820) { if (shown.length < 10 && menu.length > 4) ok("small: the tools that don't fit are in More"); else bad("small: nothing moved to More");
-    const k = menu[0]; await p.click('#netConfig [data-rib="more"]'); await W(200); await p.click(`#ncfMore [data-rib="${k}"]`); await W(400);
-    if (!(await p.locator("#ncfMore").count())) ok(`small: a tool chosen from More (${k}) opens, and the menu closes`); else bad("menu stayed open"); await p.keyboard.press("Escape"); } }
-await p.setViewportSize({ width: 1600, height: 900 }); await W(600);
-{ const s = await state(); if (s.inBar.filter(k => !["more", "settings", "help", "exit", "about"].includes(k)).length === 10) ok("wide again: all 10 tools are back in the bar"); else bad("did not come back: " + s.inBar.join(",")); }
+  if (["builder", "ai", "guide", "vault", "export"].every(k => menu.includes(k)) && !["tftp", "tunnel", "x", "games"].some(k => menu.includes(k))) ok(`${label}: More has the builder, Setup helper, Setup guide, Vault and Export`); else bad("more: " + menu); }
+await p.setViewportSize({ width: 1600, height: 900 }); await W(400);
+{ await p.click('#netConfig [data-rib="more"]'); await W(200); await p.click('#ncfMore [data-rib="builder"]'); await W(400);
+  if (!(await p.locator("#ncfMore").count()) && await p.locator("#ncfBuilder").isVisible()) ok("a tool chosen from More opens, and the menu closes"); else bad("more item"); }
 // Games are gone, and IP plan and IP Scanner are in Tools (owner, 28 Nov 2026: "Remove Game", "IP Plan IPScanner move it into Tools").
-{ await p.click('#netConfig [data-rib="more"]'); await W(250); const menu = await p.locator("#ncfMore [data-rib]").evaluateAll(es => es.map(e => e.dataset.rib)); await p.keyboard.press("Escape"); await W(150); if (await p.locator("#ncfMore").count()) { await p.mouse.click(5, 400); await W(150); }
-  if (!menu.includes("games") && !/Games/.test(await p.locator("#netConfig").innerText())) ok("there are no Games in NetConfig"); else bad("Games still there");
-  const bar = (await state()).inBar; if (!bar.includes("ipam") && !bar.includes("ipscan")) ok("IP plan and IP Scanner are not in the toolbar"); else bad("still in the toolbar");
+{ if (!/Games/.test(await p.locator("#netConfig").innerText())) ok("there are no Games in NetConfig"); else bad("Games still there");
+  const r = (await state()).inRail; if (!r.includes("ipam") && !r.includes("ipscan")) ok("IP plan and IP Scanner are not in the menu"); else bad("still in the menu");
   for (const [k, id, name] of [["ipam", "#ncfIpam", "IP plan"], ["ipscan", "#ncfIpScan", "IP Scanner"]]) { await p.click('#netConfig [data-rib="tools"]'); await W(300); await p.click(`#ncfToolbox [data-tool="${k}"]`); await W(400);
     if (await p.locator(id).isVisible() && !(await p.locator("#ncfToolbox").isVisible())) ok(`Tools › ${name} opens ${name} in a tab`); else bad(`Tools › ${name} did not open`); } }
+// The box at the top (redesign): a word finds a tool, Enter opens it; Ctrl+K puts the cursor there.
+{ await p.click("#ncfHome").catch(() => {}); await p.keyboard.press("Control+k"); await W(150);
+  if (await p.evaluate(() => document.activeElement && document.activeElement.id === "ncfQuick")) ok("Ctrl+K puts the cursor in the connect/search box"); else bad("ctrl k");
+  await p.keyboard.type("subnet"); await W(200); const hits = await p.locator("#ncfFind [role=option]").allInnerTexts();
+  await p.keyboard.press("Enter"); await W(400);
+  if (hits.some(h => /Subnet calculator/.test(h)) && await p.locator('[data-tabk="subnet"]').count()) ok("typing 'subnet' lists the Subnet calculator, and Enter opens it"); else bad("find " + hits); }
 // The Tools page (owner, 6 Dec 2026, "do it all"): a tab with search, the six most used, and five groups.
 { await p.click('#netConfig [data-rib="tools"]'); await W(400);
   const top = await p.locator("#ncfTopTools [data-tool]").evaluateAll(es => es.map(e => e.dataset.tool));

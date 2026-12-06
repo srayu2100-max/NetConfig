@@ -12,7 +12,7 @@ await p.addInitScript(`window.__SEED=${JSON.stringify(SEED)};window.__EDIT=true;
 p.on("pageerror", e => bad("pageerror: " + e.message));
 const W = (ms = 300) => p.waitForTimeout(ms);
 await p.goto(APP); await W(2500);
-await p.click('[data-rib="ai"]'); await W(400);
+await p.click('[data-rib="more"]'); await p.click('#ncfMore [data-rib="ai"]'); await W(400);
 
 { const n = await p.locator("#ncfAiQuick [data-task]").count(), on = await p.locator('#ncfAiQuick [aria-pressed="true"]').innerText();
   if (n >= 8 && /Set up a new switch/.test(on)) ok(`${n} jobs in plain words, "Set up a new switch" chosen first`); else bad(`quick ${n} ${on}`); }

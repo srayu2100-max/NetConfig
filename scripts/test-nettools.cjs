@@ -35,5 +35,38 @@ const dgram = require("dgram"), fs = require("fs");
     k.send(Buffer.from("\0\x01firmware.bin\0octet\0", "latin1"), port, "127.0.0.1"); });
   await T.tftpStart(wc, { root: ROOT, port: 6971, allow: "10.9.9.0/24 192.168.1.10-192.168.1.20" }); ok(await ask(6971) === "refused", "a device not on the allow-list is refused (Access violation)"); T.tftpStop();
   await T.tftpStart(wc, { root: ROOT, port: 6971, allow: "127.0.0.0/8" }); ok(await ask(6971) === "sent", "a device on the allow-list gets the file"); T.tftpStop();
+  // Receiving (a device sends its config): the folder for received files, and the rule for a name already there.
+  const put = (port, name, text) => new Promise((res) => { const k = dgram.createSocket("udp4"), t = setTimeout(() => { k.close(); res("none"); }, 1500);
+    k.on("message", (m, r) => { const op = m.readUInt16BE(0);
+      if (op === 5) { clearTimeout(t); k.close(); return res("refused"); }
+      if (op === 4 && m.readUInt16BE(2) === 0) { const d = Buffer.from(text), b = Buffer.alloc(4 + d.length); b.writeUInt16BE(3, 0); b.writeUInt16BE(1, 2); d.copy(b, 4); k.send(b, r.port, r.address); }
+      else if (op === 4 && m.readUInt16BE(2) === 1) { clearTimeout(t); k.close(); setTimeout(() => res("ok"), 100); } });
+    k.send(Buffer.from(`\0\x02${name}\0octet\0`, "latin1"), port, "127.0.0.1"); });
+  const RECV = fs.mkdtempSync(require("path").join(require("os").tmpdir(), "recv-")), logs = [], wl = { isDestroyed: () => false, send: (_c, ev) => logs.push(ev) };
+  ok(!(await T.tftpStart(wc, { root: ROOT, recv: ROOT + "/nope", port: 6972 })).ok, "a folder for received files that isn't there is refused");
+  await T.tftpStart(wl, { root: ROOT, recv: RECV, port: 6972 });
+  ok(await put(6972, "core.cfg", "hostname core") === "ok" && fs.readFileSync(RECV + "/core.cfg", "utf8") === "hostname core" && !fs.existsSync(ROOT + "/core.cfg"), "a received file goes to the folder for received files");
+  ok(await put(6972, "core.cfg", "hostname core 2") === "ok" && fs.readFileSync(RECV + "/core-1.cfg", "utf8") === "hostname core 2" && fs.readFileSync(RECV + "/core.cfg", "utf8") === "hostname core", "the same name again keeps both (core-1.cfg) by default");
+  ok(logs.some((e) => e.kind === "done" && e.savedAs === "core-1.cfg"), "the transfer list says the new name");
+  T.tftpStop(); await T.tftpStart(wl, { root: ROOT, recv: RECV, port: 6972, exists: "refuse" });
+  ok(await put(6972, "core.cfg", "x") === "refused" && fs.readFileSync(RECV + "/core.cfg", "utf8") === "hostname core", "with Refuse, a name already there is refused and the file kept");
+  T.tftpStop(); await T.tftpStart(wl, { root: ROOT, recv: RECV, port: 6972, exists: "overwrite" });
+  ok(await put(6972, "core.cfg", "new") === "ok" && fs.readFileSync(RECV + "/core.cfg", "utf8") === "new", "with Overwrite, the file is replaced");
+  T.tftpStop();
+  // Stops by itself when idle (0.02 minutes here), and not while a transfer runs.
+  logs.length = 0; await T.tftpStart(wl, { root: ROOT, port: 6973, idleMin: 0.02 });
+  await new Promise((r) => setTimeout(r, 4500));
+  ok(!T.tftp.sock && logs.some((e) => e.kind === "stopped"), "the server stops by itself after the idle time");
+  ok((await T.tftpStart(wl, { root: ROOT, port: 6973, address: "not-an-ip" })).ok === false, "a network card address that isn't an address is refused");
+  const r1 = await T.tftpStart(wl, { root: ROOT, port: 6973, address: "127.0.0.1" });
+  ok(r1.ok && r1.addresses.join() === "127.0.0.1" && await ask(6973) === "sent", "the server can listen on one network card only");
+  T.tftpStop();
+  // Packet capture: the command for each computer, and a friendly answer when tcpdump is missing or not allowed.
+  { const [w, wa] = T.captureCmd("win32", "", "C:\\x\\c.pcapng", false), [m, ma] = T.captureCmd("darwin", "en0", "/d/c.pcapng", true), [l, la] = T.captureCmd("linux", "wlan0", "/d/c.pcapng", false);
+    ok(w === "pktmon" && wa.includes("--file-name") && wa.at(-1).endsWith(".etl") && m === "tcpdump" && ma.join(" ") === "-i en0 -I -y IEEE802_11_RADIO -w /d/c.pcapng" && la.join(" ") === "-i wlan0 -w /d/c.pcapng", "capture commands: pktmon on Windows, tcpdump -I (monitor mode) on a Mac, tcpdump on Linux");
+    const fs = require("fs"), path = require("path"), os = require("os"), dl = fs.mkdtempSync(path.join(os.tmpdir(), "cap-")); fake.app.getPath = () => dl;
+    const r = await T.captureStart({ iface: "lo" });
+    if (r.ok) { await new Promise((x) => setTimeout(x, 800)); const st = await T.captureStop(); ok(st.ok && fs.existsSync(st.file), `a capture runs and is saved: ${st.file}`); }
+    else ok(/tcpdump|permission|setcap/i.test(r.message), `without tcpdump or permission it says what to do: ${r.message}`); }
   console.log(fail ? `FAIL ${fail}` : "OK"); process.exit(fail ? 1 : 0);
 })();
