@@ -27,6 +27,10 @@ const job = (ch) => async (opts, handlers) => {
   return { ...(r || { ok: false }), id };
 };
 
+// Tunnels: events { id, kind: "conn" | "end" | "error", conns, message } for every running tunnel.
+const tunL = new Set();
+ipcRenderer.on("tun:event", (_e, ev) => { for (const f of tunL) { try { f(ev); } catch (e) {} } });
+
 let n = 0;
 contextBridge.exposeInMainWorld("netconfigDesktop", {
   app: "netconfig",
@@ -70,6 +74,14 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
     pickKey: () => ipcRenderer.invoke("term:pickKey"),
     // Is an SSH agent running on this computer? { ok, path }
     agent: () => ipcRenderer.invoke("term:agent"),
+  },
+  // SSH port-forwarding tunnels run by the app: start({ type: "L"|"R"|"D", lport, target, tport, host, port, user, password,
+  // auth, keyPath, passphrase, oldSsh, jump }) answers { ok, id, ... } or { ok: false, code, message }.
+  tunnels: {
+    start: async (o) => ipcRenderer.invoke("tun:start", `u${Date.now().toString(36)}${(n++).toString(36)}`, o),
+    stop: (id) => ipcRenderer.invoke("tun:stop", id),
+    list: () => ipcRenderer.invoke("tun:list"),
+    onEvent: (f) => { tunL.add(f); return () => tunL.delete(f); },
   },
   net: {
     interfaces: () => ipcRenderer.invoke("net:interfaces"),

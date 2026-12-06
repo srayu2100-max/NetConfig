@@ -12,6 +12,7 @@ const path = require("path");
 const fs = require("fs");
 const os = require("os");
 const terminal = require("./terminal");
+const tunnels = require("./tunnels");
 const nettools = require("./nettools");
 const updater = require("./updater");
 
@@ -153,7 +154,7 @@ function createWindow() {
     webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false, preload: path.join(__dirname, "preload.js") },
   });
   const wc = win.webContents;
-  wc.on("destroyed", () => { terminal.closeFor(wc); nettools.closeFor(wc); });
+  wc.on("destroyed", () => { terminal.closeFor(wc); tunnels.closeFor(wc); nettools.closeFor(wc); });
   // Pages of the app, print previews (about:blank) and opened files (blob:) stay inside the app;
   // any other address (help links, vendor pages) opens in the computer's own browser.
   wc.setWindowOpenHandler(({ url }) => {
@@ -168,6 +169,7 @@ function createWindow() {
 app.whenReady().then(() => {
   register();
   terminal.register(isApp);
+  tunnels.register(isApp, terminal.dial);
   nettools.register(isApp);
   updater.register(isApp);
   autoCopy();
