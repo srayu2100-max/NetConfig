@@ -17,6 +17,14 @@ it runs on.
 - **Tunnels:** SSH port forwarding (-L, -R and a SOCKS proxy, -D) runs inside the app and keeps running until Stop.
 - **Run on many:** Broadcast sends the same keys to several sessions. Snippets are saved commands with fill-in values.
   More › Run on many sends a template or script to many devices, with a dry run and checks before and after.
+- **Sign-in security:** SSH uses the post-quantum hybrid key exchange (ML-KEM-768 with X25519, as OpenSSH 9.9+)
+  first whenever the device offers it, and a session can refuse anything else. X11 forwarding opens the device's
+  graphical programs on this computer's X server (XQuartz, VcXsrv, X410, Xorg). A one-time code (MFA) the device or jump
+  host asks for is asked in the terminal, or filled in from a TOTP key kept in the vault.
+- **VNC, RDP and FTP:** a VNC session shows the remote screen in its tab (noVNC through the app, no proxy needed:
+  password, fit to window, view only, Ctrl+Alt+Del, send clipboard). An RDP session opens this computer's Remote Desktop
+  client signed in as the session's user, or saves a .rdp file. An FTP session opens the file browser (FTPS when the
+  server has TLS).
 - **File transfer in a session:** Transfer ▸ sends a file with Xmodem, Xmodem-1K, Ymodem or Zmodem (for a ROMMON image
   over the console cable, or rz/sz on a server) and receives with Xmodem or Zmodem; sz on the device is noticed by
   itself. The console cable has a Hex view that shows the bytes and sends bytes typed in hex.

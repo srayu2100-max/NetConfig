@@ -51,5 +51,14 @@ await p.fill('#ncfFiles [aria-label="Folder on the device"]', "/nope"); await p.
 if (/not there/.test(await p.locator("#ncfFiles").innerText())) ok("a folder that isn't there says so"); else bad("no error");
 await p.click('#ncfFiles [aria-label="Close files"]'); await W(400);
 c = await calls(); if (!await p.locator("#ncfFiles").count() && c.some(x => x[0] === "close")) ok("closing the panel closes the SFTP connection"); else bad("not closed");
+console.log("FTP session");
+await p.click('[data-rib="session"]'); await W(); await p.click('#ncfEdit [data-proto="ftp"]'); await W(200);
+await p.fill('#ncfEdit [aria-label="Session Name / Label *"]', "Old NAS"); await p.fill('#ncfEdit [aria-label="Remote Host / IP Address *"]', "10.99.3.3"); await p.fill('#ncfEdit [aria-label="Username"]', "backup");
+await p.click("#ncfSave"); await W(800);
+await p.evaluate(() => { window.__f = []; });
+await p.click('[data-term="Old NAS"] [data-openfiles]'); await W(300); await p.keyboard.type("nas-pw\r"); await W(800);
+c = await calls(); const fo = c.find(x => x[0] === "open");
+if (fo && fo[1].proto === "ftp" && fo[1].port === 21 && fo[1].user === "backup" && fo[1].password === "nas-pw" && fo[1].host === "10.99.3.3") ok("an FTP session opens the file browser in its tab, on port 21, with the password asked"); else bad("ftp open: " + JSON.stringify(fo));
+if (await p.locator('[data-term="Old NAS"] #ncfFiles').count() || await p.locator("#ncfFiles").count()) ok("the file browser is shown for the FTP server"); else bad("no ftp file panel");
 await b.close();
 console.log(errors.length ? `\nFAIL — ${errors.length} problem(s)` : "\nPASS"); process.exit(errors.length ? 1 : 0);

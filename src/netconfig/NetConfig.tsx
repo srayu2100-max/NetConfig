@@ -23,9 +23,11 @@ import { desktop, desktopTerm } from "../lib/desktop";
 import { AuditLog } from "./Audit";
 import { Workspaces } from "./Workspaces";
 import { XSend, XRecv, hexLines, parseHex } from "./xmodem";
+import { totp } from "./totp";
+import { VncView } from "./Vnc";
 import * as Zmodem from "zmodem.js";
 import { check, customRules, drift } from "./compliance";
-import { ShieldCheck, RefreshCw, Layers, LayoutGrid, Cable, ArrowRight, TriangleAlert, CircleCheck } from "lucide-react";
+import { ShieldCheck, RefreshCw, Layers, LayoutGrid, ScreenShare, Cable, ArrowRight, TriangleAlert, CircleCheck } from "lucide-react";
 import { Bulk } from "./Bulk";
 import { Guide } from "./Guide";
 import { MoreTools } from "./Tools2";
@@ -51,8 +53,8 @@ const ROLES = ["Core switch", "Access switch", "Router", "Firewall", "Wi-Fi cont
 // The mock-up's palette (dark, as drawn), whatever Talio's theme.
 // The redesign (owner, 6 Dec 2026, draft approved): calm graphite, one green accent.
 const P = { bg: "#121417", panel: "#16191c", line: "#2c3036", text: "#E6E8EB", muted: "#A4ABB5", inp: "#0f1113", term: "#0b0d0f", accent: "#2fb36d" };
-const PROTO = { ssh: ["SSH", TerminalSquare, "#34D399"], serial: ["Serial", Cpu, "#FBBF24"], sftp: ["SFTP", FolderOpen, "#C084FC"], rdp: ["RDP", Monitor, "#60A5FA"], telnet: ["Telnet", Network, "#22D3EE"], ftp: ["FTP", Globe, "#F472B6"] };
-const PORT = { ssh: 22, sftp: 22, telnet: 23, rdp: 3389, ftp: 21 };
+const PROTO = { ssh: ["SSH", TerminalSquare, "#34D399"], serial: ["Serial", Cpu, "#FBBF24"], sftp: ["SFTP", FolderOpen, "#C084FC"], rdp: ["RDP", Monitor, "#60A5FA"], telnet: ["Telnet", Network, "#22D3EE"], ftp: ["FTP", Globe, "#F472B6"], vnc: ["VNC", ScreenShare, "#A3E635"] };
+const PORT = { ssh: 22, sftp: 22, telnet: 23, rdp: 3389, ftp: 21, vnc: 5900 };
 // "user@bastion", "user@bastion:2222" or "user@[fe80::1]:22" -> { user, host, port }
 export const parseJump = (v) => { const m = String(v || "").trim().match(/^([^@\s]+)@(\[[^\]]+\]|[^:\s]+)(?::(\d{1,5}))?$/); if (!m) return null;
   const port = m[3] ? +m[3] : 22; return port >= 1 && port <= 65535 ? { user: m[1], host: m[2].replace(/^\[|\]$/g, ""), port } : null; };
@@ -179,7 +181,8 @@ export function NetConfig() {
   const tabView = (t) => <>
     {t.k === "home" && <Welcome sessions={sessions} devices={devices} configs={configs} vault={vault} cfg={cfg} launch={launch} openTool={openTool} openTab={openTab}
       onSerial={() => setEdit({ kind: "session", v: { proto: "serial", baud: cfg.baud, name: "Console cable", hotel: S.adminScope ?? 0, port: null } })} onNew={newSession} onImport={() => setModal("import")} />}
-    {t.k.startsWith("s:") && sessOf(t.k.slice(2)) && <Session s={sessOf(t.k.slice(2))} tk={t.k} bc={bcRef} reg={(api) => { consoles.current[t.k] = api; }} vault={vault} vkey={vkey} setNote={setNote} cfg={cfg} />}
+    {t.k.startsWith("s:") && sessOf(t.k.slice(2)) && sessOf(t.k.slice(2)).proto === "vnc" && <VncView s={sessOf(t.k.slice(2))} vault={vault} vkey={vkey} setNote={setNote} />}
+    {t.k.startsWith("s:") && sessOf(t.k.slice(2)) && sessOf(t.k.slice(2)).proto !== "vnc" && <Session s={sessOf(t.k.slice(2))} tk={t.k} bc={bcRef} reg={(api) => { consoles.current[t.k] = api; }} vault={vault} vkey={vkey} setNote={setNote} cfg={cfg} />}
     {t.k === "devices" && <Devices rows={devices} configs={configs} sessions={sessions} setEdit={setEdit} openTab={openTab} />}
     {t.k === "ipam" && <Ipam vlans={vlans} prefixes={prefixes} ips={ips} setEdit={setEdit} />}
     {t.k === "tools" && <ToolsHub open={openTool} />}
@@ -476,7 +479,7 @@ function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
     const cm = (e) => { if (!writer.current) return; e.preventDefault(); paste(); }; box.current.addEventListener("contextmenu", cm);
     if (serial) t.writeln(`\x1b[33m${s.name}\x1b[0m — console cable. Press Connect USB Hardware and choose the USB serial port.`);
     else if (remoteOk) { t.writeln(`\x1b[36m${s.name}\x1b[0m — ${(PROTO[s.proto] || PROTO.ssh)[0]} to ${s.host}${s.port ? `:${s.port}` : ""}`); t.writeln("Press Connect."); }
-    else { t.writeln(`\x1b[36m${s.name}\x1b[0m — ${(PROTO[s.proto] || PROTO.ssh)[0]} to ${s.host}${s.port ? `:${s.port}` : ""}`); t.writeln(""); t.writeln(DT ? "The desktop app connects SSH and Telnet itself; it can't open this kind of connection." : "A page inside claude.ai can't open this connection itself."); t.writeln(s.proto === "rdp" ? "Download the .rdp file above, or run this on Windows:" : "Run this in your own terminal:"); t.writeln(""); t.writeln(`  \x1b[32m${cmd}\x1b[0m`); t.writeln(""); t.writeln("Copy command and Copy password are above."); }
+    else { t.writeln(`\x1b[36m${s.name}\x1b[0m — ${(PROTO[s.proto] || PROTO.ssh)[0]} to ${s.host}${s.port ? `:${s.port}` : ""}`); t.writeln(""); t.writeln(DT && (s.proto === "ftp" || s.proto === "sftp") ? "Press Open the files to browse, download and upload." : DT ? "The desktop app connects SSH and Telnet itself; it can't open this kind of connection." : "A page inside claude.ai can't open this connection itself."); t.writeln(s.proto === "rdp" ? "Download the .rdp file above, or run this on Windows:" : "Run this in your own terminal:"); t.writeln(""); t.writeln(`  \x1b[32m${cmd}\x1b[0m`); t.writeln(""); t.writeln("Copy command and Copy password are above."); }
     t.onData(d => { if (askR.current) { askR.current(d); return; } if (xferR.current) { if (d === "\x03") xferR.current.cancel(); return; } if (!writer.current) return; if (d === "\r") d = EOL[optR.current.eol]; out(d); if (optR.current.echo) t.write(d.replace(/\r(?!\n)/g, "\r\n"));
       const b = bc && bc.current; if (b && b.on && b.keys.has(tk)) b.send(tk, d); });
     reg({ host: s.host || "", log: () => stat.current.log, raw: (d) => { if (writer.current) out(d, { via: "broadcast" }); }, write: (text, via = "sent from NetConfig") => { if (writer.current) out(text.replace(/\n/g, "\r") + "\r", { via }); else t.writeln("\r\n[not connected: commands weren't sent]"); }, live: () => !!writer.current, name: s.name, connect: () => connR.current && connR.current() });
@@ -500,6 +503,14 @@ function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
     const p = port.current; writer.current && (() => { try { writer.current.releaseLock(); } catch (e) {} })(); writer.current = null; port.current = null;
     try { if (p && p.reader) await p.reader.cancel(); } catch (e) {} try { p && await p.close(); } catch (e) {} if (p && term.current) term.current.writeln("\r\n[disconnected]"); setLive(false); };
   const cred = s.cred && vault && (vault.items || {})[s.cred];
+  // A sign-in question after the password (a one-time code, a token): filled from the vault's one-time code key when the
+  // session has one, otherwise asked in the terminal.
+  const otpCred = s.otpCred && vault && (vault.items || {})[s.otpCred];
+  const onPrompt = async (q) => { const t = term.current, out2 = []; if (q && q.instructions) t.writeln(`\r\n${q.instructions}`);
+    for (const p of (q && q.prompts) || []) {
+      if (otpCred && vkey && /code|otp|token|verification|one.?time/i.test(p.prompt)) { try { const code = await totp(await C.open(vkey, otpCred)); t.writeln(`${p.prompt.trim()} [one-time code filled in from the vault]`); audit("connect", "one-time code from the vault", "sign-in"); out2.push(code); continue; } catch (e) { t.writeln(`\x1b[31m[the one-time code key couldn't be used: ${(e && e.message) || e}]\x1b[0m`); } }
+      const a = await ask(p.prompt.replace(/\s*$/, " "), !p.echo); if (a == null) return null; out2.push(a); }
+    return out2; };
   const secret = async () => { if (!cred) return null; if (!vkey) { setNote("Unlock the vault first (Vault)."); return null; } try { return await C.open(vkey, cred); } catch (e) { setNote("That password couldn't be read."); return null; } };
   // A line typed in the terminal before connecting (user name, password): the password is not shown. Ctrl+C stops.
   const ask = (label, hide) => new Promise<string | null>((res) => { const t = term.current; let buf = ""; t.write(label); t.focus();
@@ -511,6 +522,12 @@ function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
   // Logon actions (session setting, one per line "wait for => send"): after connecting, wait for each text from the
   // device, then type the answer. {password} types the session's vault password. A step not seen in 30 s stops them.
   const logonR = useRef(null), [files, setFiles] = useState(false);
+  // FTP and SFTP sessions: the desktop app opens the file browser in the tab itself (no terminal needed).
+  const fileOnly = !!DT && !!(desktop() && desktop().sftp) && (s.proto === "ftp" || s.proto === "sftp");
+  const openFiles = async () => { if (files) return setFiles(false); const t = term.current; let user = s.user || "";
+    if (!user) { user = await ask(s.proto === "ftp" ? "login as (anonymous for a public server): " : "login as: ", false); if (!user) return; }
+    let password = cred ? await secret() : null; if (password == null && !(s.proto === "ftp" && user === "anonymous")) { password = await ask(`${user}@${s.host}'s password: `, true); if (password == null) return; }
+    credsR.current = { user, password: password || "", jump: null, passphrase: "" }; t.writeln(`[opening ${s.proto === "ftp" ? "FTP (FTPS when the server has TLS)" : "SFTP"} on ${s.host}…]`); setFiles(true); };
   const startLogon = () => { const steps = parseLogon(s.logon); if (!steps.length) return; logonR.current = { steps, i: 0, buf: "", at: Date.now() }; term.current.writeln(`[logon actions: ${steps.length} step${steps.length > 1 ? "s" : ""}]`); stepLogon(""); };
   const stepLogon = async (text) => { const L = logonR.current; if (!L) return; L.buf = (L.buf + text).slice(-2000);
     while (L.i < L.steps.length) { const st = L.steps[L.i];
@@ -527,13 +544,13 @@ function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
   connR.current = remoteOk ? () => connectRemote() : null;
   const connectRemote = async (again = false) => { if (!DT || live || askR.current || remote.current) return; setErr(""); setKeyChanged(false); const t = term.current, port = +(s.port || PORT[s.proto]);
     userEnd.current = false; if (!again) stopRetry();
-    const auth = s.proto === "ssh" ? (s.auth === "key" || s.auth === "agent" ? s.auth : "password") : "password";
+    const auth = s.proto === "ssh" ? (s.auth === "key" || s.auth === "agent" || s.auth === "fido" ? s.auth : "password") : "password";
     let user = s.user || "", password = null, jump = null, passphrase = "";
     if (again && credsR.current) ({ user, password, jump, passphrase } = credsR.current);
     else if (s.proto === "ssh") {
       // Jump host (like ssh -J user@bastion:port): its password comes from the vault, or is asked here.
       const jh = parseJump(s.jump); if (s.jump && !jh) { t.writeln("\x1b[31m[The jump host should look like user@bastion or user@bastion:2222.]\x1b[0m"); return; }
-      if (jh && auth !== "agent") { let jpw = null; const jc = s.jumpCred && vault && (vault.items || {})[s.jumpCred];
+      if (jh && auth !== "agent" && auth !== "fido") { let jpw = null; const jc = s.jumpCred && vault && (vault.items || {})[s.jumpCred];
         if (jc) { if (!vkey) { setNote("Unlock the vault first (Vault)."); return; } try { jpw = await C.open(vkey, jc); } catch (e) { setNote("That password couldn't be read."); } }
         if (jpw == null) { jpw = await ask(`${jh.user}@${jh.host}'s password (jump host): `, true); if (jpw == null) return; }
         jump = { ...jh, password: jpw }; } else if (jh) jump = { ...jh, password: "" };
@@ -541,15 +558,15 @@ function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
       if (auth === "key") { if (!s.keyPath) { t.writeln("\x1b[31m[Choose the key file in the session settings.]\x1b[0m"); return; } if (cred) passphrase = (await secret()) || ""; }
       else if (auth === "password") { if (cred) password = await secret();
         if (password == null) { password = await ask(`${user}@${s.host}'s password: `, true); if (password == null) return; } } }
-    t.writeln(`[connecting to ${s.host}:${port}${jump ? ` through ${jump.host}:${jump.port}` : ""}${auth === "key" ? " with the key file" : auth === "agent" ? " with the SSH agent" : ""}…]`);
+    t.writeln(`[connecting to ${s.host}:${port}${jump ? ` through ${jump.host}:${jump.port}` : ""}${auth === "key" ? " with the key file" : auth === "agent" ? " with the SSH agent" : auth === "fido" ? " with the security key" : ""}…]`);
     const onEnd = (end) => { if (!remote.current || remote.current !== (end && end.id)) return; audit("disconnect", (end && end.message) || "disconnected"); remote.current = null; writer.current = null; logonR.current = null; setLive(false);
       t.writeln(`\r\n[${(end && end.message) || "disconnected"}]`); if (end && end.code === "hostkey_changed") setKeyChanged(end.host || true); if (cfgR.current.autoLog) saveLog();
       if (end && end.lost && s.reconnect && !userEnd.current) retry(); };
     let r = null;
     for (let tries = 0; ; tries++) {
-      r = await DT.open({ proto: s.proto, host: s.host, port, user, password, cols: t.cols, rows: t.rows, oldSsh: s.oldSsh !== false, auth, keyPath: s.keyPath || "", passphrase, ...(jump ? { jump } : {}) },
+      r = await DT.open({ proto: s.proto, host: s.host, port, user, password, cols: t.cols, rows: t.rows, oldSsh: s.oldSsh !== false, pqOnly: !!s.pqOnly, x11: !!s.x11, display: s.display || "", auth, keyPath: s.keyPath || "", passphrase, ...(jump ? { jump } : {}) },
         (data) => { stat.current.inB += data.length; if (typeof data !== "string") { if (xferR.current) xferR.current.feed(data); else got(new TextDecoder().decode(data)); return; }
-          if (!xferR.current && zseen(data)) return; got(data); }, onEnd);
+          if (!xferR.current && zseen(data)) return; got(data); }, onEnd, onPrompt);
       if (r && !r.ok && (r.code === "need_passphrase" || r.code === "bad_passphrase") && tries < 3 && !again) {
         if (r.code === "bad_passphrase") t.writeln("\x1b[31m[That passphrase is not right.]\x1b[0m");
         const pp = await ask(`Passphrase for the key ${String(s.keyPath).split(/[\\/]/).pop()}: `, true); if (pp == null) return; passphrase = pp; continue; }
@@ -588,7 +605,8 @@ function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
           {xferBar}{macroBar}<button type="button" data-find onClick={() => setFind(f => f == null ? "" : null)} className="px-2 py-0.5 rounded text-[10px] bg-slate-700">Find</button>
           <button type="button" data-log onClick={saveLog} title="Download everything the device sent" className="px-2 py-0.5 rounded text-[10px] bg-slate-700">Save log</button>
           <button type="button" aria-label="Smaller text" onClick={() => setFont(f => Math.max(9, f - 1))} className="px-1.5 py-0.5 rounded text-[10px] bg-slate-700">A−</button><button type="button" aria-label="Larger text" onClick={() => setFont(f => Math.min(28, f + 1))} className="px-1.5 py-0.5 rounded text-[10px] bg-slate-700">A+</button></>
-        : <>{remoteOk && <>{!live ? <button type="button" data-connect onClick={() => connectRemote()} className="px-2 py-0.5 rounded text-[10px] text-white bg-emerald-600 hover:bg-emerald-500 flex items-center gap-1"><Plug className="w-3 h-3" />Connect</button> : <button type="button" onClick={disconnect} className="px-2 py-0.5 rounded text-[10px] bg-slate-700 flex items-center gap-1"><Unplug className="w-3 h-3" />Disconnect</button>}
+        : <>{fileOnly && <button type="button" data-connect data-openfiles onClick={openFiles} className="px-2 py-0.5 rounded text-[10px] text-white bg-emerald-600 hover:bg-emerald-500 flex items-center gap-1"><Folder className="w-3 h-3" />{files ? "Close the files" : "Open the files"}</button>}
+          {remoteOk && <>{!live ? <button type="button" data-connect onClick={() => connectRemote()} className="px-2 py-0.5 rounded text-[10px] text-white bg-emerald-600 hover:bg-emerald-500 flex items-center gap-1"><Plug className="w-3 h-3" />Connect</button> : <button type="button" onClick={disconnect} className="px-2 py-0.5 rounded text-[10px] bg-slate-700 flex items-center gap-1"><Unplug className="w-3 h-3" />Disconnect</button>}
           {s.proto === "ssh" && desktop() && desktop().sftp && <button type="button" data-files disabled={!live && !files} onClick={() => setFiles(f => !f)} title="Browse, download and upload files on the device (SFTP)" className={`px-2 py-0.5 rounded text-[10px] flex items-center gap-1 disabled:opacity-50 ${files ? "bg-blue-600 text-white" : "bg-slate-700"}`}><Folder className="w-3 h-3" />Files</button>}
           {keyChanged && <button type="button" onClick={trustNewKey} title="The device's SSH key is not the one saved before. Only trust it if you know the device was replaced or reset." className="px-2 py-0.5 rounded text-[10px] text-white bg-red-700 hover:bg-red-600">Trust the new key</button>}
           {cred && <button type="button" disabled={!live} onClick={async () => { const p = await secret(); if (p && writer.current) out(p + "\r", { hidden: "[hidden: the vault password]", via: "Type password" }); }} className="px-2 py-0.5 rounded text-[10px] bg-slate-700 flex items-center gap-1 disabled:opacity-50"><KeyRound className="w-3 h-3" />Type password</button>}
@@ -596,6 +614,7 @@ function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
           {xferBar}{macroBar}<button type="button" data-find onClick={() => setFind(f => f == null ? "" : null)} className="px-2 py-0.5 rounded text-[10px] bg-slate-700">Find</button>
           <button type="button" data-log onClick={saveLog} title="Download everything the device sent" className="px-2 py-0.5 rounded text-[10px] bg-slate-700">Save log</button>
           <button type="button" aria-label="Smaller text" onClick={() => setFont(f => Math.max(9, f - 1))} className="px-1.5 py-0.5 rounded text-[10px] bg-slate-700">A−</button><button type="button" aria-label="Larger text" onClick={() => setFont(f => Math.min(28, f + 1))} className="px-1.5 py-0.5 rounded text-[10px] bg-slate-700">A+</button></>}
+          {s.proto === "rdp" && desktop() && desktop().rdp && <button type="button" data-connect data-rdpopen onClick={async () => { const r = await desktop().rdp.open({ host: s.host, port: +(s.port || 3389), user: s.user || "", session: s.name }); if (r && r.ok) { setNote(`Remote Desktop to ${s.host} is open in ${r.client}.`); term.current && term.current.writeln(`[Remote Desktop opened in ${r.client}]`); } else setErr((r && r.message) || "Remote Desktop couldn't be opened."); }} className="px-2 py-0.5 rounded text-[10px] text-white bg-emerald-600 hover:bg-emerald-500 flex items-center gap-1"><Monitor className="w-3 h-3" />Open Remote Desktop</button>}
           {s.proto === "rdp" && <button type="button" onClick={rdpFile} className="px-2 py-0.5 rounded text-[10px] text-white bg-blue-600 flex items-center gap-1"><Download className="w-3 h-3" />.rdp file</button>}
           {urlOf(s) && <a data-openapp href={urlOf(s)} target="_blank" rel="noopener noreferrer" title={`Opens ${urlOf(s)} in the program this computer uses for ${(PROTO[s.proto] || PROTO.ssh)[0]} (Terminal, PuTTY, FileZilla, WinSCP…)`} className="px-2 py-0.5 rounded text-[10px] text-white bg-emerald-700 hover:bg-emerald-600 flex items-center gap-1"><Plug className="w-3 h-3" />Open in my terminal app</a>}
           <button type="button" onClick={() => { navigator.clipboard && navigator.clipboard.writeText(cmd); setNote("The command is copied."); }} className="px-2 py-0.5 rounded text-[10px] bg-slate-700 flex items-center gap-1"><Copy className="w-3 h-3" />Copy command</button>
@@ -617,8 +636,8 @@ function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
       <input aria-label="Send hex bytes" className="nc2-in h-6 rounded px-1 mono w-56" value={hexIn} placeholder="Send bytes: 1b 5b 41" onChange={(e) => setHexIn(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") sendHex(); }} />
       <button type="button" data-sendhex disabled={!live} onClick={sendHex} className="px-2 py-0.5 rounded bg-slate-700 disabled:opacity-50">Send</button></div>}
     <div className="flex-1 min-h-[300px] flex min-w-0"><div ref={box} className="flex-1 min-w-0 p-1" style={{ background: P.term }} />
-      {files && <Files key={s.id} name={s.name} setNote={setNote} onClose={() => setFiles(false)} open={() => { const c = credsR.current || {}; return desktop().sftp.open({ session: s.name, host: s.host, port: +(s.port || 22), user: c.user || s.user,
-        password: c.password, passphrase: c.passphrase, auth: s.auth || "password", keyPath: s.keyPath || "", oldSsh: s.oldSsh !== false, ...(c.jump ? { jump: c.jump } : {}) }); }} />}</div>
+      {files && <Files key={s.id} name={s.name} setNote={setNote} onClose={() => setFiles(false)} open={() => { const c = credsR.current || {}; return desktop().sftp.open({ session: s.name, host: s.host, port: +(s.port || PORT[s.proto] || 22), user: c.user || s.user, ...(s.proto === "ftp" ? { proto: "ftp" } : {}),
+        password: c.password, passphrase: c.passphrase, auth: s.auth || "password", keyPath: s.keyPath || "", oldSsh: s.oldSsh !== false, pqOnly: !!s.pqOnly, ...(c.jump ? { jump: c.jump } : {}) }); }} />}</div>
     {(serial || remoteOk) && <div data-tstatus className="shrink-0 flex flex-wrap gap-4 px-3 py-1 text-[11px] text-slate-400" style={{ background: P.panel, borderTop: `1px solid ${P.line}` }}>
       <span className={live ? "text-emerald-400" : ""}>{live ? (serial ? `Connected · ${baud} ${opt.dbits}${opt.parity[0].toUpperCase()}${opt.sbits}${opt.flow === "hardware" ? " RTS/CTS" : ""}` : `Connected · ${(PROTO[s.proto] || PROTO.ssh)[0]} ${s.host}`) : "Not connected"}</span>
       <span>{live ? hms(Math.floor((Date.now() - stat.current.since) / 1000)) : "00:00:00"}</span><span>{fmtB(stat.current.inB)} in · {fmtB(stat.current.outB)} out</span>{live && <span>{stat.current.adapter}</span>}
@@ -734,7 +753,7 @@ function Tunnel({ setNote, vault, vkey }) {
       <button type="button" className={btn} onClick={() => { navigator.clipboard && navigator.clipboard.writeText(tunnel); setNote("The tunnel command is copied."); }}><Copy className="w-3.5 h-3.5" />Copy command</button></div>
     {TU && <div className="rounded p-3 space-y-3 border border-slate-700" id="ncfTunnelRun" style={{ background: P.bg }}><h4 className="font-bold text-slate-200">Run it in NetConfig</h4>
       <div className="grid grid-cols-2 md:grid-cols-3 gap-2 text-[11px]">
-        <label className="space-y-1"><span className="text-slate-400">Sign in with</span><select aria-label="Tunnel sign in" className={inp} value={tn.auth} onChange={(e) => setTn({ ...tn, auth: e.target.value })}><option value="password">Password</option><option value="key">Key file</option><option value="agent">SSH agent</option></select></label>
+        <label className="space-y-1"><span className="text-slate-400">Sign in with</span><select aria-label="Tunnel sign in" className={inp} value={tn.auth} onChange={(e) => setTn({ ...tn, auth: e.target.value })}><option value="password">Password</option><option value="key">Key file</option><option value="agent">SSH agent</option><option value="fido">Security key (FIDO2)</option></select></label>
         {tn.auth === "key" && <label className="space-y-1"><span className="text-slate-400">Private key file</span><span className="flex gap-1"><input aria-label="Tunnel key file" className={inp} value={tn.keyPath} onChange={(e) => setTn({ ...tn, keyPath: e.target.value })} /><button type="button" className={btn} onClick={async () => { const r = await D.term.pickKey(); if (r && r.ok) setTn({ ...tn, keyPath: r.path }); else if (r) setErr(r.message); }}>…</button></span></label>}
         {tn.auth !== "agent" && <label className="space-y-1"><span className="text-slate-400">{tn.auth === "key" ? "Passphrase from the vault" : "Password from the vault"}</span><select aria-label="Tunnel vault password" className={inp} value={tn.cred} onChange={(e) => setTn({ ...tn, cred: e.target.value })}><option value="">Type it here</option>{Object.entries((vault && vault.items) || {}).map(([id, c]: any) => <option key={id} value={id}>{c.label}{c.user ? ` (${c.user})` : ""}</option>)}</select></label>}
         {tn.auth !== "agent" && !tn.cred && <label className="space-y-1"><span className="text-slate-400">{tn.auth === "key" ? "Passphrase (if the key has one)" : "Password"}</span><input aria-label="Tunnel password" type="password" className={inp} value={tn.pw} autoComplete="off" onChange={(e) => setTn({ ...tn, pw: e.target.value })} /></label>}
@@ -802,14 +821,19 @@ function SessionModal({ v, vault, cfg, onClose, setNote }) {
         <div className="grid grid-cols-2 gap-3">{F("name", "Session Name / Label *", "e.g. Core Switch")}{s.proto !== "serial" ? F("user", "Username", "admin") : <span />}
           {F("folder", "Folder", "Core, Floor 3, Firewalls…")}
           {s.proto === "ssh" && <div className="col-span-2 grid grid-cols-3 gap-3" id="ncfAuth"><div><label className="block font-medium text-slate-400 mb-1">Sign in with</label><select aria-label="Sign in with" className="w-full nc2-in rounded px-3 py-1.5" value={s.auth || "password"} onChange={(e) => setS({ ...s, auth: e.target.value })}><option value="password">Password</option><option value="key">Key file</option><option value="agent">SSH agent</option></select></div>
-            {s.auth === "key" && <div className="col-span-2"><label className="block font-medium text-slate-400 mb-1">Private key file</label><div className="flex gap-2"><input aria-label="Private key file" className="flex-1 nc2-in rounded px-3 py-1.5 mono" value={s.keyPath || ""} placeholder="~/.ssh/id_ed25519" onChange={(e) => setS({ ...s, keyPath: e.target.value })} />
+            {(s.auth === "key" || s.auth === "fido") && <div className="col-span-2"><label className="block font-medium text-slate-400 mb-1">{s.auth === "fido" ? "Security key file (optional, e.g. ~/.ssh/id_ed25519_sk)" : "Private key file"}</label><div className="flex gap-2"><input aria-label="Private key file" className="flex-1 nc2-in rounded px-3 py-1.5 mono" value={s.keyPath || ""} placeholder="~/.ssh/id_ed25519" onChange={(e) => setS({ ...s, keyPath: e.target.value })} />
               {desktopTerm() && desktopTerm().pickKey && <button type="button" id="ncfPickKey" className={btn} onClick={async () => { const r = await desktopTerm().pickKey(); if (!r) return; if (!r.ok) return setErr(r.message); setErr(""); setS({ ...s, keyPath: r.path }); }}>Choose…</button>}</div></div>}
-            {s.auth === "agent" && <p className="col-span-2 text-slate-500 self-end">Uses the keys loaded in ssh-agent, the Windows OpenSSH agent or Pageant. No password is asked.</p>}</div>}
+            {s.auth === "agent" && <p className="col-span-2 text-slate-500 self-end">Uses the keys loaded in ssh-agent, the Windows OpenSSH agent or Pageant. No password is asked.</p>}
+            {s.auth === "fido" && <p className="col-span-3 text-slate-500" id="ncfFidoNote">A YubiKey or other FIDO2 key (an sk-ssh-ed25519 or sk-ecdsa key made with ssh-keygen -t ed25519-sk). This computer's OpenSSH (8.2 or later) signs in: NetConfig shows when to touch the key and asks for its PIN. Leave the file empty to use the keys OpenSSH finds itself or the ones on the security key (resident keys).</p>}</div>}
           <div className="col-span-2"><label className="block font-medium text-slate-400 mb-1">{s.proto === "ssh" && s.auth === "key" ? "Key passphrase from the vault (optional)" : "Password from the vault"}</label><select aria-label="Password from the vault" className="w-full nc2-in rounded px-3 py-1.5" value={s.cred || ""} onChange={(e) => setS({ ...s, cred: e.target.value })}><option value="">None</option>{Object.entries((vault && vault.items) || {}).map(([id, c]: any) => <option key={id} value={id}>{c.label}{c.user ? ` (${c.user})` : ""}</option>)}</select>{!vault && <p className="text-slate-500 mt-1">Set up the Vault (toolbar) to keep device passwords encrypted.</p>}</div></div>
         {s.proto === "ssh" && <div className="grid grid-cols-2 gap-3 p-3 rounded border border-slate-700" id="ncfSshMore" style={{ background: P.bg }}>
           {F("jump", "Jump host (optional)", "user@bastion or user@bastion:2222")}
           <div><label className="block font-medium text-slate-400 mb-1">Jump host password from the vault</label><select aria-label="Jump host password from the vault" className="w-full nc2-in rounded px-3 py-1.5" value={s.jumpCred || ""} disabled={!s.jump} onChange={(e) => setS({ ...s, jumpCred: e.target.value })}><option value="">Ask when connecting</option>{Object.entries((vault && vault.items) || {}).map(([id, c]: any) => <option key={id} value={id}>{c.label}{c.user ? ` (${c.user})` : ""}</option>)}</select></div>
+          {s.proto === "ssh" && <div className="col-span-2"><label className="block font-medium text-slate-400 mb-1">One-time code (MFA)</label><select aria-label="One-time code key from the vault" className="w-full nc2-in rounded px-3 py-1.5" value={s.otpCred || ""} onChange={(e) => setS({ ...s, otpCred: e.target.value })}><option value="">Ask me for the code when the device wants one</option>{Object.entries((vault && vault.items) || {}).map(([id, c]: any) => <option key={id} value={id}>Fill it in from the key in the vault: {c.label}</option>)}</select></div>}
           <label className="col-span-2 flex items-center gap-2 text-slate-300"><input type="checkbox" aria-label="Allow old SSH methods" checked={s.oldSsh !== false} onChange={(e) => setS({ ...s, oldSsh: e.target.checked })} />Allow old SSH methods for this device (older switches and routers: SHA-1 key exchange, CBC ciphers, ssh-rsa keys)</label>
+          <label className="col-span-2 flex items-center gap-2 text-slate-300"><input type="checkbox" aria-label="Only post-quantum key exchange" checked={!!s.pqOnly} onChange={(e) => setS({ ...s, pqOnly: e.target.checked, ...(e.target.checked ? { oldSsh: false } : {}) })} />Only post-quantum key exchange (ML-KEM-768 with X25519). NetConfig uses it first whenever the device offers it; this refuses devices that don't.</label>
+          <label className="col-span-2 flex items-center gap-2 text-slate-300"><input type="checkbox" aria-label="X11 forwarding" checked={!!s.x11} onChange={(e) => setS({ ...s, x11: e.target.checked })} />X11 forwarding: graphical programs on the device (Wireshark, xterm, a vendor's GUI) open on this computer. Needs an X server here: XQuartz on a Mac, VcXsrv or X410 on Windows.</label>
+          {s.x11 && <div className="col-span-2"><label className="block font-medium text-slate-400 mb-1">X display (empty: this computer's own)</label><input aria-label="X display" className="w-full nc2-in rounded px-3 py-1.5 mono" value={s.display || ""} placeholder="e.g. localhost:0.0" onChange={(e) => setS({ ...s, display: e.target.value })} /></div>}
           <p className="col-span-2 text-slate-500">The jump host, key files and old SSH methods work in the desktop app (Windows, Mac and Linux).</p></div>}
         {s.proto !== "rdp" && s.proto !== "sftp" && s.proto !== "ftp" && <div className="grid grid-cols-2 gap-3 p-3 rounded border border-slate-700" id="ncfAutomate" style={{ background: P.bg }}>
           {s.proto !== "serial" && <label className="col-span-2 flex items-center gap-2 text-slate-300"><input type="checkbox" aria-label="Reconnect by itself" checked={!!s.reconnect} onChange={(e) => setS({ ...s, reconnect: e.target.checked })} />Reconnect by itself when the link drops (5 tries: after 3, 6, 12, 24 and 48 seconds)</label>}
@@ -1027,6 +1051,7 @@ function Editor({ edit, setEdit, vault, sessions, setNote }) {
         {v.proto === "serial" ? <label className="block space-y-1"><span>Baud rate</span><select className={inp} value={v.baud || 9600} onChange={(e) => setV({ ...v, baud: +e.target.value })}>{[9600, 19200, 38400, 57600, 115200].map(b => <option key={b} value={b}>{b}{b === 9600 ? " (Cisco, Aruba, Juniper consoles)" : b === 115200 ? " (MikroTik, Fortinet many models)" : ""}</option>)}</select></label>
           : <>{F("host", "Host or IP", "10.99.0.11")}{F("port", "Port", v.proto === "telnet" ? "23" : "22")}{F("user", "User", "netadmin")}</>}
         <label className="block space-y-1"><span>Password from the vault</span><select aria-label="Password from the vault" className={inp} value={v.cred || ""} onChange={(e) => setV({ ...v, cred: e.target.value })}><option value="">None</option>{Object.entries((vault && vault.items) || {}).map(([id, c]: any) => <option key={id} value={id}>{c.label}{c.user ? ` (${c.user})` : ""}</option>)}</select></label>
+        {v.proto === "ssh" && <label className="block space-y-1"><span>One-time code key from the vault</span><select aria-label="One-time code key from the vault" className={inp} value={v.otpCred || ""} onChange={(e) => setV({ ...v, otpCred: e.target.value })}><option value="">None: ask me for the code</option>{Object.entries((vault && vault.items) || {}).map(([id, c]: any) => <option key={id} value={id}>{c.label}</option>)}</select></label>}
         {!vault && <p style={{ color: P.muted }}>Set up the Vault to keep device passwords encrypted.</p>}</>}
       {k === "device" && <>{F("name", "Name", "Core-SW-01")}<label className="block space-y-1"><span>Role</span><select className={inp} value={v.role} onChange={(e) => setV({ ...v, role: e.target.value })}>{ROLES.map(r => <option key={r}>{r}</option>)}</select></label>
         <label className="block space-y-1"><span>Vendor</span><select className={inp} value={v.vendor} onChange={(e) => setV({ ...v, vendor: e.target.value })}>{Object.entries(C.VENDORS).map(([a, b]) => <option key={a} value={a}>{b}</option>)}<option value="other">Other</option></select></label>

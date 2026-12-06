@@ -83,5 +83,27 @@ function sftpd() {
   r = await handlers["sftp:open"](ev, "f2", { ...base, password: "no" });
   ok(!r.ok && /not accepted/.test(r.message), "a wrong password is refused");
   sd.close();
+  // FTP: the same calls against a small FTP server (ftp-srv) serving another folder; it has no TLS, so plain FTP is used.
+  { const { FtpSrv } = require("ftp-srv"), FROOT = path.join(DATA, "ftproot"); fs.mkdirSync(path.join(FROOT, "pub"), { recursive: true }); fs.writeFileSync(path.join(FROOT, "pub", "readme.txt"), "ftp file\n".repeat(1000));
+    const fport = 20000 + Math.floor(Math.random() * 20000);
+    const fsrv = new FtpSrv({ url: `ftp://127.0.0.1:${fport}`, pasv_url: "127.0.0.1", pasv_min: fport + 1, pasv_max: fport + 50, anonymous: false, log: { info() {}, debug() {}, trace() {}, warn() {}, error() {}, child() { return this; } } });
+    fsrv.on("login", ({ username, password }, resolve, reject) => username === "ftpuser" && password === "fpw" ? resolve({ root: FROOT }) : reject(new Error("bad login")));
+    await fsrv.listen();
+    const fb = { proto: "ftp", host: "127.0.0.1", port: fport, user: "ftpuser", session: "FTP box" };
+    let x = await handlers["sftp:open"](ev, "ftp1", { ...fb, password: "nope" });
+    ok(!x.ok && /did not accept|FTP/.test(x.message), `FTP: a wrong password is refused: ${x.message}`);
+    x = await handlers["sftp:open"](ev, "ftp1", { ...fb, password: "fpw" });
+    ok(x.ok && x.tls === false, `FTP: signs in (no TLS on this server, so plain FTP)${x.ok ? "" : ": " + x.message}`);
+    x = await handlers["sftp:list"](ev, "ftp1", "/pub");
+    ok(x.ok && x.items.some((i) => i.name === "readme.txt" && i.size === 9000), "FTP: lists a folder with sizes");
+    saveTo = path.join(LOCAL, "readme-copy.txt"); x = await handlers["sftp:download"](ev, "ftp1", "/pub/readme.txt");
+    ok(x.ok && fs.readFileSync(saveTo, "utf8") === "ftp file\n".repeat(1000), "FTP: downloads a file");
+    openFiles = [path.join(LOCAL, "image.bin")]; x = await handlers["sftp:upload"](ev, "ftp1", "/pub");
+    ok(x.ok && fs.statSync(path.join(FROOT, "pub", "image.bin")).size === 300000, "FTP: uploads a file");
+    x = await handlers["sftp:mkdir"](ev, "ftp1", "/pub/new"); const y = await handlers["sftp:rename"](ev, "ftp1", "/pub/image.bin", "/pub/new/image2.bin");
+    ok(x.ok && y.ok && fs.existsSync(path.join(FROOT, "pub", "new", "image2.bin")), "FTP: new folder and rename");
+    x = await handlers["sftp:remove"](ev, "ftp1", "/pub/new/image2.bin", false); const z = await handlers["sftp:remove"](ev, "ftp1", "/pub/new", true);
+    ok(x.ok && z.ok && !fs.existsSync(path.join(FROOT, "pub", "new")), "FTP: delete a file and an empty folder");
+    await handlers["sftp:close"](ev, "ftp1"); await fsrv.close(); }
   console.log(fail ? `FAIL ${fail}` : "OK"); process.exit(fail ? 1 : 0);
 })();

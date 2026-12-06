@@ -37,5 +37,15 @@ jobs:
       - run: node scripts/test-sftp.cjs
       - run: node scripts/test-audit.cjs
       - run: node scripts/test-xmodem.mjs
+      - run: node scripts/test-vnc.cjs
+      # Post-quantum SSH against a real OpenSSH 10 (Alpine) that offers mlkem768x25519-sha256.
+      - name: OpenSSH server for the post-quantum check
+        run: |
+          docker run -d --name pqssh -p 2222:22 alpine:3.22 sh -c 'apk add --no-cache openssh >/dev/null && ssh-keygen -A >/dev/null && adduser -D -s /bin/sh netconfig && echo netconfig:pqtest | chpasswd && exec /usr/sbin/sshd -D -e -o PasswordAuthentication=yes'
+          for i in $(seq 1 60); do (echo > /dev/tcp/127.0.0.1/2222) 2>/dev/null && sleep 2 && break; sleep 1; done
+          docker logs pqssh | tail -5
+      - run: node scripts/test-pq-openssh.cjs
+        env:
+          PQ_SSH_PORT: 2222
       # The DHCP and DNS servers use ports 53 and 67, which need administrator rights.
       - run: sudo -E env "PATH=$PATH" node scripts/test-services.cjs
