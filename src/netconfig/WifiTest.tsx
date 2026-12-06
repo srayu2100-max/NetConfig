@@ -154,7 +154,7 @@ export function WifiTest({ cfg, saveCfg, setNote }) {
     const mode = rp === "summary" ? "summary" : "places", only = rp.startsWith("p:") ? rp.slice(2) : "";
     const name = `${mode === "summary" ? "Wi-Fi and LAN summary report" : only ? `Wi-Fi and LAN report ${only}` : "Wi-Fi and LAN report by place"} ${new Date().toISOString().slice(0, 10)}.pdf`.replace(/[\\/:*?"<>|]/g, "_");
     try { const blob = makeReport(rows, { mode, only, hotel: (S.HOTELS || [])[S.adminScope ?? 0] || "", by: me() });
-      const r = await saveDocAsk(new File([blob], name, { type: "application/pdf" }), { tool: "NetConfig" }); if (S.downloads) await S.downloads.save({ filename: name, data: blob }).catch(() => {}); setNote(r ? `${r.name} is saved in My Documents.` : `${name} wasn't saved.`); }
+      const r = await saveDocAsk(new File([blob], name, { type: "application/pdf" }), { tool: "NetConfig" }); setNote(r ? `${r.name} is saved.` : `${name} wasn't saved.`); }
     catch (e) { setNote((e && e.message) || "The report couldn't be made."); } };
   const Tab = ({ k, I, l }) => <button type="button" data-wt={k} onClick={() => setTab(k)} className="flex items-center gap-1.5 px-3 py-1.5 rounded-t text-xs" style={tab === k ? { background: P.panel, border: `1px solid ${P.line}`, borderBottom: "none", color: "#4ADE80", fontWeight: 600 } : { color: "#94A3B8" }}><I className="w-3.5 h-3.5" />{l}</button>;
   const cell = "px-2 py-1.5";

@@ -6,7 +6,7 @@ import http from "http";
 import path from "path";
 import { SEED } from "./seed.mjs";
 const DIR = import.meta.dirname, ROOT = path.resolve(DIR, "..");
-const CHROME = process.env.CHROME || "/opt/pw-browsers/chromium-1194/chrome-linux/chrome";
+const CHROME = process.env.CHROME || undefined;
 // The page, and a stand-in test server under /srv (the same paths as server/speedtest-worker.js).
 const srv = http.createServer((q, r) => { const u = new URL(q.url, "http://x"), cors = { "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" };
   if (u.pathname === "/srv/__down") { const n = Math.min(4e6, +u.searchParams.get("bytes") || 0); r.writeHead(200, { ...cors, "content-type": "application/octet-stream", "content-length": n }); return r.end(Buffer.alloc(n)); }
@@ -21,9 +21,8 @@ await p.route(/cdnjs|jsdelivr|fonts\.(googleapis|gstatic)|google\.com|facebook|a
 await p.addInitScript(`window.__SEED=${JSON.stringify(SEED)};window.__EDIT=true;window.__UID="uid-admin";localStorage.setItem("talio.netconfig.settings", JSON.stringify({ speedServers: [{ name: "Local test server", url: "${origin}/srv" }], speedChoice: "${origin}/srv" }));` + fs.readFileSync(`${DIR}/mock.js`, "utf8"));
 p.on("pageerror", e => bad("pageerror: " + e.message));
 const W = (ms = 300) => p.waitForTimeout(ms);
-await p.goto(`${origin}/bundle.html`); await W(2500);
-await p.evaluate(() => window.__enterSystem("secureoffice")); await W();
-await p.click('#secureOffice [data-open="NetConfig"]'); await W(800);
+await p.goto(`${origin}/dist/index.html`); await W(2500);
+
 await p.click('[data-rib="tools"]'); await W(); await p.click('#ncfToolbox [data-tool="wifi"]'); await W(500);
 if (await p.locator("#ncfWifi").count()) ok("Tools › Wi-Fi and LAN test opens its tab"); else bad("no wifi tab");
 const opts = await p.locator("#ncfWifiServer option").allInnerTexts();
@@ -45,10 +44,10 @@ await p.click("#ncfWifiSave"); await W(600);
 const hist = await p.locator("#ncfWifiHistory").innerText();
 if (/LAN\s+Room 305\s+SW-FL3-1 Gi1\/0\/12/.test(hist)) ok("the result is saved with LAN, the place and the switch port"); else bad("history: " + hist);
 if (!(await p.getByRole("button", { name: /CSV/ }).count())) ok("the report is PDF only (no CSV button)"); else bad("a CSV button is still there");
-const pdfText = (re) => p.evaluate(async (src) => { const re = new RegExp(src); for (const [k, v] of window.__store.entries()) if (/pdfd-/.test(k) && re.test(v.name)) { const d = v.data || v.blob || v.file || v; return { name: v.name, keys: Object.keys(v), text: d instanceof Blob ? await d.text() : typeof d === "string" ? d : JSON.stringify(d).slice(0, 200000) }; } return null; }, re.source);
+const pdfText = (re) => p.evaluate(async (src) => { const re = new RegExp(src), n = (window.__saves || []).slice(-1)[0]; return n && re.test(n) ? { name: n, text: await window.__lastBlob.text() } : null; }, re.source);
 await p.selectOption("#ncfWifiRp", "summary"); await p.click("#ncfWifiReport"); await W(1500);
 let got = await pdfText(/^Wi-Fi and LAN summary report .*\.pdf$/);
-if (got) ok("Summary report saves the PDF in My Documents"); else bad("summary report: " + await p.locator("#ncfNote").innerText().catch(() => ""));
+if (got) ok("Summary report saves the PDF"); else bad("summary report: " + await p.locator("#ncfNote").innerText().catch(() => ""));
 const has = (t, s) => t && (t.includes(s) || t.includes(s.replace(/ /g, "")));
 if (got && has(got.text, "CERTIFIED BY NETCONFIG") && has(got.text, "Tested and reported with NetConfig")) ok("the summary has the NetConfig certification note and credit"); else bad("summary certificate/credit missing" + (got ? ` (keys ${got.keys})` : ""));
 await p.selectOption("#ncfWifiRp", "p:Room 305"); await p.click("#ncfWifiReport"); await W(1500);

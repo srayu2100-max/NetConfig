@@ -4,7 +4,7 @@
 //   Floor heatmap  load a floor plan, click where you stand: the WiFi there (and a speed test) becomes a point; the map
 //                  is coloured by signal, download, upload, overlap or access points heard; survey file, CSV and PDF
 //   Speed test     iperf3 (free, open source) to a computer in the hotel running `iperf3 -s`, plus ping and jitter
-// The desktop app reads the WiFi and runs iperf3 (Talio-Secure-Office-APP nettools.js › talioDesktop.net.wifi). A web
+// The desktop app reads the WiFi and runs iperf3 (electron/nettools.js › netconfigDesktop.net.wifi). A web
 // page cannot, so in a browser each view takes the pasted output of the same command instead. No outside service.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Wifi as WifiIcon, Radar, ClipboardPaste, Download, Upload, FolderOpen, Undo2, Gauge, Ruler, FileText, Play } from "lucide-react";

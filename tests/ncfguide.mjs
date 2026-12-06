@@ -3,15 +3,14 @@
 import { chromium } from "playwright"; import fs from "fs"; import path from "path"; import { SEED } from "./seed.mjs";
 const DIR = import.meta.dirname, ROOT = path.resolve(DIR, "..");
 const errors = [], ok = (m) => console.log("  ✓ " + m), bad = (m) => { errors.push(m); console.log("  ✗ " + m); };
-const b = await chromium.launch({ executablePath: process.env.CHROME || "/opt/pw-browsers/chromium-1194/chrome-linux/chrome" });
+const b = await chromium.launch({ executablePath: process.env.CHROME || undefined });
 const p = await (await b.newContext({ viewport: { width: 1500, height: 920 } })).newPage();
 await p.route(/cdnjs|jsdelivr|fonts\.(googleapis|gstatic)/, r => r.abort());
 await p.addInitScript(`window.__SEED=${JSON.stringify(SEED)};window.__EDIT=true;window.__UID="uid-admin";` + fs.readFileSync(`${DIR}/mock.js`, "utf8"));
 p.on("pageerror", e => bad("pageerror: " + e.message));
-await p.goto("file://" + path.join(ROOT, "bundle.html")); await p.waitForTimeout(2500);
+await p.goto("file://" + path.join(ROOT, "dist", "index.html")); await p.waitForTimeout(2500);
 const W = (ms = 300) => p.waitForTimeout(ms);
-await p.evaluate(() => window.__enterSystem("secureoffice")); await W();
-await p.click('#secureOffice [data-open="NetConfig"]'); await W(600);
+
 await p.click('[data-rib="more"]'); await W(200); await p.click('#ncfMore [data-rib="guide"]'); await W(400);
 const vendors = await p.locator("#ncfGuideVendor option").allInnerTexts();
 if (vendors.some(v => /^Cisco \(\d+\)/.test(v)) && vendors.some(v => /^HPE \(\d+\)/.test(v)) && ["Fortinet", "MikroTik", "Ubiquiti", "TP-Link", "Huawei", "Juniper"].every(n => vendors.some(v => v.startsWith(n)))) ok("the vendor list has Cisco, HPE and the other popular vendors: " + vendors.slice(1).map(v => v.split(" (")[0]).join(", ")); else bad("vendors " + vendors);

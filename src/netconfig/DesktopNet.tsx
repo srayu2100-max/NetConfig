@@ -1,6 +1,6 @@
 // NetConfig's network tools for real, in the desktop app (owner, 5 Dec 2026: "X Server it is the Tftpd64 … please make it
 // working"; "IP Scann, i want, the curent one not working well" with a picture of LanScan; the Network Toolbox "not
-// practical, and not use full"). The desktop app (Talio-Secure-Office-APP nettools.js, window.talioDesktop.net) pings,
+// practical, and not use full"). The desktop app (electron/nettools.js, window.netconfigDesktop.net) pings,
 // traces, scans and runs the TFTP and Syslog servers from this computer; these screens show it. In a browser none of
 // this exists (desktopNet() is null) and NetConfig keeps its own screens.
 import { useEffect, useRef, useState } from "react";

@@ -1,7 +1,7 @@
 const Module = require("module"); const fake = { ipcMain: { handle() {} }, dialog: {}, app: {}, BrowserWindow: {} };
 const o = Module._load; Module._load = function (r, ...a) { return r === "electron" ? fake : o.call(this, r, ...a); };
 // Checks nettools.js without Electron: node scripts/test-nettools.cjs
-const { _test: T } = require("../nettools.js");
+const { _test: T } = require("../electron/nettools.js");
 const ROOT = require("fs").mkdtempSync(require("path").join(require("os").tmpdir(), "tftp-")); require("fs").writeFileSync(ROOT + "/firmware.bin", require("crypto").randomBytes(300000));
 let fail = 0; const ok = (c, m) => { console.log((c ? "  ✓ " : "  ✗ ") + m); if (!c) fail++; };
 const win = "\r\nInterface: 192.168.0.11 --- 0x5\r\n  Internet Address      Physical Address      Type\r\n  192.168.0.1           a4-2b-b0-11-22-33     dynamic\r\n  192.168.0.255         ff-ff-ff-ff-ff-ff     static\r\n  224.0.0.22            01-00-5e-00-00-16     static\r\n";

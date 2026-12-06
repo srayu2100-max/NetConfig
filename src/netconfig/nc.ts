@@ -178,7 +178,8 @@ async function keyFrom(pass, salt) { const base = await crypto.subtle.importKey(
   return crypto.subtle.deriveKey({ name: "PBKDF2", salt, iterations: ITER, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]); }
 export async function seal(key, text) { const iv = crypto.getRandomValues(new Uint8Array(12)); const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, enc.encode(text))); return { iv: b64(iv), ct: b64(ct) }; }
 export async function open(key, box) { return dec.decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: un64(box.iv) }, key, un64(box.ct))); }
-const vaultDoc = async () => { if (!S.db || !S.user) throw new Error("The vault needs you to be signed in to Claude."); const u = await S.user.id(); return S.db.doc(`data/users/${u}/ncvault`); };
+// Kept on this computer only, encrypted with the master password.
+const vaultDoc = async () => S.db.doc("netconfig/local/ncvault");
 export async function vaultLoad() { const d = await (await vaultDoc()).get(); return d && d.exists ? d.data() : null; }
 export async function vaultCreate(pass) { if (String(pass).length < 10) throw new Error("Use a master password of at least 10 characters."); const salt = crypto.getRandomValues(new Uint8Array(16)), key = await keyFrom(pass, salt);
   const v = { salt: b64(salt), iter: ITER, check: await seal(key, "talio-netconfig"), items: {} }; await (await vaultDoc()).set(v); return { key, v }; }

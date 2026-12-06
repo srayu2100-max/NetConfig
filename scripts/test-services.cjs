@@ -1,7 +1,7 @@
 const Module = require("module"); const fake = { ipcMain: { handle() {} }, dialog: {}, app: {}, BrowserWindow: {} };
 const o = Module._load; Module._load = function (r, ...a) { return r === "electron" ? fake : o.call(this, r, ...a); };
 // node scripts/test-services.cjs (as administrator / root: it uses ports 53 and 67-68)
-const { _test: T } = require("../nettools.js");
+const { _test: T } = require("../electron/nettools.js");
 const dgram = require("dgram"), dns = require("dns");
 let fail = 0; const ok = (c, m) => { console.log((c ? "  ✓ " : "  ✗ ") + m); if (!c) fail++; };
 const ev = []; const wc = { isDestroyed: () => false, send: (...a) => ev.push(a) };

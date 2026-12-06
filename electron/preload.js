@@ -1,7 +1,9 @@
-// What the Talio page gets from the desktop app, as window.talioDesktop (Talio-Enterprise-Suite src/lib/desktop.ts):
-//   app: "secure-office"  the page shows Secure Office only after signing in
-//   term                  NetConfig's SSH and Telnet sessions, connected by the app itself (terminal.js)
-//   net                   NetConfig's network tools run from this computer (nettools.js)
+// What the NetConfig page gets from the desktop app, as window.netconfigDesktop (src/lib/desktop.ts):
+//   user                  the name of the person signed in to this computer (saved with each record)
+//   store                 NetConfig's records, kept in a file on this computer (main.js)
+//   files                 Save a file NetConfig made, with the computer's own Save dialog (main.js)
+//   term                  SSH and Telnet sessions, connected by the app itself (terminal.js)
+//   net                   the network tools run from this computer (nettools.js)
 const { contextBridge, ipcRenderer } = require("electron");
 
 const open = new Map();   // session id -> { onData, onEnd }
@@ -25,8 +27,17 @@ const job = (ch) => async (opts, handlers) => {
 };
 
 let n = 0;
-contextBridge.exposeInMainWorld("talioDesktop", {
-  app: "secure-office",
+contextBridge.exposeInMainWorld("netconfigDesktop", {
+  app: "netconfig",
+  user: ipcRenderer.sendSync("app:user") || "",
+  store: {
+    load: () => ipcRenderer.invoke("store:load"),
+    save: (obj) => ipcRenderer.invoke("store:save", obj),
+  },
+  files: {
+    // name, bytes (Uint8Array) -> { ok, name, path } or { ok: false } when the person cancelled
+    save: (name, bytes) => ipcRenderer.invoke("file:save", name, bytes),
+  },
   term: {
     // opts: { proto: "ssh" | "telnet", host, port, user, password, cols, rows, oldSsh, jump: { host, port, user, password } }.
     // Answers { ok, id } or { ok: false, code, host, message } (host: which key changed, the device or the jump host).

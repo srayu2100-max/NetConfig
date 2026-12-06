@@ -111,12 +111,12 @@ export function AiHelper({ sendTo, setNote, preset = "", devices = [] }) {
   const local = () => { const b = builder();
     if (!b) return "";
     const { cli, steps } = b;
-    return [`## Before you start`, `- Connect the console cable and log in. ${known.login || ""}`.trim(), `- These are ${C.VENDORS[cli]} commands from Talio's own builder. Change the example values (names, addresses, ports) to yours before you send them.`,
+    return [`## Before you start`, `- Connect the console cable and log in. ${known.login || ""}`.trim(), `- These are ${C.VENDORS[cli]} commands from NetConfig's own builder. Change the example values (names, addresses, ports) to yours before you send them.`,
       ...steps.flatMap(([t, c], i) => [`## Step ${i + 1}: ${t}`, "```", String(c).trim(), "```"]), `## If something goes wrong`, `- If the device refuses a command, copy the error. Claude can explain it when AI is on.`].join("\n"); };
   const go = async () => {
     if (!aiReady()) { setNote(aiWhyNot()); const l = local(); setOffline(true); setChat([]); setOut(l); return; }
     setOffline(false); setBusy(true); setOut(""); setChat([]);
-    const b = builder(), ref = b ? `\nTalio's own command builder gives these ${C.VENDORS[b.cli]} commands for this job (example values where no detail was given). Use the same command syntax, keep every part of them the job needs, and correct anything that is wrong for this exact model:\n${b.steps.map(([t, c]) => `[${t}]\n${String(c).trim()}`).join("\n\n")}\n` : "";
+    const b = builder(), ref = b ? `\nNetConfig's own command builder gives these ${C.VENDORS[b.cli]} commands for this job (example values where no detail was given). Use the same command syntax, keep every part of them the job needs, and correct anything that is wrong for this exact model:\n${b.steps.map(([t, c]) => `[${t}]\n${String(c).trim()}`).join("\n\n")}\n` : "";
     try { const r = await S.sample(`You are a senior network engineer for a hotel group in Laos, helping an IT person ${o.new ? "with no experience of network switches" : "who knows the basics"}. Device: ${o.vendor}. ${facts ? `${facts}. ` : ""}Task: ${o.task}. ${given ? `Details: ${given}. ` : ""}${o.extra ? `Requirements: ${o.extra}.` : ""}
 ${ref}
 Accuracy rules:
@@ -173,11 +173,11 @@ Use the vendor's current CLI syntax. If this device is set up in a web page or a
       <div id="ncfAiOut" className="rounded-lg min-h-[16rem]" style={{ background: P.inp, border: `1px solid ${P.line}`, padding: out ? 10 : 0 }}>
         {out ? <Answer text={out} sendTo={sendTo} setNote={setNote} idp="main" />
           : busy ? <p className="p-4 text-xs" style={{ color: P.muted }}>Claude is writing your steps…</p>
-          : offline ? <div className="p-4 text-xs space-y-2"><p className="flex gap-2 text-amber-300"><CircleAlert className="w-4 h-4 shrink-0" />{aiWhyNot()}</p><p style={{ color: P.muted }}>Choose your device from the list (one Talio has commands for) to get the commands without AI, or open Setup guide for the steps by model.</p></div>
+          : offline ? <div className="p-4 text-xs space-y-2"><p className="flex gap-2 text-amber-300"><CircleAlert className="w-4 h-4 shrink-0" />{aiWhyNot()}</p><p style={{ color: P.muted }}>Choose your device from the list (one NetConfig has commands for) to get the commands without AI, or open Setup guide for the steps by model.</p></div>
           : <ol className="p-5 space-y-3 text-[12.5px]" style={{ color: P.muted }}>
               {[["Choose your device", "Pick it from the list so the commands fit it. It also shows which cable to use and how to log in."], ["Choose the job", "Press one of the buttons, or choose from the full list."], ["Press Show me the steps", "You get each step with its commands. Copy them, or send them to the switch over the console cable, and tick each step when it's done."]].map(([t, d], i) =>
                 <li key={t} className="flex gap-3"><span className="w-6 h-6 rounded-full grid place-items-center text-[11px] font-bold shrink-0" style={{ border: `1px solid ${P.line}`, color: P.accent }}>{i + 1}</span><span><b className="block text-slate-200">{t}</b>{d}</span></li>)}</ol>}</div>
-      {offline && out && <p className="text-[11px] text-amber-300">{aiWhyNot()} These are Talio's own commands, without the explanations.</p>}
+      {offline && out && <p className="text-[11px] text-amber-300">{aiWhyNot()} These are NetConfig's own commands, without the explanations.</p>}
       {chat.map((x, i) => <div key={i} className="space-y-2" data-follow={i}><p className="flex gap-2 text-xs rounded-md p-2" style={{ background: "#1e293b" }}><MessageSquare className="w-4 h-4 shrink-0 text-cyan-300" /><span className="whitespace-pre-wrap">{x.q}</span></p>
         {x.a ? <Answer text={x.a} sendTo={sendTo} setNote={setNote} idp={`f${i}`} /> : <p className="text-xs" style={{ color: P.muted }}>Claude is reading it…</p>}</div>)}
       {out && !offline && <div className="rounded-lg p-3 space-y-2" style={card} id="ncfAiMore"><b className="text-xs">A command gave an error, or you have a question?</b>

@@ -8,7 +8,7 @@ import http from "http";
 import path from "path";
 import { SEED } from "./seed.mjs";
 const DIR = import.meta.dirname, ROOT = path.resolve(DIR, "..");
-const CHROME = process.env.CHROME || "/opt/pw-browsers/chromium-1194/chrome-linux/chrome";
+const CHROME = process.env.CHROME || undefined;
 const mock = fs.readFileSync(`${DIR}/mock.js`, "utf8");
 const srv = http.createServer((q, r) => { const f = path.join(ROOT, decodeURIComponent(q.url.split("?")[0])); if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); return r.end(); }
   r.writeHead(200, { "content-type": f.endsWith(".json") ? "application/json" : f.endsWith(".html") ? "text/html" : "application/octet-stream" }); fs.createReadStream(f).pipe(r); }).listen(0);
@@ -18,16 +18,15 @@ const p = await (await b.newContext({ viewport: { width: 1500, height: 920 } }))
 await p.route(/cdnjs|jsdelivr|fonts\.(googleapis|gstatic)/, r => r.abort());
 await p.addInitScript(`window.__SEED=${JSON.stringify(SEED)};window.__EDIT=true;window.__UID="uid-admin";window.__SAMPLE=async (input, o) => { window.__asked = input; const t = "1. Steps\\n\`\`\`\\nvlan 10\\n name STAFF\\n\`\`\`"; o && o.onText && o.onText({ text: t }); return { text: t }; };` + mock);
 p.on("pageerror", e => bad("pageerror: " + e.message));
-await p.goto(`http://127.0.0.1:${srv.address().port}/bundle.html`); await p.waitForTimeout(2500);
-await p.evaluate(() => window.__enterSystem("secureoffice")); await p.waitForTimeout(300);
-if (await p.locator('#secureOffice [data-open="NetConfig"]').count()) ok("Secure Office lists NetConfig (in IT, beside NetCraft)"); else bad("no tile");
-await p.click('#secureOffice [data-open="NetConfig"]'); await p.waitForTimeout(600);
+await p.goto(`http://127.0.0.1:${srv.address().port}/dist/index.html`); await p.waitForTimeout(2500);
+if (await p.locator("#netConfig").count() && !/Talio|Secure Office/.test(await p.locator("#netConfig").innerText())) ok("NetConfig opens on its own, with no Talio or Secure Office name"); else bad("opens");
+
 // One toolbar, each action once (owner, 27 Nov 2026, option A): no menu line, no icons under Sessions, rare ones in More.
 { const labels = await p.locator('#netConfig header button').evaluateAll(xs => xs.map(x => x.innerText.trim()).filter(Boolean));
   const dup = labels.filter((l, i) => labels.indexOf(l) !== i), want = ["New session", "Sessions list", "Split", "Broadcast", "Snippets", "Devices", "Backups", "Builder", "AI Config", "Tools", "More ▾", "Settings", "Help", "About", "Exit"];
   if (!dup.length && labels.join("|") === want.join("|") && !(await p.locator('#netConfig nav[aria-label="Menu"], #netConfig aside button[aria-label="TFTP firmware"]').count())) ok("one toolbar, every action once: " + labels.join(", ")); else bad("toolbar: " + labels.join("|") + " dup " + dup); }
 await p.click('[data-rib="more"]'); await p.waitForTimeout(200);
-{ const m = await p.locator("#ncfMore").innerText().catch(() => ""); if (/Setup guide[\s\S]*Vault[\s\S]*Install terminal[\s\S]*Import sessions[\s\S]*Export sessions/.test(m) && !/X server/.test(m)) ok("More: Setup guide, Vault, Install terminal, Import sessions, Export sessions"); else bad("more " + m); }
+{ const m = await p.locator("#ncfMore").innerText().catch(() => ""); if (/Setup guide[\s\S]*Vault[\s\S]*Import sessions[\s\S]*Export sessions/.test(m) && !/X server|Install terminal/.test(m)) ok("More: Setup guide, Vault, Import sessions, Export sessions"); else bad("more " + m); }
 await p.keyboard.press("Escape"); await p.mouse.click(5, 880); await p.waitForTimeout(200);
 if (await p.locator("#ncfHome").count()) ok("it opens on Home, with the sessions tree and the ribbon"); else bad("no home");
 const W = (ms = 300) => p.waitForTimeout(ms);
@@ -150,13 +149,14 @@ const vis = await p.locator("#netConfig main [data-tabk]").count(), panes = awai
 if (panes === 2) ok("Split shows two tabs side by side"); else bad("split: " + panes + "/" + vis);
 await p.click('[data-rib="split"]');
 await p.click('[data-rib="more"]'); await W(200); await p.click('#ncfExport'); await W(600);
-if (await p.evaluate(() => [...window.__store.entries()].some(([k, v]) => /pdfd-/.test(k) && /^NetConfig sessions .*\.json$/.test(v.name)))) ok("Export saves the sessions to My Documents (without passwords)"); else bad("export: " + await p.locator("#ncfNote").innerText().catch(() => ""));
+if (await p.evaluate(async () => (window.__saves || []).some(n => /^NetConfig sessions .*\.json$/.test(n)) && !/"cred"|password/i.test(await window.__lastBlob.text()))) ok("Export saves the sessions as a file (without passwords)"); else bad("export: " + await p.locator("#ncfNote").innerText().catch(() => ""));
 if (!(await p.locator('[data-rib="x"], [data-rib="tftp"], [data-rib="tunnel"]').count())) ok("X server, TFTP/FTP and Tunneling are no longer toolbar buttons (they are in Tools)"); else bad("x");
 await p.keyboard.press("Escape"); await W();
 if (!/MobaXterm|UNREGISTERED/i.test(await p.locator("#netConfig").innerText())) ok("branded NetConfig: no other product's name on screen"); else bad("branding");
 if (process.env.SHOTS) { await p.click('[data-tabk="s:' + (await p.evaluate(() => [...window.__store.entries()].find(([k, v]) => /netconfig\/d\/sessions/.test(k) && v.name === "Core console")[0].split("/").pop())) + '"]'); await W(400); await p.screenshot({ path: `${process.env.SHOTS}/netconfig.png` }); }
+await p.evaluate(() => { window.__closed = false; window.close = () => { window.__closed = true; }; });
 await p.click("#ncfBack"); await W();
-if (await p.locator("#secureOffice").count()) ok("back returns to Secure Office"); else bad("back");
+if (await p.evaluate(() => window.__closed)) ok("Exit closes the NetConfig window"); else bad("exit");
 await b.close(); srv.close();
 console.log(errors.length ? `\nFAIL — ${errors.length} problem(s)` : "\nOK — NetConfig works");
 process.exit(errors.length ? 1 : 0);

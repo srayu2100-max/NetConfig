@@ -1,7 +1,7 @@
 // NetConfig's network tools in the desktop app (owner, 5 Dec 2026: "X Server it is the Tftpd64 … please make it working",
 // "IP Scann, i want, the curent one not working well" with a picture of LanScan, and the Network Toolbox "not practical").
 // A web page can't ping, scan or run servers; the app does it here, from this computer, and passes the results to the
-// page (preload.js › talioDesktop.net). Only Node's own modules and the computer's own ping / traceroute / arp commands
+// page (preload.js › netconfigDesktop.net). Only Node's own modules and the computer's own ping / traceroute / arp commands
 // are used: nothing to buy or download.
 //
 //   Ping, Traceroute       the computer's ping and tracert / traceroute, line by line
@@ -421,7 +421,7 @@ const dhcpLeases = () => [...dhcp.leases].filter(([, l]) => !l.offered && l.unti
 
 // ---------- WiFi analyzer (owner, 6 Dec 2026: NetSpot's features in NetConfig, "I choose all") ----------
 // The WiFi this computer hears, with the computer's own command: Windows netsh, macOS system_profiler, Linux nmcli.
-// The page reads the text (Talio-Enterprise-Suite src/netconfig/wifiscan.ts), the same as text pasted in a browser.
+// The page reads the text (src/netconfig/wifiscan.ts), the same as text pasted in a browser.
 // The speed test runs iperf3 (free, open source; not bundled) to a computer in the hotel that runs `iperf3 -s`.
 const runCmd = (cmd, args, ms = 15000) => new Promise((r) => execFile(cmd, args, { timeout: ms, windowsHide: true, maxBuffer: 8e6 }, (e, out, err) => r({ e, out: String(out || ""), err: String(err || "") })));
 const connectedOf = (netshInterfaces) => ((String(netshInterfaces).match(/^\s*SSID\s*:\s*(.+)$/m) || [])[1] || "").trim();

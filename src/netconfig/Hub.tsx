@@ -52,7 +52,7 @@ export function ToolsHub({ open }) {
       <div className="text-[10.5px] uppercase tracking-wider text-slate-400 font-semibold px-2 pb-1.5">Groups</div>
       {[["all", "All tools", "", "#94A3B8"], ...GROUPS].map(([k, l, , c]) => <button key={k} type="button" data-group={k} aria-pressed={g === k} onClick={() => setG(k)} className="w-full flex items-center gap-2.5 h-10 px-2.5 rounded-md text-left hover:bg-slate-700" style={{ background: g === k ? "#37373d" : undefined, color: g === k ? "#fff" : "#CBD5E1" }}>
         <span className="w-2.5 h-2.5 rounded-sm" style={{ background: c }} /><span className="flex-1">{l}</span><span className="text-slate-400">{TOOLS.filter(t => k === "all" || t[3] === k).length}</span></button>)}
-      <p className="mt-4 p-2.5 rounded-lg border border-slate-700 text-slate-400 leading-relaxed">Tools marked <b className="text-amber-300">Desktop</b> run from this computer, in the Talio Secure Office desktop app.</p></aside>
+      <p className="mt-4 p-2.5 rounded-lg border border-slate-700 text-slate-400 leading-relaxed">Tools marked <b className="text-amber-300">Desktop</b> run from this computer, in the NetConfig desktop app.</p></aside>
     <div className="flex-1 min-w-0 p-5 space-y-5">
       <div className="flex flex-wrap items-center gap-3"><h2 className="text-lg font-bold">Tools</h2>
         <label className="flex-1 min-w-[260px] flex items-center gap-2 h-10 px-3 rounded-lg border border-slate-700" style={{ background: "#090d16" }}><Search className="w-4 h-4 text-slate-400" />

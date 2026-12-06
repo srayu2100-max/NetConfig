@@ -10,10 +10,9 @@ await p.route(/cdnjs|jsdelivr|fonts\.(googleapis|gstatic)/, r => r.abort());
 await p.addInitScript(`window.__SEED=${JSON.stringify(SEED)};window.__EDIT=true;window.__UID="uid-admin";window.__SAMPLE=async (input, o) => { window.__asked = input; const t = "Guide"; o && o.onText && o.onText({ text: t }); return { text: t }; };` + fs.readFileSync(`${DIR}/mock.js`, "utf8"));
 p.on("pageerror", e => bad("pageerror: " + e.message));
 const W = (ms = 300) => p.waitForTimeout(ms);
-await p.goto("file://" + path.join(ROOT, "bundle.html")); await W(2500);
-await p.evaluate(() => window.__enterSystem("secureoffice")); await W();
+await p.goto("file://" + path.join(ROOT, "dist", "index.html")); await W(2500);
 await p.evaluate(() => window.__store.set("netconfig/d/devices/t-core", { name: "Core-SW1", hotel: 0, role: "Core switch", vendor: "aruba", model: "6300M", ip: "10.99.0.2", mac: "", location: "", updatedAt: new Date().toISOString() }));
-await p.click('#secureOffice [data-open="NetConfig"]'); await W(800);
+
 
 console.log("\nAI Config");
 await p.click('[data-rib="ai"]'); await W(400);

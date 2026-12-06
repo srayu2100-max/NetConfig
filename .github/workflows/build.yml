@@ -1,0 +1,100 @@
+# Makes the NetConfig installers for Windows (.exe), Mac (.dmg) and Linux (.AppImage) on GitHub's free build machines.
+#   - A pull request is built too, so a change is checked before it is merged (each build checks the app's files
+#     are inside it). Its installers are kept under the run's "Artifacts" when the account has room for them.
+#   - Run it by hand with a release name such as v1.0.0 (Actions › Build installers › Run workflow), or push a tag
+#     such as v1.0.0: the installers are put on a GitHub Release of that name. A name with a dash (v1.0.0-test) makes
+#     a pre-release. Releases don't use the Artifacts storage.
+name: Build installers
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "Release name, such as v1.0.0 (leave empty for no release)"
+        required: false
+        default: ""
+  pull_request:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+env:
+  TAG: ${{ inputs.release || (startsWith(github.ref, 'refs/tags/v') && github.ref_name) || '' }}
+jobs:
+  prepare:
+    if: inputs.release != '' || startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - run: |
+          pre=""; case "$TAG" in *-*) pre="--prerelease";; esac
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft $pre --title "NetConfig $TAG" \
+              --notes "Windows: the .exe installer. Mac: the .dmg (Intel and Apple silicon). Linux: the .AppImage (make it executable, then open it)."
+        env:
+          GH_TOKEN: ${{ github.token }}
+  build:
+    needs: prepare
+    if: always() && (needs.prepare.result == 'success' || needs.prepare.result == 'skipped')
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            cmd: dist:win
+            files: release/*.exe
+            name: windows
+          - os: macos-latest
+            cmd: dist:mac
+            files: release/*.dmg
+            name: mac
+          - os: ubuntu-latest
+            cmd: dist:linux
+            files: release/*.AppImage
+            name: linux
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run ${{ matrix.cmd }}
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      # The app must carry its own files: without them it can't start.
+      - name: Check the app's files are inside it
+        shell: bash
+        run: |
+          asar=$(find release -name app.asar | head -1); echo "$asar"
+          list=$(npx --yes @electron/asar list "$asar")
+          for f in /electron/main.js /electron/preload.js /electron/terminal.js /electron/nettools.js /dist/index.html /dist/netconfig/oui.json /node_modules/ssh2/package.json; do
+            echo "$list" | tr '\\' '/' | grep -qx "$f" && echo "found $f" || { echo "MISSING $f"; exit 1; }
+          done
+      - name: Put the installer on the release
+        if: env.TAG != ''
+        shell: bash
+        run: gh release upload "$TAG" ${{ matrix.files }} --repo "$GITHUB_REPOSITORY" --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v4
+        if: env.TAG == ''
+        continue-on-error: true
+        with:
+          name: netconfig-${{ matrix.name }}
+          path: ${{ matrix.files }}
+          if-no-files-found: error
+          retention-days: 7
+  release:
+    needs: build
+    if: inputs.release != '' || startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false
+        env:
+          GH_TOKEN: ${{ github.token }}

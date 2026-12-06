@@ -3,7 +3,7 @@
 import { chromium } from "playwright"; import fs from "fs"; import path from "path"; import { SEED } from "./seed.mjs";
 const DIR = import.meta.dirname, ROOT = path.resolve(DIR, "..");
 const errors = [], ok = (m) => console.log("  ✓ " + m), bad = (m) => { errors.push(m); console.log("  ✗ " + m); };
-const b = await chromium.launch({ executablePath: process.env.CHROME || "/opt/pw-browsers/chromium-1194/chrome-linux/chrome" });
+const b = await chromium.launch({ executablePath: process.env.CHROME || undefined });
 const p = await (await b.newContext({ viewport: { width: 1500, height: 920 } })).newPage();
 await p.route(/cdnjs|jsdelivr|fonts\.(googleapis|gstatic)/, r => r.abort());
 await p.addInitScript(`window.__SEED=${JSON.stringify(SEED)};window.__EDIT=true;window.__UID="uid-admin";window.__sent=[];
@@ -11,10 +11,9 @@ await p.addInitScript(`window.__SEED=${JSON.stringify(SEED)};window.__EDIT=true;
   return{readable:rs,getInfo:()=>({usbVendorId:0x067b,usbProductId:0x2303}),writable:new WritableStream({write(ch){const s=new TextDecoder().decode(ch);window.__sent.push(s);if(s==="\\r"||s==="\\r\\n")push.enqueue(new TextEncoder().encode("\\r\\nSW2# "));}}),
   open:async(o)=>{window.__opened=o;setTimeout(()=>push.enqueue(new TextEncoder().encode("\\x1b[1;32mUser Access Verification\\x1b[0m\\r\\nSW2> ")),50);},close:async()=>{},setSignals:async(s)=>{window.__sig=(window.__sig||[]).concat([s]);}};}}});` + fs.readFileSync(`${DIR}/mock.js`, "utf8"));
 p.on("pageerror", e => bad("pageerror: " + e.message));
-await p.goto("file://" + path.join(ROOT, "bundle.html")); await p.waitForTimeout(2500);
+await p.goto("file://" + path.join(ROOT, "dist", "index.html")); await p.waitForTimeout(2500);
 const W = (ms = 300) => p.waitForTimeout(ms);
-await p.evaluate(() => window.__enterSystem("secureoffice")); await W();
-await p.click('#secureOffice [data-open="NetConfig"]'); await W(600);
+
 await p.click('[data-rib="session"]'); await W(); await p.click('#ncfEdit [data-proto="serial"]'); await p.fill('#ncfEdit [aria-label="Session Name / Label *"]', "Lobby SW2"); await p.click("#ncfSave"); await W(800);
 const T = '[data-term="Lobby SW2"]';
 await p.selectOption(`${T} [aria-label="Baud rate"]`, "115200"); await p.selectOption(`${T} [aria-label="Parity"]`, "even"); await p.selectOption(`${T} [aria-label="Stop bits"]`, "2");

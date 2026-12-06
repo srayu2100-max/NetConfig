@@ -6,7 +6,7 @@ import http from "http";
 import path from "path";
 import { SEED } from "./seed.mjs";
 const DIR = import.meta.dirname, ROOT = path.resolve(DIR, "..");
-const CHROME = process.env.CHROME || "/opt/pw-browsers/chromium-1194/chrome-linux/chrome";
+const CHROME = process.env.CHROME || undefined;
 const srv = http.createServer((q, r) => { const f = path.join(ROOT, decodeURIComponent(q.url.split("?")[0])); if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); return r.end(); }
   r.writeHead(200, { "content-type": f.endsWith(".html") ? "text/html" : "application/octet-stream" }); fs.createReadStream(f).pipe(r); }).listen(0);
 const origin = `http://127.0.0.1:${srv.address().port}`;
@@ -18,9 +18,8 @@ await p.route(/cdnjs|jsdelivr|fonts\.(googleapis|gstatic)/, r => r.abort());
 await p.addInitScript(`window.__SEED=${JSON.stringify(SEED)};window.__EDIT=true;window.__UID="uid-admin";` + fs.readFileSync(`${DIR}/mock.js`, "utf8"));
 p.on("pageerror", e => bad("pageerror: " + e.message));
 const W = (ms = 300) => p.waitForTimeout(ms);
-await p.goto(`${origin}/bundle.html`); await W(2500);
-await p.evaluate(() => window.__enterSystem("secureoffice")); await W();
-await p.click('#secureOffice [data-open="NetConfig"]'); await W(800);
+await p.goto(`${origin}/dist/index.html`); await W(2500);
+
 
 console.log("Console session: coloured words, Find, paste");
 await p.evaluate(() => { const sent = window.__serialSent = []; let push;

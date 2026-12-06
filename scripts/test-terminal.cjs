@@ -5,7 +5,7 @@ const DATA = fs.mkdtempSync(path.join(os.tmpdir(), "term-")), handlers = {};
 const fake = { ipcMain: { handle: (ch, f) => { handlers[ch] = f; } }, app: { getPath: () => DATA } };
 const o = Module._load; Module._load = function (r, ...a) { return r === "electron" ? fake : o.call(this, r, ...a); };
 const { Server, utils } = require("ssh2");
-const T = require("../terminal.js"); T.register(() => true);
+const T = require("../electron/terminal.js"); T.register(() => true);
 let fail = 0; const ok = (c, m) => { console.log((c ? "  ✓ " : "  ✗ ") + m); if (!c) fail++; };
 const key = () => utils.generateKeyPairSync("ed25519").private;
 const auth = (ctx) => (ctx.method === "password" && ctx.password === "pw" ? ctx.accept() : ctx.reject(["password"]));
@@ -24,7 +24,7 @@ function jump() {
   return new Promise((res) => srv.listen(0, "127.0.0.1", () => res(srv)));
 }
 const wc = () => { const got = []; return { got, isDestroyed: () => false, send: (ch, id, d) => { if (ch === "term:data") got.push(d); } }; };
-const open = (w, id, opts) => handlers["term:open"]({ sender: w, senderFrame: { url: "app://talio" } }, id, opts);
+const open = (w, id, opts) => handlers["term:open"]({ sender: w, senderFrame: { url: "https://netconfig.invalid/index.html" } }, id, opts);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
   const dev = await device(false), old = await device(true), j = await jump();

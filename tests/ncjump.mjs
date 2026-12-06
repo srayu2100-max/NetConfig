@@ -1,12 +1,12 @@
 // NetConfig in the desktop app (owner, 6 Dec 2026: "Yes, change that repo"): an SSH session can go through a jump
 // host, can turn old SSH methods off for that device, and the TFTP server can be limited to an allow-list.
-// The desktop app is stood in for by window.talioDesktop, which records what NetConfig asks it to do.
+// The desktop app is stood in for by window.netconfigDesktop, which records what NetConfig asks it to do.
 import { chromium } from "playwright"; import fs from "fs"; import path from "path"; import { SEED } from "./seed.mjs";
 const DIR = import.meta.dirname, ROOT = path.resolve(DIR, "..");
 const errors = [], ok = (m) => console.log("  ✓ " + m), bad = (m) => { errors.push(m); console.log("  ✗ " + m); };
-const b = await chromium.launch({ executablePath: process.env.CHROME || "/opt/pw-browsers/chromium-1194/chrome-linux/chrome" });
+const b = await chromium.launch({ executablePath: process.env.CHROME || undefined });
 const mock = fs.readFileSync(`${DIR}/mock.js`, "utf8"), W = (ms = 400) => p.waitForTimeout(ms);
-const stub = `window.__opens=[];window.__tftp=[];localStorage.setItem("talio.netconfig.tftpdir","/srv/tftp");window.talioDesktop={app:"secure-office",
+const stub = `window.__opens=[];window.__tftp=[];localStorage.setItem("talio.netconfig.tftpdir","/srv/tftp");window.netconfigDesktop={app:"secure-office",
   term:{open:async(o,onData)=>{window.__opens.push(o);return o.oldSsh===false?{ok:false,message:"The device's SSH methods couldn't be agreed"}:{ok:true,id:"t1"};},write:async()=>{},resize:async()=>{},close:async()=>{},forgetHost:async(h,pt)=>{window.__forgot=h+":"+pt;}},
   net:{interfaces:async()=>[],tftp:{status:async()=>({ok:true,running:false,files:[]}),files:async()=>[],pickFolder:async()=>"/srv/tftp",onEvent:()=>()=>{},stop:async()=>({ok:true}),
     start:async(o)=>{window.__tftp.push(o);return{ok:true,port:69,root:o.root,addresses:["10.0.0.2"]};}},
@@ -15,9 +15,7 @@ const p = await (await b.newContext({ viewport: { width: 1500, height: 950 } }))
 await p.route(/cdnjs|jsdelivr|fonts\.(googleapis|gstatic)/, r => r.abort());
 await p.addInitScript(`window.__SEED=${JSON.stringify(SEED)};window.__EDIT=true;window.__UID="uid-admin";${stub}` + mock);
 p.on("pageerror", e => bad("pageerror: " + e.message));
-await p.goto("file://" + path.join(ROOT, "bundle.html")); await W(2500);
-await p.evaluate(() => window.__enterSystem("secureoffice")); await W(300);
-await p.click('[data-open="NetConfig"]'); await W(700);
+await p.goto("file://" + path.join(ROOT, "dist", "index.html")); await W(2500);
 console.log("Jump host and old SSH");
 await p.click('[data-rib="session"]'); await W(); await p.click('#ncfEdit [data-proto="ssh"]'); await W(200);
 if (await p.locator("#ncfSshMore").count() && await p.locator('#ncfEdit [aria-label="Allow old SSH methods"]').isChecked()) ok("an SSH session has Jump host and Allow old SSH methods (on by default)"); else bad("no SSH extras");

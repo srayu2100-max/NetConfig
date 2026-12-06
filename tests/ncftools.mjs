@@ -4,7 +4,7 @@
 import { chromium } from "playwright"; import fs from "fs"; import path from "path"; import { SEED } from "./seed.mjs";
 const DIR = import.meta.dirname, ROOT = path.resolve(DIR, "..");
 const errors = [], ok = (m) => console.log("  ✓ " + m), bad = (m) => { errors.push(m); console.log("  ✗ " + m); };
-const b = await chromium.launch({ executablePath: process.env.CHROME || "/opt/pw-browsers/chromium-1194/chrome-linux/chrome" });
+const b = await chromium.launch({ executablePath: process.env.CHROME || undefined });
 const p = await (await b.newContext({ viewport: { width: 1500, height: 920 } })).newPage();
 await p.route(/cdnjs|jsdelivr|fonts\.(googleapis|gstatic)/, r => r.abort());
 // A switch on the cable that answers show ip arp / show mac address-table.
@@ -13,12 +13,11 @@ await p.addInitScript(`window.__SEED=${JSON.stringify(SEED)};window.__EDIT=true;
   Object.defineProperty(navigator,"serial",{configurable:true,value:{requestPort:async()=>{let push;const rs=new ReadableStream({start(c){push=c;}});
   return{readable:rs,getInfo:()=>({}),writable:new WritableStream({write(ch){const s=new TextDecoder().decode(ch);window.__sent.push(s);if(ANS[s])push.enqueue(new TextEncoder().encode(ANS[s]));}}),open:async()=>{},close:async()=>{}};}}});` + fs.readFileSync(`${DIR}/mock.js`, "utf8"));
 p.on("pageerror", e => bad("pageerror: " + e.message));
-const srvFetch = fs.readFileSync(path.join(ROOT, "netconfig/oui.json"));
+const srvFetch = fs.readFileSync(path.join(ROOT, "public/netconfig/oui.json"));
 await p.route(/netconfig\/oui\.json$/, r => r.fulfill({ status: 200, contentType: "application/json", body: srvFetch }));
-await p.goto("file://" + path.join(ROOT, "bundle.html")); await p.waitForTimeout(2500);
+await p.goto("file://" + path.join(ROOT, "dist", "index.html")); await p.waitForTimeout(2500);
 const W = (ms = 300) => p.waitForTimeout(ms);
-await p.evaluate(() => window.__enterSystem("secureoffice")); await W();
-await p.click('#secureOffice [data-open="NetConfig"]'); await W(600);
+
 await p.click('[data-rib="session"]'); await W(); await p.click('#ncfEdit [data-proto="serial"]'); await p.fill('#ncfEdit [aria-label="Session Name / Label *"]', "Core"); await p.click("#ncfSave"); await W(700);
 await p.click('[data-term="Core"] [data-connect]'); await W(400);
 await p.click('[data-rib="tools"]'); await W(300); await p.click('#ncfToolbox [data-tool="find"]'); await W(200); await p.click("#ncfFindWhole"); await W(200);

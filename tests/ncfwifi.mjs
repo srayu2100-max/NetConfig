@@ -3,7 +3,7 @@
 import { chromium } from "playwright"; import fs from "fs"; import path from "path"; import { SEED } from "./seed.mjs";
 const DIR = import.meta.dirname, ROOT = path.resolve(DIR, "..");
 const errors = [], ok = (m) => console.log("  ✓ " + m), bad = (m) => { errors.push(m); console.log("  ✗ " + m); };
-const b = await chromium.launch({ executablePath: process.env.CHROME || "/opt/pw-browsers/chromium-1194/chrome-linux/chrome" });
+const b = await chromium.launch({ executablePath: process.env.CHROME || undefined });
 const NETSH = `
 Interface name : Wi-Fi
 There are 4 networks currently visible.
@@ -51,19 +51,18 @@ const IPERF_TXT = `Connecting to host 10.99.0.5, port 5201
 
 iperf Done.`;
 const SVG = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="800" height="500"><rect width="800" height="500" fill="#fff"/><rect x="20" y="20" width="760" height="460" fill="none" stroke="#333" stroke-width="4"/></svg>`);
-const oui = fs.readFileSync(path.join(ROOT, "netconfig/oui.json"));
+const oui = fs.readFileSync(path.join(ROOT, "public/netconfig/oui.json"));
 const open = async (desk) => {
   const p = await (await b.newContext({ viewport: { width: 1600, height: 1000 } })).newPage();
   await p.route(/cdnjs|jsdelivr|fonts\.(googleapis|gstatic)/, r => r.abort());
   await p.route(/netconfig\/oui\.json$/, r => r.fulfill({ status: 200, contentType: "application/json", body: oui }));
-  await p.addInitScript(`window.__SEED=${JSON.stringify(SEED)};window.__EDIT=true;window.__UID="uid-admin";` + (desk ? `window.talioDesktop={net:{interfaces:async()=>[],wifi:{
+  await p.addInitScript(`window.__SEED=${JSON.stringify(SEED)};window.__EDIT=true;window.__UID="uid-admin";` + (desk ? `window.netconfigDesktop={net:{interfaces:async()=>[],wifi:{
       scan:async()=>{window.__scans=(window.__scans||0)+1;return{ok:true,os:"windows",text:${JSON.stringify(NETSH)},connected:"Talio-Guest"};},
       speed:async(o)=>{window.__speed=o;return{ok:true,down:JSON.stringify({end:{sum_received:{bits_per_second:412e6},sum_sent:{bits_per_second:415e6}}}),up:JSON.stringify({end:{sum_received:{bits_per_second:288e6},sum_sent:{bits_per_second:290e6,retransmits:3}}}),pings:[3,4,3,5]};},
       pickIperf:async()=>({ok:true,path:"C:/iperf3/iperf3.exe"})}}};` : "") + fs.readFileSync(`${DIR}/mock.js`, "utf8"));
   p.on("pageerror", e => bad("pageerror: " + e.message));
-  await p.goto("file://" + path.join(ROOT, "bundle.html")); await p.waitForTimeout(2500);
-  await p.evaluate(() => window.__enterSystem("secureoffice")); await p.waitForTimeout(300);
-  await p.click('#secureOffice [data-open="NetConfig"]'); await p.waitForTimeout(700);
+  await p.goto("file://" + path.join(ROOT, "dist", "index.html")); await p.waitForTimeout(2500);
+  
   await p.click('#netConfig [data-rib="tools"]'); await p.waitForTimeout(300); await p.click('#ncfToolbox [data-tool="wifian"]'); await p.waitForTimeout(600);
   return p;
 };

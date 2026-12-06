@@ -9,9 +9,8 @@ await p.route(/cdnjs|jsdelivr|fonts\.(googleapis|gstatic)/, r => r.abort());
 await p.addInitScript(`window.__SEED=${JSON.stringify(SEED)};window.__EDIT=true;window.__UID="uid-admin";` + fs.readFileSync(`${DIR}/mock.js`, "utf8"));
 p.on("pageerror", e => bad("pageerror: " + e.message));
 const W = (ms = 300) => p.waitForTimeout(ms);
-await p.goto("file://" + path.join(ROOT, "bundle.html")); await W(2500);
-await p.evaluate(() => window.__enterSystem("secureoffice")); await W();
-await p.click('#secureOffice [data-open="NetConfig"]'); await W(900);
+await p.goto("file://" + path.join(ROOT, "dist", "index.html")); await W(2500);
+
 const state = () => p.evaluate(() => { const bar = document.querySelector('#netConfig [role="toolbar"]'), mid = bar.children[2], vw = window.innerWidth;
   const inBar = [...bar.querySelectorAll("[data-rib]")].map(e => e.dataset.rib), rect = (k) => { const e = bar.querySelector(`[data-rib="${k}"]`); return e ? e.getBoundingClientRect() : null; };
   return { inBar, scroll: mid.scrollWidth > mid.clientWidth + 1, overflow: getComputedStyle(mid).overflowX, page: document.documentElement.scrollWidth > vw + 1, exit: rect("exit") && rect("exit").right <= vw, more: rect("more") && rect("more").right <= vw && rect("more").width > 10 }; });
@@ -50,6 +49,6 @@ await p.setViewportSize({ width: 1600, height: 900 }); await W(600);
   const srv = await p.locator("#ncfToolbox [data-tool]").evaluateAll(es => es.map(e => e.dataset.tool));
   if (srv.join() === "tftp,syslog,dhcp,sntp,dns") ok("the Servers group lists TFTP, Syslog, DHCP, SNTP and DNS, by rank"); else bad("servers " + srv);
   await p.click('#ncfToolbox [data-tool="syslog"]'); await W(300);
-  if (/run in the Talio Secure Office desktop app/.test(await p.locator("#ncfNote").innerText().catch(() => ""))) ok("in a browser, a desktop-only server says it runs in the desktop app"); else bad("syslog note");
+  if (/run in the NetConfig desktop app/.test(await p.locator("#ncfNote").innerText().catch(() => ""))) ok("in a browser, a desktop-only server says it runs in the desktop app"); else bad("syslog note");
   await p.click('#ncfToolbox [data-group="all"]'); }
 await b.close(); console.log(errors.length ? `\nFAIL ncfbar (${errors.length})` : "\nPASS ncfbar"); process.exit(errors.length ? 1 : 0);

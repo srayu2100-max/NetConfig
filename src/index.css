@@ -1,0 +1,12 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+html, body, #root { height: 100%; }
+body { margin: 0; background: #1e1e1e; font-family: Inter, system-ui, Arial, sans-serif; -webkit-font-smoothing: antialiased; }
+:where(.shell), :where(.shell) * { box-sizing: border-box; }
+:where(.shell) button { font: inherit; cursor: pointer; border: 0; background: none; color: inherit; padding: 0; }
+:where(.shell) :is(h1, h2, h3, h4, p, dl, dd) { margin: 0; }
+:where(.shell) ul:not(.list-disc) { margin: 0; padding: 0; list-style: none; }
+:where(.shell) ul.list-disc { margin: 0; }
+:where(.shell) :is(input, select, textarea) { font: inherit; color: inherit; }
+:where(.shell) a { color: inherit; text-decoration: none; }

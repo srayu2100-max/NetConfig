@@ -129,6 +129,6 @@ export function makeReport(rows, { mode = "summary", only = "", hotel = "", by =
         ["Network / port", [p.wifi && p.wifi.network, p.lan && p.lan.network].filter(Boolean).join(" · ") || "-"]], !fails(p), no(p.place + p.all.map(r => r.at).join()), tested(p.all), T); }
   }
   const n = doc.getNumberOfPages(); for (let i = 1; i <= n; i++) { doc.setPage(i); doc.setFontSize(8); doc.setTextColor(...GREY); doc.text(`Page ${i} of ${n}`, c.R, c.H - 12, { align: "right" });
-    doc.text("Tested and reported with NetConfig · Talio Secure Office", c.L, c.H - 12); }
+    doc.text("Tested and reported with NetConfig", c.L, c.H - 12); }
   return doc.output("blob");
 }

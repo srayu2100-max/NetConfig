@@ -11,15 +11,14 @@ await p.addInitScript(`window.__SEED=${JSON.stringify(SEED)};window.__EDIT=true;
   Object.defineProperty(navigator,"serial",{configurable:true,value:{requestPort:async()=>{let push;const rs=new ReadableStream({start(c){push=c;}});
   return{readable:rs,getInfo:()=>({}),writable:new WritableStream({write(ch){const s=new TextDecoder().decode(ch);window.__sent.push(s);if(ANS[s])push.enqueue(new TextEncoder().encode(ANS[s]));}}),open:async()=>{},close:async()=>{}};}}});` + fs.readFileSync(`${DIR}/mock.js`, "utf8"));
 p.on("pageerror", e => bad("pageerror: " + e.message));
-const oui = fs.readFileSync(path.join(ROOT, "netconfig/oui.json"));
+const oui = fs.readFileSync(path.join(ROOT, "public/netconfig/oui.json"));
 await p.route(/netconfig\/oui\.json$/, r => r.fulfill({ status: 200, contentType: "application/json", body: oui }));
 const W = (ms = 300) => p.waitForTimeout(ms);
-await p.goto("file://" + path.join(ROOT, "bundle.html")); await W(2500);
-await p.evaluate(() => window.__enterSystem("secureoffice")); await W();
+await p.goto("file://" + path.join(ROOT, "dist", "index.html")); await W(2500);
 await p.evaluate(() => { const s = window.__store, now = new Date().toISOString();
   s.set("netconfig/d/ips/t-gw", { hotel: 0, ip: "10.10.0.1", name: "Core gateway", mac: "", updatedAt: now });
   s.set("netconfig/d/ips/t-pr", { hotel: 0, ip: "10.10.0.60", name: "Front desk printer", mac: "", updatedAt: now }); });
-await p.click('#secureOffice [data-open="NetConfig"]'); await W(700);
+
 // An IP plan to check against: the hotel plan, with one known device that will answer and one that will not.
 await p.click('[data-rib="tools"]'); await W(300); await p.click('#ncfToolbox [data-tool="ipam"]'); await W(400); await p.click("#ncfStarter"); await W(1500);
 await p.click('[data-rib="tools"]'); await W(300); await p.click('#ncfToolbox [data-tool="ipscan"]'); await W(500);
