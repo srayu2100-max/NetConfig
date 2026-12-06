@@ -136,10 +136,10 @@ jobs:
       - name: Check the app's files are inside it
         shell: bash
         run: |
-          asar=$(find release -name app.asar | head -1); echo "$asar"
-          list=$(npx --yes @electron/asar list "$asar")
+          asar=""; for a in $(find release -name app.asar -not -path '*-temp/*'); do asar="$a"; break; done; echo "$asar"
+          list=$(npx --yes @electron/asar list "$asar" | tr '\\' '/')
           for f in /electron/main.js /electron/preload.js /electron/terminal.js /electron/nettools.js /electron/updater.js /dist/index.html /dist/icon.png /dist/netconfig/oui.json /node_modules/ssh2/package.json /node_modules/electron-updater/package.json; do
-            echo "$list" | tr '\\' '/' | grep -qx "$f" && echo "found $f" || { echo "MISSING $f"; exit 1; }
+            grep -qxF "$f" <<< "$list" && echo "found $f" || { echo "MISSING $f"; exit 1; }
           done
           # iperf3 and the update settings sit beside the app's files.
           res=$(dirname "$asar")
