@@ -1,0 +1,57 @@
+// NetConfig › Tools › Wi-Fi and LAN test (owner, 6 Dec 2026): speed (download, upload, latency) from a chosen test
+// server, the video test, the website test, choosing Wi-Fi or LAN, saving a result and exporting the PDF report.
+import { chromium } from "playwright";
+import fs from "fs";
+import http from "http";
+import path from "path";
+import { SEED } from "./seed.mjs";
+const DIR = import.meta.dirname, ROOT = path.resolve(DIR, "..");
+const CHROME = process.env.CHROME || undefined;
+// The page, and a stand-in test server under /srv (the same paths as server/speedtest-worker.js).
+const srv = http.createServer((q, r) => { const u = new URL(q.url, "http://x"), cors = { "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" };
+  if (u.pathname === "/srv/__down") { const n = Math.min(4e6, +u.searchParams.get("bytes") || 0); r.writeHead(200, { ...cors, "content-type": "application/octet-stream", "content-length": n }); return r.end(Buffer.alloc(n)); }
+  if (u.pathname === "/srv/__up") { let n = 0; q.on("data", d => n += d.length); q.on("end", () => { r.writeHead(200, { ...cors, "content-type": "application/json" }); r.end(JSON.stringify({ bytes: n })); }); return; }
+  const f = path.join(ROOT, decodeURIComponent(u.pathname)); if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); return r.end(); }
+  r.writeHead(200, { "content-type": f.endsWith(".html") ? "text/html" : "application/octet-stream" }); if (q.method === "HEAD") return r.end(); fs.createReadStream(f).pipe(r); }).listen(0);
+const origin = `http://127.0.0.1:${srv.address().port}`;
+const errors = [], ok = (m) => console.log("  ✓ " + m), bad = (m) => { errors.push(m); console.log("  ✗ " + m); };
+const b = await chromium.launch({ executablePath: CHROME });
+const p = await (await b.newContext({ permissions: ["clipboard-read", "clipboard-write"], viewport: { width: 1500, height: 950 } })).newPage();
+await p.route(/cdnjs|jsdelivr|fonts\.(googleapis|gstatic)|google\.com|facebook|amazon|chatgpt|wikipedia|cloudflare\.com/, r => r.abort());
+await p.addInitScript(`window.__SEED=${JSON.stringify(SEED)};window.__EDIT=true;window.__UID="uid-admin";localStorage.setItem("talio.netconfig.settings", JSON.stringify({ speedServers: [{ name: "Local test server", url: "${origin}/srv" }], speedChoice: "${origin}/srv" }));` + fs.readFileSync(`${DIR}/mock.js`, "utf8"));
+p.on("pageerror", e => bad("pageerror: " + e.message));
+const W = (ms = 300) => p.waitForTimeout(ms);
+await p.goto(`${origin}/dist/index.html`); await W(2500);
+
+await p.click('[data-rib="tools"]'); await W(); await p.click('#ncfToolbox [data-tool="wifi"]'); await W(500);
+if (await p.locator("#ncfWifi").count()) ok("Tools › Wi-Fi and LAN test opens its tab"); else bad("no wifi tab");
+const opts = await p.locator("#ncfWifiServer option").allInnerTexts();
+if (/Automatic/.test(opts[0]) && opts.some(o => /This app/.test(o)) && opts.some(o => /Cloudflare speed test/.test(o)) && opts.some(o => /Local test server/.test(o)) && /Add a server/.test(opts.at(-1))) ok("server list: Automatic, This app, Cloudflare, your own servers, Add a server"); else bad("servers: " + opts.join(" | "));
+await p.click('[data-kind="lan"]'); await p.fill('[aria-label="Place"]', "Room 305"); await p.fill('[aria-label="Network name"]', "SW-FL3-1 Gi1/0/12");
+console.log("Speed");
+await p.click('[data-wrun="speed"]'); await p.waitForSelector("#ncfWifiAll", { timeout: 40000 }); await W(300);
+const sp = await p.locator("#ncfWifiSpeed").innerText();
+const num = (k) => parseFloat((sp.split(k)[1] || "").trim());
+if (num("Download") > 0 && num("Upload") > 0 && num("Latency") >= 0) ok(`download ${num("Download")}, upload ${num("Upload")} Mbit/s, latency ${num("Latency")} ms from the chosen server`); else bad("speed: " + sp);
+console.log("Video and websites");
+await p.click('[data-wt="video"]'); await p.click('[data-wrun="video"]'); await p.waitForSelector("#ncfWifiAll", { timeout: 120000 }); await W(300);
+const v = await p.locator('[data-vv="720p-Performance rate"]').innerText(), d = await p.locator('[data-vv="2160p-Data used"]').innerText();
+if (/^\d+\.\d\d %$/.test(v) && /^\d+\.\d\d MB$/.test(d)) ok(`video: 720p plays ${v}, 4K used ${d}`); else bad(`video: ${v} / ${d}`);
+await p.click('[data-wt="web"]'); await p.click('[data-wrun="web"]'); await p.waitForSelector("#ncfWifiAll", { timeout: 60000 }); await W(300);
+if ((await p.locator("#ncfWifiWeb tbody tr").count()) === 5) ok("websites: each of the 5 sites gets a time or says why not"); else bad("web: " + await p.locator("#ncfWifiWeb").innerText());
+console.log("Save and report");
+await p.click("#ncfWifiSave"); await W(600);
+const hist = await p.locator("#ncfWifiHistory").innerText();
+if (/LAN\s+Room 305\s+SW-FL3-1 Gi1\/0\/12/.test(hist)) ok("the result is saved with LAN, the place and the switch port"); else bad("history: " + hist);
+if (!(await p.getByRole("button", { name: /CSV/ }).count())) ok("the report is PDF only (no CSV button)"); else bad("a CSV button is still there");
+const pdfText = (re) => p.evaluate(async (src) => { const re = new RegExp(src), n = (window.__saves || []).slice(-1)[0]; return n && re.test(n) ? { name: n, text: await window.__lastBlob.text() } : null; }, re.source);
+await p.selectOption("#ncfWifiRp", "summary"); await p.click("#ncfWifiReport"); await W(1500);
+let got = await pdfText(/^Wi-Fi and LAN summary report .*\.pdf$/);
+if (got) ok("Summary report saves the PDF"); else bad("summary report: " + await p.locator("#ncfNote").innerText().catch(() => ""));
+const has = (t, s) => t && (t.includes(s) || t.includes(s.replace(/ /g, "")));
+if (got && has(got.text, "CERTIFIED BY NETCONFIG") && has(got.text, "Tested and reported with NetConfig")) ok("the summary has the NetConfig certification note and credit"); else bad("summary certificate/credit missing" + (got ? ` (keys ${got.keys})` : ""));
+await p.selectOption("#ncfWifiRp", "p:Room 305"); await p.click("#ncfWifiReport"); await W(1500);
+got = await pdfText(/^Wi-Fi and LAN report Room 305 .*\.pdf$/);
+if (got && has(got.text, "Place report: Room 305") && has(got.text, "CERTIFIED BY NETCONFIG")) ok("Room 305 report has its own page and certification note"); else bad("place report: " + await p.locator("#ncfNote").innerText().catch(() => ""));
+await b.close(); srv.close();
+console.log(errors.length ? `\nFAIL — ${errors.length} problem(s)` : "\nPASS"); process.exit(errors.length ? 1 : 0);

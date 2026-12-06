@@ -1,0 +1,88 @@
+// What the NetConfig page gets from the desktop app, as window.netconfigDesktop (src/lib/desktop.ts):
+//   user                  the name of the person signed in to this computer (saved with each record)
+//   store                 NetConfig's records, kept in a file on this computer (main.js)
+//   files                 Save a file NetConfig made, with the computer's own Save dialog (main.js)
+//   term                  SSH and Telnet sessions, connected by the app itself (terminal.js)
+//   net                   the network tools run from this computer (nettools.js)
+const { contextBridge, ipcRenderer } = require("electron");
+
+const open = new Map();   // session id -> { onData, onEnd }
+ipcRenderer.on("term:data", (_e, id, data) => { const h = open.get(id); if (h) h.onData(data); });
+ipcRenderer.on("term:end", (_e, id, info) => { const h = open.get(id); if (!h) return; open.delete(id); h.onEnd({ ...(info || {}), id }); });
+
+// Network tools: a job (ping, trace, port scan, LAN scan) reports lines, ports, hosts and progress, then its end.
+const nets = new Map();   // job id -> handlers
+const on = (ch, key) => ipcRenderer.on(ch, (_e, id, x) => { const h = nets.get(id); if (h && h[key]) { try { h[key](x); } catch (e) {} } if (key === "end") nets.delete(id); });
+on("net:line", "line"); on("net:port", "port"); on("net:host", "host"); on("net:progress", "progress"); on("net:end", "end");
+const listeners = { tftp: new Set(), syslog: new Set(), svc: new Set() };
+ipcRenderer.on("net:tftp", (_e, ev) => { for (const f of listeners.tftp) { try { f(ev); } catch (e) {} } });
+ipcRenderer.on("net:svc", (_e, ev) => { for (const f of listeners.svc) { try { f(ev); } catch (e) {} } });
+ipcRenderer.on("net:syslog", (_e, ev) => { for (const f of listeners.syslog) { try { f(ev); } catch (e) {} } });
+let j = 0;
+const job = (ch) => async (opts, handlers) => {
+  const id = `n${Date.now().toString(36)}${(j++).toString(36)}`; nets.set(id, handlers || {});
+  const r = await ipcRenderer.invoke(ch, id, opts || {});
+  if (!r || !r.ok) nets.delete(id);
+  return { ...(r || { ok: false }), id };
+};
+
+let n = 0;
+contextBridge.exposeInMainWorld("netconfigDesktop", {
+  app: "netconfig",
+  user: ipcRenderer.sendSync("app:user") || "",
+  store: {
+    load: () => ipcRenderer.invoke("store:load"),
+    save: (obj) => ipcRenderer.invoke("store:save", obj),
+  },
+  files: {
+    // name, bytes (Uint8Array) -> { ok, name, path } or { ok: false } when the person cancelled
+    save: (name, bytes) => ipcRenderer.invoke("file:save", name, bytes),
+  },
+  term: {
+    // opts: { proto: "ssh" | "telnet", host, port, user, password, cols, rows, oldSsh, jump: { host, port, user, password } }.
+    // Answers { ok, id } or { ok: false, code, host, message } (host: which key changed, the device or the jump host).
+    open: async (opts, onData, onEnd) => {
+      const id = `t${Date.now().toString(36)}${(n++).toString(36)}`;
+      open.set(id, { onData: (d) => { try { onData(d); } catch (e) {} }, onEnd: (i) => { try { onEnd(i); } catch (e) {} } });
+      const r = await ipcRenderer.invoke("term:open", id, opts);
+      if (!r || !r.ok) open.delete(id);
+      return r;
+    },
+    write: (id, data) => ipcRenderer.invoke("term:write", id, String(data)),
+    resize: (id, cols, rows) => ipcRenderer.invoke("term:resize", id, cols, rows),
+    close: (id) => ipcRenderer.invoke("term:close", id),
+    forgetHost: (host, port) => ipcRenderer.invoke("term:forget", host, port),
+  },
+  net: {
+    interfaces: () => ipcRenderer.invoke("net:interfaces"),
+    // each of these: (opts, { line, port, host, progress, end }) answers { ok, id } or { ok: false, message }
+    ping: job("net:ping"), trace: job("net:trace"), ports: job("net:ports"), scan: job("net:scan"),
+    stop: (id) => ipcRenderer.invoke("net:stop", id),
+    tftp: {
+      start: (o) => ipcRenderer.invoke("net:tftpStart", o), stop: () => ipcRenderer.invoke("net:tftpStop"),
+      status: () => ipcRenderer.invoke("net:tftpStatus"), files: () => ipcRenderer.invoke("net:tftpFiles"),
+      pickFolder: () => ipcRenderer.invoke("net:pickFolder"),
+      onEvent: (f) => { listeners.tftp.add(f); return () => listeners.tftp.delete(f); },
+    },
+    // DHCP, DNS and SNTP servers (like Tftpd64's)
+    services: {
+      status: () => ipcRenderer.invoke("net:svcStatus"),
+      sntpStart: (o) => ipcRenderer.invoke("net:sntpStart", o), sntpStop: () => ipcRenderer.invoke("net:sntpStop"),
+      dnsStart: (o) => ipcRenderer.invoke("net:dnsStart", o), dnsStop: () => ipcRenderer.invoke("net:dnsStop"),
+      dhcpStart: (o) => ipcRenderer.invoke("net:dhcpStart", o), dhcpStop: () => ipcRenderer.invoke("net:dhcpStop"),
+      onEvent: (f) => { listeners.svc.add(f); return () => listeners.svc.delete(f); },
+    },
+    // WiFi analyzer: scan() answers { ok, os, text, connected }; speed({ host, port, seconds }) answers
+    // { ok, down, up, pings } (iperf3 -J output each way) or { ok: false, code: "noiperf", message }; pickIperf() chooses iperf3.
+    wifi: {
+      scan: () => ipcRenderer.invoke("net:wifiScan"),
+      speed: (o) => ipcRenderer.invoke("net:speed", o),
+      pickIperf: () => ipcRenderer.invoke("net:pickIperf"),
+    },
+    syslog: {
+      start: (o) => ipcRenderer.invoke("net:syslogStart", o), stop: () => ipcRenderer.invoke("net:syslogStop"),
+      status: () => ipcRenderer.invoke("net:syslogStatus"),
+      onEvent: (f) => { listeners.syslog.add(f); return () => listeners.syslog.delete(f); },
+    },
+  },
+});

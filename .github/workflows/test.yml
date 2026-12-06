@@ -1,0 +1,37 @@
+# Runs NetConfig's tests on every pull request and push to main: the screens (in Chromium), and the desktop parts
+# (SSH and Telnet, the network tools, and the DHCP, DNS and SNTP servers).
+name: Tests
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      # This repository uses SHA-256 commit ids, which actions/checkout can't fetch yet, so it is checked out here.
+      - name: Check out
+        shell: bash
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git -c protocol.version=2 fetch -q --no-tags --depth=1 origin "$GITHUB_REF"
+          git checkout -q --detach FETCH_HEAD
+          git log --oneline -1
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run typecheck
+      - run: npm run build
+      - run: node tests/run-all.mjs
+      - run: node scripts/test-nettools.cjs
+      - run: node scripts/test-terminal.cjs
+      # The DHCP and DNS servers use ports 53 and 67, which need administrator rights.
+      - run: sudo -E env "PATH=$PATH" node scripts/test-services.cjs

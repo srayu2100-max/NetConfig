@@ -1,0 +1,100 @@
+{
+  "name": "netconfig",
+  "productName": "NetConfig",
+  "version": "1.0.0",
+  "description": "NetConfig: network devices, SSH/Telnet/console sessions, configs and network tools, as a desktop app for Windows, Mac and Linux",
+  "author": "MAX-Aitthiphol",
+  "license": "MIT",
+  "private": true,
+  "main": "electron/main.js",
+  "scripts": {
+    "dev": "vite build && electron .",
+    "build": "vite build",
+    "start": "electron .",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "npm run build && node tests/run-all.mjs && node scripts/test-nettools.cjs && node scripts/test-services.cjs && node scripts/test-terminal.cjs",
+    "dist:win": "vite build && electron-builder --win --publish never",
+    "dist:mac": "vite build && electron-builder --mac --publish never",
+    "dist:linux": "vite build && electron-builder --linux --publish never"
+  },
+  "dependencies": {
+    "ssh2": "^1.17.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.18",
+    "@types/react-dom": "^19.2.7",
+    "@vitejs/plugin-react": "^6.1.1",
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/xterm": "^6.0.0",
+    "autoprefixer": "^10.6.1",
+    "diff": "^9.0.0",
+    "electron": "^45.6.0",
+    "electron-builder": "^26.18.0",
+    "jspdf": "^3.0.4",
+    "lucide-react": "^1.59.0",
+    "playwright": "^1.64.1",
+    "postcss": "^8.5.30",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8",
+    "tailwindcss": "3.4.1",
+    "typescript": "~6.0.2",
+    "vite": "^8.3.0",
+    "vite-plugin-singlefile": "^2.3.0"
+  },
+  "build": {
+    "appId": "app.netconfig.desktop",
+    "productName": "NetConfig",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "electron/**",
+      "dist/**",
+      "package.json",
+      "!**/node_modules/cpu-features/**",
+      "!**/node_modules/**/*.node",
+      "!**/node_modules/**/build/**"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "NetConfig"
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "category": "public.app-category.utilities",
+      "identity": "-",
+      "hardenedRuntime": false
+    },
+    "dmg": {
+      "title": "NetConfig"
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "Network",
+      "synopsis": "Network devices, sessions and configs"
+    },
+    "npmRebuild": false
+  }
+}

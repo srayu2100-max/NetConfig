@@ -1,0 +1,214 @@
+// Wi-Fi and LAN test (owner, 6 Dec 2026, with screenshots of a phone speed-test app: "Can we have this test on WIFI testing",
+// then chose "Yes, add a Speed test tool"). Three tests, as in those screenshots, run from this computer or phone over
+// its Wi-Fi:
+// - Speed: download, upload, latency and jitter, with a gauge.
+// - Websites: how long each site takes to answer.
+// - Video: whether the connection can play a 720p, 1080p and 4K video: time to start, time spent buffering, data used.
+// Each result is kept with the place (room, floor) and the Wi-Fi name, so a hotel's Wi-Fi can be checked room by room.
+//
+// Where the data comes from: with no test server set, the test downloads this app's own page again (no server needed,
+// nothing to pay); upload needs a server that accepts data, so it says so. With your own test server (Settings › Test
+// server: the small Cloudflare Worker in server/speedtest-worker.js, free on your own Cloudflare account) download,
+// upload and latency all use it.
+import { useRef, useState } from "react";
+import { Gauge, Globe, Film, Play, Square, Trash2, Wifi, Cable, FileText } from "lucide-react";
+import { saveDocAsk } from "../pdf/store";
+import { makeReport } from "./wifiReport";
+import { S } from "../lib/live";
+import { useCol, newId, put, del, me } from "../suite/data";
+
+export const WIFITESTS = "netconfig/d/wifitests";
+const P = { bg: "#1e1e1e", panel: "#252526", line: "#334155" };
+const btn = "nc2-btn inline-flex items-center gap-1.5 h-8 px-3 rounded text-xs font-medium";
+const SITES = ["https://www.google.com/", "https://www.facebook.com/", "https://www.amazon.com/", "https://www.chatgpt.com/", "https://www.wikipedia.org/"];
+// Bitrates a streaming service asks for (Mbit/s): 720p, 1080p, 4K.
+export const VIDEO = [["720p", 5], ["1080p", 8], ["2160p", 25]] as const;
+const CLIP = 10, START = 2;   // a 10-second clip; playing starts once 2 seconds are loaded
+const now = () => performance.now();
+const mbps = (bytes, ms) => ms > 0 ? (bytes * 8) / (ms * 1000) : 0;
+const f1 = (n) => n == null || isNaN(n) ? "-" : n >= 100 ? Math.round(n).toString() : n.toFixed(1);
+const fmtB = (n) => n == null ? "-" : n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.round(n / 1024)} KB`;
+// Performance rate of a website (owner's screenshot: 0.63 s 93.7%, 0.93 s 90.7%, 2.09 s 79.1%, 2.64 s 73.6%):
+// 100% less 10 points for each second it takes to answer.
+export const pr = (ms) => ms == null ? null : Math.max(0, Math.round((100 - ms / 100) * 100) / 100);
+const fmtS = (ms) => ms == null ? "-" : ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`;
+
+// ---------- the test servers (owner: "WiFi test can choose server") ----------
+// "This app" needs no server. Cloudflare's public speed test answers the same paths as server/speedtest-worker.js
+// (/__down and /__up) and is free. Your own servers are added in the list and kept with NetConfig's settings.
+export const BUILTIN = [{ name: "This app (no server, no upload)", url: "" }, { name: "Cloudflare speed test (public, free)", url: "https://speed.cloudflare.com" }];
+export const serversOf = (cfg) => [...BUILTIN, ...((cfg && cfg.speedServers) || [])];
+// Automatic: the server that answers fastest, of those that answer (3 tries each).
+export async function pickServer(list) { let best = null;
+  for (const sv of list) { try { const r = await latency(source(sv.url), 3); if (!best || r.ping < best.ping) best = { ...sv, ping: r.ping }; } catch (e) {} }
+  return best; }
+
+// ---------- where the test data comes from ----------
+export function source(server: string) {
+  const s = String(server || "").trim().replace(/\/+$/, "");
+  const self = () => { try { return location.href.split("#")[0]; } catch (e) { return ""; } };
+  const bust = (u) => `${u}${u.includes("?") ? "&" : "?"}t=${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
+  return {
+    server: s,
+    down: () => s ? bust(`${s}/__down?bytes=25000000`) : bust(self()),
+    ping: () => s ? bust(`${s}/__down?bytes=0`) : bust(self()),
+    pingMethod: s ? "GET" : "HEAD",
+    up: s ? `${s}/__up` : null,
+  };
+}
+
+// Reads from the source again and again for `ms`, `streams` at a time; onBytes(total, elapsed) as data comes in.
+async function pull(src, ms, streams, onBytes, stop) {
+  const t0 = now(); let total = 0, err = null;
+  const one = async () => { while (now() - t0 < ms && !stop.current) {
+    try { const r = await fetch(src.down(), { cache: "no-store" }); if (!r.ok || !r.body) throw new Error(`The test server answered ${r.status}.`); const rd = r.body.getReader();
+      for (;;) { const { value, done } = await rd.read(); if (done) break; total += value.length; onBytes(total, now() - t0); if (now() - t0 >= ms || stop.current) { try { await rd.cancel(); } catch (e) {} break; } } }
+    catch (e) { err = e; break; } } };
+  await Promise.all(Array.from({ length: streams }, one));
+  if (!total && err) throw err; return { bytes: total, ms: now() - t0 };
+}
+
+async function latency(src, n = 10) {
+  const xs = [];
+  for (let i = 0; i < n; i++) { const t = now(); try { const r = await fetch(src.ping(), { method: src.pingMethod, cache: "no-store" }); await r.arrayBuffer().catch(() => {}); xs.push(now() - t); } catch (e) { if (!xs.length && i > 2) throw e; } }
+  if (!xs.length) throw new Error("No answer from the test server.");
+  const ping = Math.min(...xs), jitter = xs.length > 1 ? xs.slice(1).reduce((a, x, i) => a + Math.abs(x - xs[i]), 0) / (xs.length - 1) : 0;
+  return { ping, jitter };
+}
+
+async function upload(src, ms, onBytes, stop) {
+  const chunk = new Uint8Array(1 << 20); for (let i = 0; i < chunk.length; i += 65536) crypto.getRandomValues(chunk.subarray(i, i + 65536));
+  const body = new Blob([chunk, chunk]); const t0 = now(); let total = 0;
+  const one = async () => { while (now() - t0 < ms && !stop.current) { const r = await fetch(src.up, { method: "POST", body, cache: "no-store" }); if (!r.ok) throw new Error(`The test server answered ${r.status}.`); total += body.size; onBytes(total, now() - t0); } };
+  await Promise.all([one(), one()]); return { bytes: total, ms: now() - t0 };
+}
+
+// ---------- the video test: plays a clip at the given bitrate from what arrives, and counts the waiting ----------
+// samples: [elapsed ms, total bytes] as the download went. Returns time to start, buffering after the start, and a
+// rate: the clip's length over the time it took to watch it.
+export function playback(samples: [number, number][], rateMbps: number, clip = CLIP, start = START) {
+  const need = (sec) => (rateMbps * 1e6 / 8) * sec, at = (bytes) => { const s = samples.find(([, b]) => b >= bytes); return s ? s[0] : null; };
+  const first = at(need(start)); if (first == null) return { initial: null, buffering: null, rate: 0 };
+  let t = first, played = 0, stall = 0, step = 50;
+  while (played < clip) { const have = (() => { let b = 0; for (const [ms, x] of samples) { if (ms <= t) b = x; else break; } return b; })();
+    const bufferedSec = have / need(1);
+    if (bufferedSec > played + 0.05 || bufferedSec >= clip) played = Math.min(clip, played + step / 1000); else { stall += step; if (t > samples[samples.length - 1][0] + 1) { stall += 1e9; break; } }
+    t += step; }
+  return stall >= 1e9 ? { initial: first, buffering: null, rate: 0 } : { initial: first, buffering: stall, rate: Math.round((clip * 1000) / (clip * 1000 + first + stall) * 10000) / 100 };
+}
+
+async function video(src, rateMbps, stop) {
+  const bytes = (rateMbps * 1e6 / 8) * CLIP, samples: [number, number][] = [], t0 = now(); let total = 0;
+  while (total < bytes && now() - t0 < 30000 && !stop.current) {
+    const r = await fetch(src.down(), { cache: "no-store" }); if (!r.ok || !r.body) throw new Error(`The test server answered ${r.status}.`); const rd = r.body.getReader();
+    for (;;) { const { value, done } = await rd.read(); if (done) break; total += value.length; samples.push([now() - t0, total]); if (total >= bytes) { try { await rd.cancel(); } catch (e) {} break; } } }
+  return { ...playback(samples, rateMbps), data: total };
+}
+
+// ---------- the gauge ----------
+function Dial({ value, label, busy }) {
+  // 0 to 1000 Mbit/s on a log scale, as speed-test gauges do (a few Mbit/s still moves the needle).
+  const pct = Math.max(0, Math.min(1, Math.log10(1 + (value || 0)) / 3)), a0 = -225, a1 = 45, ang = a0 + (a1 - a0) * pct, r = 80, cx = 100, cy = 100;
+  const pt = (deg, rr) => [cx + rr * Math.cos(deg * Math.PI / 180), cy + rr * Math.sin(deg * Math.PI / 180)];
+  const arc = (from, to) => { const [x0, y0] = pt(from, r), [x1, y1] = pt(to, r); return `M${x0} ${y0} A${r} ${r} 0 ${to - from > 180 ? 1 : 0} 1 ${x1} ${y1}`; };
+  return <svg viewBox="0 0 200 170" className="w-64 h-56" role="img" aria-label={`${label}: ${f1(value)} megabits per second`}>
+    <path d={arc(a0, a1)} stroke="#334155" strokeWidth="14" fill="none" strokeLinecap="round" />
+    {pct > 0 && <path d={arc(a0, ang)} stroke="#22C55E" strokeWidth="14" fill="none" strokeLinecap="round" />}
+    {[[0, "0"], [1, "10"], [2, "100"], [3, "1G"]].map(([k, t]: any) => { const [x, y] = pt(a0 + (a1 - a0) * (k / 3), 104); return <text key={t} x={x} y={y} fill="#94A3B8" fontSize="10" textAnchor="middle">{t}</text>; })}
+    <text x="100" y="98" fill="#fff" fontSize="30" fontWeight="700" textAnchor="middle" data-dial>{busy && value == null ? "…" : f1(value)}</text>
+    <text x="100" y="116" fill="#94A3B8" fontSize="11" textAnchor="middle">Mbit/s · {label}</text></svg>;
+}
+
+export function WifiTest({ cfg, saveCfg, setNote }) {
+  const rows = (useCol(WIFITESTS) || []).slice().sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  const [tab, setTab] = useState("speed"), [busy, setBusy] = useState(""), [live, setLive] = useState({ v: null, label: "Download" });
+  const [kind, setKind] = useState("wifi"), [res, setRes] = useState<any>({}), [place, setPlace] = useState(""), [net, setNet] = useState(""), [sites, setSites] = useState(SITES.join("\n")), stop = useRef(false);
+  const servers = serversOf(cfg), choice = cfg.speedChoice ?? "auto", [auto, setAuto] = useState(null), [addSv, setAddSv] = useState(null);
+  const chosen = choice === "auto" ? auto : servers.find(x => x.url === choice) || BUILTIN[0], src = source(chosen ? chosen.url : "");
+  const conn = (() => { try { const c = (navigator as any).connection; return c ? [c.type, c.effectiveType && `${c.effectiveType.toUpperCase()}`].filter(Boolean).join(" · ") : ""; } catch (e) { return ""; } })();
+  const runSpeed = async (r) => {
+    setBusy("Latency"); setLive({ v: null, label: "Latency" }); try { Object.assign(r, await latency(src)); } catch (e) { r.err = (e && e.message) || "No answer."; return r; } setRes({ ...r });
+    setBusy("Download"); setLive({ v: null, label: "Download" });
+    const d = await pull(src, 8000, 3, (b, ms) => ms > 300 && setLive({ v: mbps(b, ms), label: "Download" }), stop); r.down = mbps(d.bytes, d.ms); r.downData = d.bytes; setRes({ ...r });
+    if (src.up) { setBusy("Upload"); setLive({ v: null, label: "Upload" }); try { const u = await upload(src, 8000, (b, ms) => ms > 300 && setLive({ v: mbps(b, ms), label: "Upload" }), stop); r.up = mbps(u.bytes, u.ms); } catch (e) { r.upErr = (e && e.message) || "Upload failed."; } }
+    else r.upErr = "Upload needs your own test server (Settings › Test server).";
+    setRes({ ...r }); return r; };
+  const runSites = async (r) => { setBusy("Websites"); r.web = [];
+    for (const u of sites.split(/\s+/).filter(x => /^https?:\/\//.test(x)).slice(0, 10)) { if (stop.current) break; const t = now();
+      try { await fetch(u, { mode: "no-cors", cache: "no-store" }); r.web.push({ url: u, ms: now() - t }); } catch (e) { r.web.push({ url: u, ms: null, why: now() - t < 50 ? "blocked by this page" : "no answer" }); }
+      setRes({ ...r }); } return r; };
+  const runVideo = async (r) => { r.video = {};
+    for (const [k, rate] of VIDEO) { if (stop.current) break; setBusy(`Video ${k}`); try { r.video[k] = await video(src, rate, stop); } catch (e) { r.video[k] = { err: (e && e.message) || "failed" }; } setRes({ ...r }); } return r; };
+  const go = async (which) => { if (busy) return; stop.current = false; let r: any = { ...(which === "all" ? {} : res) };
+    try { if (choice === "auto" && !auto && which !== "web") { setBusy("Choosing a server"); const b = await pickServer(servers); if (!b) throw new Error("No test server answered."); setAuto(b); Object.assign(src, source(b.url)); r.server = b.name; }
+      else r.server = chosen ? chosen.name : BUILTIN[0].name; if (which === "all" || which === "speed") r = await runSpeed(r); if ((which === "all" || which === "web") && !stop.current) r = await runSites(r); if ((which === "all" || which === "video") && !stop.current) r = await runVideo(r); }
+    catch (e) { r.err = (e && e.message) || "The test stopped."; }
+    setRes({ ...r }); setBusy(""); setLive({ v: r.down ?? null, label: "Download" }); };
+  const save = async () => { if (!res.down && !res.web && !res.video) return setNote("Run a test first.");
+    await put(WIFITESTS, newId(), { hotel: S.adminScope ?? 0, kind, place: place.trim(), network: net.trim(), at: new Date().toISOString(), by: me(), server: res.server || (chosen ? chosen.name : "This app"), conn,
+      down: res.down ?? null, up: res.up ?? null, ping: res.ping ?? null, jitter: res.jitter ?? null, web: res.web || null, video: res.video || null }, `NetConfig ${kind === "lan" ? "LAN" : "Wi-Fi"} test ${place || ""}`.trim()); setNote("The result is saved in the history below."); };
+  // The reports (wifiReport.ts): the summary, or a page for each place (or only the chosen one), saved in My Documents.
+  const places: string[] = [...new Set<string>(rows.map(r => String((r.place || "Not named")).trim() || "Not named"))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  const [rp, setRp] = useState("summary");
+  const report = async () => { if (!rows.length) return setNote("Save at least one result first.");
+    const mode = rp === "summary" ? "summary" : "places", only = rp.startsWith("p:") ? rp.slice(2) : "";
+    const name = `${mode === "summary" ? "Wi-Fi and LAN summary report" : only ? `Wi-Fi and LAN report ${only}` : "Wi-Fi and LAN report by place"} ${new Date().toISOString().slice(0, 10)}.pdf`.replace(/[\\/:*?"<>|]/g, "_");
+    try { const blob = makeReport(rows, { mode, only, hotel: (S.HOTELS || [])[S.adminScope ?? 0] || "", by: me() });
+      const r = await saveDocAsk(new File([blob], name, { type: "application/pdf" }), { tool: "NetConfig" }); setNote(r ? `${r.name} is saved.` : `${name} wasn't saved.`); }
+    catch (e) { setNote((e && e.message) || "The report couldn't be made."); } };
+  const Tab = ({ k, I, l }) => <button type="button" data-wt={k} onClick={() => setTab(k)} className="flex items-center gap-1.5 px-3 py-1.5 rounded-t text-xs" style={tab === k ? { background: P.panel, border: `1px solid ${P.line}`, borderBottom: "none", color: "#4ADE80", fontWeight: 600 } : { color: "#94A3B8" }}><I className="w-3.5 h-3.5" />{l}</button>;
+  const cell = "px-2 py-1.5";
+  return <div className="p-4 space-y-4 text-xs text-slate-200" id="ncfWifi">
+    <div className="flex flex-wrap items-end gap-3">
+      <div className="space-y-1" role="radiogroup" aria-label="Connection"><span className="block text-slate-400">Connection</span><div className="flex">
+        {[["wifi", "Wi-Fi", Wifi], ["lan", "LAN cable", Cable]].map(([k, l, I]: any, i) => <button key={k} type="button" role="radio" aria-checked={kind === k} data-kind={k} onClick={() => setKind(k)} className={`h-8 px-3 inline-flex items-center gap-1.5 border border-slate-600 ${i ? "rounded-r" : "rounded-l"} ${kind === k ? "bg-emerald-700 text-white" : "text-slate-300"}`}><I className="w-3.5 h-3.5" />{l}</button>)}</div></div>
+      <label className="space-y-1"><span className="block text-slate-400">Place (room, floor, area)</span><input aria-label="Place" className="nc2-in h-8 rounded px-2.5 w-48" value={place} onChange={(e) => setPlace(e.target.value)} placeholder="Room 305" /></label>
+      <label className="space-y-1"><span className="block text-slate-400">{kind === "lan" ? "Switch and port" : "Wi-Fi name"}</span><input aria-label="Network name" className="nc2-in h-8 rounded px-2.5 w-48" value={net} onChange={(e) => setNet(e.target.value)} placeholder={kind === "lan" ? "SW-FL3-1 Gi1/0/12" : "Hotel-Guest"} /></label>
+      <label className="space-y-1"><span className="block text-slate-400">Test server</span><select aria-label="Test server" id="ncfWifiServer" className="nc2-in h-8 rounded px-2 w-72" value={choice} disabled={!!busy}
+        onChange={(e) => { if (e.target.value === "+") { setAddSv({ name: "", url: "" }); return; } setAuto(null); saveCfg({ ...cfg, speedChoice: e.target.value }); }}>
+        <option value="auto">Automatic: the fastest that answers{auto ? ` (${auto.name})` : ""}</option>{servers.map(x => <option key={x.url || "self"} value={x.url}>{x.name}</option>)}<option value="+">Add a server…</option></select></label>
+      <span className="flex gap-2 ml-auto">{!busy ? <button type="button" id="ncfWifiAll" onClick={() => go("all")} className="h-8 px-4 rounded text-white font-semibold bg-emerald-600 hover:bg-emerald-500 inline-flex items-center gap-1.5"><Play className="w-3.5 h-3.5" />Test everything</button>
+        : <button type="button" id="ncfWifiStop" onClick={() => { stop.current = true; }} className="h-8 px-4 rounded text-white font-semibold bg-red-600 hover:bg-red-500 inline-flex items-center gap-1.5"><Square className="w-3.5 h-3.5" />Stop ({busy})</button>}
+        <button type="button" id="ncfWifiSave" className={btn} disabled={!!busy} onClick={save}>Save result</button></span></div>
+    {addSv && <div className="flex flex-wrap items-end gap-2 rounded p-3 border border-slate-700" style={{ background: P.bg }} id="ncfWifiAdd">
+      <label className="space-y-1"><span className="block text-slate-400">Name</span><input aria-label="Server name" className="nc2-in h-8 rounded px-2.5 w-48" value={addSv.name} onChange={(e) => setAddSv({ ...addSv, name: e.target.value })} placeholder="Our Cloudflare" /></label>
+      <label className="space-y-1"><span className="block text-slate-400">Address</span><input aria-label="Server address" className="nc2-in h-8 rounded px-2.5 w-80 mono" value={addSv.url} onChange={(e) => setAddSv({ ...addSv, url: e.target.value })} placeholder="https://speed.your-account.workers.dev" /></label>
+      <button type="button" id="ncfWifiAddSave" className={`${btn} nc2-pri`} disabled={!/^https:\/\/[^\s/]+/.test(addSv.url.trim())} onClick={() => { const url = addSv.url.trim().replace(/\/+$/, ""), sv = { name: addSv.name.trim() || url.replace(/^https:\/\//, ""), url };
+        saveCfg({ ...cfg, speedServers: [...(cfg.speedServers || []).filter(x => x.url !== url), sv], speedChoice: url }); setAddSv(null); setAuto(null); }}>Add</button>
+      <button type="button" className={btn} onClick={() => setAddSv(null)}>Cancel</button>
+      {(cfg.speedServers || []).length > 0 && <span className="w-full text-slate-500">Yours: {(cfg.speedServers || []).map(x => <button key={x.url} type="button" className="ml-2 text-slate-300 hover:text-red-400" title="Remove" onClick={() => saveCfg({ ...cfg, speedServers: cfg.speedServers.filter(y => y.url !== x.url), speedChoice: cfg.speedChoice === x.url ? "auto" : cfg.speedChoice })}>{x.name} ×</button>)}</span>}
+      <span className="w-full text-slate-500">Any server that answers /__down and /__up works: server/speedtest-worker.js deploys free on your own Cloudflare.</span></div>}
+    <p className="text-slate-500">{choice === "auto" && !auto ? "Automatic tries every server in the list and uses the one that answers fastest." : src.server ? `Uses ${chosen ? chosen.name : src.server}.` : "Uses this app's own address, so no server is needed; upload needs a test server from the list."} Run it on the phone or laptop connected to the Wi-Fi, or the laptop plugged into the LAN port, that you want to check.{conn ? ` This device reports: ${conn}.` : ""}</p>
+    <div className="flex gap-1" style={{ borderBottom: `1px solid ${P.line}` }}><Tab k="speed" I={Gauge} l="Speed" /><Tab k="web" I={Globe} l="Websites" /><Tab k="video" I={Film} l="Video" /></div>
+    {res.err && <p role="alert" className="text-red-400 font-semibold">{res.err}</p>}
+    {tab === "speed" && <div className="flex flex-wrap items-center gap-6">
+      <Dial value={busy === "Download" || busy === "Upload" ? live.v : res.down ?? null} label={busy === "Upload" ? "Upload" : "Download"} busy={!!busy} />
+      <div className="grid grid-cols-2 gap-3 min-w-[280px]" id="ncfWifiSpeed">
+        {[["Download", res.down != null ? `${f1(res.down)} Mbit/s` : "-"], ["Upload", res.up != null ? `${f1(res.up)} Mbit/s` : res.upErr ? "not tested" : "-"], ["Latency", res.ping != null ? `${f1(res.ping)} ms` : "-"], ["Jitter", res.jitter != null ? `${f1(res.jitter)} ms` : "-"]].map(([k, v]) =>
+          <div key={k} className="rounded p-3 border border-slate-700" style={{ background: P.bg }}><div className="text-slate-400">{k}</div><div className="text-lg font-bold text-white" data-wv={k}>{v}</div></div>)}
+        {res.upErr && <p className="col-span-2 text-amber-400">{res.upErr}</p>}
+        <button type="button" data-wrun="speed" disabled={!!busy} onClick={() => go("speed")} className={`${btn} col-span-2 justify-center`}><Play className="w-3.5 h-3.5" />Test speed only</button></div></div>}
+    {tab === "web" && <div className="grid gap-4 md:grid-cols-2">
+      <label className="space-y-1"><span className="block text-slate-400">Websites to load (one per line)</span><textarea aria-label="Websites" rows={6} className="w-full nc2-in rounded px-2.5 py-1.5 mono" value={sites} onChange={(e) => setSites(e.target.value)} /></label>
+      <div className="space-y-2"><table className="w-full" id="ncfWifiWeb"><thead><tr className="text-slate-400"><th className={cell}>Website</th><th className={cell}>Time</th><th className={cell} title="Performance rate: 100% less 10 points for each second">PR</th></tr></thead>
+        <tbody>{(res.web || []).map(w => <tr key={w.url}><td className={`${cell} mono`}>{w.url}</td><td className={`${cell} ${w.ms == null ? "text-amber-400" : w.ms < 1000 ? "text-emerald-400" : w.ms < 3000 ? "text-amber-300" : "text-red-400"}`}>{w.ms == null ? w.why : `${(w.ms / 1000).toFixed(2)} s`}</td><td className={`${cell} font-semibold`} data-pr={w.url}>{w.ms == null ? "-" : `${pr(w.ms).toFixed(2)} %`}</td></tr>)}
+          {!res.web && <tr><td colSpan={3} className={`${cell} text-slate-500`}>Not tested yet.</td></tr>}</tbody></table>
+        <button type="button" data-wrun="web" disabled={!!busy} onClick={() => go("web")} className={btn}><Play className="w-3.5 h-3.5" />Test websites only</button>
+        <p className="text-slate-500">Under 1 s is good, 1 to 3 s is slow, over 3 s is poor. PR (performance rate) starts at 100% and loses 10 points for each second. A browser page may not be allowed to reach every site; the desktop app can.</p></div></div>}
+    {tab === "video" && <div className="space-y-2"><table className="w-full" id="ncfWifiVideo"><thead><tr className="text-slate-400"><th className={cell}>A {CLIP}-second video</th>{VIDEO.map(([k, r]) => <th key={k} className={cell}>{k} <span className="text-slate-500 font-normal">({r} Mbit/s)</span></th>)}</tr></thead>
+      <tbody>{[["Performance rate", (v) => v.err ? v.err : `${v.rate.toFixed(2)} %`], ["Initial loading", (v) => v.initial == null ? "-" : `${(v.initial / 1000).toFixed(2)} s`], ["Buffering total time", (v) => v.buffering == null ? "didn't finish" : v.buffering ? `${(v.buffering / 1000).toFixed(2)} s` : "-"], ["Data used", (v) => v.data == null ? "-" : `${(v.data / 1048576).toFixed(2)} MB`]].map(([l, fn]: any) =>
+        <tr key={l}><td className={`${cell} text-slate-400`}>{l}</td>{VIDEO.map(([k]) => { const v = res.video && res.video[k]; return <td key={k} className={`${cell} ${l === "Performance rate" && v && !v.err ? v.rate >= 90 ? "text-emerald-400" : v.rate >= 60 ? "text-amber-300" : "text-red-400" : ""}`} data-vv={`${k}-${l}`}>{v ? fn(v) : "-"}</td>; })}</tr>)}</tbody></table>
+      <button type="button" data-wrun="video" disabled={!!busy} onClick={() => go("video")} className={btn}><Play className="w-3.5 h-3.5" />Test video only</button>
+      <p className="text-slate-500">The video is not played: the test downloads what each quality needs and works out when it could start and how long it would stop to load. Performance rate: the clip's length over the time it took to watch, waiting included; 90% and above plays smoothly. Buffering "-" means it never stopped.</p></div>}
+    <div className="space-y-2 pt-2" style={{ borderTop: `1px solid ${P.line}` }}>
+      <div className="flex items-center justify-between"><b className="text-slate-100">History</b><span className="flex flex-wrap gap-2"><select aria-label="Report" id="ncfWifiRp" className="nc2-in h-8 rounded px-2" value={rp} onChange={(e) => setRp(e.target.value)}>
+          <option value="summary">Summary report</option><option value="places">Report for each room and place</option>{places.map(x => <option key={x} value={`p:${x}`}>Report for {x} only</option>)}</select>
+        <button type="button" id="ncfWifiReport" className={`${btn} nc2-pri`} onClick={report} disabled={!rows.length}><FileText className="w-3.5 h-3.5" />Export report (PDF)</button></span></div>
+      <div className="overflow-x-auto"><table className="w-full" id="ncfWifiHistory"><thead><tr className="text-slate-400">{["When", "Type", "Place", "Network", "Down", "Up", "Latency", "720p", "1080p", "4K", ""].map(h => <th key={h} className={cell}>{h}</th>)}</tr></thead>
+        <tbody>{!rows.length && <tr><td colSpan={11} className={`${cell} text-slate-500`}>No saved results yet. Run a test in each room, then Save result.</td></tr>}
+          {rows.map(r => <tr key={r.id}><td className={cell}>{new Date(r.at).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" })}</td><td className={cell}>{(r.kind || "wifi") === "lan" ? "LAN" : "Wi-Fi"}</td><td className={cell}>{r.place || "-"}</td><td className={cell}>{r.network || "-"}</td>
+            <td className={cell}>{f1(r.down)}</td><td className={cell}>{f1(r.up)}</td><td className={cell}>{r.ping != null ? `${f1(r.ping)} ms` : "-"}</td>
+            {VIDEO.map(([k]) => <td key={k} className={cell}>{r.video && r.video[k] && r.video[k].rate != null ? `${r.video[k].rate}%` : "-"}</td>)}
+            <td className={cell}><button type="button" aria-label="Delete this result" onClick={() => del(WIFITESTS, r.id, "NetConfig Wi-Fi test")} className="text-slate-500 hover:text-red-400"><Trash2 className="w-3.5 h-3.5" /></button></td></tr>)}</tbody></table></div></div>
+  </div>;
+}

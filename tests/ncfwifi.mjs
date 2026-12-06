@@ -1,0 +1,139 @@
+// NetConfig › WiFi analyzer (owner, 6 Dec 2026: NetSpot's features in our own tool, "I choose all"): Networks (a pasted
+// netsh scan in a browser, the desktop app's own scan), the floor heatmap from a walk survey, and the iperf3 speed test.
+import { chromium } from "playwright"; import { APP } from "./_serve.mjs"; import fs from "fs"; import path from "path"; import { SEED } from "./seed.mjs";
+const DIR = import.meta.dirname, ROOT = path.resolve(DIR, "..");
+const errors = [], ok = (m) => console.log("  ✓ " + m), bad = (m) => { errors.push(m); console.log("  ✗ " + m); };
+const b = await chromium.launch({ executablePath: process.env.CHROME || undefined });
+const NETSH = `
+Interface name : Wi-Fi
+There are 4 networks currently visible.
+
+SSID 1 : Talio-Guest
+    Network type            : Infrastructure
+    Authentication          : WPA2-Personal
+    Encryption              : CCMP
+    BSSID 1                 : a4:6c:2a:10:01:a2
+         Signal             : 98%
+         Radio type         : 802.11ax
+         Band               : 5 GHz
+         Channel            : 36
+    BSSID 2                 : a4:6c:2a:10:01:a0
+         Signal             : 86%
+         Radio type         : 802.11ax
+         Band               : 2.4 GHz
+         Channel            : 6
+
+SSID 2 : CafeNet-2G
+    Network type            : Infrastructure
+    Authentication          : WPA2-Personal
+    Encryption              : CCMP
+    BSSID 1                 : 30:b5:c2:aa:10:20
+         Signal             : 58%
+         Radio type         : 802.11n
+         Channel            : 3
+
+SSID 3 : Lobby-Free
+    Network type            : Infrastructure
+    Authentication          : Open
+    Encryption              : None
+    BSSID 1                 : f0:9f:c2:33:44:55
+         Signal             : 52%
+         Radio type         : 802.11n
+         Band               : 2.4 GHz
+         Channel            : 6
+`;
+const weaker = NETSH.replace("98%", "40%").replace("86%", "30%");
+const IPERF_TXT = `Connecting to host 10.99.0.5, port 5201
+[  5] local 10.10.0.40 port 51234 connected to 10.99.0.5 port 5201
+[ ID] Interval           Transfer     Bitrate         Retr
+[  5]   0.00-5.00   sec  56.2 MBytes  94.3 Mbits/sec    0             sender
+[  5]   0.00-5.00   sec  56.0 MBytes  93.9 Mbits/sec                  receiver
+
+iperf Done.`;
+const SVG = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="800" height="500"><rect width="800" height="500" fill="#fff"/><rect x="20" y="20" width="760" height="460" fill="none" stroke="#333" stroke-width="4"/></svg>`);
+const oui = fs.readFileSync(path.join(ROOT, "public/netconfig/oui.json"));
+const open = async (desk) => {
+  const p = await (await b.newContext({ permissions: ["clipboard-read", "clipboard-write"], viewport: { width: 1600, height: 1000 } })).newPage();
+  await p.route(/cdnjs|jsdelivr|fonts\.(googleapis|gstatic)/, r => r.abort());
+  await p.route(/netconfig\/oui\.json$/, r => r.fulfill({ status: 200, contentType: "application/json", body: oui }));
+  await p.addInitScript(`window.__SEED=${JSON.stringify(SEED)};window.__EDIT=true;window.__UID="uid-admin";` + (desk ? `window.netconfigDesktop={net:{interfaces:async()=>[],wifi:{
+      scan:async()=>{window.__scans=(window.__scans||0)+1;return{ok:true,os:"windows",text:${JSON.stringify(NETSH)},connected:"Talio-Guest"};},
+      speed:async(o)=>{window.__speed=o;return{ok:true,down:JSON.stringify({end:{sum_received:{bits_per_second:412e6},sum_sent:{bits_per_second:415e6}}}),up:JSON.stringify({end:{sum_received:{bits_per_second:288e6},sum_sent:{bits_per_second:290e6,retransmits:3}}}),pings:[3,4,3,5]};},
+      pickIperf:async()=>({ok:true,path:"C:/iperf3/iperf3.exe"})}}};` : "") + fs.readFileSync(`${DIR}/mock.js`, "utf8"));
+  p.on("pageerror", e => bad("pageerror: " + e.message));
+  await p.goto(APP); await p.waitForTimeout(2500);
+  
+  await p.click('#netConfig [data-rib="tools"]'); await p.waitForTimeout(300); await p.click('#ncfToolbox [data-tool="wifian"]'); await p.waitForTimeout(600);
+  return p;
+};
+
+console.log("Browser: pasted scans");
+{ const p = await open(false), W = (ms = 300) => p.waitForTimeout(ms);
+  if (await p.locator("#ncfWifiAn").isVisible() && /Browser: paste a scan/.test(await p.locator("#ncfWifiMode").innerText()) && await p.locator("#ncfWifiBox").isVisible()) ok("Tools › WiFi analyzer opens in a tab; in a browser it asks for a pasted scan"); else bad("wifi tab");
+  // A copy button says it copied (test pass, 5 Dec 2026: the command buttons copied without a word).
+  await p.click('#ncfWifiBox button:has-text("Windows")'); await W(200);
+  if (/Copied: netsh wlan show networks mode=bssid/.test(await p.locator("#ncfNote").innerText().catch(() => ""))) ok("the Windows button copies the scan command and says so"); else bad("copy note");
+  await p.fill("#ncfWifiBoxText", NETSH); await p.click("#ncfWifiBoxRead"); await W(1500);
+  const rows = await p.locator("#ncfWifiTable tbody tr").evaluateAll(es => es.map(e => e.innerText.replace(/\s+/g, " ").trim()));
+  if (rows.length === 4 && /^Talio-Guest a4:6c:2a:10:01:a2 .*5 GHz 36 -51 dBm WPA2-Personal \/ CCMP$/.test(rows[0])) ok("4 access points from netsh, strongest first; 98% is shown as −51 dBm"); else bad("rows " + JSON.stringify(rows));
+  if (rows.some(r => /^CafeNet-2G .*2\.4 GHz 3 -71 dBm/.test(r))) ok("a network with no Band line gets it from its channel (3 → 2.4 GHz)"); else bad("band");
+  if (rows.some(r => /^Lobby-Free .* Open$/.test(r))) ok("an open network says Open"); else bad("open");
+  if (/4 access points · 3 networks/.test(await p.locator("#ncfWifiSum").innerText())) ok("summary: 4 access points · 3 networks"); else bad("sum " + await p.locator("#ncfWifiSum").innerText());
+  const fix = await p.locator("#ncfWifiFix").innerText();
+  if (/Channel 3 overlaps channels 1 and 6\. Move CafeNet-2G to 1, 6 or 11\./.test(fix) && /Lobby-Free is open, with no password\./.test(fix)) ok("What to fix: channel 3 overlaps 1 and 6; Lobby-Free has no password"); else bad("fix " + fix);
+  if ((await p.locator('[data-chart="2.4 GHz"] [data-ch="6"]').getAttribute("data-n")) === "2" && (await p.locator('[data-chart="2.4 GHz"] [data-ch="3"]').getAttribute("data-n")) === "1") ok("2.4 GHz chart: two access points on channel 6, one on 3"); else bad("chart");
+  await p.click('[data-band="5 GHz"]'); await W(200); if ((await p.locator("#ncfWifiTable tbody tr").count()) === 1) ok("the 5 GHz filter leaves one"); else bad("filter"); await p.click('[data-band="All"]');
+  await p.click("#ncfWifiCsv"); await W(400); if ((await p.evaluate(() => window.__saves || [])).some(n => /^WiFi scan .*\.csv$/.test(n))) ok("Save as CSV"); else bad("csv");
+
+  console.log("\nFloor heatmap");
+  await p.click('[data-wview="survey"]'); await W(300);
+  await p.setInputFiles("#ncfSurveyImg", { name: "floor3.svg", mimeType: "image/svg+xml", buffer: SVG }); await W(800);
+  if (await p.locator("#ncfSurveyMap").isVisible()) ok("a floor plan image loads"); else bad("no map");
+  // scale: two points 400 px apart are 20 m
+  await p.click("#ncfSurveyScale"); const box = await p.locator("#ncfSurveyMap").boundingBox(), at = (x, y) => p.mouse.click(box.x + box.width * x / 800, box.y + box.height * y / 500);
+  await at(100, 250); await at(500, 250); await p.fill("#ncfSurveyMetres", "20"); await p.click("#ncfSurveyScaleOk"); await W(300);
+  if (/Scale set: 20 m is 400 pixels/.test(await p.locator("#ncfNote").innerText())) ok("scale: two points and a distance (20 m = 400 px)"); else bad("scale " + await p.locator("#ncfNote").innerText().catch(() => ""));
+  for (const [x, y, t, l] of [[150, 120, NETSH, "Lobby"], [650, 380, weaker, "Room 305"], [400, 250, NETSH, ""]]) {
+    if (l) await p.fill("#ncfSurveyLabel", l); await at(x, y); await W(300);
+    if (!(await p.locator("#ncfSurveyPending").count())) { bad("no paste box for the point"); break; }
+    await p.fill("#ncfSurveyBoxText", t); await p.click("#ncfSurveyBoxRead"); await W(400); }
+  const list = await p.locator("#ncfSurveyList [data-point]").evaluateAll(es => es.map(e => e.innerText.replace(/\s+/g, " ").trim()));
+  if (list.length === 3 && /^1 Lobby -51 dBm$/.test(list[0]) && /^2 Room 305 -71 dBm$/.test(list[1]) && /^3 Point 3 -51 dBm$/.test(list[2])) ok("3 readings: named Lobby, Room 305 (its strongest network, −71 dBm), and Point 3 when no name was typed"); else bad("list " + JSON.stringify(list));
+  if ((await p.locator("#ncfSurveyMap [data-dot]").count()) === 3) ok("each reading is a numbered dot on the plan"); else bad("dots");
+  // the canvas is the plan at 1 cell per 5 px: (150,120) is the strong Lobby reading, (650,380) the weaker Room 305
+  const heat = () => p.evaluate(() => { const c = document.querySelector("#ncfSurveyMap canvas"), g = c.getContext("2d"), px = (x, y) => [...g.getImageData(Math.floor(x / 5), Math.floor(y / 5), 1, 1).data], d = g.getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) n++; return { n, all: d.length / 4, lobby: px(150, 120), room: px(650, 380), corner: px(795, 5) }; });
+  const h1 = await heat(); if (h1.lobby[1] > h1.lobby[0] && h1.room[0] > h1.room[1] && h1.lobby[3] && !h1.corner[3]) ok(`the heatmap is green at the strong reading, orange at the weaker one, and blank beyond 15 m (${h1.n} of ${h1.all} cells coloured)`); else bad("heat " + JSON.stringify(h1));
+  await p.selectOption("#ncfSurveySsid", "CafeNet-2G"); await p.click('[data-metric="count"]'); await W(300);
+  if (/0 access points/.test(await p.locator("#ncfSurveyLegendL").innerText())) ok("the map can show one network, and other measures (access points heard)"); else bad("metric");
+  await p.click('[data-metric="signal"]'); await p.selectOption("#ncfSurveySsid", "");
+  await p.click("#ncfSurveyUndo"); await W(200); if ((await p.locator("#ncfSurveyList [data-point]").count()) === 2) ok("Undo last point"); else bad("undo");
+  await p.click("#ncfSurveyCsv"); await p.click("#ncfSurveySave"); await p.click("#ncfSurveyPdf"); await W(2500);
+  const saves = await p.evaluate(() => window.__saves || []);
+  if (saves.some(n => /^Floor survey .*\.csv$/.test(n)) && saves.some(n => /^Floor survey .*\.wifisurvey\.json$/.test(n))) ok("the survey saves as a file to open again, and as CSV"); else bad("saves " + saves);
+  if (saves.some(n => /^Floor survey report .*\.pdf$/.test(n))) ok("Save report (PDF)"); else bad("pdf " + saves + " " + await p.locator("#ncfNote").innerText().catch(() => ""));
+
+  console.log("\nSpeed test, pasted");
+  await p.click('[data-wview="speed"]'); await W(300);
+  await p.fill("#ncfSpeedHost", "10.99.0.5"); await p.fill("#ncfSpeedDown", IPERF_TXT); await p.fill("#ncfSpeedUp", IPERF_TXT.replace(/93\.9 Mbits/, "41.5 Mbits")); await p.click("#ncfSpeedRead"); await W(300);
+  const tiles = await p.locator("#ncfSpeedTiles").innerText();
+  if (/Download\s*94\s*Mbit\/s/i.test(tiles) && /Upload\s*42\s*Mbit\/s/i.test(tiles)) ok("iperf3's text is read: the receiver's 93.9 and 41.5 Mbit/s"); else bad("tiles " + tiles);
+  if ((await p.locator("#ncfSpeedHist tbody tr").count()) === 1) ok("…and kept in the history"); else bad("hist");
+  if (/iperf3 -c 10\.99\.0\.5 -p 5201 -t 5 -R/.test(await p.locator("#ncfSpeedBox").innerText())) ok("the commands to paste from use the server typed (download with -R)"); else bad("cmds");
+  await p.context().close(); }
+
+console.log("\nDesktop app: its own scan and iperf3");
+{ const p = await open(true), W = (ms = 300) => p.waitForTimeout(ms); await W(1200);
+  if (/Desktop app/.test(await p.locator("#ncfWifiMode").innerText()) && (await p.locator("#ncfWifiTable tbody tr").count()) === 4 && await p.evaluate(() => window.__scans) >= 1) ok("in the desktop app the WiFi is scanned straight away, with no paste"); else bad("desk scan");
+  await p.click('[data-wview="speed"]'); await W(200); await p.fill("#ncfSpeedHost", "10.99.0.5"); await p.click("#ncfSpeedRun"); await W(800);
+  const tiles = await p.locator("#ncfSpeedTiles").innerText();
+  if (/Download\s*412/i.test(tiles) && /Upload\s*288/i.test(tiles) && /Ping\s*3\.8\s*ms/i.test(tiles) && /Jitter\s*1\.3\s*ms/i.test(tiles)) ok("Run speed test: 412 down, 288 up (iperf3 -J), ping 3.8 ms and jitter 1.3 ms from 10 pings"); else bad("desk tiles " + tiles);
+  const row = await p.locator("#ncfSpeedHist tbody tr").first().innerText();
+  if (/Talio-Guest\s+a4:6c:2a:10:01:a2\s+-51 dBm/.test(row)) ok("the test names the network and access point this computer is on"); else bad("row " + row);
+  if (JSON.stringify(await p.evaluate(() => window.__speed)) === '{"host":"10.99.0.5","port":5201,"seconds":5}') ok("it asks the app for 10.99.0.5, port 5201, 5 seconds"); else bad("asked " + JSON.stringify(await p.evaluate(() => window.__speed)));
+  await p.click('[data-wview="survey"]'); await p.setInputFiles("#ncfSurveyImg", { name: "floor3.svg", mimeType: "image/svg+xml", buffer: SVG }); await W(600); await p.check("#ncfSurveySpeed");
+  const box = await p.locator("#ncfSurveyMap").boundingBox(); await p.mouse.click(box.x + 200, box.y + 100); await W(1200);
+  const li = await p.locator("#ncfSurveyList [data-point]").first().innerText().catch(() => "");
+  if (/-51 dBm · 412 Mbit\/s/.test(li.replace(/\s+/g, " "))) ok("a click on the plan scans there and runs the speed test, with no paste"); else bad("desk point " + li);
+  await p.context().close(); }
+
+await b.close(); console.log(errors.length ? `\nFAIL ncfwifi (${errors.length})` : "\nPASS ncfwifi"); process.exit(errors.length ? 1 : 0);
