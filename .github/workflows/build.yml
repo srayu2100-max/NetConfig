@@ -160,9 +160,11 @@ jobs:
       - name: Put the installer on the release
         if: env.TAG != ''
         shell: bash
-        run: gh release upload "$TAG" ${{ matrix.files }} --repo "$GITHUB_REPOSITORY" --clobber
+        # FILES holds one pattern per line; left unquoted, the shell splits it and finds the files for each pattern.
+        run: gh release upload "$TAG" $FILES --repo "$GITHUB_REPOSITORY" --clobber
         env:
           GH_TOKEN: ${{ github.token }}
+          FILES: ${{ matrix.files }}
       - uses: actions/upload-artifact@v4
         if: env.TAG == ''
         continue-on-error: true
