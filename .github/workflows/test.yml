@@ -37,6 +37,7 @@ jobs:
       - run: node scripts/test-sftp.cjs
       - run: node scripts/test-audit.cjs
       - run: node scripts/test-xmodem.mjs
+      - run: node scripts/test-vnc.cjs
       # Post-quantum SSH against a real OpenSSH 10 (Alpine) that offers mlkem768x25519-sha256.
       - name: OpenSSH server for the post-quantum check
         run: |

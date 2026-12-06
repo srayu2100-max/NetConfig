@@ -11,6 +11,9 @@ const open = new Map();   // session id -> { onData, onEnd }
 ipcRenderer.on("term:data", (_e, id, data) => { const h = open.get(id); if (h) h.onData(data); });
 ipcRenderer.on("term:prompt", async (_e, id, q) => { const h = open.get(id); let a = null; try { if (h && h.onPrompt) a = await h.onPrompt(q); } catch (e) {} ipcRenderer.invoke("term:answer", id, a); });
 ipcRenderer.on("term:bin", (_e, id, data) => { const h = open.get(id); if (h) h.onData(data); });
+const vncs = new Map();   // VNC id -> { onData, onClose }
+ipcRenderer.on("vnc:data", (_e, id, d) => { const h = vncs.get(id); if (h) h.onData(d); });
+ipcRenderer.on("vnc:close", (_e, id) => { const h = vncs.get(id); if (h) { vncs.delete(id); h.onClose(); } });
 ipcRenderer.on("term:end", (_e, id, info) => { const h = open.get(id); if (!h) return; open.delete(id); h.onEnd({ ...(info || {}), id }); });
 
 // Network tools: a job (ping, trace, port scan, LAN scan) reports lines, ports, hosts and progress, then its end.
@@ -59,6 +62,15 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
   files: {
     // name, bytes (Uint8Array) -> { ok, name, path } or { ok: false } when the person cancelled
     save: (name, bytes) => ipcRenderer.invoke("file:save", name, bytes),
+  },
+  // VNC: open({ host, port, session }, onData(bytes), onClose()) answers { ok, id }; send(id, bytes); close(id).
+  // Remote Desktop: open({ host, port, user, session }) starts this computer's RDP client; answers { ok, client } or { ok: false, message }.
+  rdp: { open: (o) => ipcRenderer.invoke("rdp:open", o) },
+  vnc: {
+    open: async (opts, onData, onClose) => { const id = `v${Date.now().toString(36)}${(n++).toString(36)}`; vncs.set(id, { onData, onClose });
+      const r = await ipcRenderer.invoke("vnc:open", id, opts); if (!r || !r.ok) vncs.delete(id); return r; },
+    send: (id, bytes) => ipcRenderer.invoke("vnc:send", id, Uint8Array.from(bytes)),
+    close: (id) => ipcRenderer.invoke("vnc:close", id),
   },
   term: {
     // opts: { proto: "ssh" | "telnet", host, port, user, password, cols, rows, oldSsh, jump: { host, port, user, password },

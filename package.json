@@ -12,7 +12,7 @@
     "build": "vite build",
     "start": "electron .",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "npm run build && node tests/run-all.mjs && node scripts/test-nettools.cjs && node scripts/test-services.cjs && node scripts/test-terminal.cjs && node scripts/test-tunnels.cjs && node scripts/test-sftp.cjs && node scripts/test-audit.cjs && node scripts/test-xmodem.mjs",
+    "test": "npm run build && node tests/run-all.mjs && node scripts/test-nettools.cjs && node scripts/test-services.cjs && node scripts/test-terminal.cjs && node scripts/test-tunnels.cjs && node scripts/test-sftp.cjs && node scripts/test-audit.cjs && node scripts/test-xmodem.mjs && node scripts/test-vnc.cjs",
     "dist:win": "vite build && electron-builder --win --publish never",
     "dist:mac": "vite build && electron-builder --mac --publish never",
     "dist:linux": "vite build && electron-builder --linux --publish never",
@@ -21,6 +21,7 @@
   },
   "dependencies": {
     "@noble/post-quantum": "^0.7.1",
+    "@novnc/novnc": "^1.7.0",
     "basic-ftp": "^5.3.1",
     "electron-updater": "^6.8.11",
     "ssh2": "^1.17.0",
