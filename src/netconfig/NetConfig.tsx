@@ -214,14 +214,14 @@ export function NetConfig() {
     <header className="shrink-0 flex flex-wrap items-center gap-3 px-4 py-2.5" style={{ background: P.panel, borderBottom: `1px solid ${P.line}` }}>
       <div className="flex items-center gap-2.5 shrink-0 w-[168px]" id="ncfBrand"><span className="w-[30px] h-[30px] rounded-lg grid place-items-center text-[16px] font-bold" aria-hidden="true" style={{ background: P.accent, color: "#08140d" }}>N</span>
         <span className="text-[16px] font-bold text-slate-50">NetConfig</span></div>
-      <div className="relative flex-1 min-w-[260px] max-w-[720px] flex items-center gap-2 rounded-[10px] px-3 h-10" style={{ background: P.inp, border: "1px solid #33383f" }}>
+      <div className="relative flex-1 min-w-[260px] max-w-[720px] flex items-center gap-2 rounded-[10px] px-3 h-10 border border-[#33383f] focus-within:border-[#2fb36d]" style={{ background: P.inp }}>
         <Search className="w-4 h-4 shrink-0" style={{ color: P.muted }} />
         <input id="ncfQuick" ref={quickRef} value={qc} onChange={(e) => { setQc(e.target.value); setQi(0); }} onKeyDown={(e) => { const m = findHits(qc);
             if (e.key === "ArrowDown" && m.length) { e.preventDefault(); setQi(i => Math.min(m.length - 1, i + 1)); }
             if (e.key === "ArrowUp" && m.length) { e.preventDefault(); setQi(i => Math.max(0, i - 1)); }
             if (e.key === "Escape") { setQc(""); (e.target as any).blur(); }
             if (e.key === "Enter") { if (m.length && !looksLikeAddr(qc)) { m[Math.min(qi, m.length - 1)].go(); setQc(""); } else quick(qc); } }}
-          placeholder="Connect or search: admin@10.10.0.1, com3:9600, ping, subnet..." aria-label="Quick connect" className="flex-1 min-w-0 bg-transparent border-0 outline-none text-[14px]" style={{ color: P.text }} autoComplete="off" spellCheck={false} />
+          placeholder="Connect or search: admin@10.10.0.1, com3:9600, ping, subnet..." aria-label="Quick connect" className="flex-1 min-w-0 bg-transparent border-0 text-[14px]" style={{ color: P.text, outline: "none" }} autoComplete="off" spellCheck={false} />
         <span className="mono text-[11px] rounded px-1.5 py-0.5 shrink-0" style={{ color: P.muted, border: "1px solid #33383f" }}>Ctrl K</span>
         {qc.trim() && !looksLikeAddr(qc) && findHits(qc).length > 0 && <div role="listbox" id="ncfFind" aria-label="Matches" className="absolute left-0 right-0 top-[calc(100%+4px)] z-[62] rounded-lg py-1 shadow-xl" style={{ background: P.panel, border: `1px solid ${P.line}` }}>
           {findHits(qc).map((h, i) => <button key={h.k} type="button" role="option" aria-selected={i === qi} onMouseDown={(e) => { e.preventDefault(); h.go(); setQc(""); }} className="flex items-center gap-2.5 w-full text-left px-3 py-2 text-[13px] hover:bg-[#1f2328]" style={{ background: i === qi ? "#1f2a24" : undefined, color: P.text }}><h.I className="w-4 h-4" style={{ color: P.muted }} />{h.l}<span className="ml-auto text-[11px]" style={{ color: P.muted }}>{h.kind}</span></button>)}</div>}

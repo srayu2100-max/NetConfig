@@ -55,8 +55,8 @@ export function ToolsHub({ open }) {
       </aside>
     <div className="flex-1 min-w-0 p-6 space-y-6 max-w-[1240px]">
       <div className="flex flex-wrap items-center gap-3"><h2 className="text-[24px] font-bold text-white">Tools</h2>
-        <label className="flex-1 min-w-[260px] flex items-center gap-2 h-10 px-3 rounded-[10px] border border-[#33383f]" style={{ background: "#0f1113" }}><Search className="w-4 h-4 text-slate-400" />
-          <input id="ncfToolSearch" aria-label="Search tools" autoFocus className="flex-1 bg-transparent !outline-none text-slate-100" placeholder="Search tools, e.g. ping, subnet, MAC, TFTP, WiFi" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && shown[0]) open(shown[0][0]); }} /></label></div>
+        <label className="flex-1 min-w-[260px] flex items-center gap-2 h-10 px-3 rounded-[10px] border border-[#33383f] focus-within:border-[#2fb36d]" style={{ background: "#0f1113" }}><Search className="w-4 h-4 text-slate-400" />
+          <input id="ncfToolSearch" aria-label="Search tools" autoFocus className="flex-1 bg-transparent text-slate-100" style={{ outline: "none" }} placeholder="Search tools, e.g. ping, subnet, MAC, TFTP, WiFi" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && shown[0]) open(shown[0][0]); }} /></label></div>
       {g === "all" && !words.length && <section><h3 className="font-semibold text-[15px] text-white">Most used</h3><p className="mb-2.5" style={{ color: "#A4ABB5" }}>Each tool opens in its own tab.</p>
         <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fill,minmax(250px,1fr))" }} id="ncfTopTools">{TOP.map(k => card(TOOLS.find(t => t[0] === k), true))}</div></section>}
       {GROUPS.filter(([k]) => g === "all" || g === k).map(([k, l, d, c]) => { const list = shown.filter(t => t[3] === k).sort((a, b) => a[4] - b[4]); if (!list.length) return null;
