@@ -112,6 +112,27 @@ console.log("Browser: pasted scans");
   if (saves.some(n => /^Floor survey .*\.csv$/.test(n)) && saves.some(n => /^Floor survey .*\.wifisurvey\.json$/.test(n))) ok("the survey saves as a file to open again, and as CSV"); else bad("saves " + saves);
   if (saves.some(n => /^Floor survey report .*\.pdf$/.test(n))) ok("Save report (PDF)"); else bad("pdf " + saves + " " + await p.locator("#ncfNote").innerText().catch(() => ""));
 
+  console.log("\nPass / fail and more map types");
+  await p.selectOption("#ncfSurveyReq", "voice"); await W(300);
+  const gtxt = await p.locator("#ncfSurveyGrade").innerText(), marks = await p.locator("#ncfSurveyList [data-grade]").evaluateAll(es => es.map(e => e.getAttribute("data-grade")));
+  if (/of 2 points pass/.test(gtxt) && marks.length === 2 && marks[1] === "fail") ok(`graded against voice: "${gtxt}", Room 305 (−71 dBm) fails`); else bad("grade " + gtxt + " " + marks);
+  await p.click('[data-metric="pass"]'); await W(300);
+  if (/Fails the requirement/.test(await p.locator("#ncfSurveyLegendL").innerText())) ok("the map can show pass / fail"); else bad("pass map");
+  for (const m of ["second", "snr", "fast", "ping", "jitter"]) if (!(await p.locator(`[data-metric="${m}"]`).count())) bad("no metric " + m);
+  ok("second AP, SNR, 5/6 GHz, ping and jitter maps are offered");
+  await p.click("#ncfSurveyPdf"); await W(2000);
+  console.log("\nPlanning");
+  await p.click('[data-smode="plan"]'); await W(200);
+  await p.click('[data-metric="signal"]'); await p.click("#ncfPlanAp"); await at(200, 250); await W(200);
+  await p.click("#ncfPlanWall"); await p.selectOption('[aria-label="Wall material"]', "concrete"); await at(400, 50); await at(400, 450); await W(600);
+  if ((await p.locator("[data-planmark]").count()) === 1 && (await p.locator('[data-wall="concrete"]').count()) === 1 && /AP 1 · 5 GHz ch 36 · 20 dBm/.test(await p.locator("#ncfPlanList").innerText())) ok("an access point (5 GHz, channel 36, 20 dBm) and a concrete wall are placed"); else bad("plan " + await p.locator("#ncfPlanList").innerText());
+  const ph = await p.evaluate(() => { const c = document.querySelector("#ncfSurveyMap canvas"), g = c.getContext("2d"), px = (x, y) => [...g.getImageData(Math.floor(x / 5), Math.floor(y / 5), 1, 1).data]; return { near: px(260, 250), behind: px(480, 250), same: px(320, 250) }; });
+  // 5 m (near), 6 m (same side) and 14 m behind 15 dB of concrete: green near, red behind the wall
+  if (ph.near[3] && ph.near[1] > ph.near[0] && ph.behind[0] > ph.behind[1]) ok("the predicted map is green near the access point and red behind the concrete wall"); else bad("plan heat " + JSON.stringify(ph));
+  await p.click("#ncfSurveyPdf"); await W(2000);
+  if ((await p.evaluate(() => window.__saves || [])).some(n => / plan .*\.pdf$/.test(n))) ok("the plan is saved as a PDF report"); else bad("plan pdf");
+  await p.click('[data-smode="survey"]');
+
   console.log("\nSpeed test, pasted");
   await p.click('[data-wview="speed"]'); await W(300);
   await p.fill("#ncfSpeedHost", "10.99.0.5"); await p.fill("#ncfSpeedDown", IPERF_TXT); await p.fill("#ncfSpeedUp", IPERF_TXT.replace(/93\.9 Mbits/, "41.5 Mbits")); await p.click("#ncfSpeedRead"); await W(300);

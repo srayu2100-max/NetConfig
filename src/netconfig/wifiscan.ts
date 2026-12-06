@@ -4,7 +4,7 @@
 // results, and the heatmap's colours and interpolation. A web page cannot read WiFi itself; the desktop app runs the
 // command (Talio-Secure-Office-APP nettools.js › net.wifi) and a browser can paste its output.
 
-export type Ap = { ssid: string; bssid: string; signal: number; dbm: number; channel: number; band: string; radio: string; auth: string; enc: string };
+export type Ap = { ssid: string; bssid: string; signal: number; dbm: number; channel: number; band: string; radio: string; auth: string; enc: string; noise?: number };
 
 // Windows gives the signal as a percentage: 0 % ≈ −100 dBm and 100 % ≈ −50 dBm (the scale Windows itself uses).
 export const pctToDbm = (p: number) => Math.round(Math.min(100, Math.max(0, p)) / 2 - 100);
@@ -51,9 +51,9 @@ export function parseMacProfiler(text: string): Ap[] {
   for (const sec of j.SPAirPortDataType || []) for (const itf of sec.spairport_airport_interfaces || []) {
     const nets = [...(itf.spairport_airport_other_local_wireless_networks || []), ...(itf.spairport_current_network_information ? [itf.spairport_current_network_information] : [])];
     for (const n of nets) {
-      const sn = String(n.spairport_signal_noise || ""), d = parseInt((sn.match(/(-\d+)\s*dBm/) || [])[1], 10), chs = String(n.spairport_network_channel || ""), ch = parseInt(chs, 10) || 0;
+      const sn = String(n.spairport_signal_noise || ""), d = parseInt((sn.match(/(-\d+)\s*dBm/) || [])[1], 10), nz = parseInt((sn.match(/\/\s*(-\d+)\s*dBm/) || [])[1], 10), chs = String(n.spairport_network_channel || ""), ch = parseInt(chs, 10) || 0;
       const band = /6GHz/i.test(chs) ? "6 GHz" : /5GHz/i.test(chs) ? "5 GHz" : /2GHz|2\.4/i.test(chs) ? "2.4 GHz" : bandOf(ch);
-      out.push({ ssid: n._name || "", bssid: "", signal: isNaN(d) ? 0 : dbmToPct(d), dbm: isNaN(d) ? -100 : d, channel: ch, band, radio: n.spairport_network_phymode || "", auth: String(n.spairport_security_mode || "").replace(/^spairport_security_mode_/, "").replace(/_/g, " ") || "", enc: "" });
+      out.push({ ssid: n._name || "", bssid: "", signal: isNaN(d) ? 0 : dbmToPct(d), dbm: isNaN(d) ? -100 : d, channel: ch, band, radio: n.spairport_network_phymode || "", auth: String(n.spairport_security_mode || "").replace(/^spairport_security_mode_/, "").replace(/_/g, " ") || "", enc: "", ...(isNaN(nz) ? {} : { noise: nz }) });
     }
   }
   return out;
@@ -117,24 +117,55 @@ export const mbps = (bps: number | null | undefined) => bps == null ? "" : bps >
 
 // ---------- the heatmap ----------
 export type Point = { id: string; x: number; y: number; at: string; label?: string; aps: Ap[]; down?: number | null; up?: number | null; ping?: number | null; jitter?: number | null };
-export type Metric = "signal" | "down" | "up" | "overlap" | "count";
+export type Metric = "signal" | "second" | "snr" | "fast" | "down" | "up" | "ping" | "jitter" | "overlap" | "count" | "pass";
+export const NOISE = -95;   // the noise floor used for SNR when the computer doesn't report one (only macOS does)
+// What a survey point must reach to pass (owner, 6 Dec 2026: "every row a Yes": pass/fail in the report). A value the
+// point has no reading for (no speed test there) is not judged.
+export type Req = { name: string; signal?: number; second?: number; snr?: number; overlap?: number; down?: number; up?: number; ping?: number };
+export const REQS: Record<string, Req> = {
+  voice: { name: "Voice and video calls", signal: -67, second: -70, snr: 25, overlap: 1, ping: 100 },
+  data: { name: "Data and browsing", signal: -70, snr: 20, overlap: 2, down: 20 },
+  basic: { name: "Basic coverage", signal: -75, snr: 15 },
+  iot: { name: "Scanners, IoT and cameras", signal: -72, snr: 18, overlap: 2 },
+};
+const strongest = (aps: Ap[]) => aps.slice().sort((a, b) => b.dbm - a.dbm)[0];
 // The value a point shows for a metric (and network: "" = the strongest of any network).
-export function valueAt(p: Point, m: Metric, ssid = ""): number | null {
-  const aps = (p.aps || []).filter(a => !ssid || a.ssid === ssid);
-  if (m === "signal") return aps.length ? Math.max(...aps.map(a => a.dbm)) : null;
+export function valueAt(p: Point, m: Metric, ssid = "", req?: Req): number | null {
+  const aps = (p.aps || []).filter(a => !ssid || a.ssid === ssid), best = strongest(aps);
+  if (m === "signal") return best ? best.dbm : null;
+  if (m === "snr") return best ? best.dbm - (best.noise ?? NOISE) : null;
+  // Second strongest access point of the same network: where a phone can roam to (voice wants two at -70 or better).
+  if (m === "second") { if (!best) return null; const same = (p.aps || []).filter(a => a.ssid === best.ssid && (a.bssid ? a.bssid !== best.bssid : a !== best)).sort((a, b) => b.dbm - a.dbm); return same.length ? same[0].dbm : null; }
+  if (m === "fast") { const f = strongest(aps.filter(a => a.band === "5 GHz" || a.band === "6 GHz")); return f ? f.dbm : null; }
   if (m === "down") return p.down == null ? null : p.down / 1e6;
   if (m === "up") return p.up == null ? null : p.up / 1e6;
+  if (m === "ping") return p.ping == null ? null : p.ping;
+  if (m === "jitter") return p.jitter == null ? null : p.jitter;
   if (m === "count") return (p.aps || []).filter(a => (!ssid || a.ssid === ssid) && a.dbm >= -75).length;
-  if (m === "overlap") { const best = aps.slice().sort((a, b) => b.dbm - a.dbm)[0]; if (!best) return null;
+  if (m === "overlap") { if (!best) return null;
     return (p.aps || []).filter(a => a.bssid !== best.bssid && a.band === best.band && Math.abs(a.channel - best.channel) < (best.band === "2.4 GHz" ? 5 : 1) && a.dbm >= -85).length; }
+  if (m === "pass") return req ? (grade(p, req, ssid).pass ? 1 : 0) : null;
   return null;
 }
+// Pass or fail for one point, with what failed in words.
+export function grade(p: Point, req: Req, ssid = ""): { pass: boolean; fails: string[] } {
+  const fails: string[] = [], v = (m: Metric) => valueAt(p, m, ssid);
+  const atLeast = (m: Metric, min: number | undefined, what: string, unit: string) => { if (min == null) return; const x = v(m); if (x == null) { if (m === "signal") fails.push(`no ${what}`); else if (m === "second") fails.push(`no second access point (needs ${min} ${unit})`); return; } if (x < min) fails.push(`${what} ${Math.round(x)} ${unit} (needs ${min})`); };
+  const atMost = (m: Metric, max: number | undefined, what: string, unit: string) => { if (max == null) return; const x = v(m); if (x != null && x > max) fails.push(`${what} ${Math.round(x)}${unit} (at most ${max})`); };
+  atLeast("signal", req.signal, "signal", "dBm"); atLeast("second", req.second, "second access point", "dBm"); atLeast("snr", req.snr, "SNR", "dB");
+  atMost("overlap", req.overlap, "access points on the same channel", ""); atLeast("down", req.down, "download", "Mbit/s"); atLeast("up", req.up, "upload", "Mbit/s"); atMost("ping", req.ping, "ping", " ms");
+  return { pass: !fails.length, fails };
+}
+export function gradeAll(points: Point[], req: Req, ssid = "") { const g = points.map(p => grade(p, req, ssid)), n = g.filter(x => x.pass).length; return { list: g, passed: n, total: points.length, pct: points.length ? Math.round(100 * n / points.length) : 0 }; }
 // 0 (bad, red) … 1 (good, green) for each metric's usual good and bad values.
 export function goodness(v: number, m: Metric) {
-  const [bad, good] = m === "signal" ? [-85, -45] : m === "down" ? [5, 300] : m === "up" ? [2, 150] : m === "count" ? [0, 3] : [4, 0];
+  const R: Record<Metric, [number, number]> = { signal: [-85, -45], fast: [-85, -45], second: [-85, -60], snr: [10, 40], down: [5, 300], up: [2, 150], ping: [150, 10], jitter: [50, 2], count: [0, 3], overlap: [4, 0], pass: [0, 1] };
+  const [bad, good] = R[m];
   return Math.max(0, Math.min(1, (v - bad) / (good - bad)));
 }
-export const LEGEND: Record<Metric, [string, string]> = { signal: ["Weak (−85 dBm)", "Strong (−45 dBm)"], down: ["Under 5 Mbit/s", "300+ Mbit/s"], up: ["Under 2 Mbit/s", "150+ Mbit/s"], count: ["0 access points", "3 or more"], overlap: ["4+ on the same channel", "A clean channel"] };
+export const LEGEND: Record<Metric, [string, string]> = { signal: ["Weak (−85 dBm)", "Strong (−45 dBm)"], fast: ["Weak 5/6 GHz (−85 dBm)", "Strong 5/6 GHz (−45 dBm)"], second: ["No roaming partner (−85 dBm)", "Second AP strong (−60 dBm)"],
+  snr: ["Noisy (SNR 10 dB)", "Clean (SNR 40 dB)"], down: ["Under 5 Mbit/s", "300+ Mbit/s"], up: ["Under 2 Mbit/s", "150+ Mbit/s"], ping: ["Slow (150 ms)", "Quick (10 ms)"], jitter: ["Jumpy (50 ms)", "Steady (2 ms)"],
+  count: ["0 access points", "3 or more"], overlap: ["4+ on the same channel", "A clean channel"], pass: ["Fails the requirement", "Passes"] };
 // red → orange → yellow-green → green
 export function colour(g: number): [number, number, number] {
   const stops: [number, number, number, number][] = [[0, 239, 68, 68], [0.35, 245, 158, 11], [0.65, 132, 204, 22], [1, 16, 185, 129]];
@@ -155,4 +186,33 @@ export function surveyCsv(points: Point[]) {
     for (const a of list) rows.push([String(i + 1), p.label || "", p.at, a.ssid, a.bssid, a.band, a.channel ? String(a.channel) : "", isNaN(a.dbm) ? "" : String(a.dbm),
       p.down == null ? "" : (p.down / 1e6).toFixed(1), p.up == null ? "" : (p.up / 1e6).toFixed(1), p.ping == null ? "" : String(p.ping), p.jitter == null ? "" : String(p.jitter)]); });
   return rows.map(r => r.map(x => `"${String(x).replace(/"/g, '""')}"`).join(",")).join("\r\n");
+}
+
+// ---------- Planning (predictive) ----------
+// Access points placed on the plan before they are installed, and the walls between: the signal everywhere is worked
+// out with the indoor log-distance model (loss at 1 m for the band, then 10·n·log10(d) with n = 3 for offices and
+// hotels) plus each wall crossed. Good enough to place access points; a walk survey afterwards checks the real thing.
+export type PlanAp = { id: string; x: number; y: number; band: "2.4 GHz" | "5 GHz" | "6 GHz"; power: number; channel: number; name: string };
+export type Wall = { id: string; a: { x: number; y: number }; b: { x: number; y: number }; kind: string };
+export const WALLS: Record<string, [string, number]> = { drywall: ["Drywall", 4], glass: ["Glass", 5], wood: ["Wood door", 5], brick: ["Brick", 10], concrete: ["Concrete", 15], metal: ["Metal or lift shaft", 25] };   // dB at 5 GHz
+export const LOSS1M: Record<string, number> = { "2.4 GHz": 40, "5 GHz": 47, "6 GHz": 48 };
+export const PATH_N = 3;
+const cross = (p, q, r, s) => { const d = (q.x - p.x) * (s.y - r.y) - (q.y - p.y) * (s.x - r.x); if (Math.abs(d) < 1e-9) return false;
+  const t = ((r.x - p.x) * (s.y - r.y) - (r.y - p.y) * (s.x - r.x)) / d, u = ((r.x - p.x) * (q.y - p.y) - (r.y - p.y) * (q.x - p.x)) / d; return t > 0 && t < 1 && u >= 0 && u <= 1; };
+// dBm from one planned access point at (x, y); mPerPx is the plan's scale.
+export function predict(ap: PlanAp, x: number, y: number, mPerPx: number, walls: Wall[] = []) {
+  const d = Math.max(1, Math.hypot(ap.x - x, ap.y - y) * mPerPx), k = ap.band === "2.4 GHz" ? 0.6 : ap.band === "6 GHz" ? 1.15 : 1;
+  let loss = LOSS1M[ap.band] + 10 * PATH_N * Math.log10(d);
+  for (const w of walls) if (cross(ap, { x, y }, w.a, w.b)) loss += (WALLS[w.kind] || WALLS.drywall)[1] * k;
+  return Math.round((ap.power - loss) * 10) / 10;
+}
+// The strongest and second strongest planned access point at (x, y), and how many share the best one's channel.
+export function predictAt(aps: PlanAp[], x: number, y: number, mPerPx: number, walls: Wall[] = [], band = "") {
+  const l = aps.filter(a => !band || a.band === band).map(a => ({ a, dbm: predict(a, x, y, mPerPx, walls) })).sort((p, q) => q.dbm - p.dbm);
+  const best = l[0]; if (!best) return null;
+  return { best: best.dbm, ap: best.a, second: l[1] ? l[1].dbm : null, overlap: l.filter(p => p !== best && p.a.band === best.a.band && Math.abs(p.a.channel - best.a.channel) < (best.a.band === "2.4 GHz" ? 5 : 1) && p.dbm >= -85).length };
+}
+// A predicted reading at (x, y) as a survey point, so the same metrics and grading work on the plan.
+export function plannedPoint(aps: PlanAp[], x: number, y: number, mPerPx: number, walls: Wall[] = []): Point {
+  return { id: "plan", x, y, at: "", aps: aps.map(a => ({ ssid: "Planned", bssid: a.id, signal: 0, dbm: predict(a, x, y, mPerPx, walls), channel: a.channel, band: a.band, radio: "", auth: "", enc: "" })) };
 }
