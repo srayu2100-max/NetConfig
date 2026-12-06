@@ -69,6 +69,8 @@ node scripts/test-services.cjs    # DHCP, DNS, SNTP (as administrator / root: po
   computer; `src/lib/files.ts` saves files with the computer's own Save dialog.
 - `electron/` — the desktop app: the window (`main.js`), what the screens may use (`preload.js`), SSH and Telnet
   (`terminal.js`), and the network tools (`nettools.js`).
+- `server/speedtest-worker.js` — an optional test server for the Wi-Fi and LAN test, free on your own Cloudflare
+  account (Workers, free plan). The test also works without it.
 - `public/netconfig/oui.json` — the IEEE MAC vendor list (from the BSD-2 oui-data package, see `oui-LICENSE.txt`).
 
 ## History
