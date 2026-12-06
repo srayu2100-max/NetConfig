@@ -21,7 +21,8 @@ import { serialAllowed } from "./console";
 import { LANGS, getLang, setLang } from "../lib/i18n";
 import { desktop, desktopTerm } from "../lib/desktop";
 import { AuditLog } from "./Audit";
-import { ShieldCheck } from "lucide-react";
+import { check, customRules, drift } from "./compliance";
+import { ShieldCheck, RefreshCw } from "lucide-react";
 import { Guide } from "./Guide";
 import { MoreTools } from "./Tools2";
 import { ToolsHub, CheckHost, FindDevice } from "./Hub";
@@ -153,7 +154,7 @@ export function NetConfig() {
     {t.k === "tunnel" && <div className="p-4"><Tunnel setNote={setNote} vault={vault} vkey={vkey} /></div>}
     {t.k === "refs" && <div className="p-4"><MoreTools setNote={setNote} /></div>}
     {t.k === "ipscan" && <IpScanner live={live} setNote={setNote} addScan={addScan} prefixes={prefixes} ips={ips} />}
-    {t.k === "backups" && <Backups devices={devices} configs={configs} setNote={setNote} />}
+    {t.k === "backups" && <Backups devices={devices} configs={configs} setNote={setNote} live={live} sendTo={sendTo} />}
     {t.k === "builder" && <Builder vlans={vlans} prefixes={prefixes} sendTo={sendTo} setNote={setNote} devices={devices || []} />}
     {t.k === "guide" && <Guide start={S.ncGuide} vlans={vlans} prefixes={prefixes} sendTo={sendTo} setNote={setNote} onConsole={(name, baud) => setEdit({ kind: "session", v: { proto: "serial", baud, name, hotel: S.adminScope ?? 0, port: null } })}
       onAsk={(m) => { setAiPreset(m); setModal("ai"); }} onDownloadConsole={(name, baud) => getConsole(name, baud, setNote)} />}
@@ -330,7 +331,7 @@ function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
     else { t.writeln(`\x1b[36m${s.name}\x1b[0m — ${(PROTO[s.proto] || PROTO.ssh)[0]} to ${s.host}${s.port ? `:${s.port}` : ""}`); t.writeln(""); t.writeln(DT ? "The desktop app connects SSH and Telnet itself; it can't open this kind of connection." : "A page inside claude.ai can't open this connection itself."); t.writeln(s.proto === "rdp" ? "Download the .rdp file above, or run this on Windows:" : "Run this in your own terminal:"); t.writeln(""); t.writeln(`  \x1b[32m${cmd}\x1b[0m`); t.writeln(""); t.writeln("Copy command and Copy password are above."); }
     t.onData(d => { if (askR.current) { askR.current(d); return; } if (!writer.current) return; if (d === "\r") d = EOL[optR.current.eol]; out(d); if (optR.current.echo) t.write(d.replace(/\r(?!\n)/g, "\r\n"));
       const b = bc && bc.current; if (b && b.on && b.keys.has(tk)) b.send(tk, d); });
-    reg({ log: () => stat.current.log, raw: (d) => { if (writer.current) out(d, { via: "broadcast" }); }, write: (text, via = "sent from NetConfig") => { if (writer.current) out(text.replace(/\n/g, "\r") + "\r", { via }); else t.writeln("\r\n[not connected: commands weren't sent]"); }, live: () => !!writer.current, name: s.name });
+    reg({ host: s.host || "", log: () => stat.current.log, raw: (d) => { if (writer.current) out(d, { via: "broadcast" }); }, write: (text, via = "sent from NetConfig") => { if (writer.current) out(text.replace(/\n/g, "\r") + "\r", { via }); else t.writeln("\r\n[not connected: commands weren't sent]"); }, live: () => !!writer.current, name: s.name });
     const el = box.current; return () => { ro.disconnect(); el.removeEventListener("contextmenu", cm); disconnect(); t.dispose(); }; }, []);
   const connect = async () => { setErr("");
     if (!("serial" in navigator)) return setErr("This window can't use a console cable.");
@@ -704,28 +705,77 @@ function Ipam({ vlans, prefixes, ips, setEdit }) {
 }
 
 // ---------- config backups ----------
-function Backups({ devices, configs, setNote }) {
-  const [dev, setDev] = useState(devices[0] ? devices[0].id : ""), [text, setText] = useState(""), [a, setA] = useState(null), [b, setB] = useState(null);
+// The command that prints the whole config, and the one that turns paging off first, per vendor.
+const SHOWCFG = { ios: ["terminal length 0", "show running-config"], cbs: ["terminal datadump", "show running-config"], aruba: ["no page", "show running-config"], aoss: ["no page", "show running-config"],
+  comware: ["screen-length disable", "display current-configuration"], huawei: ["screen-length 0 temporary", "display current-configuration"], junos: ["", "show configuration | display set | no-more"],
+  fortios: ["", "show full-configuration"], mikrotik: ["", "/export"] };
+const RULES_KEY = "netconfig.customRules";
+function Backups({ devices, configs, setNote, live = () => [], sendTo = null }) {
+  const [dev, setDev] = useState(devices[0] ? devices[0].id : ""), [text, setText] = useState(""), [a, setA] = useState(null), [b, setB] = useState(null), [busy, setBusy] = useState(""), [from, setFrom] = useState("");
+  const [custom, setCustom] = useState(() => { try { return localStorage.getItem(RULES_KEY) || ""; } catch (e) { return ""; } }), [alert, setAlert] = useState(null);
   const vers = configs.filter(c => c.device === dev).sort((x, y) => String(y.at).localeCompare(String(x.at)));
-  const D = devices.find(d => d.id === dev);
-  const keep = async () => { if (!D) return; const t = C.clean(text); if (!t) return setNote("Paste the device's configuration first.");
-    const h = await C.hash(t); if (vers[0] && vers[0].hash === h) return setNote(`No change since ${ago(vers[0].at)}: nothing new kept.`);
-    await put(COL.configs, newId(), { device: D.id, hotel: D.hotel, at: new Date().toISOString(), by: me(), text: t.slice(0, 200000), hash: h, lines: t.split("\n").length }, `NetConfig backup ${D.name}`); setText(""); setNote(`A new version of ${D.name}'s config is kept.`); };
+  const D = devices.find(d => d.id === dev), extra = customRules(custom);
+  const keep = async (txt = text, d = D) => { if (!d) return; const t = C.clean(txt); if (!t) return setNote("Paste the device's configuration first.");
+    const vs = configs.filter(c => c.device === d.id).sort((x, y) => String(y.at).localeCompare(String(x.at)));
+    const h = await C.hash(t); if (vs[0] && vs[0].hash === h) { setNote(`No change since ${ago(vs[0].at)}: nothing new kept.`); return "same"; }
+    await put(COL.configs, newId(), { device: d.id, hotel: d.hotel, at: new Date().toISOString(), by: me(), text: t.slice(0, 200000), hash: h, lines: t.split("\n").length }, `NetConfig backup ${d.name}`); setText("");
+    if (vs[0]) { const df = drift(vs[0].text, t); setAlert({ name: d.name, ...df, since: vs[0].at }); setNote(`${d.name}'s config changed since ${ago(vs[0].at)}: ${df.added} lines added, ${df.removed} removed.`); return "changed"; }
+    setNote(`A first version of ${d.name}'s config is kept.`); return "first"; };
   const pick = (f) => { if (!f) return; if (f.size > 400000) return setNote("That file is too large for a config (over 400 KB)."); f.text().then(setText); };
+  // Get the config from a connected session: paging off, the show command, then wait until the device is quiet.
+  const fetchFrom = async (key, d = D) => { const c = (live().find(([k]) => k === key) || [])[1]; if (!c || !d) { setNote("Choose a connected session."); return null; }
+    const [pg, show] = SHOWCFG[d.vendor] || SHOWCFG.ios; setBusy(`Reading the config from ${c.name}…`);
+    try { if (pg) { c.write(pg, "config backup"); await new Promise(r => setTimeout(r, 700)); }
+      const start = c.log().length; c.write(show, "config backup"); let len = -1, still = 0;
+      for (let i = 0; i < 240 && still < 4; i++) { await new Promise(r => setTimeout(r, 500)); const L = c.log(); if (/(--\s?More\s?--|---- More ----)\s*$/.test(L.slice(-40))) { c.raw(" "); still = 0; continue; } if (L.length === len) still++; else { still = 0; len = L.length; } }
+      let out = c.log().slice(start).replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").replace(/\r/g, "").replace(/ ?(--\s?More\s?--|---- More ----)\s*(\x08+\s*\x08+)?/g, "");
+      const ls = out.split("\n"); if (ls.length && ls[0].includes(show.slice(0, 12))) ls.shift(); if (ls.length && /[#>$\]]\s*$/.test(ls[ls.length - 1]) && ls[ls.length - 1].length < 80) ls.pop();
+      out = ls.join("\n").trim(); if (!out) { setNote(`${c.name} sent nothing back. Is it signed in and at the prompt?`); return null; } return out; }
+    finally { setBusy(""); } };
+  const getNow = async () => { const t = await fetchFrom(from); if (t) { setText(t); setNote("The config is read. Keep this version to save it."); } };
+  // Every device with a connected session at its address: read, keep if changed, report.
+  const [sweep, setSweep] = useState(null);
+  const checkAll = async () => { const L = live(), out = [];
+    for (const d of devices) { const hit = L.find(([, c]: any) => c.host && d.ip && c.host === d.ip) || L.find(([, c]: any) => c.name === d.name); if (!hit) continue;
+      const t = await fetchFrom(hit[0], d); if (!t) { out.push({ name: d.name, r: "no answer" }); continue; } out.push({ name: d.name, r: await keep(t, d) }); }
+    setSweep(out); if (!out.length) setNote("No connected session matches a device's management IP or name. Connect to the devices first."); };
   const A = vers.find(v => v.id === a) || vers[1], B = vers.find(v => v.id === b) || vers[0], parts = A && B && A.id !== B.id ? C.diff(A.text, B.text) : null;
+  const res = B && D ? check(B.text, D.vendor, extra) : null;
+  const summary = devices.map(d => { const vs = configs.filter(c => c.device === d.id).sort((x, y) => String(y.at).localeCompare(String(x.at))); if (!vs[0]) return { d, none: true };
+    const r = check(vs[0].text, d.vendor, extra), df = vs[1] ? drift(vs[1].text, vs[0].text) : null; return { d, last: vs[0], r, df }; });
+  const LV = live();
   return <div className="p-4 space-y-3" id="ncfBackups"><div className="flex flex-wrap items-center gap-2"><h2 className="font-bold">Config backups</h2>
-    <select aria-label="Device" className={`${inp} !w-64`} value={dev} onChange={(e) => { setDev(e.target.value); setA(null); setB(null); }}><option value="">Choose a device</option>{devices.map(d => <option key={d.id} value={d.id}>{hotelName(d.hotel)} · {d.name}</option>)}</select></div>
+    <select aria-label="Device" className={`${inp} !w-64`} value={dev} onChange={(e) => { setDev(e.target.value); setA(null); setB(null); }}><option value="">Choose a device</option>{devices.map(d => <option key={d.id} value={d.id}>{hotelName(d.hotel)} · {d.name}</option>)}</select>
+    {devices.length > 0 && <button type="button" id="ncfCheckAll" className={btn} disabled={!!busy} onClick={checkAll} title="Read the config of every device that has a connected session, keep it if it changed, and check the rules"><RefreshCw className="w-4 h-4" />Back up and check connected devices</button>}</div>
+    {busy && <p className="text-xs text-amber-300">{busy}</p>}
+    {alert && <div role="alert" id="ncfDrift" className="rounded p-2 text-xs flex items-center gap-2" style={{ background: "#3a2c12", border: "1px solid #6b4f1a", color: "#ffd48a" }}><b>{alert.name}'s config changed</b> since {new Date(alert.since).toLocaleString()}: {alert.added} lines added, {alert.removed} removed. The difference is shown under What changed.<button type="button" aria-label="Close" className="ml-auto" onClick={() => setAlert(null)}><X className="w-3 h-3" /></button></div>}
+    {sweep && <p className="text-xs" id="ncfSweep">{sweep.map(x => `${x.name}: ${x.r === "same" ? "no change" : x.r === "changed" ? "CHANGED" : x.r === "first" ? "first backup" : x.r}`).join(" · ")}</p>}
     {!devices.length && <p className="text-xs" style={{ color: P.muted }}>Add devices first (Devices).</p>}
+    {devices.length > 0 && <div className="overflow-x-auto"><table className="w-full text-xs" id="ncfCompliance"><thead><tr><th>Device</th><th>Last backup</th><th>Changed since the one before</th><th>Rules passed</th><th>Failing</th></tr></thead>
+      <tbody>{summary.map(({ d, none, last, r, df }: any) => <tr key={d.id} data-comp={d.name} className="cursor-pointer" onClick={() => setDev(d.id)}><td className="font-semibold">{d.name}</td><td>{none ? "never" : ago(last.at)}</td>
+        <td style={{ color: df && (df.added || df.removed) ? "#D97706" : undefined }}>{!df ? "—" : `+${df.added} −${df.removed}`}</td>
+        <td style={{ color: !r || r.score == null ? undefined : r.score === 100 ? "#16A34A" : r.score >= 70 ? "#D97706" : "#DC2626" }}>{!r || r.score == null ? "—" : `${r.passed} of ${r.total} (${r.score}%)`}</td>
+        <td className="truncate max-w-[24rem]">{r ? r.rows.filter(x => x.res === "fail").map(x => x.rule.title).join("; ") : ""}</td></tr>)}</tbody></table></div>}
     {D && <div className="grid gap-3 lg:grid-cols-2">
-      <div className="space-y-2"><p className="text-xs" style={{ color: P.muted }}>Paste the output of <code>show running-config</code> (Cisco, Aruba), <code>/export</code> (MikroTik), <code>show full-configuration</code> (FortiGate) or <code>show configuration | display set</code> (Juniper), or choose a saved file. A version is kept only when the config changed; clock and uptime lines are ignored.</p>
+      <div className="space-y-2"><p className="text-xs" style={{ color: P.muted }}>Read it from a connected session, paste the output of <code>{(SHOWCFG[D.vendor] || SHOWCFG.ios)[1]}</code>, or choose a saved file. A version is kept only when the config changed; clock and uptime lines are ignored.</p>
+        <div className="flex flex-wrap gap-2 items-center"><select aria-label="Connected session" className={`${inp} !w-56`} value={from} onChange={(e) => setFrom(e.target.value)}><option value="">{LV.length ? "Choose a connected session" : "No session connected"}</option>{LV.map(([k, c]: any) => <option key={k} value={k}>{c.name}</option>)}</select>
+          <button type="button" id="ncfGetCfg" className={btn} disabled={!from || !!busy} onClick={getNow}><Download className="w-4 h-4" />Read the config</button></div>
         <textarea id="ncfConfig" className="nc2-in w-full h-56 rounded-md p-2 text-xs font-mono" value={text} onChange={(e) => setText(e.target.value)} placeholder="Paste the configuration here" />
-        <div className="flex gap-2"><button type="button" id="ncfKeep" className={btn} onClick={keep}><History className="w-4 h-4" />Keep this version</button><label className={`${btn} cursor-pointer`}><Upload className="w-4 h-4" />Choose file<input type="file" hidden accept=".txt,.cfg,.conf,.rsc,.log,text/plain" onChange={(e) => pick(e.target.files[0])} /></label></div>
-        <table className="w-full text-xs" id="ncfVersions"><thead><tr><th>Kept</th><th>By</th><th>Lines</th><th>Compare</th></tr></thead><tbody>{vers.map(v => <tr key={v.id}><td>{new Date(v.at).toLocaleString()}</td><td>{v.by}</td><td>{v.lines}</td>
-          <td className="whitespace-nowrap"><label><input type="radio" name="ncfA" checked={(A || {}).id === v.id} onChange={() => setA(v.id)} /> from</label> <label><input type="radio" name="ncfB" checked={(B || {}).id === v.id} onChange={() => setB(v.id)} /> to</label></td></tr>)}</tbody></table>
+        <div className="flex gap-2"><button type="button" id="ncfKeep" className={btn} onClick={() => keep()}><History className="w-4 h-4" />Keep this version</button><label className={`${btn} cursor-pointer`}><Upload className="w-4 h-4" />Choose file<input type="file" hidden accept=".txt,.cfg,.conf,.rsc,.log,text/plain" onChange={(e) => pick(e.target.files[0])} /></label></div>
+        <table className="w-full text-xs" id="ncfVersions"><thead><tr><th>Kept</th><th>By</th><th>Lines</th><th>Change</th><th>Compare</th></tr></thead><tbody>{vers.map((v, i) => { const df = vers[i + 1] ? drift(vers[i + 1].text, v.text) : null; return <tr key={v.id}><td>{new Date(v.at).toLocaleString()}</td><td>{v.by}</td><td>{v.lines}</td><td>{df ? `+${df.added} −${df.removed}` : "first"}</td>
+          <td className="whitespace-nowrap"><label><input type="radio" name="ncfA" checked={(A || {}).id === v.id} onChange={() => setA(v.id)} /> from</label> <label><input type="radio" name="ncfB" checked={(B || {}).id === v.id} onChange={() => setB(v.id)} /> to</label></td></tr>; })}</tbody></table>
         {!vers.length && <p className="text-xs" style={{ color: P.muted }}>No versions kept yet.</p>}</div>
-      <div className="space-y-1"><b className="text-sm">What changed</b>{!parts ? <p className="text-xs" style={{ color: P.muted }}>{vers.length < 2 ? "Keep two versions to compare them." : "Choose two different versions."}</p> :
-        <pre className="text-[11px] font-mono rounded-md p-2 max-h-[60vh] overflow-y-auto" id="ncfDiff" style={{ background: P.inp, border: `1px solid ${P.line}` }}>{parts.map((p, i) => p.added || p.removed ? <span key={i} style={{ display: "block", background: p.added ? "rgba(22,163,74,.18)" : "rgba(220,38,38,.18)" }}>{p.value.replace(/\n$/, "").split("\n").map(l => `${p.added ? "+ " : "- "}${l}`).join("\n")}</span>
-          : <span key={i} style={{ display: "block", opacity: 0.55 }}>{p.value.split("\n").length > 7 ? `  … ${p.value.split("\n").length - 1} lines the same …` : p.value.replace(/\n$/, "").split("\n").map(l => `  ${l}`).join("\n")}</span>)}</pre>}</div></div>}
+      <div className="space-y-3"><div className="space-y-1"><b className="text-sm">What changed</b>{!parts ? <p className="text-xs" style={{ color: P.muted }}>{vers.length < 2 ? "Keep two versions to compare them." : "Choose two different versions."}</p> :
+        <pre className="text-[11px] font-mono rounded-md p-2 max-h-[40vh] overflow-y-auto" id="ncfDiff" style={{ background: P.inp, border: `1px solid ${P.line}` }}>{parts.map((p, i) => p.added || p.removed ? <span key={i} style={{ display: "block", background: p.added ? "rgba(22,163,74,.18)" : "rgba(220,38,38,.18)" }}>{p.value.replace(/\n$/, "").split("\n").map(l => `${p.added ? "+ " : "- "}${l}`).join("\n")}</span>
+          : <span key={i} style={{ display: "block", opacity: 0.55 }}>{p.value.split("\n").length > 7 ? `  … ${p.value.split("\n").length - 1} lines the same …` : p.value.replace(/\n$/, "").split("\n").map(l => `  ${l}`).join("\n")}</span>)}</pre>}</div>
+        {res && <div className="space-y-1" id="ncfRules"><b className="text-sm">Rules for the {B === vers[0] ? "newest" : "chosen"} version: {res.score == null ? "none apply" : `${res.passed} of ${res.total} passed`}</b>
+          <table className="w-full text-xs"><tbody>{res.rows.filter(x => x.res !== "na").sort((x, y) => (x.res === "fail" ? 0 : 1) - (y.res === "fail" ? 0 : 1)).map(({ rule, res: r }) => <tr key={rule.id} data-rule={rule.id} data-res={r}>
+            <td className="w-5" style={{ color: r === "pass" ? "#16A34A" : "#DC2626" }}>{r === "pass" ? "✓" : "✗"}</td><td><b>{rule.title}</b>{r === "fail" && <span className="block" style={{ color: P.muted }}>{rule.why} Fix: <code className="text-emerald-400">{rule.fix.split("\n").join(" ; ")}</code></span>}</td>
+            <td className="whitespace-nowrap">{r === "fail" && <><span className={`px-1 rounded text-[10px] ${rule.sev === "high" ? "bg-red-900 text-red-200" : rule.sev === "medium" ? "bg-amber-900 text-amber-200" : "bg-slate-700"}`}>{rule.sev}</span>
+              {sendTo && !/</.test(rule.fix) && <button type="button" className="underline ml-1" onClick={() => sendTo(rule.fix)}>Send fix</button>}</>}</td></tr>)}</tbody></table>
+          <details className="text-xs"><summary className="cursor-pointer" style={{ color: P.muted }}>Your own rules ({extra.length})</summary>
+            <textarea aria-label="Your own rules" className="nc2-in w-full h-20 rounded p-2 font-mono mt-1" value={custom} placeholder={"must: ^ip domain[- ]name\nnever: ^snmp-server community \\S+ RW"} onChange={(e) => { setCustom(e.target.value); try { localStorage.setItem(RULES_KEY, e.target.value); } catch (x) {} }} />
+            <p style={{ color: P.muted }}>One per line: <code>must: pattern</code> or <code>never: pattern</code> (a regular expression, matched on each line).</p></details></div>}</div></div>}
   </div>;
 }
 
