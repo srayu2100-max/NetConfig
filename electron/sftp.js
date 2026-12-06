@@ -20,7 +20,7 @@ function register(isApp, dial) {
     if (!fromApp(e) || typeof id !== "string" || conns.has(id)) return { ok: false, message: "not allowed" };
     o = o || {}; const host = String(o.host || "").trim();
     if (!host || /\s/.test(host) || !o.user) return { ok: false, message: "The session needs a host and a user name." };
-    const r = await dial({ host, port: Number(o.port) || 22, user: String(o.user), password: o.password == null ? "" : String(o.password), oldSsh: o.oldSsh !== false,
+    const r = await dial({ host, port: Number(o.port) || 22, user: String(o.user), password: o.password == null ? "" : String(o.password), oldSsh: o.oldSsh !== false, pqOnly: !!o.pqOnly,
       auth: o.auth === "key" || o.auth === "agent" ? o.auth : "password", keyPath: o.keyPath ? String(o.keyPath) : "", passphrase: o.passphrase ? String(o.passphrase) : "",
       ...(o.jump && o.jump.host ? { jump: { host: String(o.jump.host), port: Number(o.jump.port) || 22, user: String(o.jump.user || ""), password: String(o.jump.password || "") } } : {}) },
       () => {}, (m) => { if (conns.delete(id)) send(e.sender, { id, kind: "end", message: m }); });

@@ -38,6 +38,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const P = (s) => s.address().port;
   let w = wc(), r = await open(w, "a", { proto: "ssh", host: "127.0.0.1", port: P(dev), user: "admin", password: "pw" }); await wait(400);
   ok(r.ok && w.got.join("").includes("hello from the device"), "SSH straight to the device");
+  ok(/\[key exchange mlkem768x25519-sha256 \(post-quantum\)/.test(w.got.join("")), "the post-quantum hybrid key exchange (ML-KEM-768 + X25519) is used first, and the terminal says so");
   // Binary mode (Zmodem/Xmodem): bytes that are not text come back as they are. The test shell echoes what follows 0xFE.
   const ev = { sender: w }, BYTES = [0x00, 0x80, 0xff, 0x8a, 0x18, 0x11, 0xc3];
   handlers["term:binary"](ev, "a", true); handlers["term:writeBin"](ev, "a", Uint8Array.from([0xfe, ...BYTES])); await wait(300);
@@ -61,6 +62,10 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   ok(!r.ok && /user name for the jump host/.test(r.message), "a jump host needs a user name");
   w = wc(); r = await open(w, "e", { proto: "ssh", host: "127.0.0.1", port: P(old), user: "admin", password: "pw" }); await wait(400);
   ok(r.ok && w.got.join("").includes("hello from the device"), "an old device connects when old SSH methods are on (the default)");
+  { const r2 = await open(wc(), "pq", { proto: "ssh", host: "127.0.0.1", port: P(old), user: "admin", password: "pw", pqOnly: true });
+    ok(!r2.ok && r2.code === "no_pq", `"Only post-quantum key exchange" refuses a device without it: ${r2.message}`);
+    const pw = wc(), r3 = await open(pw, "pq2", { proto: "ssh", host: "127.0.0.1", port: P(dev), user: "admin", password: "pw", pqOnly: true }); await wait(300);
+    ok(r3.ok && /post-quantum/.test(pw.got.join("")), "and connects to one that has it"); handlers["term:close"]({ sender: pw }, "pq2"); }
   handlers["term:close"]({ sender: w }, "e");
   r = await open(wc(), "f", { proto: "ssh", host: "127.0.0.1", port: P(old), user: "admin", password: "pw", oldSsh: false });
   ok(!r.ok && /couldn't be agreed/.test(r.message), `with old SSH methods off, the old device is refused: ${r.message}`);
@@ -97,6 +102,17 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     handlers["term:close"]({ sender: w }, "ag");
     if (before === undefined) delete process.env.SSH_AUTH_SOCK; else process.env.SSH_AUTH_SOCK = before; try { process.kill(+apid); } catch (e) {}
   } else console.log("  - ssh-agent is not on this computer: the agent test is skipped");
+  // A device that asks for the password and a one-time code (keyboard-interactive, like a jump host with MFA).
+  { let seen = null; const mfa = new Server({ hostKeys: [key()] }, (c) => { c.on("error", () => {});
+      c.on("authentication", (ctx) => { if (ctx.method !== "keyboard-interactive") return ctx.reject(["keyboard-interactive"]);
+        ctx.prompt([{ prompt: "Password: ", echo: false }, { prompt: "Verification code: ", echo: true }], "Two-step sign-in", (ans) => { seen = ans; ans[0] === "pw" && ans[1] === "492039" ? ctx.accept() : ctx.reject(); }); })
+      .on("ready", () => c.on("session", (acc) => { const s = acc(); s.on("pty", (a) => a && a()); s.on("shell", (a) => a().write("mfa ok\r\n")); })); });
+    await new Promise((res) => mfa.listen(0, "127.0.0.1", res));
+    let asked = null; const mw = wc(); const send0 = mw.send; mw.send = (ch, id, d) => { if (ch === "term:prompt") { asked = d; handlers["term:answer"]({ senderFrame: { url: "https://netconfig.invalid/" } }, id, ["492039"]); } else send0(ch, id, d); };
+    r = await open(mw, "mfa", { proto: "ssh", host: "127.0.0.1", port: mfa.address().port, user: "admin", password: "pw" }); await wait(300);
+    ok(r.ok && asked && asked.prompts.length === 1 && /Verification code/.test(asked.prompts[0].prompt) && asked.prompts[0].echo === true && /Two-step/.test(asked.instructions), "a one-time code prompt is asked in the terminal; the password answers the password prompt");
+    ok(r.ok && mw.got.join("").includes("mfa ok") && seen && seen[1] === "492039", "the code typed is sent and the device lets the user in");
+    handlers["term:close"]({ sender: mw }, "mfa"); mfa.close(); }
   dev.close(); old.close(); j.close();
   console.log(fail ? `FAIL ${fail}` : "OK"); process.exit(fail ? 1 : 0);
 })();

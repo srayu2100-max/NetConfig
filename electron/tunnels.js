@@ -60,7 +60,7 @@ function register(isApp, dial) {
     const t = { id, wc: e.sender, type, lport, target, tport: type === "D" ? null : tport, via: `${o.user}@${host}:${port}`, started: Date.now(), conns: 0, bytes: 0, stop: () => {} };
     let server = null, stopped = false;
     const lost = (m) => { if (stopped) return; stopped = true; try { server && server.close(); } catch (x) {} tunnels.delete(id); send(t.wc, { id, kind: "end", message: m }); };
-    const r = await dial({ host, port, user: String(o.user), password: o.password == null ? "" : String(o.password), oldSsh: o.oldSsh !== false,
+    const r = await dial({ host, port, user: String(o.user), password: o.password == null ? "" : String(o.password), oldSsh: o.oldSsh !== false, pqOnly: !!o.pqOnly,
       auth: o.auth === "key" || o.auth === "agent" ? o.auth : "password", keyPath: o.keyPath ? String(o.keyPath) : "", passphrase: o.passphrase ? String(o.passphrase) : "",
       ...(o.jump && o.jump.host ? { jump: { host: String(o.jump.host), port: Number(o.jump.port) || 22, user: String(o.jump.user || ""), password: String(o.jump.password || "") } } : {}) },
       () => {}, (m) => lost(`the SSH connection ended: ${m}`));

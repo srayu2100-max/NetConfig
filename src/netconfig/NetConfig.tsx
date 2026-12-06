@@ -23,6 +23,7 @@ import { desktop, desktopTerm } from "../lib/desktop";
 import { AuditLog } from "./Audit";
 import { Workspaces } from "./Workspaces";
 import { XSend, XRecv, hexLines, parseHex } from "./xmodem";
+import { totp } from "./totp";
 import * as Zmodem from "zmodem.js";
 import { check, customRules, drift } from "./compliance";
 import { ShieldCheck, RefreshCw, Layers, LayoutGrid } from "lucide-react";
@@ -450,6 +451,14 @@ function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
     const p = port.current; writer.current && (() => { try { writer.current.releaseLock(); } catch (e) {} })(); writer.current = null; port.current = null;
     try { if (p && p.reader) await p.reader.cancel(); } catch (e) {} try { p && await p.close(); } catch (e) {} if (p && term.current) term.current.writeln("\r\n[disconnected]"); setLive(false); };
   const cred = s.cred && vault && (vault.items || {})[s.cred];
+  // A sign-in question after the password (a one-time code, a token): filled from the vault's one-time code key when the
+  // session has one, otherwise asked in the terminal.
+  const otpCred = s.otpCred && vault && (vault.items || {})[s.otpCred];
+  const onPrompt = async (q) => { const t = term.current, out2 = []; if (q && q.instructions) t.writeln(`\r\n${q.instructions}`);
+    for (const p of (q && q.prompts) || []) {
+      if (otpCred && vkey && /code|otp|token|verification|one.?time/i.test(p.prompt)) { try { const code = await totp(await C.open(vkey, otpCred)); t.writeln(`${p.prompt.trim()} [one-time code filled in from the vault]`); audit("connect", "one-time code from the vault", "sign-in"); out2.push(code); continue; } catch (e) { t.writeln(`\x1b[31m[the one-time code key couldn't be used: ${(e && e.message) || e}]\x1b[0m`); } }
+      const a = await ask(p.prompt.replace(/\s*$/, " "), !p.echo); if (a == null) return null; out2.push(a); }
+    return out2; };
   const secret = async () => { if (!cred) return null; if (!vkey) { setNote("Unlock the vault first (Vault)."); return null; } try { return await C.open(vkey, cred); } catch (e) { setNote("That password couldn't be read."); return null; } };
   // A line typed in the terminal before connecting (user name, password): the password is not shown. Ctrl+C stops.
   const ask = (label, hide) => new Promise<string | null>((res) => { const t = term.current; let buf = ""; t.write(label); t.focus();
@@ -497,9 +506,9 @@ function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
       if (end && end.lost && s.reconnect && !userEnd.current) retry(); };
     let r = null;
     for (let tries = 0; ; tries++) {
-      r = await DT.open({ proto: s.proto, host: s.host, port, user, password, cols: t.cols, rows: t.rows, oldSsh: s.oldSsh !== false, auth, keyPath: s.keyPath || "", passphrase, ...(jump ? { jump } : {}) },
+      r = await DT.open({ proto: s.proto, host: s.host, port, user, password, cols: t.cols, rows: t.rows, oldSsh: s.oldSsh !== false, pqOnly: !!s.pqOnly, auth, keyPath: s.keyPath || "", passphrase, ...(jump ? { jump } : {}) },
         (data) => { stat.current.inB += data.length; if (typeof data !== "string") { if (xferR.current) xferR.current.feed(data); else got(new TextDecoder().decode(data)); return; }
-          if (!xferR.current && zseen(data)) return; got(data); }, onEnd);
+          if (!xferR.current && zseen(data)) return; got(data); }, onEnd, onPrompt);
       if (r && !r.ok && (r.code === "need_passphrase" || r.code === "bad_passphrase") && tries < 3 && !again) {
         if (r.code === "bad_passphrase") t.writeln("\x1b[31m[That passphrase is not right.]\x1b[0m");
         const pp = await ask(`Passphrase for the key ${String(s.keyPath).split(/[\\/]/).pop()}: `, true); if (pp == null) return; passphrase = pp; continue; }
@@ -568,7 +577,7 @@ function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
       <button type="button" data-sendhex disabled={!live} onClick={sendHex} className="px-2 py-0.5 rounded bg-slate-700 disabled:opacity-50">Send</button></div>}
     <div className="flex-1 min-h-[300px] flex min-w-0"><div ref={box} className="flex-1 min-w-0 p-1" style={{ background: P.term }} />
       {files && <Files key={s.id} name={s.name} setNote={setNote} onClose={() => setFiles(false)} open={() => { const c = credsR.current || {}; return desktop().sftp.open({ session: s.name, host: s.host, port: +(s.port || 22), user: c.user || s.user,
-        password: c.password, passphrase: c.passphrase, auth: s.auth || "password", keyPath: s.keyPath || "", oldSsh: s.oldSsh !== false, ...(c.jump ? { jump: c.jump } : {}) }); }} />}</div>
+        password: c.password, passphrase: c.passphrase, auth: s.auth || "password", keyPath: s.keyPath || "", oldSsh: s.oldSsh !== false, pqOnly: !!s.pqOnly, ...(c.jump ? { jump: c.jump } : {}) }); }} />}</div>
     {(serial || remoteOk) && <div data-tstatus className="shrink-0 flex flex-wrap gap-4 px-3 py-1 text-[11px] text-slate-400" style={{ background: P.panel, borderTop: `1px solid ${P.line}` }}>
       <span className={live ? "text-emerald-400" : ""}>{live ? (serial ? `Connected · ${baud} ${opt.dbits}${opt.parity[0].toUpperCase()}${opt.sbits}${opt.flow === "hardware" ? " RTS/CTS" : ""}` : `Connected · ${(PROTO[s.proto] || PROTO.ssh)[0]} ${s.host}`) : "Not connected"}</span>
       <span>{live ? hms(Math.floor((Date.now() - stat.current.since) / 1000)) : "00:00:00"}</span><span>{fmtB(stat.current.inB)} in · {fmtB(stat.current.outB)} out</span>{live && <span>{stat.current.adapter}</span>}
@@ -759,7 +768,9 @@ function SessionModal({ v, vault, cfg, onClose, setNote }) {
         {s.proto === "ssh" && <div className="grid grid-cols-2 gap-3 p-3 rounded border border-slate-700" id="ncfSshMore" style={{ background: P.bg }}>
           {F("jump", "Jump host (optional)", "user@bastion or user@bastion:2222")}
           <div><label className="block font-medium text-slate-400 mb-1">Jump host password from the vault</label><select aria-label="Jump host password from the vault" className="w-full nc2-in rounded px-3 py-1.5" value={s.jumpCred || ""} disabled={!s.jump} onChange={(e) => setS({ ...s, jumpCred: e.target.value })}><option value="">Ask when connecting</option>{Object.entries((vault && vault.items) || {}).map(([id, c]: any) => <option key={id} value={id}>{c.label}{c.user ? ` (${c.user})` : ""}</option>)}</select></div>
+          {s.proto === "ssh" && <div className="col-span-2"><label className="block font-medium text-slate-400 mb-1">One-time code (MFA)</label><select aria-label="One-time code key from the vault" className="w-full nc2-in rounded px-3 py-1.5" value={s.otpCred || ""} onChange={(e) => setS({ ...s, otpCred: e.target.value })}><option value="">Ask me for the code when the device wants one</option>{Object.entries((vault && vault.items) || {}).map(([id, c]: any) => <option key={id} value={id}>Fill it in from the key in the vault: {c.label}</option>)}</select></div>}
           <label className="col-span-2 flex items-center gap-2 text-slate-300"><input type="checkbox" aria-label="Allow old SSH methods" checked={s.oldSsh !== false} onChange={(e) => setS({ ...s, oldSsh: e.target.checked })} />Allow old SSH methods for this device (older switches and routers: SHA-1 key exchange, CBC ciphers, ssh-rsa keys)</label>
+          <label className="col-span-2 flex items-center gap-2 text-slate-300"><input type="checkbox" aria-label="Only post-quantum key exchange" checked={!!s.pqOnly} onChange={(e) => setS({ ...s, pqOnly: e.target.checked, ...(e.target.checked ? { oldSsh: false } : {}) })} />Only post-quantum key exchange (ML-KEM-768 with X25519). NetConfig uses it first whenever the device offers it; this refuses devices that don't.</label>
           <p className="col-span-2 text-slate-500">The jump host, key files and old SSH methods work in the desktop app (Windows, Mac and Linux).</p></div>}
         {s.proto !== "rdp" && s.proto !== "sftp" && s.proto !== "ftp" && <div className="grid grid-cols-2 gap-3 p-3 rounded border border-slate-700" id="ncfAutomate" style={{ background: P.bg }}>
           {s.proto !== "serial" && <label className="col-span-2 flex items-center gap-2 text-slate-300"><input type="checkbox" aria-label="Reconnect by itself" checked={!!s.reconnect} onChange={(e) => setS({ ...s, reconnect: e.target.checked })} />Reconnect by itself when the link drops (5 tries: after 3, 6, 12, 24 and 48 seconds)</label>}
@@ -977,6 +988,7 @@ function Editor({ edit, setEdit, vault, sessions, setNote }) {
         {v.proto === "serial" ? <label className="block space-y-1"><span>Baud rate</span><select className={inp} value={v.baud || 9600} onChange={(e) => setV({ ...v, baud: +e.target.value })}>{[9600, 19200, 38400, 57600, 115200].map(b => <option key={b} value={b}>{b}{b === 9600 ? " (Cisco, Aruba, Juniper consoles)" : b === 115200 ? " (MikroTik, Fortinet many models)" : ""}</option>)}</select></label>
           : <>{F("host", "Host or IP", "10.99.0.11")}{F("port", "Port", v.proto === "telnet" ? "23" : "22")}{F("user", "User", "netadmin")}</>}
         <label className="block space-y-1"><span>Password from the vault</span><select aria-label="Password from the vault" className={inp} value={v.cred || ""} onChange={(e) => setV({ ...v, cred: e.target.value })}><option value="">None</option>{Object.entries((vault && vault.items) || {}).map(([id, c]: any) => <option key={id} value={id}>{c.label}{c.user ? ` (${c.user})` : ""}</option>)}</select></label>
+        {v.proto === "ssh" && <label className="block space-y-1"><span>One-time code key from the vault</span><select aria-label="One-time code key from the vault" className={inp} value={v.otpCred || ""} onChange={(e) => setV({ ...v, otpCred: e.target.value })}><option value="">None: ask me for the code</option>{Object.entries((vault && vault.items) || {}).map(([id, c]: any) => <option key={id} value={id}>{c.label}</option>)}</select></label>}
         {!vault && <p style={{ color: P.muted }}>Set up the Vault to keep device passwords encrypted.</p>}</>}
       {k === "device" && <>{F("name", "Name", "Core-SW-01")}<label className="block space-y-1"><span>Role</span><select className={inp} value={v.role} onChange={(e) => setV({ ...v, role: e.target.value })}>{ROLES.map(r => <option key={r}>{r}</option>)}</select></label>
         <label className="block space-y-1"><span>Vendor</span><select className={inp} value={v.vendor} onChange={(e) => setV({ ...v, vendor: e.target.value })}>{Object.entries(C.VENDORS).map(([a, b]) => <option key={a} value={a}>{b}</option>)}<option value="other">Other</option></select></label>

@@ -66,8 +66,10 @@ const authOf = (o) => {
   if (o.auth === "key") { if (!o.keyPath) return { error: { code: "key_unreadable", message: "Choose the key file for this session." } }; return readKey(o.keyPath, o.passphrase); }
   return {};
 };
+// pqOnly: only the post-quantum hybrid key exchange (ML-KEM-768 with X25519, as OpenSSH 9.9+ offers); a device without it is refused.
+const PQ = "mlkem768x25519-sha256";
 const sshOpts = (o, extra) => ({ username: o.user, password: o.password || undefined, tryKeyboard: true, readyTimeout: 20000, keepaliveInterval: 15000,
-  ...(o.oldSsh !== false ? { algorithms: OLD } : {}), ...o.authOpts, ...extra });
+  ...(o.pqOnly ? { algorithms: { kex: [PQ] } } : o.oldSsh !== false ? { algorithms: OLD } : {}), ...o.authOpts, ...extra });
 
 // Signs in to a device (through the jump host when there is one). Answers { ok, client, endAll } or { ok: false, ... }.
 // note(text) shows progress in the terminal; onLost(message) is called when an open connection drops later.
@@ -80,11 +82,23 @@ function dial(o, note, onLost) {
     const endAll = () => { try { c.end(); } catch (e) {} if (jumpC) try { jumpC.end(); } catch (e) {} };
     const a = authOf(o); if (a.error) return finish({ ok: false, ...a.error });
     o = { ...o, authOpts: a };
-    c.on("keyboard-interactive", (_n, _i, _l, prompts, cb) => cb(prompts.map(() => o.password || "")));
+    // Keyboard-interactive: the password answers the first password prompt; anything else (a one-time code, a token,
+    // a second password) is asked in the terminal through o.ask, when the caller gives one.
+    let pwUsed = false;
+    c.on("keyboard-interactive", async (name, instr, _l, prompts, cb) => {
+      const isPw = (p) => /pass(word|phrase)?\b/i.test(p.prompt) && !/one.?time|otp|token|verification|code|pin\b/i.test(p.prompt);
+      const ans = prompts.map((p) => (isPw(p) && !pwUsed && o.password ? o.password : null));
+      if (ans.some((a) => a !== null)) pwUsed = true;
+      const need = prompts.map((p, i) => [p, i]).filter(([, i]) => ans[i] === null);
+      if (need.length && o.ask) { try { const got = await o.ask({ instructions: [name, instr].filter(Boolean).join("\n"), prompts: need.map(([p]) => ({ prompt: p.prompt, echo: !!p.echo })) });
+        need.forEach(([, i], k) => { ans[i] = got && got[k] != null ? String(got[k]) : ""; }); } catch (e) {} }
+      cb(ans.map((a) => a == null ? (prompts.length === 1 && !pwUsed ? o.password || "" : "") : a));
+    });
     c.on("ready", () => finish({ ok: true, client: c, endAll }));
+    c.on("handshake", (n) => { if (!done) note(`[key exchange ${n.kex}${n.kex === PQ ? " (post-quantum)" : ""}, cipher ${n.cs && n.cs.cipher}]\r\n`); });
     const changedMsg = (k) => ({ ok: false, code: "hostkey_changed", host: k, message: `The SSH key of ${k} is not the one saved before. Only trust it if you know the device was replaced or reset.` });
     c.on("error", (err) => {
-      if (!done) { endAll(); finish(keyChanged ? changedMsg(keyChanged) : { ok: false, message: friendly(err) }); }
+      if (!done) { endAll(); finish(keyChanged ? changedMsg(keyChanged) : o.pqOnly && /key exchange|kex/i.test(err.message || "") ? { ok: false, code: "no_pq", message: "The device doesn't offer post-quantum key exchange (ML-KEM, OpenSSH 9.9 or later). Turn off \"Only post-quantum key exchange\" for this session to connect." } : { ok: false, message: friendly(err) }); }
       else onLost(friendly(err));
     });
     c.on("close", () => { if (!done) { endAll(); finish({ ok: false, message: "The device closed the connection." }); } else onLost("connection closed"); });
@@ -164,6 +178,7 @@ function openTelnet(wc, id, o) {
   });
 }
 
+const asks = new Map();   // session id -> answer for a sign-in prompt
 // Only the app's own page may open connections.
 function register(isApp) {
   const fromApp = (e) => { try { return isApp(e.senderFrame.url); } catch (x) { return false; } };
@@ -176,7 +191,7 @@ function register(isApp) {
     if (!host || host.length > 255 || /\s/.test(host)) return { ok: false, message: "Enter the device's address." };
     if (!(port >= 1 && port <= 65535)) return { ok: false, message: "The port must be 1 to 65535." };
     if (typeof id !== "string" || sessions.has(id)) return { ok: false, message: "not allowed" };
-    const opts = { host, port, user: String(o.user || ""), password: o.password == null ? "" : String(o.password), cols: Number(o.cols) || 80, rows: Number(o.rows) || 24, oldSsh: o.oldSsh !== false,
+    const opts = { host, port, user: String(o.user || ""), password: o.password == null ? "" : String(o.password), cols: Number(o.cols) || 80, rows: Number(o.rows) || 24, oldSsh: o.oldSsh !== false, pqOnly: !!o.pqOnly,
       auth: o.auth === "key" || o.auth === "agent" ? o.auth : "password", keyPath: o.keyPath ? String(o.keyPath) : "", passphrase: o.passphrase == null ? "" : String(o.passphrase) };
     if (proto === "ssh" && !opts.user) return { ok: false, message: "Enter the user name." };
     // Jump host: { host, port, user, password } (SSH only).
@@ -185,9 +200,12 @@ function register(isApp) {
       if (!(jp >= 1 && jp <= 65535)) return { ok: false, message: "The jump host's port must be 1 to 65535." };
       if (!j.user) return { ok: false, message: "Enter the user name for the jump host." };
       opts.jump = { host: jh, port: jp, user: String(j.user), password: j.password == null ? "" : String(j.password) }; }
+    // A one-time code or other prompt during sign-in: asked in the page's terminal, answered with term:answer.
+    const wc = e.sender; opts.ask = (q) => new Promise((res) => { asks.set(id, res); send(wc, "term:prompt", id, q); setTimeout(() => { if (asks.get(id) === res) { asks.delete(id); res(null); } }, 180000); });
     return proto === "ssh" ? openSsh(e.sender, id, opts) : openTelnet(e.sender, id, opts);
   });
   ipcMain.handle("term:write", (e, id, t) => { const s = sessions.get(id); if (s && s.wc === e.sender) s.write(String(t)); });
+  ipcMain.handle("term:answer", (e, id, answers) => { if (!fromApp(e)) return; const r = asks.get(id); if (r) { asks.delete(id); r(Array.isArray(answers) ? answers.map(String) : null); } });
   ipcMain.handle("term:binary", (e, id, on) => { const s = sessions.get(id); if (s && s.wc === e.sender) s.bin = !!on; });
   ipcMain.handle("term:writeBin", (e, id, b) => { const s = sessions.get(id); if (s && s.wc === e.sender && b && b.length != null) s.writeBin(b); });
   ipcMain.handle("term:resize", (e, id, c, r) => { const s = sessions.get(id); if (s && s.wc === e.sender && c > 0 && r > 0) s.resize(Math.floor(c), Math.floor(r)); });

@@ -9,6 +9,7 @@ const { contextBridge, ipcRenderer } = require("electron");
 
 const open = new Map();   // session id -> { onData, onEnd }
 ipcRenderer.on("term:data", (_e, id, data) => { const h = open.get(id); if (h) h.onData(data); });
+ipcRenderer.on("term:prompt", async (_e, id, q) => { const h = open.get(id); let a = null; try { if (h && h.onPrompt) a = await h.onPrompt(q); } catch (e) {} ipcRenderer.invoke("term:answer", id, a); });
 ipcRenderer.on("term:bin", (_e, id, data) => { const h = open.get(id); if (h) h.onData(data); });
 ipcRenderer.on("term:end", (_e, id, info) => { const h = open.get(id); if (!h) return; open.delete(id); h.onEnd({ ...(info || {}), id }); });
 
@@ -64,9 +65,10 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
     //         auth: "password" | "key" | "agent", keyPath, passphrase }.
     // Answers { ok, id } or { ok: false, code, host, message } (host: which key changed, the device or the jump host;
     // code "need_passphrase" / "bad_passphrase": ask for the key's passphrase). onEnd gets { message, lost } (lost: the link dropped).
-    open: async (opts, onData, onEnd) => {
+    // onPrompt({ instructions, prompts: [{ prompt, echo }] }) answers a sign-in question (a one-time code): a list of answers, or null.
+    open: async (opts, onData, onEnd, onPrompt) => {
       const id = `t${Date.now().toString(36)}${(n++).toString(36)}`;
-      open.set(id, { onData: (d) => { try { onData(d); } catch (e) {} }, onEnd: (i) => { try { onEnd(i); } catch (e) {} } });
+      open.set(id, { onData: (d) => { try { onData(d); } catch (e) {} }, onEnd: (i) => { try { onEnd(i); } catch (e) {} }, onPrompt });
       const r = await ipcRenderer.invoke("term:open", id, opts);
       if (!r || !r.ok) open.delete(id);
       return r;
