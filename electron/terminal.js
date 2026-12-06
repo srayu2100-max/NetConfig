@@ -8,7 +8,7 @@
 // the modern ones (oldSsh, on unless the session turns it off).
 // Jump host (like ssh -J): the app signs in to the jump host first, then reaches the device through it.
 const { ipcMain, app } = require("electron");
-const { Client } = require("ssh2");
+const { Client, utils } = require("ssh2");
 const net = require("net");
 const fs = require("fs");
 const path = require("path");
@@ -41,44 +41,83 @@ const fingerprint = (raw) => "SHA256:" + crypto.createHash("sha256").update(raw)
 const verifier = (key, onNew, changed) => (raw) => { const fp = fingerprint(raw), known = readKnown();
   if (!known[key]) { known[key] = fp; writeKnown(known); onNew(fp); return true; }
   if (known[key] === fp) return true; changed(); return false; };
+// How to sign in: a password (also answers keyboard-interactive prompts), a private key file (OpenSSH, PuTTY .ppk or PEM;
+// the passphrase, if any, comes from the vault or is asked), or the SSH agent already running on this computer
+// (ssh-agent / the OpenSSH agent on Windows / Pageant). The key file is read here and never sent to the page.
+const agentPath = () => {
+  if (process.env.SSH_AUTH_SOCK) return process.env.SSH_AUTH_SOCK;
+  if (process.platform === "win32") { const pipe = "\\\\.\\pipe\\openssh-ssh-agent"; try { if (fs.existsSync(pipe)) return pipe; } catch (e) {} return "pageant"; }
+  return null;
+};
+// Answers { privateKey, passphrase } or { error: { code, message } }.
+function readKey(file, passphrase) {
+  let buf; try { const st = fs.statSync(file); if (!st.isFile() || st.size > 64 * 1024) throw new Error("size"); buf = fs.readFileSync(file); }
+  catch (e) { return { error: { code: "key_unreadable", message: `The key file ${path.basename(String(file))} couldn't be opened.` } }; }
+  const k = utils.parseKey(buf, passphrase || undefined);
+  if (k instanceof Error) {
+    if (/encrypted|passphrase/i.test(k.message) && !passphrase) return { error: { code: "need_passphrase", message: "This key file has a passphrase." } };
+    if (/bad decrypt|integrity|passphrase/i.test(k.message)) return { error: { code: "bad_passphrase", message: "The passphrase for the key file is not right." } };
+    return { error: { code: "key_unreadable", message: `That file is not a private key NetConfig can use: ${k.message}` } };
+  }
+  return { privateKey: buf, passphrase: passphrase || undefined };
+}
+const authOf = (o) => {
+  if (o.auth === "agent") { const a = agentPath(); if (!a) return { error: { code: "no_agent", message: "No SSH agent is running on this computer (SSH_AUTH_SOCK is not set)." } }; return { agent: a }; }
+  if (o.auth === "key") { if (!o.keyPath) return { error: { code: "key_unreadable", message: "Choose the key file for this session." } }; return readKey(o.keyPath, o.passphrase); }
+  return {};
+};
 const sshOpts = (o, extra) => ({ username: o.user, password: o.password || undefined, tryKeyboard: true, readyTimeout: 20000, keepaliveInterval: 15000,
-  ...(o.oldSsh !== false ? { algorithms: OLD } : {}), ...extra });
+  ...(o.oldSsh !== false ? { algorithms: OLD } : {}), ...o.authOpts, ...extra });
 
-function openSsh(wc, id, o) {
+// Signs in to a device (through the jump host when there is one). Answers { ok, client, endAll } or { ok: false, ... }.
+// note(text) shows progress in the terminal; onLost(message) is called when an open connection drops later.
+function dial(o, note, onLost) {
   return new Promise((resolve) => {
-    const c = new Client(), dec = new StringDecoder("utf8"), dec2 = new StringDecoder("utf8");
+    const c = new Client();
     let done = false, keyChanged = "", jumpC = null;
     const finish = (r) => { if (!done) { done = true; resolve(r); } };
     const key = `${o.host}:${o.port}`;
     const endAll = () => { try { c.end(); } catch (e) {} if (jumpC) try { jumpC.end(); } catch (e) {} };
+    const a = authOf(o); if (a.error) return finish({ ok: false, ...a.error });
+    o = { ...o, authOpts: a };
     c.on("keyboard-interactive", (_n, _i, _l, prompts, cb) => cb(prompts.map(() => o.password || "")));
-    c.on("ready", () => c.shell({ term: "xterm-256color", cols: o.cols, rows: o.rows }, (err, stream) => {
-      if (err) { endAll(); return finish({ ok: false, message: `The device didn't open a shell: ${err.message}` }); }
-      sessions.set(id, { wc, write: (t) => stream.write(t), resize: (cols, rows) => { try { stream.setWindow(rows, cols, 0, 0); } catch (e) {} }, close: endAll });
-      stream.on("data", (d) => send(wc, "term:data", id, dec.write(d)));
-      stream.stderr.on("data", (d) => send(wc, "term:data", id, dec2.write(d)));
-      stream.on("close", () => { ended(id, { message: "connection closed" }); endAll(); });
-      finish({ ok: true, id });
-    }));
+    c.on("ready", () => finish({ ok: true, client: c, endAll }));
     const changedMsg = (k) => ({ ok: false, code: "hostkey_changed", host: k, message: `The SSH key of ${k} is not the one saved before. Only trust it if you know the device was replaced or reset.` });
     c.on("error", (err) => {
       if (!done) { endAll(); finish(keyChanged ? changedMsg(keyChanged) : { ok: false, message: friendly(err) }); }
-      else ended(id, { message: friendly(err) });
+      else onLost(friendly(err));
     });
-    c.on("close", () => { if (!done) { endAll(); finish({ ok: false, message: "The device closed the connection." }); } else ended(id, { message: "connection closed" }); });
+    c.on("close", () => { if (!done) { endAll(); finish({ ok: false, message: "The device closed the connection." }); } else onLost("connection closed"); });
     const device = (sock) => c.connect(sshOpts(o, { ...(sock ? { sock } : { host: o.host, port: o.port }),
-      hostVerifier: verifier(key, (fp) => send(wc, "term:data", id, `[new device: its SSH key ${fp} is saved]\r\n`), () => { keyChanged = key; }) }));
+      hostVerifier: verifier(key, (fp) => note(`[new device: its SSH key ${fp} is saved]\r\n`), () => { keyChanged = key; }) }));
     if (!o.jump) return device(null);
     // Through a jump host: sign in there, then open a channel from it to the device and run SSH over that channel.
+    // The jump host uses the agent when the session does; otherwise its own password.
     const j = o.jump, jkey = `${j.host}:${j.port}`; jumpC = new Client(); let jChanged = false;
     jumpC.on("keyboard-interactive", (_n, _i, _l, prompts, cb) => cb(prompts.map(() => j.password || "")));
-    jumpC.on("ready", () => { send(wc, "term:data", id, `[signed in to the jump host ${jkey}; connecting to ${key}…]\r\n`);
+    jumpC.on("ready", () => { note(`[signed in to the jump host ${jkey}; connecting to ${key}…]\r\n`);
       jumpC.forwardOut("127.0.0.1", 0, o.host, o.port, (err, ch) => { if (err) { endAll(); return finish({ ok: false, message: `The jump host couldn't reach ${key}: ${err.message}` }); } device(ch); }); });
-    jumpC.on("error", (err) => { if (!done) { endAll(); finish(jChanged ? changedMsg(jkey) : { ok: false, message: `Jump host ${jkey}: ${friendly(err)}` }); } else ended(id, { message: `Jump host: ${friendly(err)}` }); });
-    jumpC.on("close", () => { if (!done) finish({ ok: false, message: `The jump host ${jkey} closed the connection.` }); else ended(id, { message: "the jump host closed the connection" }); });
-    jumpC.connect(sshOpts({ ...j, oldSsh: o.oldSsh }, { host: j.host, port: j.port,
-      hostVerifier: verifier(jkey, (fp) => send(wc, "term:data", id, `[new jump host: its SSH key ${fp} is saved]\r\n`), () => { jChanged = true; }) }));
+    jumpC.on("error", (err) => { if (!done) { endAll(); finish(jChanged ? changedMsg(jkey) : { ok: false, message: `Jump host ${jkey}: ${friendly(err)}` }); } else onLost(`Jump host: ${friendly(err)}`); });
+    jumpC.on("close", () => { if (!done) finish({ ok: false, message: `The jump host ${jkey} closed the connection.` }); else onLost("the jump host closed the connection"); });
+    jumpC.connect(sshOpts({ ...j, oldSsh: o.oldSsh, authOpts: o.auth === "agent" ? a : {} }, { host: j.host, port: j.port,
+      hostVerifier: verifier(jkey, (fp) => note(`[new jump host: its SSH key ${fp} is saved]\r\n`), () => { jChanged = true; }) }));
   });
+}
+
+async function openSsh(wc, id, o) {
+  const dec = new StringDecoder("utf8"), dec2 = new StringDecoder("utf8");
+  const r = await dial(o, (t) => send(wc, "term:data", id, t), (m) => ended(id, { message: m, lost: true }));
+  if (!r.ok) return r;
+  return new Promise((resolve) => r.client.shell({ term: "xterm-256color", cols: o.cols, rows: o.rows }, (err, stream) => {
+    if (err) { r.endAll(); return resolve({ ok: false, message: `The device didn't open a shell: ${err.message}` }); }
+    sessions.set(id, { wc, write: (t) => stream.write(t), resize: (cols, rows) => { try { stream.setWindow(rows, cols, 0, 0); } catch (e) {} }, close: r.endAll });
+    stream.on("data", (d) => send(wc, "term:data", id, dec.write(d)));
+    stream.stderr.on("data", (d) => send(wc, "term:data", id, dec2.write(d)));
+    // "exit": the shell ended (the person typed exit); otherwise a closed channel means the link dropped.
+    let clean = false; stream.on("exit", () => { clean = true; });
+    stream.on("close", () => { ended(id, clean ? { message: "connection closed" } : { message: "the connection dropped", lost: true }); r.endAll(); });
+    resolve({ ok: true, id });
+  }));
 }
 
 // Telnet with the few options a terminal needs: echo and go-ahead from the device, window size and terminal type from us.
@@ -134,7 +173,8 @@ function register(isApp) {
     if (!host || host.length > 255 || /\s/.test(host)) return { ok: false, message: "Enter the device's address." };
     if (!(port >= 1 && port <= 65535)) return { ok: false, message: "The port must be 1 to 65535." };
     if (typeof id !== "string" || sessions.has(id)) return { ok: false, message: "not allowed" };
-    const opts = { host, port, user: String(o.user || ""), password: o.password == null ? "" : String(o.password), cols: Number(o.cols) || 80, rows: Number(o.rows) || 24, oldSsh: o.oldSsh !== false };
+    const opts = { host, port, user: String(o.user || ""), password: o.password == null ? "" : String(o.password), cols: Number(o.cols) || 80, rows: Number(o.rows) || 24, oldSsh: o.oldSsh !== false,
+      auth: o.auth === "key" || o.auth === "agent" ? o.auth : "password", keyPath: o.keyPath ? String(o.keyPath) : "", passphrase: o.passphrase == null ? "" : String(o.passphrase) };
     if (proto === "ssh" && !opts.user) return { ok: false, message: "Enter the user name." };
     // Jump host: { host, port, user, password } (SSH only).
     if (o.jump && proto === "ssh") { const j = o.jump, jh = String(j.host || "").trim(), jp = Number(j.port) || 22;
@@ -147,9 +187,16 @@ function register(isApp) {
   ipcMain.handle("term:write", (e, id, t) => { const s = sessions.get(id); if (s && s.wc === e.sender) s.write(String(t)); });
   ipcMain.handle("term:resize", (e, id, c, r) => { const s = sessions.get(id); if (s && s.wc === e.sender && c > 0 && r > 0) s.resize(Math.floor(c), Math.floor(r)); });
   ipcMain.handle("term:close", (e, id) => { const s = sessions.get(id); if (s && s.wc === e.sender) { sessions.delete(id); s.close(); } });
+  // Choose a private key file with the computer's own dialog; answers its path, or null.
+  ipcMain.handle("term:pickKey", async (e) => { if (!fromApp(e)) return null; const { dialog, BrowserWindow } = require("electron");
+    const home = require("os").homedir(), ssh = path.join(home, ".ssh");
+    const r = await dialog.showOpenDialog(BrowserWindow.fromWebContents(e.sender), { title: "Choose the private key file", defaultPath: fs.existsSync(ssh) ? ssh : home, properties: ["openFile", "showHiddenFiles"] });
+    if (r.canceled || !r.filePaths[0]) return null; const k = readKey(r.filePaths[0], "");
+    return k.error && k.error.code === "key_unreadable" ? { ok: false, message: k.error.message } : { ok: true, path: r.filePaths[0], locked: !!(k.error && k.error.code === "need_passphrase") }; });
+  ipcMain.handle("term:agent", (e) => fromApp(e) ? { ok: !!agentPath(), path: agentPath() } : null);
   ipcMain.handle("term:forget", (e, host, port) => { if (!fromApp(e)) return; const k = readKnown(); delete k[`${String(host).trim()}:${Number(port) || 22}`]; writeKnown(k); });
 }
 // A window closed: its connections are closed too.
 function closeFor(wc) { for (const [id, s] of sessions) if (s.wc === wc) { sessions.delete(id); try { s.close(); } catch (e) {} } }
 
-module.exports = { register, closeFor };
+module.exports = { register, closeFor, dial, readKey };

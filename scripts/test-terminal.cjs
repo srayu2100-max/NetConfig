@@ -8,7 +8,14 @@ const { Server, utils } = require("ssh2");
 const T = require("../electron/terminal.js"); T.register(() => true);
 let fail = 0; const ok = (c, m) => { console.log((c ? "  ✓ " : "  ✗ ") + m); if (!c) fail++; };
 const key = () => utils.generateKeyPairSync("ed25519").private;
-const auth = (ctx) => (ctx.method === "password" && ctx.password === "pw" ? ctx.accept() : ctx.reject(["password"]));
+// The user's key pair: the device accepts it, like a line in authorized_keys. A second copy is kept with a passphrase.
+const USER = utils.generateKeyPairSync("ed25519", { comment: "test" }), USERPUB = utils.parseKey(USER.public);
+const ENC = utils.generateKeyPairSync("ed25519", { passphrase: "secret", cipher: "aes256-cbc", rounds: 16 }), ENCPUB = utils.parseKey(ENC.public);
+const keyFile = path.join(DATA, "id_ed25519"), encFile = path.join(DATA, "id_enc"), junkFile = path.join(DATA, "not-a-key.txt");
+fs.writeFileSync(keyFile, USER.private); fs.writeFileSync(encFile, ENC.private); fs.writeFileSync(junkFile, "hello");
+const pubOk = (ctx) => [USERPUB, ENCPUB].some((pk) => ctx.key.algo === pk.type && Buffer.compare(ctx.key.data, pk.getPublicSSH()) === 0
+  && (!ctx.signature || pk.verify(ctx.blob, ctx.signature, ctx.hashAlgo) === true));
+const auth = (ctx) => (ctx.method === "password" && ctx.password === "pw" ? ctx.accept() : ctx.method === "publickey" && pubOk(ctx) ? ctx.accept() : ctx.reject(["password", "publickey"]));
 // The device: a shell that says hello. oldOnly: it offers only an old key exchange (like an old switch).
 function device(oldOnly) {
   const srv = new Server({ hostKeys: [utils.generateKeyPairSync("rsa", { bits: 2048 }).private], ...(oldOnly ? { algorithms: { kex: ["diffie-hellman-group14-sha1"] } } : {}) }, (c) => {
@@ -48,6 +55,35 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const known = JSON.parse(fs.readFileSync(path.join(DATA, "known-hosts.json"), "utf8")); known[`127.0.0.1:${P(j)}`] = "SHA256:not-this-one"; fs.writeFileSync(path.join(DATA, "known-hosts.json"), JSON.stringify(known));
   r = await open(wc(), "g", { proto: "ssh", host: "127.0.0.1", port: P(dev), user: "admin", password: "pw", jump: { host: "127.0.0.1", port: P(j), user: "jumper", password: "pw" } });
   ok(!r.ok && r.code === "hostkey_changed" && r.host === `127.0.0.1:${P(j)}`, "a changed jump host key is refused, naming the jump host");
+  // Sign in with a key file instead of a password.
+  w = wc(); r = await open(w, "k1", { proto: "ssh", host: "127.0.0.1", port: P(dev), user: "admin", auth: "key", keyPath: keyFile }); await wait(400);
+  ok(r.ok && w.got.join("").includes("hello from the device"), "SSH with a key file (no password)");
+  handlers["term:close"]({ sender: w }, "k1");
+  r = await open(wc(), "k2", { proto: "ssh", host: "127.0.0.1", port: P(dev), user: "admin", auth: "key", keyPath: encFile });
+  ok(!r.ok && r.code === "need_passphrase", "a key with a passphrase asks for it");
+  r = await open(wc(), "k3", { proto: "ssh", host: "127.0.0.1", port: P(dev), user: "admin", auth: "key", keyPath: encFile, passphrase: "nope" });
+  ok(!r.ok && r.code === "bad_passphrase", `a wrong passphrase says so: ${r.message}`);
+  w = wc(); r = await open(w, "k4", { proto: "ssh", host: "127.0.0.1", port: P(dev), user: "admin", auth: "key", keyPath: encFile, passphrase: "secret" }); await wait(400);
+  ok(r.ok && w.got.join("").includes("hello from the device"), "a key with the right passphrase signs in");
+  handlers["term:close"]({ sender: w }, "k4");
+  r = await open(wc(), "k5", { proto: "ssh", host: "127.0.0.1", port: P(dev), user: "admin", auth: "key", keyPath: junkFile });
+  ok(!r.ok && r.code === "key_unreadable", "a file that isn't a key is refused");
+  await handlers["term:forget"]({ senderFrame: { url: "https://netconfig.invalid/" } }, "127.0.0.1", P(j));
+  w = wc(); r = await open(w, "k6", { proto: "ssh", host: "127.0.0.1", port: P(dev), user: "admin", auth: "key", keyPath: keyFile, jump: { host: "127.0.0.1", port: P(j), user: "jumper", password: "pw" } }); await wait(400);
+  ok(r.ok && w.got.join("").includes("hello from the device"), "a key file to the device, through a jump host with a password");
+  handlers["term:close"]({ sender: w }, "k6");
+  // The SSH agent: only when this computer has ssh-agent (it is started for the test, with the key added).
+  const { execFileSync } = require("child_process"); let agentOut = "";
+  try { agentOut = execFileSync("ssh-agent", ["-s"], { encoding: "utf8" }); } catch (e) {}
+  const sock = (agentOut.match(/SSH_AUTH_SOCK=([^;]+)/) || [])[1], apid = (agentOut.match(/SSH_AGENT_PID=(\d+)/) || [])[1];
+  if (sock) {
+    fs.chmodSync(keyFile, 0o600); execFileSync("ssh-add", [keyFile], { env: { ...process.env, SSH_AUTH_SOCK: sock }, stdio: "ignore" });
+    const before = process.env.SSH_AUTH_SOCK; process.env.SSH_AUTH_SOCK = sock;
+    w = wc(); r = await open(w, "ag", { proto: "ssh", host: "127.0.0.1", port: P(dev), user: "admin", auth: "agent" }); await wait(400);
+    ok(r.ok && w.got.join("").includes("hello from the device"), "SSH with the SSH agent");
+    handlers["term:close"]({ sender: w }, "ag");
+    if (before === undefined) delete process.env.SSH_AUTH_SOCK; else process.env.SSH_AUTH_SOCK = before; try { process.kill(+apid); } catch (e) {}
+  } else console.log("  - ssh-agent is not on this computer: the agent test is skipped");
   dev.close(); old.close(); j.close();
   console.log(fail ? `FAIL ${fail}` : "OK"); process.exit(fail ? 1 : 0);
 })();

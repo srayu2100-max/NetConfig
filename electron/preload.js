@@ -51,8 +51,10 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
     save: (name, bytes) => ipcRenderer.invoke("file:save", name, bytes),
   },
   term: {
-    // opts: { proto: "ssh" | "telnet", host, port, user, password, cols, rows, oldSsh, jump: { host, port, user, password } }.
-    // Answers { ok, id } or { ok: false, code, host, message } (host: which key changed, the device or the jump host).
+    // opts: { proto: "ssh" | "telnet", host, port, user, password, cols, rows, oldSsh, jump: { host, port, user, password },
+    //         auth: "password" | "key" | "agent", keyPath, passphrase }.
+    // Answers { ok, id } or { ok: false, code, host, message } (host: which key changed, the device or the jump host;
+    // code "need_passphrase" / "bad_passphrase": ask for the key's passphrase). onEnd gets { message, lost } (lost: the link dropped).
     open: async (opts, onData, onEnd) => {
       const id = `t${Date.now().toString(36)}${(n++).toString(36)}`;
       open.set(id, { onData: (d) => { try { onData(d); } catch (e) {} }, onEnd: (i) => { try { onEnd(i); } catch (e) {} } });
@@ -64,6 +66,10 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
     resize: (id, cols, rows) => ipcRenderer.invoke("term:resize", id, cols, rows),
     close: (id) => ipcRenderer.invoke("term:close", id),
     forgetHost: (host, port) => ipcRenderer.invoke("term:forget", host, port),
+    // Choose a private key file: answers { ok, path, locked } (locked: it has a passphrase), { ok: false, message } or null.
+    pickKey: () => ipcRenderer.invoke("term:pickKey"),
+    // Is an SSH agent running on this computer? { ok, path }
+    agent: () => ipcRenderer.invoke("term:agent"),
   },
   net: {
     interfaces: () => ipcRenderer.invoke("net:interfaces"),
