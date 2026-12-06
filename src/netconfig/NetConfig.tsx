@@ -20,6 +20,8 @@ import { MORE_NEED, MORE_LABELS } from "./more";
 import { serialAllowed } from "./console";
 import { LANGS, getLang, setLang } from "../lib/i18n";
 import { desktop, desktopTerm } from "../lib/desktop";
+import { AuditLog } from "./Audit";
+import { ShieldCheck } from "lucide-react";
 import { Guide } from "./Guide";
 import { MoreTools } from "./Tools2";
 import { ToolsHub, CheckHost, FindDevice } from "./Hub";
@@ -48,6 +50,8 @@ const PORT = { ssh: 22, sftp: 22, telnet: 23, rdp: 3389, ftp: 21 };
 // "user@bastion", "user@bastion:2222" or "user@[fe80::1]:22" -> { user, host, port }
 export const parseJump = (v) => { const m = String(v || "").trim().match(/^([^@\s]+)@(\[[^\]]+\]|[^:\s]+)(?::(\d{1,5}))?$/); if (!m) return null;
   const port = m[3] ? +m[3] : 22; return port >= 1 && port <= 65535 ? { user: m[1], host: m[2].replace(/^\[|\]$/g, ""), port } : null; };
+// A device asking for a password or secret: what is typed next is not written to the audit log.
+const PWPROMPT = /(pass(word|phrase|code)?|secret|pin|token|otp)[^\n]{0,40}[:>?]\s*$/i;
 // Logon actions: one per line, "text to wait for => what to type" (a line without "=>" is typed straight away).
 export const parseLogon = (txt) => String(txt || "").split(/\r?\n/).map(l => l.trim()).filter(l => l)
   .map(l => { const i = l.indexOf("=>"); return i < 0 ? { wait: "", send: l } : { wait: l.slice(0, i).trim(), send: l.slice(i + 2).trim() }; }).slice(0, 20);
@@ -93,10 +97,10 @@ export function NetConfig() {
       await put(COL.ips, newId(), { hotel: h, ip: r.ip, name: nm, mac: r.mac, updatedAt: new Date().toISOString() }, `NetConfig ip ${r.ip} (from scan)`); added++; }
     return { added, filled, skipped }; };
   const sendSnip = (text, to) => { const l = live(), list = to === "all" ? l : to === "group" ? l.filter(([k]) => bcKeys.has(k)) : (consoles.current[cur] && consoles.current[cur].live() ? [[cur, consoles.current[cur]]] : []);
-    if (!list.length) return setNote(to === "this" ? "Open a connected session tab first, then send the snippet to it." : "No chosen session is connected."); for (const [, c] of list) (c as any).write(text);
+    if (!list.length) return setNote(to === "this" ? "Open a connected session tab first, then send the snippet to it." : "No chosen session is connected."); for (const [, c] of list) (c as any).write(text, "snippet");
     setNote(`Sent to ${list.length === 1 ? (list[0][1] as any).name : `${list.length} sessions`}.`); };
   const toggleBc = () => setMulti(m => { if (!m) setBcKeys(new Set(live().map(([k]) => k))); return !m; });
-  const sendTo = (text) => { const c = consoles.current[cur] && consoles.current[cur].live() ? consoles.current[cur] : (live()[0] || [])[1]; if (!c) return setNote("Connect a console cable session first, then send commands to it."); c.write(text); setNote("Sent to the console."); };
+  const sendTo = (text) => { const c = consoles.current[cur] && consoles.current[cur].live() ? consoles.current[cur] : (live()[0] || [])[1]; if (!c) return setNote("Connect a console cable session first, then send commands to it."); c.write(text, "Send to console"); setNote("Sent to the console."); };
   const [quickS, setQuickS] = useState({});
   const sessOf = (id) => sessions.find(s => s.id === id) || quickS[id];
   const launch = (s) => openTab(`s:${s.id}`, s.name, PROTO[s.proto || "ssh"][1], PROTO[s.proto || "ssh"][2]);
@@ -133,6 +137,7 @@ export function NetConfig() {
     if (!desktopNet()) return setNote("The Syslog, DHCP, DNS and SNTP servers run in the NetConfig desktop app, from that computer.");
     setSvc(k); setModal("tftp"); };
     const MORE = [["guide", "Setup guide", BookOpen, "#22D3EE", () => openTab("guide", "Setup guide", BookOpen, "#22D3EE")], ["vault", "Vault", KeyRound, "#A78BFA", () => openTab("vault", "Vault", KeyRound, "#A78BFA")],
+      ["audit", "Audit log", ShieldCheck, "#34D399", () => openTab("audit", "Audit log", ShieldCheck, "#34D399")],
       ["import", "Import sessions", FileInput, "#94A3B8", () => setModal("import")], ["export", "Export sessions", FileOutput, "#94A3B8", () => exportSessions()],
       ["backup", "Back up all data", DatabaseBackup, "#34D399", () => backupAll().then((t) => t && setNote(t)).catch(() => setNote("The backup couldn't be saved."))], ["restore", "Restore from backup", ArchiveRestore, "#34D399", () => (canRestore() ? restoreAll().then((t) => t && setNote(t)) : setModal("settings"))]];
   const [more, setMore] = useState(false), [svc, setSvc] = useState("tftp");
@@ -154,6 +159,7 @@ export function NetConfig() {
       onAsk={(m) => { setAiPreset(m); setModal("ai"); }} onDownloadConsole={(name, baud) => getConsole(name, baud, setNote)} />}
     {t.k === "subnet" && <Tools />}
     {t.k === "wifi" && <WifiTest cfg={cfg} saveCfg={saveCfg} setNote={setNote} />}
+    {t.k === "audit" && <AuditLog setNote={setNote} />}
     {t.k === "vault" && <Vault vault={vault} setVault={setVault} vkey={vkey} setVkey={setVkey} setNote={setNote} />}</>;
   const rowBtn = "w-full flex items-center gap-2 px-2 py-1 rounded text-left hover:bg-slate-700";
   return <div className="shell fixed inset-0 z-50 flex flex-col overflow-hidden select-none" id="netConfig" role="dialog" aria-modal="true" aria-label="NetConfig" style={{ background: P.bg, color: P.text, fontFamily: "Inter, system-ui, sans-serif" }}>
@@ -284,7 +290,7 @@ function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
   const stat = useRef({ inB: 0, outB: 0, since: 0, adapter: "", log: "", tlog: "" }), stampR = useRef(stamper()),
     [pend, setPend] = useState(null), [find, setFind] = useState(null), findRow = useRef(-1), cfgR = useRef(cfg); cfgR.current = cfg;
   // Everything the device sends: kept for the log (and the log with the time on each line), shown with coloured words.
-  const got = (text) => { stat.current.log += text; stat.current.tlog += stampR.current(text); if (stat.current.log.length > 4e6) stat.current.log = stat.current.log.slice(-3e6); if (stat.current.tlog.length > 5e6) stat.current.tlog = stat.current.tlog.slice(-4e6);
+  const got = (text) => { tailR.current = (tailR.current + text).slice(-160); stat.current.log += text; stat.current.tlog += stampR.current(text); if (stat.current.log.length > 4e6) stat.current.log = stat.current.log.slice(-3e6); if (stat.current.tlog.length > 5e6) stat.current.tlog = stat.current.tlog.slice(-4e6);
     term.current.write(cfgR.current.hl !== false ? highlight(text) : text); if (logonR.current) stepLogon(text); };
   const [font, setFont] = useState(cfg.fontSize || 13), [, tick] = useState(0);
   useEffect(() => { if (!live) return; const t = setInterval(() => tick(x => x + 1), 1000); return () => clearInterval(t); }, [live]);
@@ -292,7 +298,24 @@ function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
   const serial = s.proto === "serial", cmd = cmdOf(s);
   // The desktop app (lib/desktop.ts) opens SSH and Telnet itself: the session then works in this terminal like the console cable.
   const DT = desktopTerm(), remoteOk = !!DT && (s.proto === "ssh" || s.proto === "telnet"), remote = useRef(null), askR = useRef(null), [keyChanged, setKeyChanged] = useState<string | boolean>(false);
-  const out = (str) => { if (!writer.current) return; const b = new TextEncoder().encode(str); stat.current.outB += b.length; writer.current.write(b).catch(() => {}); };
+  // The audit log (desktop app): every line sent to the device, with where it came from (typed, broadcast, snippet or
+  // Send to console, logon action). A line typed at a password prompt, and passwords from the vault, are logged hidden.
+  const AU = desktop() && desktop().audit, auR = useRef({ buf: "", esc: 0, via: "" }), tailR = useRef("");
+  const audit = (kind, text, via = "") => { if (AU) AU.add({ kind, session: s.name, host: serial ? `console cable ${baud} baud` : s.host, proto: s.proto, text, via }).catch(() => {}); };
+  const flushLine = (via) => { const A = auR.current, line = A.buf; A.buf = ""; if (!line.trim()) return;
+    audit("command", PWPROMPT.test(tailR.current) ? "[hidden: typed at a password prompt]" : line, via || A.via); };
+  const feed = (str, via) => { if (!AU) return; const A = auR.current;
+    for (const ch of str) {
+      if (A.esc) { if (A.esc === 1 && ch !== "[" && ch !== "O") A.esc = 0; else if (A.esc === 1) A.esc = 2; else if (/[@-~]/.test(ch)) A.esc = 0; continue; }
+      if (ch === "\x1b") { A.esc = 1; continue; }
+      if (ch === "\r" || ch === "\n") { flushLine(via); continue; }
+      if (ch === "\x7f" || ch === "\b") { A.buf = A.buf.slice(0, -1); continue; }
+      if (ch === "\x15") { A.buf = ""; continue; }
+      if (ch === "\x03") { A.buf += "^C"; flushLine(via); continue; }
+      if (ch >= " " || ch === "\t") A.buf += ch; } };
+  // o.hidden: what to log instead (a password from the vault); o.via: where it came from.
+  const out = (str, o: any = {}) => { if (!writer.current) return; const b = new TextEncoder().encode(str); stat.current.outB += b.length; writer.current.write(b).catch(() => {});
+    if (o.hidden) audit("send", o.hidden, o.via || ""); else feed(str, o.via || ""); };
   // Several lines, hidden characters or a download run by a shell are shown first; slow consoles get one line at a time.
   const paste = async () => { try { const x = await navigator.clipboard.readText(); if (!x) return; const r = pasteRisk(x); if (r.ask) setPend({ text: x, ...r }); else out(x.replace(/\r?\n/g, EOL[optR.current.eol])); } catch (e) { setNote("The browser didn't allow reading the clipboard."); } };
   const pasteNow = async (slow) => { const p = pend; setPend(null); if (!p || !writer.current) return; const eol = EOL[optR.current.eol];
@@ -307,14 +330,14 @@ function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
     else { t.writeln(`\x1b[36m${s.name}\x1b[0m — ${(PROTO[s.proto] || PROTO.ssh)[0]} to ${s.host}${s.port ? `:${s.port}` : ""}`); t.writeln(""); t.writeln(DT ? "The desktop app connects SSH and Telnet itself; it can't open this kind of connection." : "A page inside claude.ai can't open this connection itself."); t.writeln(s.proto === "rdp" ? "Download the .rdp file above, or run this on Windows:" : "Run this in your own terminal:"); t.writeln(""); t.writeln(`  \x1b[32m${cmd}\x1b[0m`); t.writeln(""); t.writeln("Copy command and Copy password are above."); }
     t.onData(d => { if (askR.current) { askR.current(d); return; } if (!writer.current) return; if (d === "\r") d = EOL[optR.current.eol]; out(d); if (optR.current.echo) t.write(d.replace(/\r(?!\n)/g, "\r\n"));
       const b = bc && bc.current; if (b && b.on && b.keys.has(tk)) b.send(tk, d); });
-    reg({ log: () => stat.current.log, raw: (d) => { if (writer.current) out(d); }, write: (text) => { if (writer.current) out(text.replace(/\n/g, "\r") + "\r"); else t.writeln("\r\n[not connected: commands weren't sent]"); }, live: () => !!writer.current, name: s.name });
+    reg({ log: () => stat.current.log, raw: (d) => { if (writer.current) out(d, { via: "broadcast" }); }, write: (text, via = "sent from NetConfig") => { if (writer.current) out(text.replace(/\n/g, "\r") + "\r", { via }); else t.writeln("\r\n[not connected: commands weren't sent]"); }, live: () => !!writer.current, name: s.name });
     const el = box.current; return () => { ro.disconnect(); el.removeEventListener("contextmenu", cm); disconnect(); t.dispose(); }; }, []);
   const connect = async () => { setErr("");
     if (!("serial" in navigator)) return setErr("This window can't use a console cable.");
     if (!serialAllowed()) return setErr(BLOCKED);
     try { const p = await (navigator.serial as any).requestPort(); await p.open({ baudRate: baud, dataBits: +opt.dbits, stopBits: +opt.sbits, parity: opt.parity, flowControl: opt.flow }); port.current = p; writer.current = p.writable.getWriter();
       const info = p.getInfo ? p.getInfo() : {}; stat.current = { ...stat.current, since: Date.now(), adapter: info.usbVendorId ? `USB ${info.usbVendorId.toString(16).padStart(4, "0")}:${(info.usbProductId || 0).toString(16).padStart(4, "0")}` : "Serial port" };
-      setLive(true); term.current.writeln(`\r\n[connected at ${baud} baud]`); term.current.focus(); startLogon();
+      setLive(true); term.current.writeln(`\r\n[connected at ${baud} baud]`); term.current.focus(); startLogon(); audit("connect", `console cable connected at ${baud} baud`);
       (async () => { const dec = new TextDecoder(); while (port.current === p && p.readable) { const r = p.readable.getReader(); port.current.reader = r; try { for (;;) { const { value, done } = await r.read(); if (done) break; stat.current.inB += value.length; got(dec.decode(value, { stream: true })); } }
         catch (e) { if (port.current === p) term.current.write(`\r\n\x1b[31m[${e && e.name === "BreakError" ? "break received" : e && e.name === "FramingError" ? "framing error: check the speed" : e && e.name === "ParityError" ? "parity error: check the parity" : `read error: ${(e && e.message) || ""}`}]\x1b[0m\r\n`); }
         finally { try { r.releaseLock(); } catch (e) {} } if (!writer.current) break; } })(); }
@@ -324,7 +347,7 @@ function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
   const saveLog = () => { const text = cfgR.current.logTimes !== false ? stat.current.tlog : stat.current.log; if (!text) return;
     const name = `${s.name} ${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.log`.replace(/[\\/:*?"<>|]/g, "_"), data = new Blob([text], { type: "text/plain" });
     if (S.downloads) S.downloads.save({ filename: name, data }).then(() => setNote(`${name} is in your downloads.`)).catch(() => {}); else { const a = document.createElement("a"); a.href = URL.createObjectURL(data); a.download = name; a.click(); } };
-  const disconnect = async () => { userEnd.current = true; stopRetry(); logonR.current = null; if (cfgR.current.autoLog && (remote.current || port.current)) saveLog(); if (remote.current) { const id = remote.current; remote.current = null; writer.current = null; try { await DT.close(id); } catch (e) {} if (term.current) term.current.writeln("\r\n[disconnected]"); setLive(false); return; }
+  const disconnect = async () => { userEnd.current = true; stopRetry(); logonR.current = null; if (remote.current || port.current) audit("disconnect", "Disconnect pressed"); if (cfgR.current.autoLog && (remote.current || port.current)) saveLog(); if (remote.current) { const id = remote.current; remote.current = null; writer.current = null; try { await DT.close(id); } catch (e) {} if (term.current) term.current.writeln("\r\n[disconnected]"); setLive(false); return; }
     const p = port.current; writer.current && (() => { try { writer.current.releaseLock(); } catch (e) {} })(); writer.current = null; port.current = null;
     try { if (p && p.reader) await p.reader.cancel(); } catch (e) {} try { p && await p.close(); } catch (e) {} if (p && term.current) term.current.writeln("\r\n[disconnected]"); setLive(false); };
   const cred = s.cred && vault && (vault.items || {})[s.cred];
@@ -346,7 +369,7 @@ function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
       if (st.wait && !L.buf.toLowerCase().includes(st.wait.toLowerCase())) return;
       L.i++; L.buf = ""; L.at = Date.now(); let say = st.send;
       if (say.includes("{password}")) { const p = await secret(); if (p == null) { logonR.current = null; term.current.writeln("\r\n\x1b[33m[logon actions stopped: no vault password for {password}]\x1b[0m"); return; } say = say.split("{password}").join(p); }
-      out(say + EOL[optR.current.eol]); }
+      out(say + EOL[optR.current.eol], st.send.includes("{password}") ? { hidden: st.send.split("{password}").join("[hidden]"), via: "logon action" } : { via: "logon action" }); }
     logonR.current = null; };
   // Auto-reconnect (session setting): when the link drops (not when you press Disconnect or type exit), connect again
   // with the same sign-in after 3, 6, 12, 24 and 48 seconds.
@@ -369,7 +392,7 @@ function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
       else if (auth === "password") { if (cred) password = await secret();
         if (password == null) { password = await ask(`${user}@${s.host}'s password: `, true); if (password == null) return; } } }
     t.writeln(`[connecting to ${s.host}:${port}${jump ? ` through ${jump.host}:${jump.port}` : ""}${auth === "key" ? " with the key file" : auth === "agent" ? " with the SSH agent" : ""}…]`);
-    const onEnd = (end) => { if (!remote.current || remote.current !== (end && end.id)) return; remote.current = null; writer.current = null; logonR.current = null; setLive(false);
+    const onEnd = (end) => { if (!remote.current || remote.current !== (end && end.id)) return; audit("disconnect", (end && end.message) || "disconnected"); remote.current = null; writer.current = null; logonR.current = null; setLive(false);
       t.writeln(`\r\n[${(end && end.message) || "disconnected"}]`); if (end && end.code === "hostkey_changed") setKeyChanged(end.host || true); if (cfgR.current.autoLog) saveLog();
       if (end && end.lost && s.reconnect && !userEnd.current) retry(); };
     let r = null;
@@ -384,7 +407,8 @@ function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
       if (again && r && r.code !== "hostkey_changed") retry(); return; }
     credsR.current = { user, password, jump, passphrase }; retryR.current.n = 0;
     remote.current = r.id; writer.current = { write: async (b) => DT.write(r.id, new TextDecoder().decode(b)), releaseLock() {} };
-    stat.current = { ...stat.current, since: Date.now(), adapter: (PROTO[s.proto] || PROTO.ssh)[0] }; setLive(true); DT.resize(r.id, t.cols, t.rows); t.focus(); startLogon(); };
+    stat.current = { ...stat.current, since: Date.now(), adapter: (PROTO[s.proto] || PROTO.ssh)[0] }; setLive(true); DT.resize(r.id, t.cols, t.rows); t.focus(); startLogon();
+    audit("connect", `${again ? "reconnected" : "connected"} as ${user || "(no user)"}${auth !== "password" ? ` with the ${auth === "key" ? "key file" : "SSH agent"}` : ""}${jump ? ` through ${jump.host}` : ""}`); };
   const retry = () => { const R = retryR.current; if (R.n >= 5) { term.current.writeln("\x1b[33m[gave up reconnecting after 5 tries; press Connect]\x1b[0m"); stopRetry(); return; }
     const wait = 3000 * 2 ** R.n; R.n++; term.current.writeln(`\x1b[33m[reconnecting in ${wait / 1000} s (try ${R.n} of 5)…]\x1b[0m`);
     R.timer = setTimeout(() => { R.timer = null; if (!userEnd.current) connectRemote(true); }, wait); };
@@ -406,7 +430,7 @@ function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
           <label className="flex items-center gap-1 text-[10px] text-slate-400" title="Show what you type, for devices that don't echo"><input type="checkbox" aria-label="Local echo" checked={opt.echo} onChange={(e) => setOpt({ ...opt, echo: e.target.checked })} />Echo</label>
           {!live ? <button type="button" data-connect onClick={connect} className="px-2 py-0.5 rounded text-[10px] text-white bg-amber-600 hover:bg-amber-500 flex items-center gap-1"><Usb className="w-3 h-3" />Connect USB Hardware</button> : <button type="button" onClick={disconnect} className="px-2 py-0.5 rounded text-[10px] bg-slate-700 flex items-center gap-1"><Unplug className="w-3 h-3" />Disconnect</button>}
           {!live && !DT && <button type="button" data-console onClick={() => getConsole(s.name, baud, setNote)} title="Connect the console cable" className="px-2 py-0.5 rounded text-[10px] text-white bg-emerald-700 hover:bg-emerald-600 flex items-center gap-1"><Download className="w-3 h-3" />Terminal app</button>}
-          {cred && <button type="button" disabled={!live} onClick={async () => { const p = await secret(); if (p && writer.current) out(p + "\r"); }} className="px-2 py-0.5 rounded text-[10px] bg-slate-700 flex items-center gap-1 disabled:opacity-50"><KeyRound className="w-3 h-3" />Type password</button>}
+          {cred && <button type="button" disabled={!live} onClick={async () => { const p = await secret(); if (p && writer.current) out(p + "\r", { hidden: "[hidden: the vault password]", via: "Type password" }); }} className="px-2 py-0.5 rounded text-[10px] bg-slate-700 flex items-center gap-1 disabled:opacity-50"><KeyRound className="w-3 h-3" />Type password</button>}
           <button type="button" data-brk disabled={!live} onClick={brk} title="Send a break (ROMMON, password recovery)" className="px-2 py-0.5 rounded text-[10px] bg-slate-700 disabled:opacity-50">Break</button>
           <button type="button" data-clear onClick={() => { term.current && term.current.clear(); }} className="px-2 py-0.5 rounded text-[10px] bg-slate-700">Clear</button>
           <button type="button" data-find onClick={() => setFind(f => f == null ? "" : null)} className="px-2 py-0.5 rounded text-[10px] bg-slate-700">Find</button>
@@ -415,7 +439,7 @@ function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
         : <>{remoteOk && <>{!live ? <button type="button" data-connect onClick={() => connectRemote()} className="px-2 py-0.5 rounded text-[10px] text-white bg-emerald-600 hover:bg-emerald-500 flex items-center gap-1"><Plug className="w-3 h-3" />Connect</button> : <button type="button" onClick={disconnect} className="px-2 py-0.5 rounded text-[10px] bg-slate-700 flex items-center gap-1"><Unplug className="w-3 h-3" />Disconnect</button>}
           {s.proto === "ssh" && desktop() && desktop().sftp && <button type="button" data-files disabled={!live && !files} onClick={() => setFiles(f => !f)} title="Browse, download and upload files on the device (SFTP)" className={`px-2 py-0.5 rounded text-[10px] flex items-center gap-1 disabled:opacity-50 ${files ? "bg-blue-600 text-white" : "bg-slate-700"}`}><Folder className="w-3 h-3" />Files</button>}
           {keyChanged && <button type="button" onClick={trustNewKey} title="The device's SSH key is not the one saved before. Only trust it if you know the device was replaced or reset." className="px-2 py-0.5 rounded text-[10px] text-white bg-red-700 hover:bg-red-600">Trust the new key</button>}
-          {cred && <button type="button" disabled={!live} onClick={async () => { const p = await secret(); if (p && writer.current) out(p + "\r"); }} className="px-2 py-0.5 rounded text-[10px] bg-slate-700 flex items-center gap-1 disabled:opacity-50"><KeyRound className="w-3 h-3" />Type password</button>}
+          {cred && <button type="button" disabled={!live} onClick={async () => { const p = await secret(); if (p && writer.current) out(p + "\r", { hidden: "[hidden: the vault password]", via: "Type password" }); }} className="px-2 py-0.5 rounded text-[10px] bg-slate-700 flex items-center gap-1 disabled:opacity-50"><KeyRound className="w-3 h-3" />Type password</button>}
           <button type="button" onClick={() => { term.current && term.current.clear(); }} className="px-2 py-0.5 rounded text-[10px] bg-slate-700">Clear</button>
           <button type="button" data-find onClick={() => setFind(f => f == null ? "" : null)} className="px-2 py-0.5 rounded text-[10px] bg-slate-700">Find</button>
           <button type="button" data-log onClick={saveLog} title="Download everything the device sent" className="px-2 py-0.5 rounded text-[10px] bg-slate-700">Save log</button>
@@ -437,7 +461,7 @@ function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
       <span className="ml-auto flex gap-1.5"><button type="button" data-pasteslow onClick={() => pasteNow(true)} className="px-2 py-0.5 rounded bg-amber-500 text-black font-semibold">Paste line by line</button>
         <button type="button" data-pasteall onClick={() => pasteNow(false)} className="px-2 py-0.5 rounded bg-slate-700 text-slate-100">Paste all at once</button><button type="button" onClick={() => setPend(null)} className="px-2 py-0.5 rounded bg-slate-700 text-slate-100">Cancel</button></span></div>}
     <div className="flex-1 min-h-[300px] flex min-w-0"><div ref={box} className="flex-1 min-w-0 p-1" style={{ background: P.term }} />
-      {files && <Files key={s.id} name={s.name} setNote={setNote} onClose={() => setFiles(false)} open={() => { const c = credsR.current || {}; return desktop().sftp.open({ host: s.host, port: +(s.port || 22), user: c.user || s.user,
+      {files && <Files key={s.id} name={s.name} setNote={setNote} onClose={() => setFiles(false)} open={() => { const c = credsR.current || {}; return desktop().sftp.open({ session: s.name, host: s.host, port: +(s.port || 22), user: c.user || s.user,
         password: c.password, passphrase: c.passphrase, auth: s.auth || "password", keyPath: s.keyPath || "", oldSsh: s.oldSsh !== false, ...(c.jump ? { jump: c.jump } : {}) }); }} />}</div>
     {(serial || remoteOk) && <div data-tstatus className="shrink-0 flex flex-wrap gap-4 px-3 py-1 text-[11px] text-slate-400" style={{ background: P.panel, borderTop: `1px solid ${P.line}` }}>
       <span className={live ? "text-emerald-400" : ""}>{live ? (serial ? `Connected · ${baud} ${opt.dbits}${opt.parity[0].toUpperCase()}${opt.sbits}${opt.flow === "hardware" ? " RTS/CTS" : ""}` : `Connected · ${(PROTO[s.proto] || PROTO.ssh)[0]} ${s.host}`) : "Not connected"}</span>

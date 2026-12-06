@@ -14,6 +14,7 @@ const os = require("os");
 const terminal = require("./terminal");
 const tunnels = require("./tunnels");
 const sftp = require("./sftp");
+const audit = require("./audit");
 const nettools = require("./nettools");
 const updater = require("./updater");
 
@@ -172,6 +173,7 @@ app.whenReady().then(() => {
   terminal.register(isApp);
   tunnels.register(isApp, terminal.dial);
   sftp.register(isApp, terminal.dial);
+  audit.register(isApp);
   nettools.register(isApp);
   updater.register(isApp);
   autoCopy();

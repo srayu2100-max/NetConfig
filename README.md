@@ -11,6 +11,9 @@ it runs on.
   and type the answer; a session can reconnect by itself when the link drops. **Files** opens an SFTP browser beside
   an SSH terminal (download, upload, new folder, rename, delete). FTP and RDP open in the computer's own programs.
   Quick connect, a sessions list with folders, split view, and Import sessions from PuTTY, MobaXterm, SecureCRT or CSV.
+- **Audit log** (More): every connection, every line sent to a device (typed, broadcast, snippet, logon action, Send
+  to console) and every SFTP file moved, with the computer's user. Passwords are logged hidden. Each entry is chained
+  to the one before by its SHA-256 hash, so Check the log finds an entry changed or removed; Export CSV for an audit.
 - **Tunnels:** SSH port forwarding (-L, -R and a SOCKS proxy, -D) runs inside the app and keeps running until Stop.
 - **Run on many:** Broadcast sends the same keys to several sessions. Snippets are saved commands with fill-in values.
 - **Network:** Devices, config Backups with the differences between versions, the config Builder, the Setup helper
@@ -75,6 +78,7 @@ node scripts/test-nettools.cjs    # ping, scans, TFTP, WiFi parsing
 node scripts/test-terminal.cjs    # SSH, jump host, old SSH methods, key files, SSH agent
 node scripts/test-tunnels.cjs     # tunnels: -L, -R and SOCKS (-D)
 node scripts/test-sftp.cjs        # the SFTP file browser
+node scripts/test-audit.cjs       # the audit log and its hash chain
 node scripts/test-services.cjs    # DHCP, DNS, SNTP (as administrator / root: ports 53 and 67)
 ```
 

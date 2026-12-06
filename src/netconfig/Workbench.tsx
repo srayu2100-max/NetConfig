@@ -55,7 +55,7 @@ export const fill = (cmd: string, v: any) => String(cmd || "").replace(/\{([a-z]
 // consoles: [tabKey, api][] of connected sessions; keys: the chosen tab keys.
 export function BroadcastBar({ consoles, keys, setKeys, onOff, setNote }) {
   const [t, setT] = useState(""), chosen = consoles.filter(([k]) => keys.has(k));
-  const send = () => { if (!t.trim()) return; if (!chosen.length) return setNote("Choose at least one connected session."); for (const [, c] of chosen) c.write(t); setNote(`Sent to ${chosen.length} session${chosen.length === 1 ? "" : "s"}.`); setT(""); };
+  const send = () => { if (!t.trim()) return; if (!chosen.length) return setNote("Choose at least one connected session."); for (const [, c] of chosen) c.write(t, "broadcast bar"); setNote(`Sent to ${chosen.length} session${chosen.length === 1 ? "" : "s"}.`); setT(""); };
   const flip = (k) => { const n = new Set(keys); n.has(k) ? n.delete(k) : n.add(k); setKeys(n); };
   return <div className="shrink-0 flex flex-wrap items-center gap-2 px-3 py-1.5 text-xs" style={{ background: "#3a2c12", borderBottom: "1px solid #6b4f1a", color: "#ffd48a" }} id="ncfMulti" role="region" aria-label="Broadcast">
     <Radio className="w-4 h-4 text-amber-300" /><b className="text-amber-300" id="ncfBcOn">BROADCAST ON</b>

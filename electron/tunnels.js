@@ -7,6 +7,7 @@
 const { ipcMain } = require("electron");
 const net = require("net");
 
+const audit = (o) => { try { require("./audit")._test.add(o); } catch (e) {} };
 const tunnels = new Map();   // id -> { id, wc, type, lport, target, tport, via, started, conns, bytes, stop() }
 const send = (wc, ...a) => { if (wc && !wc.isDestroyed()) wc.send("tun:event", ...a); };
 const info = (t) => ({ id: t.id, type: t.type, lport: t.lport, target: t.target, tport: t.tport, via: t.via, started: t.started, conns: t.conns, bytes: t.bytes });
@@ -83,9 +84,10 @@ function register(isApp, dial) {
       if (listen) { r.endAll(); return { ok: false, message: listen }; }
     }
     tunnels.set(id, t);
+    audit({ kind: "connect", session: "Tunnel", host, proto: "ssh", text: `tunnel -${type} ${lport}${type === "D" ? " (SOCKS)" : ` to ${type === "L" ? target : "this computer"}:${tport}`} through ${t.via}` });
     return { ok: true, ...info(t) };
   });
-  ipcMain.handle("tun:stop", (e, id) => { const t = tunnels.get(id); if (!t || !fromApp(e)) return; tunnels.delete(id); t.stop(); send(t.wc, { id, kind: "end", message: "stopped" }); });
+  ipcMain.handle("tun:stop", (e, id) => { const t = tunnels.get(id); if (!t || !fromApp(e)) return; tunnels.delete(id); t.stop(); audit({ kind: "disconnect", session: "Tunnel", host: t.via, proto: "ssh", text: `tunnel -${t.type} ${t.lport} stopped` }); send(t.wc, { id, kind: "end", message: "stopped" }); });
   ipcMain.handle("tun:list", (e) => fromApp(e) ? [...tunnels.values()].filter(t => t.wc === e.sender).map(info) : []);
 }
 function closeFor(wc) { for (const [id, t] of tunnels) if (t.wc === wc) { tunnels.delete(id); try { t.stop(); } catch (e) {} } }

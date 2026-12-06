@@ -79,6 +79,15 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
     // Is an SSH agent running on this computer? { ok, path }
     agent: () => ipcRenderer.invoke("term:agent"),
   },
+  // The audit log: add({ kind, session, host, proto, text, via }); list({ q, from, to, session, limit }) newest first;
+  // verify() answers { ok, count } or { ok: false, at, message }; export(q) saves a CSV with the Save dialog.
+  audit: {
+    add: (o) => ipcRenderer.invoke("audit:add", o),
+    list: (q) => ipcRenderer.invoke("audit:list", q || {}),
+    verify: () => ipcRenderer.invoke("audit:verify"),
+    export: (q) => ipcRenderer.invoke("audit:export", q || {}),
+    openFolder: () => ipcRenderer.invoke("audit:open"),
+  },
   // The SFTP file browser beside an SSH session: open(same sign-in as term.open) answers { ok, id, home }; list(id, dir)
   // answers { ok, path, items: [{ name, dir, link, size, mtime }] }; download and upload use the computer's dialogs.
   sftp: {

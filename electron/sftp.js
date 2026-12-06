@@ -5,6 +5,7 @@
 const { ipcMain, dialog, BrowserWindow, app } = require("electron");
 const path = require("path").posix, lpath = require("path");
 
+const audit = (o) => { try { require("./audit")._test.add(o); } catch (e) {} };
 const conns = new Map();   // id -> { wc, client, sftp, endAll }
 const send = (wc, ...a) => { if (wc && !wc.isDestroyed()) wc.send("sftp:event", ...a); };
 const msg = (err) => { const c = err && err.code; if (c === 2) return "That file or folder is not there."; if (c === 3) return "The device did not allow that (permission denied).";
@@ -26,7 +27,7 @@ function register(isApp, dial) {
     if (!r.ok) return r;
     const s = await call((cb) => r.client.sftp(cb));
     if (!s.ok) { r.endAll(); return { ok: false, message: `This device has no SFTP: ${s.message}` }; }
-    conns.set(id, { wc: e.sender, client: r.client, sftp: s.value, endAll: r.endAll });
+    conns.set(id, { wc: e.sender, client: r.client, sftp: s.value, endAll: r.endAll, who: { session: String(o.session || ""), host, proto: "sftp" } });
     const home = await call((cb) => s.value.realpath(".", cb));
     return { ok: true, id, home: home.ok ? home.value : "/" };
   });
@@ -46,6 +47,7 @@ function register(isApp, dial) {
     const to = await dialog.showSaveDialog(w, { title: "Save the file from the device", defaultPath: lpath.join(app.getPath("downloads"), path.basename(f)) });
     if (to.canceled || !to.filePath) return { ok: false, cancelled: true };
     const r = await call((cb) => c.sftp.fastGet(f, to.filePath, { step: (got, _n, total) => send(e.sender, { id, kind: "progress", name: path.basename(f), got, total }) }, cb));
+    if (r.ok) audit({ ...c.who, kind: "transfer", text: `downloaded ${f} to ${to.filePath}` });
     return r.ok ? { ok: true, saved: to.filePath } : r;
   });
   // Upload: the computer's Open dialog (several files), into the folder shown.
@@ -59,14 +61,15 @@ function register(isApp, dial) {
       const name = lpath.basename(lf);
       const r = await call((cb) => c.sftp.fastPut(lf, path.join(d, name), { step: (got, _n, total) => send(e.sender, { id, kind: "progress", name, got, total }) }, cb));
       if (!r.ok) return { ok: false, message: `${name}: ${r.message}`, sent };
-      sent.push(name);
+      sent.push(name); audit({ ...c.who, kind: "transfer", text: `uploaded ${lf} to ${path.join(d, name)}` });
     }
     return { ok: true, sent };
   });
-  ipcMain.handle("sftp:mkdir", async (e, id, p) => { const c = get(e, id), d = clean(p); if (!c || !d) return { ok: false, message: "not connected" }; return call((cb) => c.sftp.mkdir(d, cb)); });
-  ipcMain.handle("sftp:rename", async (e, id, a, b) => { const c = get(e, id), x = clean(a), y = clean(b); if (!c || !x || !y) return { ok: false, message: "not connected" }; return call((cb) => c.sftp.rename(x, y, cb)); });
+  const logged = async (c, text, p) => { const r = await p; if (r.ok) audit({ ...c.who, kind: "change", text }); return r; };
+  ipcMain.handle("sftp:mkdir", async (e, id, p) => { const c = get(e, id), d = clean(p); if (!c || !d) return { ok: false, message: "not connected" }; return logged(c, `made folder ${d}`, call((cb) => c.sftp.mkdir(d, cb))); });
+  ipcMain.handle("sftp:rename", async (e, id, a, b) => { const c = get(e, id), x = clean(a), y = clean(b); if (!c || !x || !y) return { ok: false, message: "not connected" }; return logged(c, `renamed ${x} to ${y}`, call((cb) => c.sftp.rename(x, y, cb))); });
   ipcMain.handle("sftp:remove", async (e, id, p, isDir) => { const c = get(e, id), d = clean(p); if (!c || !d) return { ok: false, message: "not connected" };
-    return call((cb) => isDir ? c.sftp.rmdir(d, cb) : c.sftp.unlink(d, cb)); });
+    return logged(c, `deleted ${isDir ? "folder " : ""}${d}`, call((cb) => isDir ? c.sftp.rmdir(d, cb) : c.sftp.unlink(d, cb))); });
   ipcMain.handle("sftp:close", (e, id) => { const c = get(e, id); if (!c) return; conns.delete(id); try { c.endAll(); } catch (x) {} });
 }
 function closeFor(wc) { for (const [id, c] of conns) if (c.wc === wc) { conns.delete(id); try { c.endAll(); } catch (e) {} } }
