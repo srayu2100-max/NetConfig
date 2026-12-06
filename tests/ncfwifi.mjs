@@ -59,7 +59,9 @@ const open = async (desk) => {
   await p.addInitScript(`window.__SEED=${JSON.stringify(SEED)};window.__EDIT=true;window.__UID="uid-admin";` + (desk ? `window.netconfigDesktop={net:{interfaces:async()=>[],wifi:{
       scan:async()=>{window.__scans=(window.__scans||0)+1;return{ok:true,os:"windows",text:${JSON.stringify(NETSH)},connected:"Talio-Guest"};},
       speed:async(o)=>{window.__speed=o;return{ok:true,down:JSON.stringify({end:{sum_received:{bits_per_second:412e6},sum_sent:{bits_per_second:415e6}}}),up:JSON.stringify({end:{sum_received:{bits_per_second:288e6},sum_sent:{bits_per_second:290e6,retransmits:3}}}),pings:[3,4,3,5]};},
-      pickIperf:async()=>({ok:true,path:"C:/iperf3/iperf3.exe"})}}};` : "") + fs.readFileSync(`${DIR}/mock.js`, "utf8"));
+      pickIperf:async()=>({ok:true,path:"C:/iperf3/iperf3.exe"}),
+      link:async()=>{const L=window.__links||[];const i=Math.min(window.__li=(window.__li||0)+1,L.length)-1;const v=L[i];return v==null?{ok:true,os:"windows",text:"    State : disconnected"}:{ok:true,os:"windows",text:"    State : connected\\n    SSID : Hotel\\n    AP BSSID : "+v[0]+"\\n    Channel : "+v[1]+"\\n    Signal : 80%\\n    Rssi : "+v[2]+"\\n"};},
+      capture:{start:async(o)=>{window.__cap=o;return{ok:true,file:"/Users/me/Downloads/NetConfig capture.pcapng"};},stop:async()=>({ok:true,file:"/Users/me/Downloads/NetConfig capture.pcapng",size:40960,seconds:3}),show:async(f)=>{window.__shown=f;}}}}};` : "") + fs.readFileSync(`${DIR}/mock.js`, "utf8"));
   p.on("pageerror", e => bad("pageerror: " + e.message));
   await p.goto(APP); await p.waitForTimeout(2500);
   
@@ -112,6 +114,27 @@ console.log("Browser: pasted scans");
   if (saves.some(n => /^Floor survey .*\.csv$/.test(n)) && saves.some(n => /^Floor survey .*\.wifisurvey\.json$/.test(n))) ok("the survey saves as a file to open again, and as CSV"); else bad("saves " + saves);
   if (saves.some(n => /^Floor survey report .*\.pdf$/.test(n))) ok("Save report (PDF)"); else bad("pdf " + saves + " " + await p.locator("#ncfNote").innerText().catch(() => ""));
 
+  console.log("\nPass / fail and more map types");
+  await p.selectOption("#ncfSurveyReq", "voice"); await W(300);
+  const gtxt = await p.locator("#ncfSurveyGrade").innerText(), marks = await p.locator("#ncfSurveyList [data-grade]").evaluateAll(es => es.map(e => e.getAttribute("data-grade")));
+  if (/of 2 points pass/.test(gtxt) && marks.length === 2 && marks[1] === "fail") ok(`graded against voice: "${gtxt}", Room 305 (−71 dBm) fails`); else bad("grade " + gtxt + " " + marks);
+  await p.click('[data-metric="pass"]'); await W(300);
+  if (/Fails the requirement/.test(await p.locator("#ncfSurveyLegendL").innerText())) ok("the map can show pass / fail"); else bad("pass map");
+  for (const m of ["second", "snr", "fast", "ping", "jitter"]) if (!(await p.locator(`[data-metric="${m}"]`).count())) bad("no metric " + m);
+  ok("second AP, SNR, 5/6 GHz, ping and jitter maps are offered");
+  await p.click("#ncfSurveyPdf"); await W(2000);
+  console.log("\nPlanning");
+  await p.click('[data-smode="plan"]'); await W(200);
+  await p.click('[data-metric="signal"]'); await p.click("#ncfPlanAp"); await at(200, 250); await W(200);
+  await p.click("#ncfPlanWall"); await p.selectOption('[aria-label="Wall material"]', "concrete"); await at(400, 50); await at(400, 450); await W(600);
+  if ((await p.locator("[data-planmark]").count()) === 1 && (await p.locator('[data-wall="concrete"]').count()) === 1 && /AP 1 · 5 GHz ch 36 · 20 dBm/.test(await p.locator("#ncfPlanList").innerText())) ok("an access point (5 GHz, channel 36, 20 dBm) and a concrete wall are placed"); else bad("plan " + await p.locator("#ncfPlanList").innerText());
+  const ph = await p.evaluate(() => { const c = document.querySelector("#ncfSurveyMap canvas"), g = c.getContext("2d"), px = (x, y) => [...g.getImageData(Math.floor(x / 5), Math.floor(y / 5), 1, 1).data]; return { near: px(260, 250), behind: px(480, 250), same: px(320, 250) }; });
+  // 5 m (near), 6 m (same side) and 14 m behind 15 dB of concrete: green near, red behind the wall
+  if (ph.near[3] && ph.near[1] > ph.near[0] && ph.behind[0] > ph.behind[1]) ok("the predicted map is green near the access point and red behind the concrete wall"); else bad("plan heat " + JSON.stringify(ph));
+  await p.click("#ncfSurveyPdf"); await W(2000);
+  if ((await p.evaluate(() => window.__saves || [])).some(n => / plan .*\.pdf$/.test(n))) ok("the plan is saved as a PDF report"); else bad("plan pdf");
+  await p.click('[data-smode="survey"]');
+
   console.log("\nSpeed test, pasted");
   await p.click('[data-wview="speed"]'); await W(300);
   await p.fill("#ncfSpeedHost", "10.99.0.5"); await p.fill("#ncfSpeedDown", IPERF_TXT); await p.fill("#ncfSpeedUp", IPERF_TXT.replace(/93\.9 Mbits/, "41.5 Mbits")); await p.click("#ncfSpeedRead"); await W(300);
@@ -134,6 +157,15 @@ console.log("\nDesktop app: its own scan and iperf3");
   const box = await p.locator("#ncfSurveyMap").boundingBox(); await p.mouse.click(box.x + 200, box.y + 100); await W(1200);
   const li = await p.locator("#ncfSurveyList [data-point]").first().innerText().catch(() => "");
   if (/-51 dBm · 412 Mbit\/s/.test(li.replace(/\s+/g, " "))) ok("a click on the plan scans there and runs the speed test, with no paste"); else bad("desk point " + li);
+  console.log("\nRoaming history and capture");
+  await p.evaluate(() => { window.__links = [["aa:aa:aa:aa:aa:01", 36, -58], ["aa:aa:aa:aa:aa:01", 36, -74], null, ["aa:aa:aa:aa:aa:02", 149, -55], ["aa:aa:aa:aa:aa:02", 149, -56]]; window.__li = 0; });
+  await p.click('[data-wview="roaming"]'); await W(200); await p.click("#ncfRoamStart"); await W(9500); await p.click("#ncfRoamStop");
+  const rows = await p.locator("#ncfRoamTable tbody tr").evaluateAll(es => es.map(e => e.innerText.replace(/\s+/g, " ")));
+  if (rows.length === 1 && /Roamed aa:aa:aa:aa:aa:01 · ch 36 · -74 dBm aa:aa:aa:aa:aa:02 · ch 149 · -55 dBm \d+\.\d s/.test(rows[0])) ok(`a roam from one access point to another is listed, with the gap: ${rows[0]}`); else bad("roam rows " + JSON.stringify(rows));
+  if (await p.locator("#ncfRoamChart").count()) ok("the signal over time is drawn, with the roam marked"); else bad("no chart");
+  await p.fill('#ncfCapture [aria-label="Network card"]', "en0"); await p.check('#ncfCapture [aria-label="Monitor mode"]'); await p.click("#ncfCapStart"); await W(300);
+  await p.click("#ncfCapStop"); await W(300);
+  if (JSON.stringify(await p.evaluate(() => window.__cap)) === '{"iface":"en0","monitor":true}' && /Saved .*NetConfig capture\.pcapng \(40 KB\), 3 s/.test(await p.locator("#ncfCapDone").innerText())) ok("a capture starts on the card chosen, in monitor mode, and is saved for Wireshark"); else bad("capture");
   await p.context().close(); }
 
 await b.close(); console.log(errors.length ? `\nFAIL ncfwifi (${errors.length})` : "\nPASS ncfwifi"); process.exit(errors.length ? 1 : 0);

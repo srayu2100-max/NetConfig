@@ -12,7 +12,7 @@
 //   Syslog server          like Tftpd64's Syslog server: every message devices send, live
 //   DHCP, DNS, SNTP        like Tftpd64's: addresses from a pool (off until started), your own names, the time
 //   WiFi, speed test       the WiFi this computer hears (netsh / system_profiler / nmcli) and iperf3 to your own server
-const { ipcMain, dialog, app, BrowserWindow } = require("electron");
+const { ipcMain, dialog, app, BrowserWindow, shell } = require("electron");
 const { spawn, execFile } = require("child_process");
 const dgram = require("dgram");
 const net = require("net");
@@ -461,6 +461,43 @@ async function wifiScan() {
   const c = await runCmd("nmcli", ["-t", "-f", "ACTIVE,SSID", "dev", "wifi"]);
   return { ok: true, os: "linux", text: a.out, connected: (c.out.split(/\r?\n/).find((l) => l.startsWith("yes:")) || "").slice(4) };
 }
+// The access point this computer is joined to right now (for the roaming history); the page reads the text.
+async function wifiLink() {
+  if (WIN) { const i = await runCmd("netsh", ["wlan", "show", "interfaces"]); return { ok: true, os: "windows", text: i.out || i.err }; }
+  if (MAC) { const a = await runCmd("system_profiler", ["SPAirPortDataType", "-json"], 40000); return { ok: true, os: "mac", text: a.out }; }
+  const a = await runCmd("nmcli", ["-t", "-f", "ACTIVE,SSID,BSSID,CHAN,FREQ,SIGNAL,RATE", "dev", "wifi", "list", "--rescan", "no"]);
+  if (a.e && !a.out) return { ok: false, message: "This computer has no nmcli (NetworkManager), so its WiFi can't be read." };
+  return { ok: true, os: "linux", text: a.out };
+}
+// Packet capture to a file Wireshark opens. Windows: pktmon (built in, needs NetConfig run as administrator), then
+// converted to pcapng. macOS: tcpdump, with -I for monitor mode (802.11 frames, the Mac leaves its network while it
+// runs). Linux: tcpdump on the WiFi card (monitor mode needs a card put in monitor mode first, e.g. airmon-ng).
+function captureCmd(os, iface, file, monitor) {
+  if (os === "win32") return ["pktmon", ["start", "--capture", "--pkt-size", "0", "--file-name", file.replace(/\.pcapng$/, ".etl")]];
+  if (os === "darwin") return ["tcpdump", ["-i", iface || "en0", ...(monitor ? ["-I", "-y", "IEEE802_11_RADIO"] : []), "-w", file]];
+  return ["tcpdump", ["-i", iface || "any", "-w", file]];
+}
+const cap = { p: null, file: "", started: 0, os: process.platform };
+async function captureStart(o) {
+  if (cap.p || cap.win) return { ok: false, message: "A capture is already running." };
+  const file = path.join(app.getPath("downloads"), `NetConfig capture ${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.pcapng`);
+  const [cmd, args] = captureCmd(process.platform, o.iface ? String(o.iface).replace(/[^\w.:-]/g, "") : "", file, !!o.monitor);
+  if (WIN) { const r = await runCmd(cmd, args, 20000); if (r.e) return { ok: false, message: /access|admin|elevat/i.test(r.out + r.err) || r.e.code === 5 ? "Packet capture on Windows needs NetConfig run as administrator (right-click › Run as administrator)." : `pktmon: ${(r.err || r.out || r.e.message).trim()}` };
+    cap.win = true; cap.file = file; cap.started = Date.now(); return { ok: true, file }; }
+  return new Promise((resolve) => { let err = "", done = false; const p = spawn(cmd, args, { windowsHide: true });
+    p.stderr.on("data", (d) => { err += d; if (!done && /listening on/i.test(err)) { done = true; cap.p = p; cap.file = file; cap.started = Date.now(); resolve({ ok: true, file }); } });
+    p.on("error", (e) => { if (!done) { done = true; resolve({ ok: false, message: e.code === "ENOENT" ? "tcpdump is not on this computer. Install it (Linux: sudo apt install tcpdump)." : e.message }); } });
+    p.on("close", () => { if (cap.p === p) cap.p = null; if (!done) { done = true; resolve({ ok: false, message: /permission|not permitted|privilege/i.test(err) ? `Capturing needs permission: ${MAC ? "install Wireshark's ChmodBPF, or run NetConfig with sudo" : "run once: sudo setcap cap_net_raw,cap_net_admin=eip $(which tcpdump)"}.` : `tcpdump: ${err.trim() || "it stopped"}` }); } });
+    setTimeout(() => { if (!done) { done = true; cap.p = p; cap.file = file; cap.started = Date.now(); resolve({ ok: true, file }); } }, 4000); });
+}
+async function captureStop() {
+  if (cap.win) { cap.win = false; const etl = cap.file.replace(/\.pcapng$/, ".etl"); await runCmd("pktmon", ["stop"], 30000); const c = await runCmd("pktmon", ["etl2pcap", etl, "--out", cap.file], 60000);
+    try { fs.unlinkSync(etl); } catch (e) {} return c.e ? { ok: false, message: `The capture couldn't be converted: ${(c.err || c.out).trim()}` } : { ok: true, file: cap.file, seconds: Math.round((Date.now() - cap.started) / 1000) }; }
+  if (!cap.p) return { ok: false, message: "No capture is running." };
+  const p = cap.p; cap.p = null; await new Promise((r) => { p.on("close", r); try { p.kill("SIGINT"); } catch (e) { r(); } setTimeout(r, 4000); });
+  let size = 0; try { size = fs.statSync(cap.file).size; } catch (e) {}
+  return { ok: true, file: cap.file, size, seconds: Math.round((Date.now() - cap.started) / 1000) };
+}
 let iperfPath = null;
 const iperfFile = () => path.join(app.getPath("userData"), "iperf.json");
 function iperfBin() {
@@ -509,10 +546,14 @@ function register(isApp) {
   h("net:dnsStart", (wc, o) => dnsStart(wc, o || {})); h("net:dnsStop", () => dnsStop());
   h("net:dhcpStart", (wc, o) => dhcpStart(wc, o || {})); h("net:dhcpStop", () => dhcpStop());
   h("net:wifiScan", () => wifiScan());
+  h("net:wifiLink", () => wifiLink());
+  h("net:captureStart", (wc, o) => captureStart(o || {}));
+  h("net:captureStop", () => captureStop());
+  h("net:showFile", (wc, f) => { if (typeof f === "string" && f.startsWith(app.getPath("downloads"))) shell.showItemInFolder(f); });
   h("net:speed", (wc, o) => speed(o || {}));
   h("net:pickIperf", (wc) => pickIperf(wc));
   h("net:svcStatus", () => ({ ok: true, sntp: !!sntp.sock, dns: !!dnsSrv.sock, dhcp: !!dhcp.sock, leases: dhcpLeases(), sntpPort: sntp.port, dnsPort: dnsSrv.port }));
 }
 function closeFor(wc) { for (const [, j] of jobs) { try { j.stop(); } catch (e) {} } if (tftp.wc === wc) tftpStop(); if (syslog.wc === wc) syslogStop(); if (sntp.wc === wc) sntpStop(); if (dnsSrv.wc === wc) dnsStop(); if (dhcp.wc === wc) dhcpStop(); }
 
-module.exports = { register, closeFor, _test: { sntpStart, sntpStop, dnsStart, dnsStop, dhcpStart, dhcpStop, dhcpLeases, parseArp, interfaces, parsePorts, pingTime, pingAlive, normMac, dnsName, tftpStart, tftpStop, syslogStart, syslogStop, tftp, connectedOf } };
+module.exports = { register, closeFor, _test: { captureCmd, captureStart, captureStop, sntpStart, sntpStop, dnsStart, dnsStop, dhcpStart, dhcpStop, dhcpLeases, parseArp, interfaces, parsePorts, pingTime, pingAlive, normMac, dnsName, tftpStart, tftpStop, syslogStart, syslogStop, tftp, connectedOf } };

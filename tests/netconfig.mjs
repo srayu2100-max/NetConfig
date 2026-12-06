@@ -54,7 +54,7 @@ await p.click('[data-rib="session"]'); await W(); await p.click('#ncfEdit [data-
 await p.fill('#ncfEdit [aria-label="Session Name / Label *"]', "Core console"); await p.fill('#ncfEdit [aria-label="Folder"]', "Core"); await p.selectOption('#ncfEdit [aria-label="Password from the vault"]', { label: "Core switches (netadmin)" }); await p.click("#ncfSave"); await W(500);
 await p.click('[data-rib="session"]'); await W();
 const protos = await p.locator("#ncfEdit [data-proto]").evaluateAll(xs => xs.map(x => x.textContent).join());
-if (protos === "SSH,Serial,SFTP,RDP,Telnet,FTP") ok("Session window: the six protocols (SSH, Serial, SFTP, RDP, Telnet, FTP)"); else bad("protocols: " + protos);
+if (protos === "SSH,Serial,SFTP,RDP,Telnet,FTP,VNC") ok("Session window: the seven protocols (SSH, Serial, SFTP, RDP, Telnet, FTP, VNC)"); else bad("protocols: " + protos);
 await p.click('#ncfEdit [data-proto="ssh"]'); await p.fill('#ncfEdit [aria-label="Session Name / Label *"]', "Firewall SSH"); await p.fill('#ncfEdit [aria-label="Remote Host / IP Address *"]', "10.99.0.1"); await p.fill('#ncfEdit [aria-label="Username"]', "admin"); await p.click("#ncfSave"); await W(500);
 if (await p.locator('#ncfTree [data-session="Core console"]').count() && await p.locator('#ncfTree [data-session="Firewall SSH"]').count()) ok("sessions appear in the tree, by hotel and folder"); else bad("tree");
 await p.click('#ncfTree [data-session="Core console"]'); await W(800);
