@@ -6,14 +6,18 @@ it runs on.
 
 ## What it does
 
-- **Sessions:** console cable (USB serial), SSH (with a jump host) and Telnet connect inside the app. SFTP, FTP and
-  RDP open in the computer's own programs. Quick connect, a sessions list with folders, split view, and Import sessions
-  from PuTTY, MobaXterm, SecureCRT or CSV.
+- **Sessions:** console cable (USB serial), SSH (with a jump host) and Telnet connect inside the app. SSH signs in with
+  a password, a private key file (passphrase from the vault or asked) or the SSH agent. Logon actions wait for a prompt
+  and type the answer; a session can reconnect by itself when the link drops. **Files** opens an SFTP browser beside
+  an SSH terminal (download, upload, new folder, rename, delete). FTP and RDP open in the computer's own programs.
+  Quick connect, a sessions list with folders, split view, and Import sessions from PuTTY, MobaXterm, SecureCRT or CSV.
+- **Tunnels:** SSH port forwarding (-L, -R and a SOCKS proxy, -D) runs inside the app and keeps running until Stop.
 - **Run on many:** Broadcast sends the same keys to several sessions. Snippets are saved commands with fill-in values.
 - **Network:** Devices, config Backups with the differences between versions, the config Builder, the Setup helper
   (NetConfig's own commands for a job, step by step, for the chosen device), and the Setup guide for each model.
 - **Tools:** IP plan, IP scanner, ping, traceroute, port scan, LAN scan, MAC vendor lookup, subnet and VLSM
-  calculators, TFTP, Syslog, DHCP, DNS and SNTP servers.
+  calculators, TFTP (choose the network card, a folder for received files, what to do with a name already there,
+  stop after 15 idle minutes, and the device's copy commands with Send to console), Syslog, DHCP, DNS and SNTP servers.
 - **WiFi:** the WiFi analyzer (the networks this computer hears), a WiFi survey on a floor plan, and the Wi-Fi and
   LAN speed test with PDF reports. The installers carry iperf3 for the speed test.
 - **Languages:** English, Lao, Thai, French and Chinese (Settings › Select System Language), remembered on this computer.
@@ -79,7 +83,7 @@ node scripts/test-services.cjs    # DHCP, DNS, SNTP (as administrator / root: po
 - `src/` — the screens (React). `src/netconfig/` is NetConfig itself; `src/lib/store.ts` keeps the records on this
   computer; `src/lib/files.ts` saves files with the computer's own Save dialog.
 - `electron/` — the desktop app: the window, the data file and its backups (`main.js`), what the screens may use
-  (`preload.js`), SSH and Telnet (`terminal.js`), the network tools (`nettools.js`) and automatic updates (`updater.js`).
+  (`preload.js`), SSH and Telnet (`terminal.js`), tunnels (`tunnels.js`), the SFTP browser (`sftp.js`), the network tools (`nettools.js`) and automatic updates (`updater.js`).
 - `build/` — the app icon (`icon.svg`, drawn into `icon.png`) and the Mac signing entitlements.
 - `server/speedtest-worker.js` — an optional test server for the Wi-Fi and LAN test, free on your own Cloudflare
   account (Workers, free plan). The test also works without it.

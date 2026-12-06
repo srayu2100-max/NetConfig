@@ -4,7 +4,7 @@
 // traces, scans and runs the TFTP and Syslog servers from this computer; these screens show it. In a browser none of
 // this exists (desktopNet() is null) and NetConfig keeps its own screens.
 import { useEffect, useRef, useState } from "react";
-import { Play, Square, FolderOpen, Download, Server, ScrollText } from "lucide-react";
+import { Play, Square, FolderOpen, Download, Server, ScrollText, Copy } from "lucide-react";
 import { S } from "../lib/live";
 import { desktop } from "../lib/desktop";
 import * as C from "./nc";
@@ -87,17 +87,30 @@ export function LanScan({ onRows, setNote }) {
 }
 
 // ---------- TFTP server, like Tftpd64 ----------
-const TFTP_DIR = "netconfig.tftpdir", TFTP_ALLOW = "netconfig.tftpallow";
-export function TftpServer({ cfg, saveCfg, setNote }) {
+const TFTP_DIR = "netconfig.tftpdir", TFTP_ALLOW = "netconfig.tftpallow", TFTP_OPT = "netconfig.tftpopts";
+// The commands a device runs to fetch a file from this TFTP server, or to send its config to it.
+const TFTP_CMDS: Record<string, [string, (ip: string, f: string) => string, (ip: string, n: string) => string]> = {
+  ios: ["Cisco IOS / IOS-XE", (ip, f) => `copy tftp://${ip}/${f} flash:${f}`, (ip, n) => `copy running-config tftp://${ip}/${n}`],
+  nxos: ["Cisco NX-OS", (ip, f) => `copy tftp://${ip}/${f} bootflash: vrf management`, (ip, n) => `copy running-config tftp://${ip}/${n} vrf management`],
+  aruba: ["Aruba AOS-CX", (ip, f) => `copy tftp://${ip}/${f} primary`, (ip, n) => `copy running-config tftp://${ip}/${n} cli`],
+  procurve: ["HPE / Aruba ProCurve", (ip, f) => `copy tftp flash ${ip} ${f} primary`, (ip, n) => `copy running-config tftp ${ip} ${n}`],
+  junos: ["Juniper Junos", (ip, f) => `file copy tftp://${ip}/${f} /var/tmp/${f}`, (ip, n) => `file copy /config/juniper.conf.gz tftp://${ip}/${n}`],
+  mikrotik: ["MikroTik RouterOS", (ip, f) => `/tool fetch mode=tftp address=${ip} src-path=${f} dst-path=${f}`, (ip, n) => `/export file=${n.replace(/\.[^.]+$/, "")}  (then /tool fetch upload=yes mode=tftp address=${ip} src-path=${n.replace(/\.[^.]+$/, "")}.rsc)`],
+};
+export function TftpServer({ cfg, saveCfg, setNote, sendTo = null }) {
   const N = desktopNet(), [st, setSt] = useState(null), [root, setRoot] = useState(() => { try { return localStorage.getItem(TFTP_DIR) || ""; } catch (e) { return ""; } });
   const [port, setPort] = useState("69"), [allowWrite, setAllowWrite] = useState(true), [allow, setAllow] = useState(() => { try { return localStorage.getItem(TFTP_ALLOW) || ""; } catch (e) { return ""; } }), [log, setLog] = useState([]), [busy, setBusy] = useState(false), [live, setLive] = useState({});
+  const [o, setO] = useState(() => { try { return { address: "", recv: "", exists: "rename", idle: true, ...JSON.parse(localStorage.getItem(TFTP_OPT) || "{}") }; } catch (e) { return { address: "", recv: "", exists: "rename", idle: true }; } });
+  const setOpt = (x) => { const n = { ...o, ...x }; setO(n); try { localStorage.setItem(TFTP_OPT, JSON.stringify(n)); } catch (e) {} };
+  const [nics, setNics] = useState([]), [cmd, setCmd] = useState({ vendor: "ios", file: "", name: "" });
+  useEffect(() => { N.interfaces().then((l) => setNics(Array.isArray(l) ? l : [])).catch(() => {}); }, []);
   const refresh = () => N.tftp.status().then(setSt).catch(() => {});
-  useEffect(() => { refresh(); return N.tftp.onEvent((ev) => {
+  useEffect(() => { refresh(); return N.tftp.onEvent((ev) => { if (ev.kind === "stopped") { setNote("The TFTP server stopped by itself after 15 minutes with no transfers."); refresh(); return; }
     if (ev.kind === "progress") { setLive(x => ({ ...x, [`${ev.who}|${ev.file}`]: ev })); return; }
     if (ev.kind === "done" || ev.kind === "error") setLive(x => { const y = { ...x }; delete y[`${ev.who}|${ev.file}`]; return y; });
     setLog(x => [...x.slice(-500), ev]); if (ev.kind === "done") refresh(); }); }, []);
   const pick = async () => { const d = await N.tftp.pickFolder(); if (d) { setRoot(d); try { localStorage.setItem(TFTP_DIR, d); } catch (e) {} } };
-  const start = async () => { setBusy(true); try { localStorage.setItem(TFTP_ALLOW, allow); } catch (e) {} const r = await N.tftp.start({ root, port: +port || 69, allowWrite, allow: allow.trim() }); setBusy(false);
+  const start = async () => { setBusy(true); try { localStorage.setItem(TFTP_ALLOW, allow); } catch (e) {} const r = await N.tftp.start({ root, port: +port || 69, allowWrite, allow: allow.trim(), address: o.address, recv: o.recv, exists: o.exists, idleMin: o.idle ? 15 : 0 }); setBusy(false);
     if (!r.ok) { setNote(r.message); return; } refresh();
     // The upgrade commands use this computer's address, unless one was typed.
     if (!cfg.tftp && r.addresses && r.addresses[0]) saveCfg({ ...cfg, tftp: r.addresses[0], root: r.root });
@@ -111,7 +124,16 @@ export function TftpServer({ cfg, saveCfg, setNote }) {
       <label className="block space-y-1 flex-1 min-w-[220px]"><span className="text-slate-400 block">Folder (files to send; received files are kept here)</span>
         <span className="flex gap-1.5"><input id="ncfTftpDir" className={`${inp} flex-1`} value={root} readOnly placeholder="Choose a folder" /><button type="button" id="ncfTftpPick" onClick={pick} disabled={on} className={btn}><FolderOpen className="w-3.5 h-3.5" />Browse</button></span></label>
       <label className="block space-y-1"><span className="text-slate-400 block">Port</span><input id="ncfTftpPort" className={`${inp} w-20`} value={port} disabled={on} onChange={(e) => setPort(e.target.value.replace(/\D/g, ""))} /></label>
+      <label className="block space-y-1"><span className="text-slate-400 block">Network card</span><select id="ncfTftpNic" aria-label="TFTP network card" className={`${inp} w-56`} value={o.address} disabled={on} onChange={(e) => setOpt({ address: e.target.value })}>
+        <option value="">Every network on this computer</option>{nics.map((n: any) => <option key={n.name + n.ip} value={n.ip}>{n.name}: {n.ip}</option>)}</select></label>
       <label className="flex items-center gap-1.5 h-8 text-slate-300"><input type="checkbox" checked={allowWrite} disabled={on} onChange={(e) => setAllowWrite(e.target.checked)} />Receive files (config backups)</label>
+      {allowWrite && <label className="block space-y-1 flex-1 min-w-[220px]"><span className="text-slate-400 block">Received files go to (optional, else the folder above)</span>
+        <span className="flex gap-1.5"><input id="ncfTftpRecv" aria-label="Folder for received files" className={`${inp} flex-1`} value={o.recv} readOnly placeholder="The same folder" />
+          <button type="button" id="ncfTftpRecvPick" disabled={on} className={btn} onClick={async () => { const d = await N.tftp.pickFolder("Choose the folder for received files"); if (d) setOpt({ recv: d }); }}><FolderOpen className="w-3.5 h-3.5" />Browse</button>
+          {o.recv && <button type="button" disabled={on} className={btn} onClick={() => setOpt({ recv: "" })}>Same folder</button>}</span></label>}
+      {allowWrite && <label className="block space-y-1"><span className="text-slate-400 block">If the name is already there</span><select id="ncfTftpExists" aria-label="If the file is already there" className={`${inp} w-48`} value={o.exists} disabled={on} onChange={(e) => setOpt({ exists: e.target.value })}>
+        <option value="rename">Keep both (name-1.cfg)</option><option value="overwrite">Overwrite</option><option value="refuse">Refuse the file</option></select></label>}
+      <label className="flex items-center gap-1.5 h-8 text-slate-300"><input type="checkbox" id="ncfTftpIdle" checked={o.idle} disabled={on} onChange={(e) => setOpt({ idle: e.target.checked })} />Stop by itself after 15 minutes with no transfers</label>
       <label className="block space-y-1 w-full"><span className="text-slate-400 block">Only these devices may use it (optional): addresses, ranges like 10.0.0.0/24 or 10.0.0.10-10.0.0.50. Empty: every device.</span>
         <input id="ncfTftpAllow" aria-label="TFTP allow-list" className={`${inp} w-full mono`} value={allow} disabled={on} placeholder="e.g. 10.10.3.0/24, 192.168.1.1" onChange={(e) => setAllow(e.target.value)} /></label>
       {!on ? <button type="button" id="ncfTftpStart" onClick={start} disabled={!root || busy} className="h-8 px-4 rounded text-white font-medium bg-emerald-600 hover:bg-emerald-500 inline-flex items-center gap-1.5 disabled:opacity-50"><Play className="w-3.5 h-3.5" />Start</button>
@@ -122,7 +144,17 @@ export function TftpServer({ cfg, saveCfg, setNote }) {
       <div><div className="text-slate-400 text-[11px] mb-1">Files in the folder</div><div className="rounded border border-slate-700 h-36 overflow-y-auto mono text-[11px] p-2" id="ncfTftpFiles">
         {st && st.files && st.files.length ? st.files.map(f => <div key={f.name} className="flex justify-between gap-2"><span className="truncate">{f.name}</span><span className="text-slate-500 shrink-0">{fmt(f.size)}</span></div>) : <span className="text-slate-500">{root ? "The folder is empty." : "Choose a folder."}</span>}</div></div>
       <div><div className="text-slate-400 text-[11px] mb-1">Transfers</div><div className="rounded border border-slate-700 h-36 overflow-y-auto mono text-[11px] p-2" id="ncfTftpLog">
-        {log.length ? log.slice().reverse().map((e: any, i) => <div key={i} className={e.kind === "error" ? "text-red-400" : e.kind === "done" ? "text-emerald-400" : "text-slate-300"}>{hhmmss(e.at)} {e.kind === "server" ? e.message : e.kind === "start" ? `${e.dir === "send" ? "→ sending" : "← receiving"} ${e.file} ${e.dir === "send" ? "to" : "from"} ${e.who}${e.size ? ` (${fmt(e.size)})` : ""}` : e.kind === "done" ? `✓ ${e.file} ${e.dir === "send" ? "sent to" : "received from"} ${e.who} (${fmt(e.size)})` : `✗ ${e.file ? `${e.file}: ` : ""}${e.message}`}</div>) : <span className="text-slate-500">No transfers yet.</span>}</div></div></div>
+        {log.length ? log.slice().reverse().map((e: any, i) => <div key={i} className={e.kind === "error" ? "text-red-400" : e.kind === "done" ? "text-emerald-400" : "text-slate-300"}>{hhmmss(e.at)} {e.kind === "server" ? e.message : e.kind === "start" ? `${e.dir === "send" ? "→ sending" : "← receiving"} ${e.file} ${e.dir === "send" ? "to" : "from"} ${e.who}${e.size ? ` (${fmt(e.size)})` : ""}` : e.kind === "done" ? `✓ ${e.file} ${e.dir === "send" ? "sent to" : "received from"} ${e.who} (${fmt(e.size)})${e.savedAs ? `, saved as ${e.savedAs}` : ""}` : `✗ ${e.file ? `${e.file}: ` : ""}${e.message}`}</div>) : <span className="text-slate-500">No transfers yet.</span>}</div></div></div>
+    {(() => { const ip = (st && st.addresses && st.addresses[0]) || cfg.tftp || "10.99.0.5", V = TFTP_CMDS[cmd.vendor] || TFTP_CMDS.ios, files = (st && st.files) || [];
+      const file = cmd.file || (files[0] && files[0].name) || "image.bin", name = cmd.name || "switch-config.cfg";
+      const lines = [V[1](ip, file), V[2](ip, name)];
+      return <div className="rounded border border-slate-700 p-3 space-y-2 text-[11px]" id="ncfTftpCmds"><div className="font-bold text-slate-200">Commands for the device</div>
+        <div className="flex flex-wrap gap-2"><select aria-label="Device type" className={`${inp} w-48`} value={cmd.vendor} onChange={(e) => setCmd({ ...cmd, vendor: e.target.value })}>{Object.entries(TFTP_CMDS).map(([k, v]) => <option key={k} value={k}>{v[0]}</option>)}</select>
+          <select aria-label="File to send" className={`${inp} w-56`} value={file} onChange={(e) => setCmd({ ...cmd, file: e.target.value })}>{files.length ? files.map((f: any) => <option key={f.name} value={f.name}>{f.name}</option>) : <option value="image.bin">image.bin (no files in the folder yet)</option>}</select>
+          <input aria-label="Name for the device's config" className={`${inp} w-48`} value={cmd.name} placeholder="switch-config.cfg" onChange={(e) => setCmd({ ...cmd, name: e.target.value.replace(/[\\/\s]/g, "") })} /></div>
+        {lines.map((l, i) => <div key={i} className="flex items-center gap-2"><span className="text-slate-400 w-40 shrink-0">{i ? "Send its config here" : "Fetch the file"}</span><code className="mono text-emerald-300 flex-1 break-all" data-tftpcmd={i}>{l}</code>
+          <button type="button" className={btn} onClick={() => { navigator.clipboard && navigator.clipboard.writeText(l); setNote("The command is copied."); }}><Copy className="w-3.5 h-3.5" /></button>
+          {sendTo && <button type="button" data-sendcmd={i} className={btn} onClick={() => sendTo(l)}>Send to console</button>}</div>)}</div>; })()}
   </div>;
 }
 
@@ -218,13 +250,13 @@ export function SntpServer({ setNote }) {
 }
 
 // Tftpd64's tabs in one place: TFTP server, Syslog, DHCP, DNS and SNTP.
-export function Tftpd({ cfg, saveCfg, setNote, start = "tftp" }) {
+export function Tftpd({ cfg, saveCfg, setNote, start = "tftp", sendTo = null }) {
   const [tab, setTab] = useState(start);
   useEffect(() => { setTab(start); }, [start]);
   const tabs = [["tftp", "TFTP server"], ["syslog", "Syslog server"], ["dhcp", "DHCP server"], ["dns", "DNS server"], ["sntp", "SNTP server"]];
   return <div className="space-y-3" id="ncfTftpd">
     <div className="flex gap-1 text-xs border-b border-slate-700" role="tablist">{tabs.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} data-svc={k} onClick={() => setTab(k)} className="px-3 py-1.5 rounded-t" style={tab === k ? { background: P.bg, border: `1px solid ${P.line}`, borderBottom: "none", color: "#60A5FA" } : { color: "#94A3B8" }}>{l}</button>)}</div>
-    <div style={{ display: tab === "tftp" ? "" : "none" }}><TftpServer cfg={cfg} saveCfg={saveCfg} setNote={setNote} /></div>
+    <div style={{ display: tab === "tftp" ? "" : "none" }}><TftpServer cfg={cfg} saveCfg={saveCfg} setNote={setNote} sendTo={sendTo} /></div>
     <div style={{ display: tab === "syslog" ? "" : "none" }}><SyslogServer setNote={setNote} /></div>
     {tab === "dhcp" && <div className="rounded p-4 border border-slate-700" style={{ background: P.bg }}><DhcpServer setNote={setNote} /></div>}
     {tab === "dns" && <div className="rounded p-4 border border-slate-700" style={{ background: P.bg }}><DnsServer setNote={setNote} /></div>}

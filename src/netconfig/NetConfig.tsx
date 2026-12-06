@@ -455,7 +455,7 @@ function Tftp({ firmware, cfg, saveCfg, setNote, sendTo, svc = "tftp" }) {
   const fmt = (n) => n > 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n > 1e6 ? `${Math.round(n / 1e6)} MB` : `${Math.round(n / 1e3)} KB`;
   const gen = () => setOut(C.generate(vendor, "upgrade", { tftp: cfg.tftp || "10.99.0.5", file: file || (firmware[0] || {}).name || "image.bin" }));
   return <>
-    {desktopNet() && <div className="mb-4"><Tftpd cfg={cfg} saveCfg={saveCfg} setNote={setNote} start={svc} /></div>}
+    {desktopNet() && <div className="mb-4"><Tftpd cfg={cfg} saveCfg={saveCfg} setNote={setNote} start={svc} sendTo={sendTo} /></div>}
     <div className="grid gap-4 md:grid-cols-3">
       <div className="rounded p-4 space-y-3 border border-slate-700" style={{ background: P.bg }} id="ncfTftpServer">
         <div className="flex items-center justify-between"><span className="font-bold text-slate-200">Your TFTP server</span><span className={`px-2 py-0.5 rounded text-[10px] ${cfg.tftp ? "bg-emerald-900 text-emerald-300" : "bg-amber-900 text-amber-300"}`}>{cfg.tftp ? "SET" : "NOT SET"}</span></div>

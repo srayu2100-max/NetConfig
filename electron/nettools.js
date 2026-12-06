@@ -217,7 +217,13 @@ async function scan(wc, id, o) {
 }
 
 // ---------- TFTP server (RFC 1350, with blksize / tsize / timeout options, RFC 2347-2349) ----------
-const tftp = { sock: null, port: 69, root: "", allowWrite: true, allow: [], wc: null, peers: new Map() };
+const tftp = { sock: null, port: 69, root: "", recv: "", exists: "rename", address: "", idleMin: 0, idleTimer: null, active: 0, allowWrite: true, allow: [], wc: null, peers: new Map() };
+// Stop by itself after so many idle minutes (no transfer running), so a server left on doesn't stay open on the network.
+const tftpIdle = () => { clearTimeout(tftp.idleTimer); tftp.idleTimer = null; if (!tftp.sock || !tftp.idleMin || tftp.active > 0) return;
+  tftp.idleTimer = setTimeout(() => { if (tftp.active > 0) return tftpIdle(); tlog({ kind: "server", message: `No transfers for ${tftp.idleMin} minutes: the TFTP server stops by itself` }); tftpStop(); send(tftp.wc, "net:tftp", { at: Date.now(), kind: "stopped" }); }, tftp.idleMin * 60000); };
+// A received file whose name is already in the folder: overwrite it, keep both (name-1.cfg, name-2.cfg…), or refuse.
+function freeName(full) { if (!fs.existsSync(full)) return full; const ext = path.extname(full), base = full.slice(0, full.length - ext.length);
+  for (let i = 1; i < 1000; i++) { const f = `${base}-${i}${ext}`; if (!fs.existsSync(f)) return f; } return null; }
 // The allow-list: addresses (10.0.0.5), ranges (10.0.0.0/24) or "a-b" (10.0.0.10-10.0.0.50). Empty: every device may transfer.
 function parseAllow(text) { const out = [], bad = [];
   for (const raw of String(text || "").split(/[\s,;]+/).filter(Boolean)) {
@@ -229,7 +235,9 @@ function parseAllow(text) { const out = [], bad = [];
   return { ranges: out, bad }; }
 const allowed = (ip) => { if (!tftp.allow.length) return true; const a = String(ip).replace(/^::ffff:/, ""); if (!isIp(a)) return false; const n = ipNum(a); return tftp.allow.some(([lo, hi]) => n >= lo && n <= hi); };
 const tlog = (ev) => send(tftp.wc, "net:tftp", { at: Date.now(), ...ev });
-function tftpError(sock, rinfo, code, msg) { const m = Buffer.from(msg); const b = Buffer.alloc(5 + m.length); b.writeUInt16BE(5, 0); b.writeUInt16BE(code, 2); m.copy(b, 4); b[4 + m.length] = 0; sock.send(b, rinfo.port, rinfo.address); }
+// The error packet; a transfer's own socket is closed once the packet is sent (closing straight away can drop it).
+function tftpError(sock, rinfo, code, msg) { const m = Buffer.from(msg); const b = Buffer.alloc(5 + m.length); b.writeUInt16BE(5, 0); b.writeUInt16BE(code, 2); m.copy(b, 4); b[4 + m.length] = 0;
+  sock.send(b, rinfo.port, rinfo.address, () => { if (sock !== tftp.sock) try { sock.close(); } catch (e) {} }); }
 function tftpRequest(msg, rinfo) {
   const op = msg.readUInt16BE(0), parts = msg.slice(2).toString("latin1").split("\0");
   const file = parts[0] || "", mode = String(parts[1] || "octet").toLowerCase(), opts = {};
@@ -239,15 +247,17 @@ function tftpRequest(msg, rinfo) {
   // A fresh socket on its own port for this transfer (the TFTP way), so many devices can transfer at once.
   const s = dgram.createSocket("udp4");
   s.on("error", (e) => { tlog({ kind: "error", who, file, message: e.message }); try { s.close(); } catch (x) {} });
+  tftp.active++; clearTimeout(tftp.idleTimer); s.on("close", () => { tftp.active = Math.max(0, tftp.active - 1); tftpIdle(); });
   s.bind(0, () => {
-    const rel = file.replace(/\\/g, "/").replace(/^\/+/, ""), full = path.resolve(tftp.root, rel);
-    if (!tftp.root || !(full === tftp.root || full.startsWith(tftp.root + path.sep)) || !rel) { tftpError(s, rinfo, 2, "Access violation"); tlog({ kind: "error", who, file, message: "refused: the file is outside the TFTP folder" }); return s.close(); }
-    if (mode !== "octet" && mode !== "netascii") { tftpError(s, rinfo, 0, "Only octet and netascii"); return s.close(); }
+    const base = op === 2 && tftp.recv ? tftp.recv : tftp.root;
+    const rel = file.replace(/\\/g, "/").replace(/^\/+/, ""); let full = path.resolve(base, rel);
+    if (!base || !(full === base || full.startsWith(base + path.sep)) || !rel) { tftpError(s, rinfo, 2, "Access violation"); tlog({ kind: "error", who, file, message: "refused: the file is outside the TFTP folder" }); return; }
+    if (mode !== "octet" && mode !== "netascii") { tftpError(s, rinfo, 0, "Only octet and netascii"); return; }
     const blk = Math.min(Math.max(+opts.blksize || 512, 8), 65464), tmo = Math.min(Math.max(+opts.timeout || 3, 1), 255) * 1000;
     const oack = {}; if (opts.blksize) oack.blksize = String(blk); if (opts.timeout) oack.timeout = String(tmo / 1000);
     const sendOack = (extra) => { const o = { ...oack, ...extra }; const keys = Object.keys(o); if (!keys.length) return false; const body = Buffer.from(keys.map((k) => `${k}\0${o[k]}\0`).join(""), "latin1"); const b = Buffer.alloc(2 + body.length); b.writeUInt16BE(6, 0); body.copy(b, 2); s.send(b, rinfo.port, rinfo.address); return b; };
     if (op === 1) {   // read: send the file to the device
-      let data; try { data = fs.readFileSync(full); } catch (e) { tftpError(s, rinfo, 1, "File not found"); tlog({ kind: "error", who, file, message: "file not found" }); return s.close(); }
+      let data; try { data = fs.readFileSync(full); } catch (e) { tftpError(s, rinfo, 1, "File not found"); tlog({ kind: "error", who, file, message: "file not found" }); return; }
       if (mode === "netascii") data = Buffer.from(data.toString("latin1").replace(/\r?\n/g, "\r\n"), "latin1");
       tlog({ kind: "start", dir: "send", who, file: rel, size: data.length });
       const total = Math.floor(data.length / blk) + 1; let block = 0, last = null, tries = 0, timer = null, lastPct = -1;
@@ -260,7 +270,12 @@ function tftpRequest(msg, rinfo) {
         else if (o === 5) { clearTimeout(timer); tlog({ kind: "error", who, file: rel, message: `the device cancelled: ${m.slice(4).toString("latin1").replace(/\0.*$/, "")}` }); s.close(); } });
       const o = sendOack("tsize" in opts ? { tsize: String(data.length) } : {}); if (o) { last = o; arm(); } else next();
     } else if (op === 2) {   // write: receive a file from the device (a config backup, for example)
-      if (!tftp.allowWrite) { tftpError(s, rinfo, 2, "Uploads are switched off"); tlog({ kind: "error", who, file: rel, message: "refused: receiving files is switched off" }); return s.close(); }
+      if (!tftp.allowWrite) { tftpError(s, rinfo, 2, "Uploads are switched off"); tlog({ kind: "error", who, file: rel, message: "refused: receiving files is switched off" }); return; }
+      if (fs.existsSync(full)) {
+        if (tftp.exists === "refuse") { tftpError(s, rinfo, 6, "File already exists"); tlog({ kind: "error", who, file: rel, message: "refused: a file with that name is already in the folder" }); return; }
+        if (tftp.exists === "rename") { const f = freeName(full); if (!f) { tftpError(s, rinfo, 6, "File already exists"); return; } full = f; }
+      }
+      const saveAs = path.relative(base, full).replace(/\\/g, "/");
       const parts2 = []; let got = 0, block = 0, timer = null, lastLog = 0;
       tlog({ kind: "start", dir: "receive", who, file: rel, size: +opts.tsize || null });
       const ack = (n) => { const b = Buffer.alloc(4); b.writeUInt16BE(4, 0); b.writeUInt16BE(n & 0xffff, 2); s.send(b, rinfo.port, rinfo.address); };
@@ -270,11 +285,11 @@ function tftpRequest(msg, rinfo) {
         if (o !== 3) return; const n = m.readUInt16BE(2);
         if (n === ((block + 1) & 0xffff)) { block++; const d = m.slice(4); parts2.push(d); got += d.length; ack(n); arm();
           if (Date.now() - lastLog > 400) { lastLog = Date.now(); tlog({ kind: "progress", dir: "receive", who, file: rel, done: got, size: +opts.tsize || null }); }
-          if (d.length < blk) { clearTimeout(timer); try { fs.mkdirSync(path.dirname(full), { recursive: true }); let out = Buffer.concat(parts2); if (mode === "netascii") out = Buffer.from(out.toString("latin1").replace(/\r\n/g, os.EOL), "latin1"); fs.writeFileSync(full, out); tlog({ kind: "done", dir: "receive", who, file: rel, size: out.length }); }
+          if (d.length < blk) { clearTimeout(timer); try { fs.mkdirSync(path.dirname(full), { recursive: true }); let out = Buffer.concat(parts2); if (mode === "netascii") out = Buffer.from(out.toString("latin1").replace(/\r\n/g, os.EOL), "latin1"); fs.writeFileSync(full, out); tlog({ kind: "done", dir: "receive", who, file: rel, size: out.length, ...(saveAs !== rel ? { savedAs: saveAs } : {}) }); }
             catch (e) { tlog({ kind: "error", who, file: rel, message: `couldn't save: ${e.message}` }); } setTimeout(() => s.close(), tmo); } }
         else if (n === (block & 0xffff)) ack(n); });
       if (!sendOack("tsize" in opts ? { tsize: opts.tsize } : {})) ack(0); arm();
-    } else { tftpError(s, rinfo, 4, "Illegal TFTP operation"); s.close(); }
+    } else tftpError(s, rinfo, 4, "Illegal TFTP operation");
   });
 }
 function tftpStart(wc, o) {
@@ -282,14 +297,19 @@ function tftpStart(wc, o) {
     tftpStop(); tftp.wc = wc;
     const root = path.resolve(String(o.root || "")); if (!o.root || !fs.existsSync(root) || !fs.statSync(root).isDirectory()) return resolve({ ok: false, message: "Choose the TFTP folder first (the files to send, and where received files are kept)." });
     const al = parseAllow(o.allow); if (al.bad.length) return resolve({ ok: false, message: `The allow-list has entries that aren't addresses or ranges: ${al.bad.join(", ")}` });
-    tftp.root = root; tftp.allowWrite = o.allowWrite !== false; tftp.port = +o.port || 69; tftp.allow = al.ranges;
+    let recv = root; if (o.recv) { recv = path.resolve(String(o.recv)); if (!fs.existsSync(recv) || !fs.statSync(recv).isDirectory()) return resolve({ ok: false, message: "The folder for received files is not there." }); }
+    if (o.address && !isIp(o.address)) return resolve({ ok: false, message: "Choose one of this computer's addresses." });
+    tftp.root = root; tftp.recv = recv; tftp.exists = ["overwrite", "rename", "refuse"].includes(o.exists) ? o.exists : "rename"; tftp.address = o.address || "";
+    tftp.idleMin = Math.max(0, Math.min(1440, +o.idleMin || 0)); tftp.active = 0;
+    tftp.allowWrite = o.allowWrite !== false; tftp.port = +o.port || 69; tftp.allow = al.ranges;
     const s = dgram.createSocket({ type: "udp4", reuseAddr: false });
     s.on("message", (m, r) => { try { const op = m.readUInt16BE(0); if (op === 1 || op === 2) tftpRequest(m, r); } catch (e) {} });
     s.once("error", (e) => { tftp.sock = null; resolve({ ok: false, message: e.code === "EADDRINUSE" ? `Port ${tftp.port} is already used by another program (another TFTP server?). Close it, or choose another port.` : e.code === "EACCES" ? `This computer didn't allow port ${tftp.port}. Run the app as administrator, or choose a port above 1024.` : e.message }); });
-    s.bind(tftp.port, o.address && isIp(o.address) ? o.address : undefined, () => { tftp.sock = s; s.on("error", (e) => tlog({ kind: "error", message: e.message })); tlog({ kind: "server", message: `TFTP server started on port ${tftp.port}, folder ${root}${tftp.allow.length ? `, only for ${String(o.allow).trim()}` : ""}` }); resolve({ ok: true, port: tftp.port, root, addresses: interfaces().map((i) => i.ip) }); });
+    s.bind(tftp.port, o.address && isIp(o.address) ? o.address : undefined, () => { tftp.sock = s; s.on("error", (e) => tlog({ kind: "error", message: e.message })); tlog({ kind: "server", message: `TFTP server started on ${tftp.address || "every network"}, port ${tftp.port}, folder ${root}${recv !== root ? `, received files to ${recv}` : ""}${tftp.allow.length ? `, only for ${String(o.allow).trim()}` : ""}${tftp.idleMin ? `, stops after ${tftp.idleMin} idle minutes` : ""}` }); tftpIdle();
+      resolve({ ok: true, port: tftp.port, root, recv, addresses: tftp.address ? [tftp.address] : interfaces().map((i) => i.ip) }); });
   });
 }
-function tftpStop() { if (tftp.sock) { try { tftp.sock.close(); } catch (e) {} tftp.sock = null; tlog({ kind: "server", message: "TFTP server stopped" }); } return { ok: true }; }
+function tftpStop() { clearTimeout(tftp.idleTimer); tftp.idleTimer = null; if (tftp.sock) { try { tftp.sock.close(); } catch (e) {} tftp.sock = null; tlog({ kind: "server", message: "TFTP server stopped" }); } return { ok: true }; }
 function tftpFiles() { if (!tftp.root) return []; try { return fs.readdirSync(tftp.root, { withFileTypes: true }).filter((d) => d.isFile()).map((d) => { const st = fs.statSync(path.join(tftp.root, d.name)); return { name: d.name, size: st.size, at: st.mtimeMs }; }).sort((a, b) => b.at - a.at); } catch (e) { return []; } }
 
 // ---------- Syslog server ----------
@@ -479,9 +499,9 @@ function register(isApp) {
   h("net:stop", (wc, id) => { const j = jobs.get(id); if (j) j.stop(); return { ok: true }; });
   h("net:tftpStart", (wc, o) => tftpStart(wc, o || {}));
   h("net:tftpStop", () => tftpStop());
-  h("net:tftpStatus", () => ({ ok: true, running: !!tftp.sock, port: tftp.port, root: tftp.root, allowWrite: tftp.allowWrite, limited: tftp.allow.length > 0, files: tftpFiles(), addresses: interfaces().map((i) => i.ip) }));
+  h("net:tftpStatus", () => ({ ok: true, running: !!tftp.sock, port: tftp.port, root: tftp.root, recv: tftp.recv, exists: tftp.exists, idleMin: tftp.idleMin, address: tftp.address, allowWrite: tftp.allowWrite, limited: tftp.allow.length > 0, files: tftpFiles(), addresses: tftp.address ? [tftp.address] : interfaces().map((i) => i.ip) }));
   h("net:tftpFiles", () => tftpFiles());
-  h("net:pickFolder", async (wc) => { const w = BrowserWindow.fromWebContents(wc); const r = await dialog.showOpenDialog(w, { title: "Choose the TFTP folder", properties: ["openDirectory", "createDirectory"], defaultPath: tftp.root || app.getPath("documents") }); return r.canceled ? null : r.filePaths[0]; });
+  h("net:pickFolder", async (wc, title) => { const w = BrowserWindow.fromWebContents(wc); const r = await dialog.showOpenDialog(w, { title: typeof title === "string" && title.length < 80 ? title : "Choose the TFTP folder", properties: ["openDirectory", "createDirectory"], defaultPath: tftp.root || app.getPath("documents") }); return r.canceled ? null : r.filePaths[0]; });
   h("net:syslogStart", (wc, o) => syslogStart(wc, o || {}));
   h("net:syslogStop", () => syslogStop());
   h("net:syslogStatus", () => ({ ok: true, running: !!syslog.sock, port: syslog.port }));

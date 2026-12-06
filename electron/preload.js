@@ -108,7 +108,7 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
     tftp: {
       start: (o) => ipcRenderer.invoke("net:tftpStart", o), stop: () => ipcRenderer.invoke("net:tftpStop"),
       status: () => ipcRenderer.invoke("net:tftpStatus"), files: () => ipcRenderer.invoke("net:tftpFiles"),
-      pickFolder: () => ipcRenderer.invoke("net:pickFolder"),
+      pickFolder: (title) => ipcRenderer.invoke("net:pickFolder", title),
       onEvent: (f) => { listeners.tftp.add(f); return () => listeners.tftp.delete(f); },
     },
     // DHCP, DNS and SNTP servers (like Tftpd64's)
