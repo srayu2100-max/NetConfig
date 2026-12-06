@@ -143,9 +143,9 @@ jobs:
           done
           # iperf3 and the update settings sit beside the app's files.
           res=$(dirname "$asar")
-          ip=$(ls "$res"/iperf3/iperf3 "$res"/iperf3/iperf3.exe 2>/dev/null | head -1)
+          ip=""; for c in "$res/iperf3/iperf3" "$res/iperf3/iperf3.exe"; do [ -f "$c" ] && ip="$c"; done
           [ -n "$ip" ] && echo "found $ip" || { echo "MISSING iperf3 in $res/iperf3"; exit 1; }
-          [ "$RUNNER_OS" = "Windows" ] || "$ip" --version | head -1
+          if [ "$RUNNER_OS" != "Windows" ]; then "$ip" --version; fi
           [ -f "$res/app-update.yml" ] && echo "found app-update.yml" || { echo "MISSING app-update.yml"; exit 1; }
       - name: Put the installer on the release
         if: env.TAG != ''
