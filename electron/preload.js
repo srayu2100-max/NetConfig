@@ -31,6 +31,10 @@ const job = (ch) => async (opts, handlers) => {
 const tunL = new Set();
 ipcRenderer.on("tun:event", (_e, ev) => { for (const f of tunL) { try { f(ev); } catch (e) {} } });
 
+// SFTP: events { id, kind: "progress" | "end", name, got, total, message }.
+const sftpL = new Set();
+ipcRenderer.on("sftp:event", (_e, ev) => { for (const f of sftpL) { try { f(ev); } catch (e) {} } });
+
 let n = 0;
 contextBridge.exposeInMainWorld("netconfigDesktop", {
   app: "netconfig",
@@ -74,6 +78,19 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
     pickKey: () => ipcRenderer.invoke("term:pickKey"),
     // Is an SSH agent running on this computer? { ok, path }
     agent: () => ipcRenderer.invoke("term:agent"),
+  },
+  // The SFTP file browser beside an SSH session: open(same sign-in as term.open) answers { ok, id, home }; list(id, dir)
+  // answers { ok, path, items: [{ name, dir, link, size, mtime }] }; download and upload use the computer's dialogs.
+  sftp: {
+    open: (o) => ipcRenderer.invoke("sftp:open", `f${Date.now().toString(36)}${(n++).toString(36)}`, o),
+    list: (id, dir) => ipcRenderer.invoke("sftp:list", id, dir),
+    download: (id, file) => ipcRenderer.invoke("sftp:download", id, file),
+    upload: (id, dir) => ipcRenderer.invoke("sftp:upload", id, dir),
+    mkdir: (id, p) => ipcRenderer.invoke("sftp:mkdir", id, p),
+    rename: (id, a, b) => ipcRenderer.invoke("sftp:rename", id, a, b),
+    remove: (id, p, isDir) => ipcRenderer.invoke("sftp:remove", id, p, !!isDir),
+    close: (id) => ipcRenderer.invoke("sftp:close", id),
+    onEvent: (f) => { sftpL.add(f); return () => sftpL.delete(f); },
   },
   // SSH port-forwarding tunnels run by the app: start({ type: "L"|"R"|"D", lport, target, tport, host, port, user, password,
   // auth, keyPath, passphrase, oldSsh, jump }) answers { ok, id, ... } or { ok: false, code, message }.

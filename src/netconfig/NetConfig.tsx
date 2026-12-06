@@ -338,7 +338,7 @@ function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
       if (ch >= " ") { buf += ch; if (!hide) t.write(ch); } } }; });
   // Logon actions (session setting, one per line "wait for => send"): after connecting, wait for each text from the
   // device, then type the answer. {password} types the session's vault password. A step not seen in 30 s stops them.
-  const logonR = useRef(null);
+  const logonR = useRef(null), [files, setFiles] = useState(false);
   const startLogon = () => { const steps = parseLogon(s.logon); if (!steps.length) return; logonR.current = { steps, i: 0, buf: "", at: Date.now() }; term.current.writeln(`[logon actions: ${steps.length} step${steps.length > 1 ? "s" : ""}]`); stepLogon(""); };
   const stepLogon = async (text) => { const L = logonR.current; if (!L) return; L.buf = (L.buf + text).slice(-2000);
     while (L.i < L.steps.length) { const st = L.steps[L.i];
@@ -413,6 +413,7 @@ function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
           <button type="button" data-log onClick={saveLog} title="Download everything the device sent" className="px-2 py-0.5 rounded text-[10px] bg-slate-700">Save log</button>
           <button type="button" aria-label="Smaller text" onClick={() => setFont(f => Math.max(9, f - 1))} className="px-1.5 py-0.5 rounded text-[10px] bg-slate-700">A−</button><button type="button" aria-label="Larger text" onClick={() => setFont(f => Math.min(28, f + 1))} className="px-1.5 py-0.5 rounded text-[10px] bg-slate-700">A+</button></>
         : <>{remoteOk && <>{!live ? <button type="button" data-connect onClick={() => connectRemote()} className="px-2 py-0.5 rounded text-[10px] text-white bg-emerald-600 hover:bg-emerald-500 flex items-center gap-1"><Plug className="w-3 h-3" />Connect</button> : <button type="button" onClick={disconnect} className="px-2 py-0.5 rounded text-[10px] bg-slate-700 flex items-center gap-1"><Unplug className="w-3 h-3" />Disconnect</button>}
+          {s.proto === "ssh" && desktop() && desktop().sftp && <button type="button" data-files disabled={!live && !files} onClick={() => setFiles(f => !f)} title="Browse, download and upload files on the device (SFTP)" className={`px-2 py-0.5 rounded text-[10px] flex items-center gap-1 disabled:opacity-50 ${files ? "bg-blue-600 text-white" : "bg-slate-700"}`}><Folder className="w-3 h-3" />Files</button>}
           {keyChanged && <button type="button" onClick={trustNewKey} title="The device's SSH key is not the one saved before. Only trust it if you know the device was replaced or reset." className="px-2 py-0.5 rounded text-[10px] text-white bg-red-700 hover:bg-red-600">Trust the new key</button>}
           {cred && <button type="button" disabled={!live} onClick={async () => { const p = await secret(); if (p && writer.current) out(p + "\r"); }} className="px-2 py-0.5 rounded text-[10px] bg-slate-700 flex items-center gap-1 disabled:opacity-50"><KeyRound className="w-3 h-3" />Type password</button>}
           <button type="button" onClick={() => { term.current && term.current.clear(); }} className="px-2 py-0.5 rounded text-[10px] bg-slate-700">Clear</button>
@@ -435,7 +436,9 @@ function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
       <span className="truncate max-w-[40%] opacity-80">{pend.lines[0]}{pend.lines.length > 1 ? " …" : ""}</span>
       <span className="ml-auto flex gap-1.5"><button type="button" data-pasteslow onClick={() => pasteNow(true)} className="px-2 py-0.5 rounded bg-amber-500 text-black font-semibold">Paste line by line</button>
         <button type="button" data-pasteall onClick={() => pasteNow(false)} className="px-2 py-0.5 rounded bg-slate-700 text-slate-100">Paste all at once</button><button type="button" onClick={() => setPend(null)} className="px-2 py-0.5 rounded bg-slate-700 text-slate-100">Cancel</button></span></div>}
-    <div ref={box} className="flex-1 min-h-[300px] p-1" style={{ background: P.term }} />
+    <div className="flex-1 min-h-[300px] flex min-w-0"><div ref={box} className="flex-1 min-w-0 p-1" style={{ background: P.term }} />
+      {files && <Files key={s.id} name={s.name} setNote={setNote} onClose={() => setFiles(false)} open={() => { const c = credsR.current || {}; return desktop().sftp.open({ host: s.host, port: +(s.port || 22), user: c.user || s.user,
+        password: c.password, passphrase: c.passphrase, auth: s.auth || "password", keyPath: s.keyPath || "", oldSsh: s.oldSsh !== false, ...(c.jump ? { jump: c.jump } : {}) }); }} />}</div>
     {(serial || remoteOk) && <div data-tstatus className="shrink-0 flex flex-wrap gap-4 px-3 py-1 text-[11px] text-slate-400" style={{ background: P.panel, borderTop: `1px solid ${P.line}` }}>
       <span className={live ? "text-emerald-400" : ""}>{live ? (serial ? `Connected · ${baud} ${opt.dbits}${opt.parity[0].toUpperCase()}${opt.sbits}${opt.flow === "hardware" ? " RTS/CTS" : ""}` : `Connected · ${(PROTO[s.proto] || PROTO.ssh)[0]} ${s.host}`) : "Not connected"}</span>
       <span>{live ? hms(Math.floor((Date.now() - stat.current.since) / 1000)) : "00:00:00"}</span><span>{fmtB(stat.current.inB)} in · {fmtB(stat.current.outB)} out</span>{live && <span>{stat.current.adapter}</span>}
@@ -475,6 +478,47 @@ function Tftp({ firmware, cfg, saveCfg, setNote, sendTo, svc = "tftp" }) {
 }
 
 // ---------- Tunneling (SSH port forwarding), a tab of its own since the tools redesign ----------
+// The SFTP file browser beside an SSH terminal (desktop app): it signs in like the terminal did, on its own connection.
+function Files({ name, open, onClose, setNote }) {
+  const F = desktop().sftp, [id, setId] = useState(null), [dir, setDir] = useState(""), [items, setItems] = useState([]), [err, setErr] = useState(""), [busy, setBusy] = useState("Connecting…"), [prog, setProg] = useState(null), [sel, setSel] = useState(null);
+  const idR = useRef(null);
+  const go = async (to, fid = idR.current) => { setErr(""); setBusy("Reading…"); const r = await F.list(fid, to); setBusy("");
+    if (!r.ok) return setErr(r.message); setDir(r.path); setItems(r.items); setSel(null); };
+  useEffect(() => { let gone = false; (async () => { const r = await open(); if (gone) { if (r.ok) F.close(r.id); return; } if (!r.ok) { setBusy(""); return setErr(r.message || "SFTP couldn't open."); }
+      idR.current = r.id; setId(r.id); go(r.home, r.id); })();
+    const off = F.onEvent((ev) => { if (ev.id !== idR.current) return; if (ev.kind === "progress") setProg(ev); if (ev.kind === "end") { setErr(`The file connection ended: ${ev.message}`); setId(null); } });
+    return () => { gone = true; off(); if (idR.current) F.close(idR.current); }; }, []);
+  const join = (a, b) => (a.endsWith("/") ? a : a + "/") + b, up = () => go(dir.replace(/\/[^/]+\/?$/, "") || "/");
+  const act = async (label, f) => { setErr(""); setBusy(label); try { const r = await f(); if (r && !r.ok && !r.cancelled) setErr(r.message); return r; } finally { setBusy(""); setProg(null); } };
+  const download = (it) => act(`Downloading ${it.name}…`, async () => { const r = await F.download(id, join(dir, it.name)); if (r.ok) setNote(`${it.name} is saved: ${r.saved}`); return r; });
+  const upload = () => act("Uploading…", async () => { const r = await F.upload(id, dir); if (r.ok) { setNote(`${r.sent.length} file${r.sent.length === 1 ? "" : "s"} sent to ${dir}.`); go(dir); } return r; });
+  const [ask, setAsk] = useState(null), mkdir = () => setAsk({ kind: "mkdir", v: "" });
+  const doAsk = async () => { const a = ask; setAsk(null); const v = String(a.v || "").trim(); if (!v || /[/\\]/.test(v)) return setErr("Type a name without / or \\.");
+    if (a.kind === "mkdir") { const r = await act("Making the folder…", () => F.mkdir(id, join(dir, v))); if (r && r.ok) go(dir); }
+    if (a.kind === "rename") { const r = await act("Renaming…", () => F.rename(id, join(dir, a.it.name), join(dir, v))); if (r && r.ok) go(dir); } };
+  const remove = async (it) => { if (!window.confirm || !window.confirm(`Delete ${it.name} on the device?`)) return; const r = await act("Deleting…", () => F.remove(id, join(dir, it.name), it.dir)); if (r && r.ok) go(dir); };
+  const size = (n) => n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : n > 1024 ? `${Math.round(n / 1024)} KB` : `${n} B`;
+  return <div id="ncfFiles" className="w-80 shrink-0 flex flex-col text-[11px]" style={{ background: P.panel, borderLeft: `1px solid ${P.line}` }}>
+    <div className="flex items-center gap-1 px-2 py-1" style={{ borderBottom: `1px solid ${P.line}` }}><Folder className="w-3.5 h-3.5 text-blue-400" /><b className="truncate">Files on {name}</b>
+      <button type="button" aria-label="Close files" onClick={onClose} className="ml-auto text-slate-400 hover:text-white"><X className="w-3 h-3" /></button></div>
+    <div className="flex items-center gap-1 px-2 py-1"><button type="button" aria-label="Up one folder" disabled={!id || dir === "/"} onClick={up} className="px-1.5 rounded bg-slate-700 disabled:opacity-40">↑</button>
+      <input aria-label="Folder on the device" className="nc2-in rounded px-1.5 py-0.5 flex-1 min-w-0" value={dir} onChange={(e) => setDir(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") go(dir); }} />
+      <button type="button" aria-label="Refresh" disabled={!id} onClick={() => go(dir)} className="px-1.5 rounded bg-slate-700 disabled:opacity-40">⟳</button></div>
+    <div className="flex flex-wrap gap-1 px-2 pb-1"><button type="button" data-upload disabled={!id || !!busy} onClick={upload} className="px-2 py-0.5 rounded bg-blue-600 text-white disabled:opacity-40">Upload</button>
+      <button type="button" data-mkdir disabled={!id || !!busy} onClick={mkdir} className="px-2 py-0.5 rounded bg-slate-700 disabled:opacity-40">New folder</button>
+      <button type="button" data-download disabled={!sel || sel.dir || !!busy} onClick={() => download(sel)} className="px-2 py-0.5 rounded bg-slate-700 disabled:opacity-40">Download</button>
+      <button type="button" data-rename disabled={!sel || !!busy} onClick={() => setAsk({ kind: "rename", it: sel, v: sel.name })} className="px-2 py-0.5 rounded bg-slate-700 disabled:opacity-40">Rename</button>
+      <button type="button" data-delete disabled={!sel || !!busy} onClick={() => remove(sel)} className="px-2 py-0.5 rounded bg-slate-700 text-red-300 disabled:opacity-40">Delete</button></div>
+    {ask && <div className="flex gap-1 px-2 pb-1"><input autoFocus aria-label={ask.kind === "mkdir" ? "New folder name" : "New name"} className="nc2-in rounded px-1.5 py-0.5 flex-1" value={ask.v} onChange={(e) => setAsk({ ...ask, v: e.target.value })} onKeyDown={(e) => { if (e.key === "Enter") doAsk(); if (e.key === "Escape") setAsk(null); }} />
+      <button type="button" data-askok onClick={doAsk} className="px-2 rounded bg-blue-600 text-white">OK</button></div>}
+    {(busy || prog) && <div className="px-2 pb-1 text-amber-300">{prog && prog.total ? `${prog.name}: ${Math.round(100 * prog.got / prog.total)}% of ${size(prog.total)}` : busy}</div>}
+    {err && <div role="alert" className="px-2 pb-1 font-semibold text-red-400">{err}</div>}
+    <div className="flex-1 overflow-y-auto"><table className="w-full"><tbody>{items.map(it => <tr key={it.name} data-file={it.name} onClick={() => setSel(it)} onDoubleClick={() => it.dir ? go(join(dir, it.name)) : download(it)}
+      className={`cursor-pointer ${sel && sel.name === it.name ? "bg-blue-900/60" : "hover:bg-slate-700/50"}`}><td className="px-2 py-0.5 truncate max-w-[11rem]">{it.dir ? "📁 " : ""}{it.name}</td><td className="px-2 text-right text-slate-400 whitespace-nowrap">{it.dir ? "" : size(it.size)}</td></tr>)}</tbody></table>
+      {id && !items.length && !busy && !err && <p className="px-2 py-2 text-slate-500">This folder is empty.</p>}</div>
+    <p className="px-2 py-1 text-slate-500" style={{ borderTop: `1px solid ${P.line}` }}>Double-click a folder to open it, or a file to download it.</p></div>;
+}
+
 function Tunnel({ setNote, vault, vkey }) {
   const [tn, setTn] = useState({ type: "L", lport: "8080", rhost: "10.99.0.11", target: "", rport: "443", user: "admin", jump: "", auth: "password", keyPath: "", cred: "", pw: "", jpw: "" });
   const sv = parseJump(`${tn.user || "x"}@${tn.rhost}`) || { host: tn.rhost, port: 22 }, at = `${tn.user}@${sv.host}${sv.port !== 22 ? ` -p ${sv.port}` : ""}`;

@@ -70,6 +70,7 @@ node tests/run-all.mjs            # the screens, in Chromium (Playwright)
 node scripts/test-nettools.cjs    # ping, scans, TFTP, WiFi parsing
 node scripts/test-terminal.cjs    # SSH, jump host, old SSH methods, key files, SSH agent
 node scripts/test-tunnels.cjs     # tunnels: -L, -R and SOCKS (-D)
+node scripts/test-sftp.cjs        # the SFTP file browser
 node scripts/test-services.cjs    # DHCP, DNS, SNTP (as administrator / root: ports 53 and 67)
 ```
 
