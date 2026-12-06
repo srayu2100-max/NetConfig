@@ -22,7 +22,8 @@ import { LANGS, getLang, setLang } from "../lib/i18n";
 import { desktop, desktopTerm } from "../lib/desktop";
 import { AuditLog } from "./Audit";
 import { check, customRules, drift } from "./compliance";
-import { ShieldCheck, RefreshCw } from "lucide-react";
+import { ShieldCheck, RefreshCw, Layers } from "lucide-react";
+import { Bulk } from "./Bulk";
 import { Guide } from "./Guide";
 import { MoreTools } from "./Tools2";
 import { ToolsHub, CheckHost, FindDevice } from "./Hub";
@@ -138,6 +139,7 @@ export function NetConfig() {
     if (!desktopNet()) return setNote("The Syslog, DHCP, DNS and SNTP servers run in the NetConfig desktop app, from that computer.");
     setSvc(k); setModal("tftp"); };
     const MORE = [["guide", "Setup guide", BookOpen, "#22D3EE", () => openTab("guide", "Setup guide", BookOpen, "#22D3EE")], ["vault", "Vault", KeyRound, "#A78BFA", () => openTab("vault", "Vault", KeyRound, "#A78BFA")],
+      ["bulk", "Run on many", Layers, "#FBBF24", () => openTab("bulk", "Run on many", Layers, "#FBBF24")],
       ["audit", "Audit log", ShieldCheck, "#34D399", () => openTab("audit", "Audit log", ShieldCheck, "#34D399")],
       ["import", "Import sessions", FileInput, "#94A3B8", () => setModal("import")], ["export", "Export sessions", FileOutput, "#94A3B8", () => exportSessions()],
       ["backup", "Back up all data", DatabaseBackup, "#34D399", () => backupAll().then((t) => t && setNote(t)).catch(() => setNote("The backup couldn't be saved."))], ["restore", "Restore from backup", ArchiveRestore, "#34D399", () => (canRestore() ? restoreAll().then((t) => t && setNote(t)) : setModal("settings"))]];
@@ -161,6 +163,7 @@ export function NetConfig() {
     {t.k === "subnet" && <Tools />}
     {t.k === "wifi" && <WifiTest cfg={cfg} saveCfg={saveCfg} setNote={setNote} />}
     {t.k === "audit" && <AuditLog setNote={setNote} />}
+    {t.k === "bulk" && <Bulk live={live} setNote={setNote} />}
     {t.k === "vault" && <Vault vault={vault} setVault={setVault} vkey={vkey} setVkey={setVkey} setNote={setNote} />}</>;
   const rowBtn = "w-full flex items-center gap-2 px-2 py-1 rounded text-left hover:bg-slate-700";
   return <div className="shell fixed inset-0 z-50 flex flex-col overflow-hidden select-none" id="netConfig" role="dialog" aria-modal="true" aria-label="NetConfig" style={{ background: P.bg, color: P.text, fontFamily: "Inter, system-ui, sans-serif" }}>
