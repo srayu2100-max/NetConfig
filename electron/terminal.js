@@ -118,11 +118,36 @@ function dial(o, note, onLost) {
   });
 }
 
+// DISPLAY as a socket: ":0" is /tmp/.X11-unix/X0; "host:N" is TCP 6000+N; a path ending in ":N" is that socket (XQuartz).
+function x11Display(display) {
+  const name = display || process.env.DISPLAY || (process.platform === "win32" ? "localhost:0.0" : "");
+  if (!name) return null;
+  const m = /^(.*):(\d+)(?:\.\d+)?$/.exec(name); if (!m) return null;
+  const host = m[1], n = Number(m[2]);
+  if (host.startsWith("/")) return { name, path: name.replace(/\.\d+$/, "") };
+  if (!host || host === "unix") return { name, path: `/tmp/.X11-unix/X${n}` };
+  return { name, host, port: 6000 + n };
+}
+// The local X server's cookie (xauth list), so the device's programs are let in; none means the X server allows all.
+function xauthCookie(display) {
+  try { const out = require("child_process").execFileSync("xauth", ["list", display], { encoding: "utf8", timeout: 3000, stdio: ["ignore", "pipe", "ignore"] });
+    const m = /\s(MIT-MAGIC-COOKIE-1)\s+([0-9a-f]+)/i.exec(out); if (m) return { protocol: m[1], cookie: m[2] }; } catch (e) {}
+  return {};
+}
+
 async function openSsh(wc, id, o) {
   const dec = new StringDecoder("utf8"), dec2 = new StringDecoder("utf8");
   const r = await dial(o, (t) => send(wc, "term:data", id, t), (m) => ended(id, { message: m, lost: true }));
   if (!r.ok) return r;
-  return new Promise((resolve) => r.client.shell({ term: "xterm-256color", cols: o.cols, rows: o.rows }, (err, stream) => {
+  // X11 forwarding: the device's graphical programs open on this computer's X server (Xorg/XWayland, XQuartz, VcXsrv/X410).
+  let x11 = null;
+  if (o.x11) { const d = x11Display(o.display); if (!d) send(wc, "term:data", id, "[X11: no X server is set (DISPLAY). Start XQuartz, VcXsrv or X410, or set the display in the session.]\r\n");
+    else { x11 = { ...xauthCookie(d.name) };
+      r.client.on("x11", (_info, accept, reject) => { const sock = net.connect(d.path ? { path: d.path } : { host: d.host, port: d.port }); let ch = null;
+        sock.on("connect", () => { ch = accept(); ch.pipe(sock).pipe(ch); ch.on("close", () => sock.destroy()); });
+        sock.on("error", () => { if (!ch) reject(); else ch.close(); }); });
+      send(wc, "term:data", id, `[X11 forwarding to ${d.name}: graphical programs on the device open here]\r\n`); } }
+  return new Promise((resolve) => r.client.shell({ term: "xterm-256color", cols: o.cols, rows: o.rows }, x11 ? { x11 } : {}, (err, stream) => {
     if (err) { r.endAll(); return resolve({ ok: false, message: `The device didn't open a shell: ${err.message}` }); }
     const S = { wc, bin: false, write: (t) => stream.write(t), writeBin: (b) => stream.write(Buffer.from(b)), resize: (cols, rows) => { try { stream.setWindow(rows, cols, 0, 0); } catch (e) {} }, close: r.endAll };
     sessions.set(id, S);
@@ -202,7 +227,7 @@ function register(isApp) {
     if (!host || host.length > 255 || /\s/.test(host)) return { ok: false, message: "Enter the device's address." };
     if (!(port >= 1 && port <= 65535)) return { ok: false, message: "The port must be 1 to 65535." };
     if (typeof id !== "string" || sessions.has(id)) return { ok: false, message: "not allowed" };
-    const opts = { host, port, user: String(o.user || ""), password: o.password == null ? "" : String(o.password), cols: Number(o.cols) || 80, rows: Number(o.rows) || 24, oldSsh: o.oldSsh !== false, pqOnly: !!o.pqOnly,
+    const opts = { host, port, user: String(o.user || ""), password: o.password == null ? "" : String(o.password), cols: Number(o.cols) || 80, rows: Number(o.rows) || 24, oldSsh: o.oldSsh !== false, pqOnly: !!o.pqOnly, x11: !!o.x11, display: o.display ? String(o.display).slice(0, 200) : "",
       auth: o.auth === "key" || o.auth === "agent" ? o.auth : "password", keyPath: o.keyPath ? String(o.keyPath) : "", passphrase: o.passphrase == null ? "" : String(o.passphrase) };
     if (proto === "ssh" && !opts.user) return { ok: false, message: "Enter the user name." };
     // Jump host: { host, port, user, password } (SSH only).

@@ -18,7 +18,8 @@ it runs on.
 - **Run on many:** Broadcast sends the same keys to several sessions. Snippets are saved commands with fill-in values.
   More › Run on many sends a template or script to many devices, with a dry run and checks before and after.
 - **Sign-in security:** SSH uses the post-quantum hybrid key exchange (ML-KEM-768 with X25519, as OpenSSH 9.9+)
-  first whenever the device offers it, and a session can refuse anything else. A one-time code (MFA) the device or jump
+  first whenever the device offers it, and a session can refuse anything else. X11 forwarding opens the device's
+  graphical programs on this computer's X server (XQuartz, VcXsrv, X410, Xorg). A one-time code (MFA) the device or jump
   host asks for is asked in the terminal, or filled in from a TOTP key kept in the vault.
 - **VNC, RDP and FTP:** a VNC session shows the remote screen in its tab (noVNC through the app, no proxy needed:
   password, fit to window, view only, Ctrl+Alt+Del, send clipboard). An RDP session opens this computer's Remote Desktop

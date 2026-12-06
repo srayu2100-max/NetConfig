@@ -124,6 +124,18 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     handlers["term:write"]({ sender: fw }, "fido", "show clock\r"); await wait(300);
     ok(/echo:show clock/.test(fw.got.join("")), "typing goes to the OpenSSH session");
     handlers["term:close"]({ sender: fw }, "fido"); delete process.env.NC_SSH_BIN; }
+  // X11 forwarding: the device opens an X11 channel; NetConfig joins it to the local X server (a socket here).
+  { const xpath = path.join(DATA, "X:0"); let xgot = ""; const xs = net.createServer((c) => { c.on("data", (d) => { xgot += d; c.write("X server says hi"); }); });
+    await new Promise((res) => xs.listen(xpath, res));
+    let reqX = null, xback = "";
+    const xd = new Server({ hostKeys: [key()] }, (c) => { c.on("error", () => {}); c.on("authentication", auth).on("ready", () => c.on("session", (acc) => { const s = acc(); s.on("pty", (a) => a && a());
+      s.on("x11", (a, _r, info) => { reqX = info; a && a(); });
+      s.on("shell", (a) => { a().write("x11 ready\r\n"); setTimeout(() => c.x11("127.0.0.1", 40000, (err, ch) => { if (err) return; ch.write("xclock wants a window"); ch.on("data", (d) => { xback += d; }); }), 200); }); })); });
+    await new Promise((res) => xd.listen(0, "127.0.0.1", res));
+    const xw = wc(); r = await open(xw, "x11", { proto: "ssh", host: "127.0.0.1", port: xd.address().port, user: "admin", password: "pw", x11: true, display: xpath }); await wait(1000);
+    ok(r.ok && reqX && /X11 forwarding to/.test(xw.got.join("")), "X11 forwarding is asked for when the session has it on");
+    ok(xgot === "xclock wants a window" && xback === "X server says hi", "a graphical program's X11 channel reaches this computer's X server, both ways");
+    handlers["term:close"]({ sender: xw }, "x11"); xd.close(); xs.close(); }
   dev.close(); old.close(); j.close();
   console.log(fail ? `FAIL ${fail}` : "OK"); process.exit(fail ? 1 : 0);
 })();

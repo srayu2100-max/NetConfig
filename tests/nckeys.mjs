@@ -49,6 +49,14 @@ await p.click('[data-term="Core with agent"] [data-connect]'); await W(600);
 let o = await last();
 if (o && o.host === "10.99.0.22" && o.auth === "agent" && o.password == null) ok("an agent session connects without asking for a password"); else bad("agent open: " + JSON.stringify(o));
 
+console.log("X11");
+await newSsh("Lab server", "10.99.0.24");
+await p.check('#ncfEdit [aria-label="X11 forwarding"]'); await p.fill('#ncfEdit [aria-label="X display"]', "localhost:10.0");
+await p.click("#ncfSave"); await W(800);
+await p.click('[data-term="Lab server"] [data-connect]'); await W(400); await p.keyboard.type("pw\r"); await W(600);
+o = await last();
+if (o && o.host === "10.99.0.24" && o.x11 === true && o.display === "localhost:10.0") ok("X11 forwarding and the display chosen go with the connection"); else bad("x11 open: " + JSON.stringify(o));
+
 console.log("Logon actions and reconnect");
 await newSsh("Old router", "10.99.0.23");
 await p.fill('#ncfEdit [aria-label="Logon actions"]', "> => enable\nPassword: => secret123\n# => terminal length 0");
