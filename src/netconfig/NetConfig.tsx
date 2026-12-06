@@ -27,11 +27,11 @@ import { totp } from "./totp";
 import { VncView } from "./Vnc";
 import * as Zmodem from "zmodem.js";
 import { check, customRules, drift } from "./compliance";
-import { ShieldCheck, RefreshCw, Layers, LayoutGrid, ScreenShare } from "lucide-react";
+import { ShieldCheck, RefreshCw, Layers, LayoutGrid, ScreenShare, Cable, ArrowRight, TriangleAlert, CircleCheck } from "lucide-react";
 import { Bulk } from "./Bulk";
 import { Guide } from "./Guide";
 import { MoreTools } from "./Tools2";
-import { ToolsHub, CheckHost, FindDevice } from "./Hub";
+import { ToolsHub, CheckHost, FindDevice, TOOLS } from "./Hub";
 import { WifiAnalyzer } from "./Wifi";
 import { IpScanner } from "./IpScanner";
 import { desktopNet, Tftpd } from "./DesktopNet";
@@ -51,7 +51,8 @@ const hotelName = (i) => (S.HOTELS || [])[i] || "My network";
 const ago = (iso) => { if (!iso) return "never"; const h = (Date.now() - new Date(iso).getTime()) / 36e5; return h < 1 ? "within the hour" : h < 48 ? `${Math.round(h)} h ago` : `${Math.round(h / 24)} days ago`; };
 const ROLES = ["Core switch", "Access switch", "Router", "Firewall", "Wi-Fi controller", "Access point", "Server", "UPS", "Other"];
 // The mock-up's palette (dark, as drawn), whatever Talio's theme.
-const P = { bg: "#1e1e1e", panel: "#252526", line: "#334155", text: "#E2E8F0", muted: "#94A3B8", inp: "#1e1e1e", term: "#090d16" };
+// The redesign (owner, 6 Dec 2026, draft approved): calm graphite, one green accent.
+const P = { bg: "#121417", panel: "#16191c", line: "#2c3036", text: "#E6E8EB", muted: "#A4ABB5", inp: "#0f1113", term: "#0b0d0f", accent: "#2fb36d" };
 const PROTO = { ssh: ["SSH", TerminalSquare, "#34D399"], serial: ["Serial", Cpu, "#FBBF24"], sftp: ["SFTP", FolderOpen, "#C084FC"], rdp: ["RDP", Monitor, "#60A5FA"], telnet: ["Telnet", Network, "#22D3EE"], ftp: ["FTP", Globe, "#F472B6"], vnc: ["VNC", ScreenShare, "#A3E635"] };
 const PORT = { ssh: 22, sftp: 22, telnet: 23, rdp: 3389, ftp: 21, vnc: 5900 };
 // "user@bastion", "user@bastion:2222" or "user@[fe80::1]:22" -> { user, host, port }
@@ -85,7 +86,7 @@ export function NetConfig() {
   const [tabs, setTabs] = useState(() => [{ k: "home", t: "Home", I: House, c: "#60A5FA" }, ...(S.ncGuide ? [{ k: "guide", t: "Setup guide", I: BookOpen, c: "#22D3EE" }] : [])]), [cur, setCur] = useState(() => S.ncGuide ? "guide" : "home"), [q, setQ] = useState(""), [qc, setQc] = useState(""), [shut, setShut] = useState<any>({}), [note, setNote] = useState(""), [edit, setEdit] = useState(null);
   const [vault, setVault] = useState(undefined), [vkey, setVkey] = useState(null), [modal, setModal] = useState(null), [aiPreset, setAiPreset] = useState(""), [side, setSide] = useState(true), [split, setSplit] = useState(null), [multi, setMulti] = useState(false), [now, setNow] = useState(clock()), [cfg, setCfg] = useState(settings);
   useEffect(() => { C.vaultLoad().then(v => setVault(v || null)).catch(() => setVault(null)); }, []);
-  useEffect(() => { const t = setInterval(() => setNow(clock()), 100); return () => clearInterval(t); }, []);
+  useEffect(() => { const t = setInterval(() => setNow(clock()), 1000); return () => clearInterval(t); }, []);
   // Time open (owner, 17 Nov 2026): starts at 00:00:00 when NetConfig opens and stops when it's closed.
   const opened = useRef(Date.now()), up = Math.max(0, Math.floor((Date.now() - opened.current) / 1000)), upTxt = [Math.floor(up / 3600), Math.floor(up / 60) % 60, up % 60].map(n => String(n).padStart(2, "0")).join(":");
   // Esc belongs to the terminal (editors and pagers on the device use it), so it doesn't close NetConfig; Esc closes a window.
@@ -128,10 +129,6 @@ export function NetConfig() {
   // One toolbar, each action once (owner, 27 Nov 2026, draft option A): Connect, Help me, Network, then More ▾ for the
   // rarely used ones; Settings, Help, About and Exit on the right. The menu line and the icons under Sessions are gone.
   const newSession = () => setEdit({ kind: "session", v: { proto: "ssh", port: 22, baud: cfg.baud, hotel: S.adminScope ?? 0, user: "" } });
-  // how many of the toolbar's tools fit the window; the rest are listed in More
-  const midRef = useRef<HTMLDivElement>(null), [fit, setFit] = useState(10);
-  useLayoutEffect(() => { const m = midRef.current; if (m && fit > 0 && m.scrollWidth > m.clientWidth + 1) setFit(fit - 1); });
-  useEffect(() => { const again = () => setFit(10); window.addEventListener("resize", again); return () => window.removeEventListener("resize", again); }, []);
   // The toolbar after the tools redesign (owner, 6 Dec 2026, "do it all"), with Broadcast and Snippets (the NetConfig redesign) in place of MultiExec: 10 buttons and More. TFTP/FTP, Tunneling and
   // the servers are in Tools; Setup guide, Vault, Install terminal and Export sessions are under More.
   const TB = [["session", "New session", Monitor, "#60A5FA", newSession], ["sessions", "Sessions list", FolderTree, "#FBBF24", () => setSide(x => !x)],
@@ -147,13 +144,31 @@ export function NetConfig() {
     if (k === "tftp") { setSvc("tftp"); return setModal("tftp"); }
     if (!desktopNet()) return setNote("The Syslog, DHCP, DNS and SNTP servers run in the NetConfig desktop app, from that computer.");
     setSvc(k); setModal("tftp"); };
-    const MORE = [["guide", "Setup guide", BookOpen, "#22D3EE", () => openTab("guide", "Setup guide", BookOpen, "#22D3EE")], ["vault", "Vault", KeyRound, "#A78BFA", () => openTab("vault", "Vault", KeyRound, "#A78BFA")],
+    const MORE = [["builder", "Config builder", Wrench, "#A78BFA", () => openTab("builder", "Config builder", Wrench, "#A78BFA")], ["ai", "Setup helper", Sparkles, "#22D3EE", () => setModal("ai")],
+      ["guide", "Setup guide", BookOpen, "#22D3EE", () => openTab("guide", "Setup guide", BookOpen, "#22D3EE")], ["vault", "Vault", KeyRound, "#A78BFA", () => openTab("vault", "Vault", KeyRound, "#A78BFA")],
       ["bulk", "Run on many", Layers, "#FBBF24", () => openTab("bulk", "Run on many", Layers, "#FBBF24")],
       ["audit", "Audit log", ShieldCheck, "#34D399", () => openTab("audit", "Audit log", ShieldCheck, "#34D399")],
       ["workspaces", "Workspaces", LayoutGrid, "#60A5FA", () => setModal("workspaces")],
       ["import", "Import sessions", FileInput, "#94A3B8", () => setModal("import")], ["export", "Export sessions", FileOutput, "#94A3B8", () => exportSessions()],
       ["backup", "Back up all data", DatabaseBackup, "#34D399", () => backupAll().then((t) => t && setNote(t)).catch(() => setNote("The backup couldn't be saved."))], ["restore", "Restore from backup", ArchiveRestore, "#34D399", () => (canRestore() ? restoreAll().then((t) => t && setNote(t)) : setModal("settings"))]];
   const [more, setMore] = useState(false), [svc, setSvc] = useState("tftp");
+  // The menu on the left (redesign): [data-rib, label, icon, open, is it the page shown]. Servers opens the TFTP and servers window.
+  const RAIL = [["home", "Home", House, () => setCur("home"), cur === "home"], ["sessions", "Sessions", TerminalSquare, () => setSide(x => !x), side],
+    ["devices", "Devices", HardDrive, () => openTab("devices", "Devices", HardDrive, P.muted), cur === "devices"], ["backups", "Backups", History, () => openTab("backups", "Backups", History, P.muted), cur === "backups"],
+    ["tools", "Tools", Toolbox, () => openTab("tools", "Tools", Toolbox, P.muted), cur === "tools"], ["wifian", "Wi-Fi", Wifi, () => openTool("wifian"), cur === "wifian" || cur === "wifi"],
+    ["servers", "Servers", Server, () => { setSvc("tftp"); setModal("tftp"); }, modal === "tftp"], ["-", "gap"],
+    ["more", "More", MoreHorizontal, () => setMore(m => !m), more], ["settings", "Settings", Settings, () => setModal("settings"), modal === "settings"], ["help", "Help", CircleHelp, () => setModal("help"), modal === "help"]];
+  // The box at the top: an address connects (Quick connect); anything else finds a place, a tool or a saved session (Ctrl+K).
+  const quickRef = useRef<HTMLInputElement>(null), [qi, setQi] = useState(0);
+  const looksLikeAddr = (v) => /^\s*((ssh|telnet|sftp|ftp|rdp)(:\/\/|\s+)|[^\s@]+@|com\d+|\/dev\/|\d{1,3}(\.\d{1,3}){3}|\[?[0-9a-f]*:[0-9a-f:]+\]?$)/i.test(v);
+  const findHits = (v) => { const w = String(v || "").trim().toLowerCase(); if (!w) return [];
+    const all = [...RAIL.filter(r => r[0] !== "-" && r[0] !== "more").map(([k, l, I, f]: any) => ({ k: `p:${k}`, l, I, kind: "Place", go: f, w: l })),
+      ...TOOLS.map(([k, l, d, , , , words]) => ({ k: `t:${k}`, l, I: Toolbox, kind: "Tool", go: () => openTool(k), w: `${l} ${d} ${words}` })),
+      ...MORE.map(([k, l, I, , f]: any) => ({ k: `m:${k}`, l, I, kind: "Action", go: f, w: l })),
+      ...sessions.map(x => ({ k: `s:${x.id}`, l: `Connect to ${x.name}`, I: (PROTO[x.proto] || PROTO.ssh)[1], kind: "Session", go: () => launch(x), w: `${x.name} ${x.host || ""} ${x.folder || ""}` }))];
+    return all.filter(h => w.split(/\s+/).every(p => h.w.toLowerCase().includes(p))).slice(0, 8); };
+  useEffect(() => { const k = (e) => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k") { e.preventDefault(); quickRef.current && quickRef.current.focus(); } };
+    document.addEventListener("keydown", k); return () => document.removeEventListener("keydown", k); }, []);
   // Workspaces: icons can't be saved, so a reopened tab takes its icon from the toolbar, More or Tools entry with the same key.
   const keepable = (k) => k.startsWith("s:") ? sessions.some(s => s.id === k.slice(2)) : true;
   const iconOf = (k) => { if (k === "home") return House; if (k.startsWith("s:")) { const s = sessOf(k.slice(2)); return PROTO[(s && s.proto) || "ssh"][1]; }
@@ -164,7 +179,8 @@ export function NetConfig() {
     if (conn) setTimeout(() => { for (const t of w.tabs) if (t.k.startsWith("s:")) { const c = consoles.current[t.k]; if (c && !c.live() && c.connect) c.connect(); } }, 700);
     setNote(`Workspace "${w.name}" is open.${gone ? ` ${gone} tab${gone === 1 ? " was" : "s were"} for a session that no longer exists.` : ""}`); };
   const tabView = (t) => <>
-    {t.k === "home" && <Welcome sessions={sessions} devices={devices} configs={configs} vault={vault} cfg={cfg} />}
+    {t.k === "home" && <Welcome sessions={sessions} devices={devices} configs={configs} vault={vault} cfg={cfg} launch={launch} openTool={openTool} openTab={openTab}
+      onSerial={() => setEdit({ kind: "session", v: { proto: "serial", baud: cfg.baud, name: "Console cable", hotel: S.adminScope ?? 0, port: null } })} onNew={newSession} onImport={() => setModal("import")} />}
     {t.k.startsWith("s:") && sessOf(t.k.slice(2)) && sessOf(t.k.slice(2)).proto === "vnc" && <VncView s={sessOf(t.k.slice(2))} vault={vault} vkey={vkey} setNote={setNote} />}
     {t.k.startsWith("s:") && sessOf(t.k.slice(2)) && sessOf(t.k.slice(2)).proto !== "vnc" && <Session s={sessOf(t.k.slice(2))} tk={t.k} bc={bcRef} reg={(api) => { consoles.current[t.k] = api; }} vault={vault} vkey={vkey} setNote={setNote} cfg={cfg} />}
     {t.k === "devices" && <Devices rows={devices} configs={configs} sessions={sessions} setEdit={setEdit} openTab={openTab} />}
@@ -185,57 +201,62 @@ export function NetConfig() {
     {t.k === "audit" && <AuditLog setNote={setNote} />}
     {t.k === "bulk" && <Bulk live={live} setNote={setNote} />}
     {t.k === "vault" && <Vault vault={vault} setVault={setVault} vkey={vkey} setVkey={setVkey} setNote={setNote} />}</>;
-  const rowBtn = "w-full flex items-center gap-2 px-2 py-1 rounded text-left hover:bg-slate-700";
+  const rowBtn = "w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-left hover:bg-[#1f2328]";
   return <div className="shell fixed inset-0 z-50 flex flex-col overflow-hidden select-none" id="netConfig" role="dialog" aria-modal="true" aria-label="NetConfig" style={{ background: P.bg, color: P.text, fontFamily: "Inter, system-ui, sans-serif" }}>
-    <style>{`#netConfig .nc2-in{background:${P.inp};border:1px solid ${P.line};color:${P.text}}#netConfig .nc2-btn{border:1px solid ${P.line};background:#334155;color:#E2E8F0}#netConfig .nc2-btn:hover{background:#475569}
-      #netConfig .nc2-pri{background:#2563EB;border-color:#2563EB;color:#fff}#netConfig .nc2-pri:hover{background:#3B82F6}#netConfig :focus-visible{outline:2px solid #3B82F6;outline-offset:1px}
+    <style>{`#netConfig .nc2-in{background:${P.inp};border:1px solid ${P.line};color:${P.text}}#netConfig .nc2-btn{border:1px solid #33383f;background:#22262b;color:#E6E8EB}#netConfig .nc2-btn:hover{background:#2a2f35}#netConfig .nc2-nav:hover{background:#1f2328;color:#fff}@media (max-height:780px){#netConfig .nc2-nav{padding-top:3px;padding-bottom:3px;gap:2px}#netConfig .nc2-nav svg{width:18px;height:18px}}
+      #netConfig .nc2-pri{background:#2fb36d;border-color:#2fb36d;color:#08140d}#netConfig .nc2-pri:hover{background:#3cc47c}#netConfig :focus-visible{outline:2px solid #5fd897;outline-offset:1px}
       #netConfig .nc2-tb:hover{background:#334155}#netConfig .nc2-tb:hover svg{transform:scale(1.1)}#netConfig .nc2-tb svg{transition:transform .15s}
-      #netConfig table td,#netConfig table th{border-bottom:1px solid #1e293b;padding:6px 8px;text-align:left;vertical-align:top}#netConfig pre{white-space:pre-wrap;word-break:break-word}
-      #netConfig ::-webkit-scrollbar{width:6px;height:6px}#netConfig ::-webkit-scrollbar-track{background:#1e1e1e}#netConfig ::-webkit-scrollbar-thumb{background:#334155;border-radius:3px}
+      #netConfig table td,#netConfig table th{border-bottom:1px solid #22262b;padding:6px 8px;text-align:left;vertical-align:top}#netConfig pre{white-space:pre-wrap;word-break:break-word}
+      #netConfig ::-webkit-scrollbar{width:6px;height:6px}#netConfig ::-webkit-scrollbar-track{background:#121417}#netConfig ::-webkit-scrollbar-thumb{background:#33383f;border-radius:3px}
       #netConfig .mono{font-family:"JetBrains Mono",Menlo,Consolas,monospace}`}</style>
-    <header className="shrink-0 flex flex-col text-xs" style={{ background: P.panel, borderBottom: `1px solid ${P.line}` }}>
-      <div className="flex items-start px-3 py-2 gap-1" role="toolbar" aria-label="NetConfig tools">
-        {/* The name in the toolbar, large (owner, 27 Nov 2026: "NetConfig and Talio is too small", draft option B). */}
-        <div className="flex items-center gap-2.5 pl-1 pr-3 self-center shrink-0" id="ncfBrand"><span className="w-[38px] h-[38px] rounded-[9px] grid place-items-center text-white text-[19px] font-extrabold" aria-hidden="true" style={{ background: "linear-gradient(135deg,#16A34A,#0D9488)", boxShadow: "inset 0 -2px 0 rgba(0,0,0,.25)" }}>N</span>
-          <span className="leading-tight"><span className="block text-[18px] font-bold text-slate-50">NetConfig</span></span></div>
-        <span className="self-stretch w-px bg-slate-700 mx-1 my-1 shrink-0" />
-        {/* No scroll bar (owner, 28 Nov 2026: "I don't like the move bar"): the tools that don't fit the window go into More. */}
-        <div className="flex items-start gap-1 min-w-0 flex-1 overflow-hidden" ref={midRef}>
-        {[["Connect", 0, 3], ["Run on many", 3, 5], ["Network", 5, 9], ["Tools", 9, 10]].filter(([, from]: any) => from < fit).map(([g, from, to]: any, gi) => <span key={g} className="contents">{gi > 0 && <span className="self-stretch w-px bg-slate-700 mx-1 my-1 shrink-0" />}
-          <div className="flex flex-col items-center shrink-0" role="group" aria-label={g}><div className="flex items-start">
-          {TB.slice(from, Math.min(to, fit)).map(([k, l, I, c, f]: any) => <button key={k} type="button" data-rib={k} onClick={f} aria-pressed={(k === "multi" && multi) || (k === "snippets" && snip) || (k === "split" && !!split) || (k === "sessions" && side) || undefined}
-            className="nc2-tb flex flex-col items-center px-2 py-1 rounded shrink-0 text-slate-300 hover:text-white" style={{ background: (k === "multi" && multi) || (k === "snippets" && snip) || (k === "split" && split) ? "#334155" : undefined }}><I className="w-5 h-5 mb-1" style={{ color: c }} /><span className="text-[12px] whitespace-nowrap">{l}</span></button>)}</div>
-          <span className="text-[10.5px] text-slate-500 leading-none mt-0.5">{g}</span></div></span>)}
-        <span className="self-stretch w-px bg-slate-700 mx-1 my-1 shrink-0" />
-        <span className="relative shrink-0 self-start"><button type="button" data-rib="more" aria-haspopup="menu" aria-expanded={more} onClick={() => setMore(m => !m)} className="nc2-tb flex flex-col items-center px-[7px] py-1 rounded text-slate-300 hover:text-white" style={{ background: more ? "#334155" : undefined }}><MoreHorizontal className="w-5 h-5 mb-1 text-slate-400" /><span className="text-[12px]">More ▾</span></button></span>
-        <span className="flex-1" /></div>
-        <button type="button" data-rib="settings" onClick={() => setModal("settings")} className="nc2-tb flex flex-col items-center px-[7px] py-1 rounded shrink-0 text-slate-300 hover:text-white"><Settings className="w-5 h-5 mb-1" style={{ color: "#3B82F6" }} /><span className="text-[12px]">Settings</span></button>
-        <button type="button" data-rib="help" onClick={() => setModal("help")} className="nc2-tb flex flex-col items-center px-[7px] py-1 rounded shrink-0 text-slate-300 hover:text-white"><CircleHelp className="w-5 h-5 mb-1" style={{ color: "#67E8F9" }} /><span className="text-[12px]">Help</span></button>
-        <AboutButton app="netcfg" className="!h-auto !gap-0 !font-normal !text-[12px] [&>svg]:mb-1 [&>svg]:!w-5 [&>svg]:!h-5 [&>svg]:text-slate-400 nc2-tb !flex-col items-center !px-[7px] py-1 rounded shrink-0 text-slate-300 hover:text-white" />
-        <button type="button" id="ncfBack" data-rib="exit" onClick={closeNetConfig} className="nc2-tb flex flex-col items-center px-[7px] py-1 rounded shrink-0 text-red-400"><Power className="w-5 h-5 mb-1 text-red-500" /><span className="text-[12px]">Exit</span></button>
+    {/* One top bar (redesign, 6 Dec 2026): the name, one box to connect or find a tool (Ctrl+K), the Vault and New session.
+        The 15 toolbar buttons are gone: places are in the menu on the left, session actions sit beside the tabs. */}
+    <header className="shrink-0 flex flex-wrap items-center gap-3 px-4 py-2.5" style={{ background: P.panel, borderBottom: `1px solid ${P.line}` }}>
+      <div className="flex items-center gap-2.5 shrink-0 w-[168px]" id="ncfBrand"><span className="w-[30px] h-[30px] rounded-lg grid place-items-center text-[16px] font-bold" aria-hidden="true" style={{ background: P.accent, color: "#08140d" }}>N</span>
+        <span className="text-[16px] font-bold text-slate-50">NetConfig</span></div>
+      <div className="relative flex-1 min-w-[260px] max-w-[720px] flex items-center gap-2 rounded-[10px] px-3 h-10 border border-[#33383f] focus-within:border-[#2fb36d]" style={{ background: P.inp }}>
+        <Search className="w-4 h-4 shrink-0" style={{ color: P.muted }} />
+        <input id="ncfQuick" ref={quickRef} value={qc} onChange={(e) => { setQc(e.target.value); setQi(0); }} onKeyDown={(e) => { const m = findHits(qc);
+            if (e.key === "ArrowDown" && m.length) { e.preventDefault(); setQi(i => Math.min(m.length - 1, i + 1)); }
+            if (e.key === "ArrowUp" && m.length) { e.preventDefault(); setQi(i => Math.max(0, i - 1)); }
+            if (e.key === "Escape") { setQc(""); (e.target as any).blur(); }
+            if (e.key === "Enter") { if (m.length && !looksLikeAddr(qc)) { m[Math.min(qi, m.length - 1)].go(); setQc(""); } else quick(qc); } }}
+          placeholder="Connect or search: admin@10.10.0.1, com3:9600, ping, subnet..." aria-label="Quick connect" className="flex-1 min-w-0 bg-transparent border-0 text-[14px]" style={{ color: P.text, outline: "none" }} autoComplete="off" spellCheck={false} />
+        <span className="mono text-[11px] rounded px-1.5 py-0.5 shrink-0" style={{ color: P.muted, border: "1px solid #33383f" }}>Ctrl K</span>
+        {qc.trim() && !looksLikeAddr(qc) && findHits(qc).length > 0 && <div role="listbox" id="ncfFind" aria-label="Matches" className="absolute left-0 right-0 top-[calc(100%+4px)] z-[62] rounded-lg py-1 shadow-xl" style={{ background: P.panel, border: `1px solid ${P.line}` }}>
+          {findHits(qc).map((h, i) => <button key={h.k} type="button" role="option" aria-selected={i === qi} onMouseDown={(e) => { e.preventDefault(); h.go(); setQc(""); }} className="flex items-center gap-2.5 w-full text-left px-3 py-2 text-[13px] hover:bg-[#1f2328]" style={{ background: i === qi ? "#1f2a24" : undefined, color: P.text }}><h.I className="w-4 h-4" style={{ color: P.muted }} />{h.l}<span className="ml-auto text-[11px]" style={{ color: P.muted }}>{h.kind}</span></button>)}</div>}
       </div>
-      <div className="flex items-center px-3 py-1" style={{ background: P.bg, borderTop: `1px solid ${P.line}` }}><span className="text-slate-400 mr-2 mono">Quick connect...</span>
-        <input id="ncfQuick" value={qc} onChange={(e) => setQc(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") quick(qc); }} placeholder="ssh user@host or com3:9600..." aria-label="Quick connect" className="flex-1 rounded px-2 py-0.5 text-xs mono nc2-in" style={{ background: P.panel }} /></div>
+      <div className="ml-auto flex items-center gap-2 shrink-0">
+        <button type="button" data-rib="vaultbar" onClick={() => openTab("vault", "Vault", KeyRound, P.muted)} className="nc2-btn inline-flex items-center gap-1.5 h-9 px-3 rounded-lg text-[13px]">{vault && vkey ? <LockOpen className="w-3.5 h-3.5 text-emerald-400" /> : <Lock className="w-3.5 h-3.5 text-amber-400" />}{vault === undefined ? "Vault" : !vault ? "Vault: set up" : vkey ? "Vault unlocked" : "Vault locked"}</button>
+        <button type="button" data-rib="session" onClick={newSession} className="nc2-btn nc2-pri inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg text-[13px] font-semibold"><Plus className="w-4 h-4" />New session</button>
+      </div>
     </header>
     {more && <><div className="fixed inset-0 z-[60]" onClick={() => setMore(false)} aria-hidden="true" />
-      <div role="menu" id="ncfMore" aria-label="More" className="fixed z-[61] rounded-lg py-1 text-xs shadow-xl" style={{ top: (() => { const e = document.querySelector('#netConfig [data-rib="more"]'); return e ? Math.round(e.getBoundingClientRect().bottom) + 4 : 100; })(), left: (() => { const e = document.querySelector('#netConfig [data-rib="more"]'); return e ? Math.max(8, Math.min(Math.round(e.getBoundingClientRect().left), window.innerWidth - 196)) : 900; })(), background: P.panel, border: `1px solid ${P.line}`, minWidth: 180 }}
+      <div role="menu" id="ncfMore" aria-label="More" className="fixed z-[61] rounded-lg py-1 text-xs shadow-xl" style={{ bottom: (() => { const e = document.querySelector('#netConfig [data-rib="more"]'); return e ? Math.max(8, Math.round(window.innerHeight - e.getBoundingClientRect().bottom)) : 100; })(), left: (() => { const e = document.querySelector('#netConfig [data-rib="more"]'); return e ? Math.round(e.getBoundingClientRect().right) + 6 : 90; })(), background: P.panel, border: `1px solid ${P.line}`, minWidth: 200 }}
         onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setMore(false); } }}>
-        {[...TB.slice(fit), ...MORE].map(([k, l, I, c, f]: any) => <button key={k} type="button" role="menuitem" data-rib={k} id={k === "export" ? "ncfExport" : undefined} onClick={() => { setMore(false); f(); }} className="flex items-center gap-2.5 w-full text-left px-3 py-1.5 text-slate-200 hover:bg-slate-700"><I className="w-4 h-4" style={{ color: c }} />{l}</button>)}</div></>}
+        {MORE.map(([k, l, I, c, f]: any) => <button key={k} type="button" role="menuitem" data-rib={k} id={k === "export" ? "ncfExport" : undefined} onClick={() => { setMore(false); f(); }} className="flex items-center gap-2.5 w-full text-left px-3 py-2 text-[13px] text-slate-200 hover:bg-[#1f2328]"><I className="w-4 h-4" style={{ color: P.muted }} />{l}</button>)}</div></>}
     {multi && <BroadcastBar consoles={live()} keys={bcKeys} setKeys={setBcKeys} onOff={() => setMulti(false)} setNote={setNote} />}
     {note && <div role="status" id="ncfNote" className="shrink-0 flex items-center justify-between px-3 py-1.5 text-xs" style={{ background: "#064E3B", color: "#A7F3D0" }}><span>{note}</span><button type="button" aria-label="Dismiss" onClick={() => setNote("")}><X className="w-3.5 h-3.5" /></button></div>}
     <div className="flex flex-1 min-h-0 overflow-hidden">
-      {side && <aside className="w-72 shrink-0 flex flex-col min-h-0" style={{ background: P.panel, borderRight: `1px solid ${P.line}` }} aria-label="Sessions">
-        <div className="p-2.5 flex items-center gap-2 text-xs" style={{ background: P.bg, borderBottom: `1px solid ${P.line}` }}>
-          <div className="relative flex-1"><Search className="w-3 h-3 absolute left-2 top-1/2 -translate-y-1/2 text-slate-500" /><input id="ncfFilter" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search sessions..." aria-label="Search sessions" className="w-full rounded pl-7 pr-2 py-1 text-[11px] nc2-in" style={{ background: P.panel }} /></div>
-          <button type="button" title="New Session" aria-label="New session" onClick={() => setEdit({ kind: "session", v: { proto: "ssh", port: 22, baud: cfg.baud, hotel: S.adminScope ?? 0 } })} className="p-1 rounded bg-slate-700 hover:bg-slate-600 text-slate-300"><Plus className="w-3.5 h-3.5" /></button></div>
-        <div className="flex-1 overflow-y-auto p-2 space-y-2 text-xs" id="ncfTree">
-          <div className="space-y-1"><button type="button" onClick={() => setShut({ ...shut, __user: !shut.__user })} className="w-full flex items-center justify-between px-2 py-1 rounded font-semibold hover:bg-slate-700" style={{ background: P.bg }}>
-            <span className="flex items-center gap-2"><Star className="w-3.5 h-3.5 text-amber-400" fill="currentColor" />User sessions</span>{shut.__user ? <ChevronRight className="w-3 h-3 text-slate-400" /> : <ChevronDown className="w-3 h-3 text-slate-400" />}</button>
+      {/* The menu on the left (redesign): every place once, with its name under the icon. */}
+      <nav aria-label="Main" id="ncfRail" className="w-[80px] shrink-0 flex flex-col items-center gap-0.5 py-2 overflow-y-auto" style={{ background: P.panel, borderRight: `1px solid ${P.line}` }}>
+        {RAIL.map(([k, l, I, f, on]: any) => k === "-" ? <span key={l} className="flex-1" /> : <button key={k} type="button" data-rib={k} onClick={f} aria-pressed={on} aria-current={on ? "page" : undefined}
+          className="nc2-nav flex flex-col items-center gap-1 w-16 py-2 rounded-lg text-[11px]" style={{ background: on && k !== "sessions" ? "#1f2a24" : undefined, color: on ? "#fff" : P.muted }}><I className="w-5 h-5" style={{ color: on ? P.accent : undefined }} />{l}</button>)}
+        <AboutButton app="netcfg" className="nc2-nav !h-auto !gap-1 !font-normal !text-[11px] [&>svg]:!w-5 [&>svg]:!h-5 !flex-col items-center w-16 !px-0 py-2 rounded-lg text-[#A4ABB5]" />
+        <button type="button" id="ncfBack" data-rib="exit" onClick={closeNetConfig} className="nc2-nav flex flex-col items-center gap-1 w-16 py-2 rounded-lg text-[11px] text-red-300"><Power className="w-5 h-5" />Exit</button>
+      </nav>
+      {side && <aside className="w-64 shrink-0 flex flex-col min-h-0" style={{ background: P.panel, borderRight: `1px solid ${P.line}` }} aria-label="Sessions">
+        <div className="p-3 flex items-center gap-2 text-[13px]" style={{ borderBottom: `1px solid ${P.line}` }}>
+          <div className="relative flex-1"><Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-500" /><input id="ncfFilter" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter sessions" aria-label="Search sessions" className="w-full rounded-lg pl-8 pr-2 h-8 text-[13px] nc2-in" /></div>
+          <button type="button" title="New Session" aria-label="New session" onClick={() => setEdit({ kind: "session", v: { proto: "ssh", port: 22, baud: cfg.baud, hotel: S.adminScope ?? 0 } })} className="nc2-btn h-8 w-8 grid place-items-center rounded-lg"><Plus className="w-4 h-4" /></button></div>
+        <div className="flex-1 overflow-y-auto p-2 space-y-2 text-[13px]" id="ncfTree">
+          <div className="space-y-1"><button type="button" onClick={() => setShut({ ...shut, __user: !shut.__user })} className="w-full flex items-center justify-between px-2 py-1.5 rounded-lg font-semibold hover:bg-[#1f2328] text-white">
+            <span className="flex items-center gap-2">Saved sessions</span>{shut.__user ? <ChevronRight className="w-3 h-3 text-slate-400" /> : <ChevronDown className="w-3 h-3 text-slate-400" />}</button>
             {!shut.__user && <div className="pl-3 space-y-1 mt-1">
               {!sessions.length && <p className="px-2 py-1 text-slate-500">No sessions yet. New session adds a console cable, SSH, SFTP, RDP, Telnet or FTP session.</p>}
               {Object.entries(tree).map(([h, fs]) => <div key={h}>{Object.keys(tree).length > 1 || Object.keys(fs).some(Boolean) ? null : null}
                 {Object.entries(fs).map(([f, ss]) => { const k = `${h}/${f}`, closed = shut[k], label = f ? `${h} · ${f}` : h;
-                  return <div key={k}><div className="flex items-center"><button type="button" onClick={() => setShut({ ...shut, [k]: !closed })} className={`${rowBtn} text-slate-200 flex-1 min-w-0`}>{closed ? <Folder className="w-3.5 h-3.5 text-blue-400" /> : <FolderOpen className="w-3.5 h-3.5 text-blue-400" />}<span className="truncate">{label}</span></button>
+                  return <div key={k}><div className="flex items-center"><button type="button" onClick={() => setShut({ ...shut, [k]: !closed })} className={`${rowBtn} text-slate-200 flex-1 min-w-0`}>{closed ? <Folder className="w-3.5 h-3.5 text-slate-400" /> : <FolderOpen className="w-3.5 h-3.5 text-slate-400" />}<span className="truncate">{label}</span></button>
                     {ss.length > 1 && <button type="button" data-openall={label} title="Open every session of this folder in tabs" onClick={() => ss.forEach(launch)} className="shrink-0 px-1.5 text-[10px] text-cyan-400 hover:underline">Open all</button>}</div>
                     {!closed && <div className="pl-3">{ss.map(s => { const [, I, col] = PROTO[s.proto || "ssh"] || PROTO.ssh; return <div key={s.id} className="group flex items-center">
                       <button type="button" data-session={s.name} onClick={() => launch(s)} className={`${rowBtn} text-slate-300 flex-1 min-w-0`} title={`${(PROTO[s.proto] || PROTO.ssh)[0]} ${s.host || `${s.baud} baud`}`}><I className="w-3.5 h-3.5 shrink-0" style={{ color: col }} /><span className="truncate">{s.name}</span></button>
@@ -244,12 +265,18 @@ export function NetConfig() {
         </div>
       </aside>}
       <main className="flex-1 min-w-0 flex flex-col min-h-0 relative" style={{ background: P.bg }}>
-        <div className="shrink-0 flex items-center overflow-x-auto h-9 px-2 gap-1 text-xs" role="tablist" style={{ background: P.panel, borderBottom: `1px solid ${P.line}` }}>
+        <div className="shrink-0 flex items-center overflow-x-auto h-10 px-2 gap-1 text-[13px]" role="tablist" style={{ background: P.panel, borderBottom: `1px solid ${P.line}` }}>
           {tabs.map(t => <div key={t.k} role="tab" aria-selected={cur === t.k} data-tabk={t.k} onClick={() => setCur(t.k)} className="flex items-center gap-2 px-3 py-1.5 rounded-t cursor-pointer shrink-0"
             style={{ background: cur === t.k ? P.bg : P.panel, color: cur === t.k ? "#fff" : "#94A3B8", border: `1px solid ${cur === t.k ? "#475569" : "transparent"}`, borderBottom: "none", fontWeight: cur === t.k ? 500 : 400 }}>
-            {multi && bcKeys.has(t.k) && <span className="text-amber-400" title="In the broadcast" data-bcmark>◆</span>}<t.I className="w-3.5 h-3.5" style={{ color: t.c }} /><span className="max-w-[130px] truncate">{t.t}</span>
+            {multi && bcKeys.has(t.k) && <span className="text-amber-400" title="In the broadcast" data-bcmark>◆</span>}<t.I className="w-3.5 h-3.5" style={{ color: cur === t.k ? P.accent : P.muted }} /><span className="max-w-[130px] truncate">{t.t}</span>
             {t.k !== "home" && <button type="button" aria-label={`Close ${t.t}`} onClick={(e) => { e.stopPropagation(); closeTab(t.k); }} className="hover:text-red-400"><X className="w-3 h-3" /></button>}</div>)}
-          <button type="button" title="New Session" aria-label="New session" onClick={() => setEdit({ kind: "session", v: { proto: "ssh", port: 22, baud: cfg.baud, hotel: S.adminScope ?? 0 } })} className="ml-1 px-2 py-1 text-slate-400 hover:text-white"><Plus className="w-3.5 h-3.5" /></button></div>
+          <button type="button" title="New Session" aria-label="New session" onClick={() => setEdit({ kind: "session", v: { proto: "ssh", port: 22, baud: cfg.baud, hotel: S.adminScope ?? 0 } })} className="ml-1 px-2 py-1 text-slate-400 hover:text-white"><Plus className="w-3.5 h-3.5" /></button>
+          <span className="flex-1" />
+          {/* What you do with open sessions sits beside their tabs (redesign). */}
+          <span className="flex items-center gap-1 shrink-0" role="group" aria-label="Session actions">
+            {[["split", "Split", Columns2, () => { const other = [...tabs].reverse().find(t => t.k !== cur); if (split) return setSplit(null); if (!other) return setNote("Open a second tab to split the view."); setSplit(other.k); }, !!split],
+              ["multi", "Broadcast", Radio, toggleBc, multi], ["snippets", "Snippets", ListChecks, () => setSnip(x => !x), snip]].map(([k, l, I, f, on]: any) =>
+              <button key={k} type="button" data-rib={k} onClick={f} aria-pressed={on} className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md text-[12px] hover:text-white" style={{ background: on ? "#1f2a24" : undefined, color: on ? "#fff" : P.muted, border: `1px solid ${on ? P.accent : "transparent"}` }}><I className="w-3.5 h-3.5" />{l}</button>)}</span></div>
         <div className="flex-1 min-h-0 flex" id="ncfPanes" style={{ background: P.term }}>
           {tabs.map(t => <div key={t.k} className="min-h-0 overflow-y-auto" style={{ display: cur === t.k || split === t.k ? "block" : "none", flex: 1, order: cur === t.k ? 0 : 1, borderLeft: split === t.k && cur !== t.k ? `2px solid ${P.line}` : "none" }}>{tabView(t)}</div>)}
         </div>
@@ -257,10 +284,12 @@ export function NetConfig() {
       </main>
       {snip && <Snippets send={sendSnip} canGroup={multi && bcKeys.size > 0} onClose={() => setSnip(false)} />}
     </div>
-    <footer className="shrink-0 flex flex-wrap justify-between items-center gap-x-4 px-3 py-1 text-[11px] text-slate-400" style={{ background: P.panel, borderTop: `1px solid ${P.line}` }} id="ncfStatus">
-      <div className="flex items-center gap-3"><span className="mono text-slate-300" id="ncfClock" title={`NetConfig has been open since ${new Date(opened.current).toLocaleTimeString("en-GB")}`}>Open {upTxt}</span><span>|</span><span className="mono text-amber-400">{now}</span><span>|</span><span className="mono text-blue-300">{(() => { const t = tabs.find(x => x.k === cur), s = t && t.k.startsWith("s:") && sessOf(t.k.slice(2)); return s ? (s.proto === "serial" ? `/serial@${s.baud || 9600}` : `/${s.proto}@${s.host}`) : `/netconfig/${(t && t.t || "home").toLowerCase()}`; })()}</span></div>
-      <div className="flex items-center gap-4"><span className={serialAllowed() ? "text-emerald-400" : "text-amber-400"}>Console cable: {serialAllowed() ? "ready" : "serial" in navigator ? "not allowed in this window" : "use Chrome or Edge on a computer"}</span>
-        <span className="text-amber-400">TFTP: {cfg.tftp ? `your server ${cfg.tftp}` : "set your server in TFTP/FTP"}</span><span>{live().length} console{live().length === 1 ? "" : "s"} connected</span><span>Vault: {vault === undefined ? "…" : !vault ? "not set up" : vkey ? "unlocked" : "locked"}</span><span>{sessions.length} sessions · {devices.length} devices · {me()}</span></div>
+    {/* The status bar (redesign): only what is true now, in words. */}
+    <footer className="shrink-0 flex flex-wrap items-center gap-x-5 gap-y-1 px-4 py-1.5 text-[12px]" style={{ background: P.panel, borderTop: `1px solid ${P.line}`, color: P.muted }} id="ncfStatus">
+      <span className={serialAllowed() ? "text-emerald-400" : "text-amber-400"}>● Console cable: {serialAllowed() ? "ready" : "serial" in navigator ? "not allowed in this window" : "use Chrome or Edge on a computer"}</span>
+      <span>{live().length} session{live().length === 1 ? "" : "s"} connected</span><span>TFTP: {cfg.tftp ? cfg.tftp : "off"}</span>
+      <span>{sessions.length} saved sessions · {devices.length} devices</span>
+      <span className="ml-auto">Saved on this computer only · no account</span><span className="mono" id="ncfClock" title={`NetConfig has been open since ${new Date(opened.current).toLocaleTimeString("en-GB")}`}>Open {upTxt}</span>
     </footer>
     {modal === "ai" && <Modal title="Setup helper: step-by-step switch and router setup" I={Sparkles} c="#22D3EE" wide onClose={() => { setModal(null); setAiPreset(""); }}><AiHelper key={aiPreset} preset={aiPreset} sendTo={sendTo} setNote={setNote} devices={devices || []} /></Modal>}
     {modal === "tftp" && <Modal title="TFTP/FTP Firmware Library for Switch Upgrades" I={Server} c="#FBBF24" wide onClose={() => setModal(null)}><Tftp firmware={firmware} cfg={cfg} saveCfg={saveCfg} setNote={setNote} sendTo={sendTo} svc={svc} /></Modal>}
@@ -284,21 +313,42 @@ function Modal({ title, I, c, children, onClose, wide, narrow, top, ok = "Close"
     </div></div>;
 }
 
-function Welcome({ sessions, devices, configs, vault, cfg }) {
+// Home (redesign, 6 Dec 2026): what to do next, the sessions used last, what needs a look, and the everyday tools.
+function Welcome({ sessions, devices, configs, vault, cfg, launch, openTool, openTab, onSerial, onNew, onImport }) {
   const last = (id) => configs.filter(c => c.device === id).sort((a, b) => String(b.at).localeCompare(String(a.at)))[0];
   const stale = devices.filter(d => { const l = last(d.id); return !l || (Date.now() - new Date(l.at).getTime()) > 7 * 864e5; }).length;
-  return <div className="h-full flex flex-col items-center justify-center p-6" style={{ background: "linear-gradient(#252526,#1e1e1e)" }} id="ncfHome">
-    <div className="rounded p-6 max-w-xl w-full shadow-2xl mono text-xs space-y-3 border border-slate-600" style={{ background: "rgba(30,30,30,.9)" }}>
-      <div className="text-center text-emerald-400 font-bold text-sm mb-4">• NetConfig •<br /><span className="text-slate-400 text-xs font-normal">(console cable, sessions, IP plan, config backups and network tools)</span></div>
-      <div className="space-y-1.5 text-slate-300">
-        <div>▸ {sessions.length} saved session{sessions.length === 1 ? "" : "s"}; Quick connect takes <span className="text-blue-400">user@host</span> or <span className="text-blue-400">com3:9600</span></div>
-        <div>▸ The console cable connects from here at <span className="text-emerald-400">{cfg.baud}</span> baud ({desktopTerm() ? "inside this app" : "Chrome or Edge on a computer"})</div>
-        <div>▸ Firmware upgrades use <span className="text-purple-400">your TFTP server</span>{cfg.tftp ? <> at <span className="text-emerald-400">{cfg.tftp}</span></> : " (set it in TFTP/FTP)"}</div>
-        <div>▸ {devices.length} device{devices.length === 1 ? "" : "s"}; {stale ? <span className="text-amber-300">{stale} not backed up this week</span> : <span className="text-emerald-400">all backed up this week</span>}</div>
-        <div>▸ Passwords: {vault ? <span className="text-emerald-400">{Object.keys(vault.items || {}).length} in the encrypted vault</span> : <span className="text-amber-300">set up the Vault to keep them encrypted</span>}</div>
-        <div>▸ Each check shows its result as <span className="text-emerald-400">✓</span> or <span className="text-red-400">✗</span></div>
+  const recent = [...sessions].sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""))).slice(0, 6);
+  const card = "text-left rounded-xl p-5 flex flex-col gap-2.5 border hover:border-[#4a5058] transition-colors";
+  const looks = [stale ? [false, <>{stale} device{stale === 1 ? " has" : "s have"} no config backup this week. <button type="button" className="underline text-[#7cc4ff]" onClick={() => openTab("backups", "Backups", History, P.muted)}>Back them up</button></>] : devices.length ? [true, "Every device has a config backup this week."] : null,
+    !vault ? [false, <>Passwords are not protected yet. <button type="button" className="underline text-[#7cc4ff]" onClick={() => openTab("vault", "Vault", KeyRound, P.muted)}>Set a master password</button></>] : [true, `${Object.keys(vault.items || {}).length} passwords in the encrypted Vault.`],
+    [true, "Everything you save stays on this computer. No account, no cloud."]].filter(Boolean) as any[];
+  return <div className="min-h-full p-8 lg:px-10" style={{ background: P.bg }} id="ncfHome">
+    <div className="max-w-[1180px] flex flex-col gap-7">
+      <div><h1 className="m-0 text-[26px] font-bold text-white">What do you want to do?</h1><p className="mt-1.5 text-[14px]" style={{ color: P.muted }}>Pick one to start.</p></div>
+      <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(240px,1fr))" }}>
+        <button type="button" data-home="serial" onClick={onSerial} className={card} style={{ background: P.panel, borderColor: P.line }}><Cable className="w-7 h-7" style={{ color: P.accent }} /><strong className="text-[16px] text-white">Plug in a console cable</strong>
+          <span className="text-[13px] leading-relaxed" style={{ color: P.muted }}>For a new or reset switch. {desktopTerm() ? `It opens at ${cfg.baud} baud.` : "Needs Chrome or Edge on a computer."}</span><span className="mt-auto text-[13px] font-semibold flex items-center gap-1" style={{ color: "#5fd897" }}>Open the console <ArrowRight className="w-3.5 h-3.5" /></span></button>
+        <button type="button" data-home="new" onClick={onNew} className={card} style={{ background: P.panel, borderColor: P.line }}><TerminalSquare className="w-7 h-7 text-[#7cc4ff]" /><strong className="text-[16px] text-white">Connect over the network</strong>
+          <span className="text-[13px] leading-relaxed" style={{ color: P.muted }}>SSH or Telnet to a device that already has an IP address.</span><span className="mt-auto text-[13px] font-semibold flex items-center gap-1 text-[#7cc4ff]">New session <ArrowRight className="w-3.5 h-3.5" /></span></button>
+        <button type="button" data-home="import" onClick={onImport} className={card} style={{ background: P.panel, borderColor: P.line }}><FileInput className="w-7 h-7 text-[#c7a6ff]" /><strong className="text-[16px] text-white">Bring your sessions</strong>
+          <span className="text-[13px] leading-relaxed" style={{ color: P.muted }}>Import from PuTTY, MobaXterm, SecureCRT or a CSV file.</span><span className="mt-auto text-[13px] font-semibold flex items-center gap-1 text-[#c7a6ff]">Import sessions <ArrowRight className="w-3.5 h-3.5" /></span></button>
       </div>
-      <div className="pt-3 text-[11px] text-amber-300" style={{ borderTop: "1px solid #334155" }}><strong>• Important:</strong><br />{desktopTerm() ? "SSH and Telnet sessions connect here, in the desktop app. SFTP, RDP and FTP sessions give you the command or file to run on your computer, with the password from the vault. The console cable works from here." : "A page inside claude.ai can't open SSH, Telnet, SFTP, RDP or FTP connections itself: those sessions give you the command or file to run on your computer, with the password from the vault. The console cable works from here."}</div>
+      <div className="flex flex-wrap gap-5 items-start">
+        <section className="rounded-xl border flex-[2_1_480px] min-w-0" style={{ background: P.panel, borderColor: P.line }} aria-label="Recent sessions">
+          <h2 className="m-0 px-5 py-3.5 text-[15px] font-semibold text-white">Sessions</h2>
+          {!recent.length && <p className="px-5 pb-5 text-[13px]" style={{ color: P.muted }}>No saved sessions yet. Connect to a device or import your sessions, and they show up here.</p>}
+          {recent.map(x => { const [pl, I] = PROTO[x.proto] || PROTO.ssh; return <div key={x.id} className="flex items-center gap-3.5 px-5 py-3 border-t" style={{ borderColor: P.line }}>
+            <I className="w-4 h-4 shrink-0" style={{ color: P.muted }} /><div className="flex-1 min-w-0"><div className="font-semibold text-[14px] text-white truncate">{x.name}</div><div className="mono text-[12px] truncate" style={{ color: P.muted }}>{x.proto === "serial" ? `${x.port || "console"} · ${x.baud || 9600}` : `${x.user ? `${x.user}@` : ""}${x.host || ""}`}</div></div>
+            <span className="text-[12px] w-20" style={{ color: P.muted }}>{pl}</span><button type="button" data-connect={x.name} onClick={() => launch(x)} className="nc2-btn h-8 px-3 rounded-lg text-[13px]">Connect</button></div>; })}
+        </section>
+        <div className="flex-[1_1_280px] min-w-0 flex flex-col gap-5">
+          <section className="rounded-xl border p-5 flex flex-col gap-3" style={{ background: P.panel, borderColor: P.line }} aria-label="Needs a look"><h2 className="m-0 text-[15px] font-semibold text-white">Needs a look</h2>
+            {looks.map(([ok, t], i) => <div key={i} className="flex gap-2.5 text-[13px] leading-relaxed">{ok ? <CircleCheck className="w-4 h-4 shrink-0 mt-0.5 text-emerald-400" /> : <TriangleAlert className="w-4 h-4 shrink-0 mt-0.5 text-amber-400" />}<span style={{ color: ok ? P.muted : P.text }}>{t}</span></div>)}</section>
+          <section className="rounded-xl border p-5 flex flex-col gap-3" style={{ background: P.panel, borderColor: P.line }} aria-label="Quick tools"><h2 className="m-0 text-[15px] font-semibold text-white">Quick tools</h2>
+            <div className="flex flex-wrap gap-2">{[["check", "Ping"], ["ipscan", "IP scanner"], ["subnet", "Subnet calculator"], ["tftp", "TFTP server"], ["wifian", "Wi-Fi analyzer"], ["wifi", "Speed test"]].map(([k, l]) =>
+              <button key={k} type="button" data-quick={k} onClick={() => openTool(k)} className="nc2-btn h-9 px-3 rounded-lg text-[13px]">{l}</button>)}</div></section>
+        </div>
+      </div>
     </div></div>;
 }
 

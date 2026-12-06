@@ -15,7 +15,7 @@ await p.evaluate(() => window.__store.set("netconfig/d/devices/t-core", { name: 
 
 
 console.log("\nSetup helper");
-await p.click('[data-rib="ai"]'); await W(400);
+await p.click('[data-rib="more"]'); await p.click('#ncfMore [data-rib="ai"]'); await W(400);
 const label = await p.locator("#ncfAi #ncfDevAll").innerText();
 const total = +(label.match(/\((\d+)\)/) || [])[1];
 if (/List all devices/.test(label) && total > 300) ok(`"List all devices" shows how many there are (${total})`); else bad("label " + label);
@@ -46,7 +46,7 @@ if (/Address\s+10\.99\.0\.2/.test(info2) && /Commands\s+.*Aruba CX/i.test(info2)
 await p.keyboard.press("Escape"); await W(200); await p.locator('[role="dialog"] button[aria-label="Close"]').first().click().catch(() => {}); await W(300);
 
 console.log("\nConfig builder");
-await p.click('[data-rib="builder"]'); await W(500);
+await p.click('[data-rib="more"]'); await p.click('#ncfMore [data-rib="builder"]'); await W(500);
 await p.click("#ncfBuilder #ncfDevAll"); await W(300); await p.fill("#ncfBuilder #ncfDevQ", "CRS326"); await W(300);
 await p.locator("#ncfBuilder #ncfDevList [data-dev]").first().click(); await W(300);
 const dev = await p.inputValue("#ncfBuildDev"), ven = await p.inputValue("#ncfVendor"), out = await p.locator("#ncfBuilder pre").first().innerText().catch(() => "");
