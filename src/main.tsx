@@ -11,6 +11,9 @@ import { startDomTx } from "./i18n/dom";
 // The Wi-Fi reports and the survey PDF (wifiReport.ts, Wifi.tsx) use the PDF maker from window.jspdf.
 (window as any).jspdf = { jsPDF };
 
+// Settings saved by versions before 1.0 used keys that start "talio.netconfig."; they move to "netconfig." once.
+try { for (const k of Object.keys(localStorage)) if (k.startsWith("talio.netconfig.")) { const nk = k.slice(6); if (localStorage.getItem(nk) === null) localStorage.setItem(nk, localStorage.getItem(k) || ""); localStorage.removeItem(k); } } catch (e) {}
+
 function App() { const [, tick] = useState(0); useEffect(() => onBump(() => tick(x => x + 1)), []); return <NetConfig />; }
 
 loadStore().then(() => { createRoot(document.getElementById("root")!).render(<App />); startDomTx(); });

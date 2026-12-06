@@ -30,7 +30,7 @@ jobs:
           pre=""; case "$TAG" in *-*) pre="--prerelease";; esac
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
             gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft $pre --title "NetConfig $TAG" \
-              --notes "Windows: the .exe installer. Mac: the .dmg (Intel and Apple silicon). Linux: the .AppImage (make it executable, then open it)."
+              --notes "Windows: the .exe installer. Mac: the .dmg (Intel and Apple silicon). Linux: the .AppImage (make it executable, then open it). NetConfig 1.0 and later update themselves from this page; the .yml, .zip and .blockmap files are for that."
         env:
           GH_TOKEN: ${{ github.token }}
   build:
@@ -44,15 +44,24 @@ jobs:
         include:
           - os: windows-latest
             cmd: dist:win
-            files: release/*.exe
+            files: |
+              release/*.exe
+              release/*.exe.blockmap
+              release/latest.yml
             name: windows
           - os: macos-latest
             cmd: dist:mac
-            files: release/*.dmg
+            files: |
+              release/*.dmg
+              release/*.zip
+              release/*.blockmap
+              release/latest-mac.yml
             name: mac
           - os: ubuntu-latest
             cmd: dist:linux
-            files: release/*.AppImage
+            files: |
+              release/*.AppImage
+              release/latest-linux.yml
             name: linux
     runs-on: ${{ matrix.os }}
     steps:
@@ -72,18 +81,72 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # The app's version comes from the release name (v1.2.0 makes 1.2.0), so automatic updates see the new number.
+      - name: Set the version from the release name
+        if: env.TAG != ''
+        shell: bash
+        run: npm version --no-git-tag-version --allow-same-version "${TAG#v}"
+      # iperf3 for the WiFi speed test goes inside the installer (scripts/get-iperf3.sh).
+      - name: Get iperf3
+        shell: bash
+        run: npm run iperf3
+        env:
+          GH_TOKEN: ${{ github.token }}
+      # Signing (SIGNING.md). Without these secrets the installers are made unsigned, as before.
+      - name: Signing setup
+        shell: bash
+        run: |
+          echo "CSC_IDENTITY_AUTO_DISCOVERY=false" >> "$GITHUB_ENV"
+          if [ "$RUNNER_OS" = "macOS" ] && [ -n "$MAC_CSC_LINK" ]; then
+            echo "Signing the Mac app with the Developer ID certificate, and notarizing it"
+            npm pkg delete build.mac.identity
+            npm pkg set build.mac.hardenedRuntime=true --json
+            npm pkg set build.mac.entitlements=build/entitlements.mac.plist build.mac.entitlementsInherit=build/entitlements.mac.plist
+            npm pkg set build.mac.notarize=true --json
+            { echo "CSC_IDENTITY_AUTO_DISCOVERY=true"; echo "CSC_LINK=$MAC_CSC_LINK"; echo "CSC_KEY_PASSWORD=$MAC_CSC_KEY_PASSWORD"; } >> "$GITHUB_ENV"
+          elif [ "$RUNNER_OS" = "Windows" ] && [ -n "$AZURE_CLIENT_ID" ]; then
+            echo "Signing the Windows installer with Azure Artifact Signing"
+            npm pkg set "build.win.azureSignOptions.publisherName=$AZURE_PUBLISHER_NAME" "build.win.azureSignOptions.endpoint=$AZURE_ENDPOINT" \
+              "build.win.azureSignOptions.codeSigningAccountName=$AZURE_ACCOUNT" "build.win.azureSignOptions.certificateProfileName=$AZURE_PROFILE"
+          elif [ "$RUNNER_OS" = "Windows" ] && [ -n "$WIN_CSC_LINK" ]; then
+            echo "Signing the Windows installer with the code-signing certificate file"
+            { echo "CSC_LINK=$WIN_CSC_LINK"; echo "CSC_KEY_PASSWORD=$WIN_CSC_KEY_PASSWORD"; } >> "$GITHUB_ENV"
+          else
+            echo "No signing secrets for $RUNNER_OS: the installer is made unsigned"
+          fi
+        env:
+          MAC_CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+          MAC_CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_PUBLISHER_NAME: ${{ vars.AZURE_PUBLISHER_NAME }}
+          AZURE_ENDPOINT: ${{ vars.AZURE_ENDPOINT }}
+          AZURE_ACCOUNT: ${{ vars.AZURE_ACCOUNT }}
+          AZURE_PROFILE: ${{ vars.AZURE_PROFILE }}
       - run: npm run ${{ matrix.cmd }}
         env:
-          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
       # The app must carry its own files: without them it can't start.
       - name: Check the app's files are inside it
         shell: bash
         run: |
-          asar=$(find release -name app.asar | head -1); echo "$asar"
-          list=$(npx --yes @electron/asar list "$asar")
-          for f in /electron/main.js /electron/preload.js /electron/terminal.js /electron/nettools.js /dist/index.html /dist/netconfig/oui.json /node_modules/ssh2/package.json; do
-            echo "$list" | tr '\\' '/' | grep -qx "$f" && echo "found $f" || { echo "MISSING $f"; exit 1; }
+          asar=""; for a in $(find release -name app.asar -not -path '*-temp/*'); do asar="$a"; break; done; echo "$asar"
+          list=$(npx --yes @electron/asar list "$asar" | tr '\\' '/')
+          for f in /electron/main.js /electron/preload.js /electron/terminal.js /electron/nettools.js /electron/updater.js /dist/index.html /dist/icon.png /dist/netconfig/oui.json /node_modules/ssh2/package.json /node_modules/electron-updater/package.json; do
+            grep -qxF "$f" <<< "$list" && echo "found $f" || { echo "MISSING $f"; exit 1; }
           done
+          # iperf3 and the update settings sit beside the app's files.
+          res=$(dirname "$asar")
+          ip=""; for c in "$res/iperf3/iperf3" "$res/iperf3/iperf3.exe"; do [ -f "$c" ] && ip="$c"; done
+          [ -n "$ip" ] && echo "found $ip" || { echo "MISSING iperf3 in $res/iperf3"; exit 1; }
+          if [ "$RUNNER_OS" != "Windows" ]; then "$ip" --version; fi
+          [ -f "$res/app-update.yml" ] && echo "found app-update.yml" || { echo "MISSING app-update.yml"; exit 1; }
       - name: Put the installer on the release
         if: env.TAG != ''
         shell: bash

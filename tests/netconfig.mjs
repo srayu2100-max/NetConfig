@@ -1,7 +1,7 @@
 // NetConfig (owner, 16 Nov 2026): Secure Office › NetConfig (src/netconfig). Checks the sessions tree and a
 // console session's terminal, devices, the IP plan with the hotel starter plan and next free address, config
 // backups (a version only on change, and the differences), the config builder, the tools (subnet, VLSM, MAC
-// vendor), the encrypted vault and the AI assistant with a stand-in for Claude.
+// vendor), the encrypted vault and the Setup helper.
 import { chromium } from "playwright";
 import fs from "fs";
 import http from "http";
@@ -23,7 +23,7 @@ if (await p.locator("#netConfig").count() && !/Talio|Secure Office/.test(await p
 
 // One toolbar, each action once (owner, 27 Nov 2026, option A): no menu line, no icons under Sessions, rare ones in More.
 { const labels = await p.locator('#netConfig header button').evaluateAll(xs => xs.map(x => x.innerText.trim()).filter(Boolean));
-  const dup = labels.filter((l, i) => labels.indexOf(l) !== i), want = ["New session", "Sessions list", "Split", "Broadcast", "Snippets", "Devices", "Backups", "Builder", "AI Config", "Tools", "More ▾", "Settings", "Help", "About", "Exit"];
+  const dup = labels.filter((l, i) => labels.indexOf(l) !== i), want = ["New session", "Sessions list", "Split", "Broadcast", "Snippets", "Devices", "Backups", "Builder", "Setup helper", "Tools", "More ▾", "Settings", "Help", "About", "Exit"];
   if (!dup.length && labels.join("|") === want.join("|") && !(await p.locator('#netConfig nav[aria-label="Menu"], #netConfig aside button[aria-label="TFTP firmware"]').count())) ok("one toolbar, every action once: " + labels.join(", ")); else bad("toolbar: " + labels.join("|") + " dup " + dup); }
 await p.click('[data-rib="more"]'); await p.waitForTimeout(200);
 { const m = await p.locator("#ncfMore").innerText().catch(() => ""); if (/Setup guide[\s\S]*Vault[\s\S]*Import sessions[\s\S]*Export sessions/.test(m) && !/X server|Install terminal/.test(m)) ok("More: Setup guide, Vault, Import sessions, Export sessions"); else bad("more " + m); }
@@ -105,7 +105,7 @@ if (/cisco/i.test(await p.locator("#ncfMacOut").innerText())) ok("MAC vendor: 00
 await p.click('[data-rib="builder"]'); await W(); await p.selectOption("#ncfVendor", "ios"); await p.selectOption("#ncfTask", "vlans"); await p.click('#ncfBuilder button:has-text("Send to console")'); await W(500);
 if ((await p.evaluate(() => window.__serialSent.join(""))).includes("vlan 10\r name STAFF")) ok("Send to console types the built config into the connected switch"); else bad("send to console: " + await p.locator("#ncfNote").innerText().catch(() => ""));
 await p.click('[data-rib="ai"]'); await W(); await p.click("#ncfAiGo"); await W(600);
-if (/vlan 10/.test(await p.locator("#ncfAiOut").innerText()) && /Cisco Catalyst 9300/.test(await p.evaluate(() => window.__asked || ""))) ok("AI assistant asks Claude for the device and task, and shows the guide with commands to copy"); else bad("ai");
+if (/vlan 10/.test(await p.locator("#ncfAiOut").innerText()) && !/Claude/.test(await p.locator("#ncfAi").innerText())) ok("Setup helper shows the steps with commands to copy for the device and task, with no AI"); else bad("setup helper");
 await p.keyboard.press("Escape"); await W();
 
 console.log("\nMock-up layout and its tools");

@@ -15,9 +15,9 @@ const LS = "netconfig.data.v1";
 const testMode = !!w.__SEED;
 const clone = (v) => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
 
-let saveTimer: any = null;
+let saveTimer: any = null, frozen = false;
 const persist = () => {
-  if (testMode) return;
+  if (testMode || frozen) return;
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
     const all = Object.fromEntries(docs);
@@ -27,6 +27,16 @@ const persist = () => {
   }, 150);
 };
 const changed = () => { persist(); for (const f of [...listeners]) { try { f(); } catch (e) {} } };
+
+// Restore (Settings › Your data): nothing is saved while the backup replaces the data file, and the page reloads after.
+export const holdSaving = (on: boolean) => { frozen = on; if (on) clearTimeout(saveTimer); };
+// The settings kept in the page (language, terminal, servers), saved in a backup beside the records.
+export const pageSettings = () => { const o: Record<string, string> = {}; try { for (const k of Object.keys(localStorage)) if (k.startsWith("netconfig.") && k !== LS) o[k] = localStorage.getItem(k) || ""; } catch (e) {} return o; };
+export const putPageSettings = (o: Record<string, string>) => { try { for (const [k, v] of Object.entries(o || {})) if (k.startsWith("netconfig.") && k !== LS && typeof v === "string") localStorage.setItem(k, v); } catch (e) {} };
+
+// Every record, and putting a whole set back (a restore when NetConfig is opened as a plain page, as in the tests).
+export const allRecords = () => clone(Object.fromEntries(docs));
+export function replaceAll(data: Record<string, Doc>) { docs.clear(); for (const [k, v] of Object.entries(data || {})) if (k.startsWith("netconfig/") && v && typeof v === "object") docs.set(k, clone(v)); changed(); }
 
 // Loads the saved records before the app is drawn (src/main.tsx).
 export async function loadStore() {

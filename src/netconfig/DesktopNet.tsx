@@ -87,7 +87,7 @@ export function LanScan({ onRows, setNote }) {
 }
 
 // ---------- TFTP server, like Tftpd64 ----------
-const TFTP_DIR = "talio.netconfig.tftpdir", TFTP_ALLOW = "talio.netconfig.tftpallow";
+const TFTP_DIR = "netconfig.tftpdir", TFTP_ALLOW = "netconfig.tftpallow";
 export function TftpServer({ cfg, saveCfg, setNote }) {
   const N = desktopNet(), [st, setSt] = useState(null), [root, setRoot] = useState(() => { try { return localStorage.getItem(TFTP_DIR) || ""; } catch (e) { return ""; } });
   const [port, setPort] = useState("69"), [allowWrite, setAllowWrite] = useState(true), [allow, setAllow] = useState(() => { try { return localStorage.getItem(TFTP_ALLOW) || ""; } catch (e) { return ""; } }), [log, setLog] = useState([]), [busy, setBusy] = useState(false), [live, setLive] = useState({});
@@ -153,7 +153,7 @@ export function SyslogServer({ setNote }) {
 }
 
 // ---------- DHCP, DNS and SNTP servers (like Tftpd64's other tabs) ----------
-const SVC = "talio.netconfig.services";
+const SVC = "netconfig.services";
 const svcCfg = () => { try { return JSON.parse(localStorage.getItem(SVC) || "{}"); } catch (e) { return {}; } };
 function useSvc() {
   const N = desktopNet(), [st, setSt] = useState(null), [log, setLog] = useState([]);
@@ -180,7 +180,7 @@ export function DhcpServer({ setNote }) {
     <div className="flex flex-wrap items-end gap-2 text-[11px]">
       <label className="block space-y-1"><span className="text-slate-400 block">This computer</span><select aria-label="This computer" className={`${inp} w-40`} value={c.server} disabled={on} onChange={(e) => set("server")(e.target.value)}>{nets.map(n => <option key={n.ip} value={n.ip}>{n.ip} ({n.name})</option>)}</select></label>
       {field("First address of the pool", c.start, set("start"))}{field("How many", c.count, set("count"), "w-20")}{field("Mask", c.mask, set("mask"))}{field("Gateway", c.router, set("router"))}
-      {field("DNS servers", c.dns, set("dns"), "w-44", "10.0.0.2, 1.1.1.1")}{field("Domain", c.domain, set("domain"), "w-36", "hotel.lan")}{field("Lease (hours)", c.leaseHours, set("leaseHours"), "w-20")}
+      {field("DNS servers", c.dns, set("dns"), "w-44", "10.0.0.2, 1.1.1.1")}{field("Domain", c.domain, set("domain"), "w-36", "office.lan")}{field("Lease (hours)", c.leaseHours, set("leaseHours"), "w-20")}
       {field("TFTP server (option 66)", c.tftp, set("tftp"), "w-36", "for phones / PXE")}{field("Boot file (option 67)", c.bootfile, set("bootfile"), "w-36")}
       {!on ? <button type="button" id="ncfDhcpStart" onClick={start} className="h-8 px-4 rounded text-white font-medium bg-emerald-600 hover:bg-emerald-500 inline-flex items-center gap-1.5"><Play className="w-3.5 h-3.5" />Start</button>
         : <button type="button" id="ncfDhcpStop" onClick={async () => { await N.services.dhcpStop(); refresh(); }} className="h-8 px-4 rounded text-white font-medium bg-red-600 hover:bg-red-500 inline-flex items-center gap-1.5"><Square className="w-3.5 h-3.5" />Stop</button>}</div>
@@ -201,7 +201,7 @@ export function DnsServer({ setNote }) {
       {!on ? <button type="button" id="ncfDnsStart" onClick={start} className="h-8 px-4 rounded text-white font-medium bg-emerald-600 hover:bg-emerald-500 inline-flex items-center gap-1.5"><Play className="w-3.5 h-3.5" />Start</button>
         : <button type="button" id="ncfDnsStop" onClick={async () => { await N.services.dnsStop(); refresh(); }} className="h-8 px-4 rounded text-white font-medium bg-red-600 hover:bg-red-500 inline-flex items-center gap-1.5"><Square className="w-3.5 h-3.5" />Stop</button>}</div>
     <div className="grid md:grid-cols-2 gap-3"><label className="block space-y-1"><span className="text-slate-400 block">Your names, one per line: name address (or address name)</span>
-      <textarea id="ncfDnsRecs" aria-label="Your names" className="nc2-in w-full h-40 rounded p-2 mono text-[11px]" disabled={on} value={recs} onChange={(e) => setRecs(e.target.value)} placeholder={"core-sw1.hotel.lan 10.99.0.1\n10.99.0.5 tftp.hotel.lan"} /></label>
+      <textarea id="ncfDnsRecs" aria-label="Your names" className="nc2-in w-full h-40 rounded p-2 mono text-[11px]" disabled={on} value={recs} onChange={(e) => setRecs(e.target.value)} placeholder={"core-sw1.office.lan 10.99.0.1\n10.99.0.5 tftp.office.lan"} /></label>
       <div><div className="text-slate-400 mb-1">Questions</div><SvcLog log={log} svc="dns" /></div></div></div>;
 }
 

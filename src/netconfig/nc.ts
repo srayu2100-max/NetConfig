@@ -60,7 +60,7 @@ export function generate(vendor, task, o) {
     if (task === "upgrade") L.push(`copy tftp://${o.tftp || "10.99.0.5"}/${o.file || "image.bin"} flash:`, `! IOS-XE (install mode):`, `install add file flash:${o.file || "image.bin"} activate commit`, `! Classic IOS: boot system flash:${o.file || "image.bin"} then write memory and reload`);
     if (task === "mgmt") L.push(`vlan ${mv}`, ` name MGMT`, `interface Vlan${mv}`, ` description Management`, ` ip address ${mip.address} ${mip.mask}`, ` no shutdown`, `ip default-gateway ${mgw}`, `! On a switch that routes (ip routing on), use instead: ip route 0.0.0.0 0.0.0.0 ${mgw}`);
     if (task === "save") L.push(`copy running-config startup-config`, `! (or the short form: write memory)`);
-    if (task === "harden") L.push(`hostname ${o.hostname || "SW1"}`, `ip domain-name ${o.domain || "hotel.local"}`, `crypto key generate rsa modulus 2048`, `ip ssh version 2`, `username ${o.user || "netadmin"} privilege 15 secret <password>`, `line vty 0 15`, ` transport input ssh`, ` login local`, `no ip http server`, `no ip http secure-server`, `service password-encryption`, `banner motd ^Authorized access only^`);
+    if (task === "harden") L.push(`hostname ${o.hostname || "SW1"}`, `ip domain-name ${o.domain || "example.local"}`, `crypto key generate rsa modulus 2048`, `ip ssh version 2`, `username ${o.user || "netadmin"} privilege 15 secret <password>`, `line vty 0 15`, ` transport input ssh`, ` login local`, `no ip http server`, `no ip http secure-server`, `service password-encryption`, `banner motd ^Authorized access only^`);
   } else if (vendor === "aruba") {
     if (task === "vlans") for (const x of v) L.push(`vlan ${x.id}`, `    name ${nm(x.name)}`);
     if (task === "trunk") L.push(`interface ${port || "1/1/48"}`, `    no shutdown`, `    no routing`, `    vlan trunk native ${native}`, `    vlan trunk allowed ${csv(allowed)}`);
@@ -113,7 +113,7 @@ export function generate(vendor, task, o) {
     if (task === "access") L.push(`interface ${port || "GigabitEthernet1/0/1"}`, ` description ${vn}`, ` switchport mode access`, ` switchport access vlan ${vid}`, ` spanning-tree portfast`, ` spanning-tree bpduguard enable`, `exit`);
     if (task === "svi") L.push(`interface vlan ${vid}`, ` ip address ${gw ? `${gw.address} ${gw.mask}` : "10.10.0.1 255.255.255.0"}`, `exit`, `! The switch routes between VLANs once two of them have addresses (Catalyst 1300 / CBS350 in layer 3 mode).`);
     if (task === "mgmt") L.push(`vlan database`, ` vlan ${mv}`, `exit`, `interface vlan ${mv}`, ` name MGMT`, ` ip address ${mip.address} ${mip.mask}`, `exit`, `ip default-gateway ${mgw}`);
-    if (task === "dhcp") L.push(`! Easiest on the switch's web page: IP Configuration › DHCP Server (pool ${pool ? pool.cidr : "10.10.0.0/24"}, router ${router || "the gateway"}, DNS ${dns}).`, `! Most hotels let the firewall hand out addresses instead.`);
+    if (task === "dhcp") L.push(`! Easiest on the switch's web page: IP Configuration › DHCP Server (pool ${pool ? pool.cidr : "10.10.0.0/24"}, router ${router || "the gateway"}, DNS ${dns}).`, `! Most sites let the firewall hand out addresses instead.`);
     if (task === "upgrade") L.push(`! Web page: Administration › File Management › Firmware Operations › Update, from TFTP ${o.tftp || "10.99.0.5"} file ${o.file || "image.bin"}; then reboot.`);
     if (task === "harden") L.push(`hostname ${host}`, `username ${o.user || "netadmin"} privilege 15 password <password>`, `ip ssh server`, `no ip telnet server`, `no ip http server`, `ip https server`);
     if (task === "save") L.push(`write memory`, `! (the same as: copy running-config startup-config)`);
@@ -182,6 +182,7 @@ export async function open(key, box) { return dec.decode(await crypto.subtle.dec
 const vaultDoc = async () => S.db.doc("netconfig/local/ncvault");
 export async function vaultLoad() { const d = await (await vaultDoc()).get(); return d && d.exists ? d.data() : null; }
 export async function vaultCreate(pass) { if (String(pass).length < 10) throw new Error("Use a master password of at least 10 characters."); const salt = crypto.getRandomValues(new Uint8Array(16)), key = await keyFrom(pass, salt);
+  // "talio-netconfig" is the check word sealed in every vault made so far: it stays, or saved vaults would not open.
   const v = { salt: b64(salt), iter: ITER, check: await seal(key, "talio-netconfig"), items: {} }; await (await vaultDoc()).set(v); return { key, v }; }
 export async function vaultUnlock(v, pass) { const key = await keyFrom(pass, un64(v.salt)); try { if ((await open(key, v.check)) !== "talio-netconfig") throw 0; } catch (e) { throw new Error("That master password isn't right."); } return key; }
 export async function vaultPut(key, v, id, item) { const box = await seal(key, item.secret); const items = { ...(v.items || {}), [id]: { label: item.label, user: item.user, kind: item.kind || "password", ...box } }; const nv = { ...v, items }; await (await vaultDoc()).set(nv); return nv; }
