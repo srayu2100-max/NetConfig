@@ -12,7 +12,7 @@
     "build": "vite build",
     "start": "electron .",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "npm run build && node tests/run-all.mjs && node scripts/test-nettools.cjs && node scripts/test-services.cjs && node scripts/test-terminal.cjs && node scripts/test-tunnels.cjs && node scripts/test-sftp.cjs && node scripts/test-audit.cjs",
+    "test": "npm run build && node tests/run-all.mjs && node scripts/test-nettools.cjs && node scripts/test-services.cjs && node scripts/test-terminal.cjs && node scripts/test-tunnels.cjs && node scripts/test-sftp.cjs && node scripts/test-audit.cjs && node scripts/test-xmodem.mjs",
     "dist:win": "vite build && electron-builder --win --publish never",
     "dist:mac": "vite build && electron-builder --mac --publish never",
     "dist:linux": "vite build && electron-builder --linux --publish never",
@@ -20,7 +20,8 @@
   },
   "dependencies": {
     "electron-updater": "^6.8.11",
-    "ssh2": "^1.17.0"
+    "ssh2": "^1.17.0",
+    "zmodem.js": "^0.1.10"
   },
   "devDependencies": {
     "@types/react": "^19.2.18",

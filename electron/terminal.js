@@ -110,8 +110,10 @@ async function openSsh(wc, id, o) {
   if (!r.ok) return r;
   return new Promise((resolve) => r.client.shell({ term: "xterm-256color", cols: o.cols, rows: o.rows }, (err, stream) => {
     if (err) { r.endAll(); return resolve({ ok: false, message: `The device didn't open a shell: ${err.message}` }); }
-    sessions.set(id, { wc, write: (t) => stream.write(t), resize: (cols, rows) => { try { stream.setWindow(rows, cols, 0, 0); } catch (e) {} }, close: r.endAll });
-    stream.on("data", (d) => send(wc, "term:data", id, dec.write(d)));
+    const S = { wc, bin: false, write: (t) => stream.write(t), writeBin: (b) => stream.write(Buffer.from(b)), resize: (cols, rows) => { try { stream.setWindow(rows, cols, 0, 0); } catch (e) {} }, close: r.endAll };
+    sessions.set(id, S);
+    // Binary mode (a Zmodem/Xmodem transfer): the bytes go to the page as they are, not as text.
+    stream.on("data", (d) => S.bin ? send(wc, "term:bin", id, new Uint8Array(d)) : send(wc, "term:data", id, dec.write(d)));
     stream.stderr.on("data", (d) => send(wc, "term:data", id, dec2.write(d)));
     // "exit": the shell ended (the person typed exit); otherwise a closed channel means the link dropped.
     let clean = false; stream.on("exit", () => { clean = true; });
@@ -122,18 +124,19 @@ async function openSsh(wc, id, o) {
 
 // Telnet with the few options a terminal needs: echo and go-ahead from the device, window size and terminal type from us.
 const IAC = 255, DONT = 254, DO = 253, WONT = 252, WILL = 251, SB = 250, SE = 240;
-const ECHO = 1, SGA = 3, TTYPE = 24, NAWS = 31;
+const BINARY = 0, ECHO = 1, SGA = 3, TTYPE = 24, NAWS = 31;
 function openTelnet(wc, id, o) {
   return new Promise((resolve) => {
     const sock = net.connect({ host: o.host, port: o.port }), dec = new StringDecoder("utf8");
-    let done = false, size = [o.cols || 80, o.rows || 24], naws = false;
+    let done = false, size = [o.cols || 80, o.rows || 24], naws = false, S = null;
     const finish = (r) => { if (!done) { done = true; resolve(r); } };
     const raw = (bytes) => { try { sock.write(Buffer.from(bytes)); } catch (e) {} };
     const sendSize = () => { if (!naws) return; const [c, r] = size; raw([IAC, SB, NAWS, c >> 8, c & 255, r >> 8, r & 255, IAC, SE]); };
     sock.setTimeout(20000, () => { if (!done) { sock.destroy(); finish({ ok: false, message: friendly({ code: "ETIMEDOUT" }) }); } });
     sock.on("connect", () => {
       sock.setTimeout(0);
-      sessions.set(id, { wc,
+      sessions.set(id, S = { wc, bin: false,
+        writeBin: (b) => { const out = []; for (const x of b) { out.push(x); if (x === IAC) out.push(IAC); } raw(out); },
         write: (t) => { const b = Buffer.from(t.replace(/\r(?!\n)/g, "\r\0"), "utf8"), out = []; for (const x of b) { out.push(x); if (x === IAC) out.push(IAC); } raw(out); },
         resize: (c, r) => { size = [c, r]; sendSize(); },
         close: () => sock.end() });
@@ -147,14 +150,14 @@ function openTelnet(wc, id, o) {
         if (st === 0) { if (x === IAC) st = 1; else text.push(x); }
         else if (st === 1) { if (x === IAC) { text.push(IAC); st = 0; } else if (x === SB) { st = 3; sb = []; } else if (x >= WILL && x <= DONT) { cmd = x; st = 2; } else st = 0; }
         else if (st === 2) {
-          if (cmd === WILL) raw([IAC, x === ECHO || x === SGA ? DO : DONT, x]);
-          else if (cmd === DO) { if (x === NAWS) { raw([IAC, WILL, NAWS]); naws = true; sendSize(); } else if (x === TTYPE || x === SGA) raw([IAC, WILL, x]); else raw([IAC, WONT, x]); }
+          if (cmd === WILL) raw([IAC, x === ECHO || x === SGA || x === BINARY ? DO : DONT, x]);
+          else if (cmd === DO) { if (x === NAWS) { raw([IAC, WILL, NAWS]); naws = true; sendSize(); } else if (x === TTYPE || x === SGA || x === BINARY) raw([IAC, WILL, x]); else raw([IAC, WONT, x]); }
           st = 0;
         }
         else if (st === 3) { if (x === IAC) st = 4; else sb.push(x); }
         else if (st === 4) { if (x === SE) { if (sb[0] === TTYPE && sb[1] === 1) raw([IAC, SB, TTYPE, 0, ...Buffer.from("XTERM-256COLOR"), IAC, SE]); st = 0; } else { sb.push(x); st = 3; } }
       }
-      if (text.length) send(wc, "term:data", id, dec.write(Buffer.from(text)));
+      if (text.length) { if (S && S.bin) send(wc, "term:bin", id, new Uint8Array(text)); else send(wc, "term:data", id, dec.write(Buffer.from(text))); }
     });
     sock.on("error", (err) => { if (!done) finish({ ok: false, message: friendly(err) }); else ended(id, { message: friendly(err) }); });
     sock.on("close", () => { if (!done) finish({ ok: false, message: "The device closed the connection." }); else ended(id, { message: "connection closed" }); });
@@ -185,6 +188,8 @@ function register(isApp) {
     return proto === "ssh" ? openSsh(e.sender, id, opts) : openTelnet(e.sender, id, opts);
   });
   ipcMain.handle("term:write", (e, id, t) => { const s = sessions.get(id); if (s && s.wc === e.sender) s.write(String(t)); });
+  ipcMain.handle("term:binary", (e, id, on) => { const s = sessions.get(id); if (s && s.wc === e.sender) s.bin = !!on; });
+  ipcMain.handle("term:writeBin", (e, id, b) => { const s = sessions.get(id); if (s && s.wc === e.sender && b && b.length != null) s.writeBin(b); });
   ipcMain.handle("term:resize", (e, id, c, r) => { const s = sessions.get(id); if (s && s.wc === e.sender && c > 0 && r > 0) s.resize(Math.floor(c), Math.floor(r)); });
   ipcMain.handle("term:close", (e, id) => { const s = sessions.get(id); if (s && s.wc === e.sender) { sessions.delete(id); s.close(); } });
   // Choose a private key file with the computer's own dialog; answers its path, or null.

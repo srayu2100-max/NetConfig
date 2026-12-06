@@ -9,6 +9,7 @@ const { contextBridge, ipcRenderer } = require("electron");
 
 const open = new Map();   // session id -> { onData, onEnd }
 ipcRenderer.on("term:data", (_e, id, data) => { const h = open.get(id); if (h) h.onData(data); });
+ipcRenderer.on("term:bin", (_e, id, data) => { const h = open.get(id); if (h) h.onData(data); });
 ipcRenderer.on("term:end", (_e, id, info) => { const h = open.get(id); if (!h) return; open.delete(id); h.onEnd({ ...(info || {}), id }); });
 
 // Network tools: a job (ping, trace, port scan, LAN scan) reports lines, ports, hosts and progress, then its end.
@@ -71,6 +72,9 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
       return r;
     },
     write: (id, data) => ipcRenderer.invoke("term:write", id, String(data)),
+    // binary(id, true): what the device sends comes to onData as a Uint8Array (file transfers); writeBin sends bytes.
+    binary: (id, on) => ipcRenderer.invoke("term:binary", id, !!on),
+    writeBin: (id, bytes) => ipcRenderer.invoke("term:writeBin", id, Uint8Array.from(bytes)),
     resize: (id, cols, rows) => ipcRenderer.invoke("term:resize", id, cols, rows),
     close: (id) => ipcRenderer.invoke("term:close", id),
     forgetHost: (host, port) => ipcRenderer.invoke("term:forget", host, port),

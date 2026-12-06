@@ -36,5 +36,6 @@ jobs:
       - run: node scripts/test-tunnels.cjs
       - run: node scripts/test-sftp.cjs
       - run: node scripts/test-audit.cjs
+      - run: node scripts/test-xmodem.mjs
       # The DHCP and DNS servers use ports 53 and 67, which need administrator rights.
       - run: sudo -E env "PATH=$PATH" node scripts/test-services.cjs

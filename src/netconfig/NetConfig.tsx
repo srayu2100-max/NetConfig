@@ -22,6 +22,8 @@ import { LANGS, getLang, setLang } from "../lib/i18n";
 import { desktop, desktopTerm } from "../lib/desktop";
 import { AuditLog } from "./Audit";
 import { Workspaces } from "./Workspaces";
+import { XSend, XRecv, hexLines, parseHex } from "./xmodem";
+import * as Zmodem from "zmodem.js";
 import { check, customRules, drift } from "./compliance";
 import { ShieldCheck, RefreshCw, Layers, LayoutGrid } from "lucide-react";
 import { Bulk } from "./Bulk";
@@ -339,6 +341,67 @@ function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
     if (recR.current != null && o.via !== "macro") recR.current += o.hidden ? "{password}\r" : str; };
   // Macros: Record keeps what is sent (a vault password as {password}); Play sends it again line by line.
   const connR = useRef<any>(null);
+  // File transfers (Xmodem, Xmodem-1K, Ymodem, Zmodem) and the hex view. While a transfer runs, what the device sends
+  // goes to it as bytes (the desktop app's binary mode for SSH and Telnet), and typing is held back; Ctrl+C stops it.
+  const xferR = useRef<any>(null), [xfer, setXfer] = useState<any>(null), fileIn = useRef<HTMLInputElement>(null), fileFor = useRef(""), zPend = useRef<File[] | null>(null), zsR = useRef<any>(null);
+  const [hex, setHex] = useState(false), hexR = useRef(false); hexR.current = hex; const [hexIn, setHexIn] = useState("");
+  const rawWrite = (b: Uint8Array) => { stat.current.outB += b.length; if (remote.current) { if (DT.writeBin) DT.writeBin(remote.current, b); } else if (writer.current) writer.current.write(b).catch(() => {}); };
+  const binOn = (on) => { if (remote.current && DT && DT.binary) DT.binary(remote.current, on); };
+  const xferEnd = (msg, ok = true) => { xferR.current = null; zsR.current = null; zPend.current = null; binOn(false); setXfer(null); if (term.current) term.current.writeln(`\r\n\x1b[${ok ? 32 : 31}m[${msg}]\x1b[0m`); audit("transfer", msg, "file transfer"); setNote(msg); };
+  const saveBytes = (name, parts) => { const data = new Blob(parts, { type: "application/octet-stream" }); if (S.downloads) return S.downloads.save({ filename: name, data }).catch(() => {});
+    const a = document.createElement("a"); a.href = URL.createObjectURL(data); a.download = name; a.click(); };
+  // Serial bytes: to a transfer, or as hex, or as text (and a Zmodem start is noticed in the text).
+  const incoming = (value: Uint8Array, dec: TextDecoder) => { if (xferR.current) return xferR.current.feed(value);
+    if (hexR.current) { const L = hexLines(value).join("\r\n"); stat.current.log += L + "\n"; term.current.write(`\x1b[36m${L}\x1b[0m\r\n`); return; }
+    const text = dec.decode(value, { stream: true }); if (zseen(text)) return; got(text); };
+  // A Zmodem start (ZRQINIT from sz, ZRINIT from rz) in the text: the hex header is plain ASCII, but the bytes after it
+  // (CR, 0x8A, XON) don't survive as text, so they are put back before the header goes to zmodem.js.
+  const zseen = (text: string) => { const m = /\*\*\x18B0[01][0-9a-f]{12}/.exec(text); if (!m) return false;
+    zstart(text.slice(0, m.index), Uint8Array.from([...Array.from(m[0], ch => ch.charCodeAt(0)), 0x0d, 0x8a, 0x11])); return true; };
+  const zsend = async (zs, files: File[]) => { zsR.current = zs; try {
+      for (const f of files) { setXfer({ label: `Sending ${f.name} (Zmodem)`, done: 0, total: f.size });
+        const x = await zs.send_offer({ name: f.name, size: f.size, mtime: new Date(f.lastModified) }); if (!x) { term.current.writeln(`\r\n[the device skipped ${f.name}]`); continue; }
+        const buf = new Uint8Array(await f.arrayBuffer()); for (let o = 0; o < buf.length; o += 8192) { const piece = Array.from(buf.subarray(o, o + 8192)); if (o + 8192 >= buf.length) await x.end(piece); else x.send(piece); setXfer({ label: `Sending ${f.name} (Zmodem)`, done: Math.min(buf.length, o + 8192), total: f.size }); await new Promise(r => setTimeout(r, 0)); }
+        if (!buf.length) await x.end([]); }
+      await zs.close(); xferEnd(`Sent ${files.map(f => f.name).join(", ")} with Zmodem`); } catch (e) { xferEnd(`The Zmodem transfer stopped: ${(e && e.message) || e}`, false); } };
+  // Zmodem: the device ran sz (it sends) or rz (it receives); zmodem.js does the protocol.
+  const zstart = (before: string, bytes: Uint8Array) => { if (before) got(before); binOn(true);
+    const sentry = new (Zmodem as any).Sentry({ to_terminal: (o) => { const t = new TextDecoder().decode(new Uint8Array(o)); if (t) got(t); }, sender: (o) => rawWrite(Uint8Array.from(o)), on_retract: () => { if (!zsR.current) xferEnd("That was not a Zmodem transfer after all", false); },
+      on_detect: (det) => { const zs = det.confirm(); zsR.current = zs;
+        if (zs.type === "send") { if (zPend.current) zsend(zs, zPend.current); else setXfer({ label: "The device is ready to receive a file (rz)", ask: true }); return; }
+        const names = []; zs.on("offer", (o) => { const d = o.get_details(), parts = []; let got = 0; names.push(d.name); setXfer({ label: `Receiving ${d.name} (Zmodem)`, done: 0, total: d.size || 0 });
+          o.on("input", (p) => { parts.push(new Uint8Array(p)); got += p.length; setXfer({ label: `Receiving ${d.name} (Zmodem)`, done: got, total: d.size || 0 }); });
+          o.accept().then(() => saveBytes(d.name, parts)); });
+        zs.on("session_end", () => xferEnd(names.length ? `Received ${names.join(", ")} with Zmodem (in your downloads)` : "The Zmodem transfer ended")); zs.start(); } });
+    xferR.current = { feed: (b) => { try { sentry.consume(Array.from(b)); } catch (e) { xferEnd(`The Zmodem transfer stopped: ${(e && e.message) || e}`, false); } },
+      cancel: () => { try { zsR.current && zsR.current.abort(); } catch (e) {} xferEnd("The transfer was stopped", false); } };
+    setXfer({ label: "Zmodem: starting", done: 0, total: 0 }); xferR.current.feed(bytes); };
+  // Transfer menu: send needs a file first; receive starts now.
+  const startXfer = (k) => { if (!k || !writer.current) return;
+    if (k === "rx") { binOn(true); setXfer({ label: "Receiving with Xmodem: start the send on the device", done: 0, total: 0 });
+      xferR.current = new XRecv(rawWrite, { progress: (n) => setXfer({ label: "Receiving with Xmodem", done: n, total: 0 }), done: (e, d) => { if (e) return xferEnd(`The Xmodem receive stopped: ${e}`, false); const n = `${s.name} xmodem ${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.bin`.replace(/[\\/:*?"<>|]/g, "_"); saveBytes(n, [d]); xferEnd(`Received ${d.length} bytes with Xmodem: ${n} is in your downloads`); } });
+      return; }
+    if (k === "rz") { term.current.writeln("\r\n[Zmodem: on the device, type sz and the file name; NetConfig saves it in your downloads]"); return; }
+    fileFor.current = k; if (fileIn.current) { fileIn.current.value = ""; fileIn.current.click(); } };
+  const picked = async (files: File[]) => { const k = fileFor.current; if (!files.length || !writer.current) return;
+    if (k === "zs") { zPend.current = files; out("rz\r", { via: "Zmodem send" }); setXfer({ label: `Zmodem: waiting for the device to start rz`, done: 0, total: files[0].size }); return; }
+    if (k === "zask") { const zs = zsR.current; if (zs) zsend(zs, files); return; }
+    const f = files[0], data = new Uint8Array(await f.arrayBuffer()), P = { x: "Xmodem", x1k: "Xmodem-1K", y: "Ymodem" }[k];
+    binOn(true); setXfer({ label: `Sending ${f.name} with ${P}: start the receive on the device`, done: 0, total: data.length });
+    term.current.writeln(`\r\n[${P}: waiting for the device to ask for the file, for example "xmodem -c flash:${f.name}" in ROMMON]`);
+    xferR.current = new XSend(rawWrite, { name: f.name, data }, k as any, { progress: (n, t) => setXfer({ label: `Sending ${f.name} with ${P}`, done: n, total: t }),
+      done: (e) => xferEnd(e ? `The ${P} send stopped: ${e}` : `Sent ${f.name} (${data.length} bytes) with ${P}`, !e) }); };
+  const sendHex = () => { const b = parseHex(hexIn); if (!b) return setErr("Type bytes in hex, for example 1b 5b 41 or 0x0d0a."); setErr(""); rawWrite(b); setHexIn(""); };
+  const xferBar = <>
+    <input ref={fileIn} type="file" hidden multiple aria-label="File to send" onChange={(e) => picked(Array.from(e.target.files || []))} />
+    <select aria-label="Transfer a file" className="nc2-in h-6 rounded px-1 text-[10px]" value="" disabled={!live || !!xfer} onChange={(e) => startXfer(e.target.value)}>
+      <option value="">Transfer ▸</option><option value="x">Send with Xmodem</option><option value="x1k">Send with Xmodem-1K</option><option value="y">Send with Ymodem</option><option value="zs">Send with Zmodem (types rz)</option>
+      <option value="rx">Receive with Xmodem</option><option value="rz">Receive with Zmodem (sz on the device)</option></select></>;
+  const xferLine = xfer && <div data-xfer className="flex items-center gap-2 px-2 py-1 text-[11px] bg-slate-800 border-b" style={{ borderColor: "#334155" }}>
+    <span className="text-sky-300">{xfer.label}</span>{xfer.total > 0 && <><progress max={xfer.total} value={xfer.done} className="w-40 h-2" /><span className="text-slate-400">{fmtB(xfer.done)} of {fmtB(xfer.total)}</span></>}
+    {!xfer.total && xfer.done > 0 && <span className="text-slate-400">{fmtB(xfer.done)}</span>}
+    {xfer.ask && <button type="button" data-xferpick onClick={() => { fileFor.current = "zask"; fileIn.current && fileIn.current.click(); }} className="px-2 py-0.5 rounded bg-blue-600 text-white">Choose the file…</button>}
+    <button type="button" data-xferstop onClick={() => xferR.current ? xferR.current.cancel() : xferEnd("The transfer was stopped", false)} className="ml-auto px-2 py-0.5 rounded bg-slate-700">Stop</button></div>;
   const recR = useRef<string | null>(null), [rec, setRec] = useState<null | "on" | "name">(null), [macName, setMacName] = useState(""), [macros, setMacros] = useState(loadMacros);
   useEffect(() => { const f = () => setMacros(loadMacros()); window.addEventListener("nc-macros", f); return () => window.removeEventListener("nc-macros", f); }, []);
   const stopRec = () => { setRec(recR.current && recR.current.trim() ? "name" : null); if (!(recR.current && recR.current.trim())) { recR.current = null; setNote("Nothing was typed: no macro kept."); } };
@@ -364,7 +427,7 @@ function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
     if (serial) t.writeln(`\x1b[33m${s.name}\x1b[0m — console cable. Press Connect USB Hardware and choose the USB serial port.`);
     else if (remoteOk) { t.writeln(`\x1b[36m${s.name}\x1b[0m — ${(PROTO[s.proto] || PROTO.ssh)[0]} to ${s.host}${s.port ? `:${s.port}` : ""}`); t.writeln("Press Connect."); }
     else { t.writeln(`\x1b[36m${s.name}\x1b[0m — ${(PROTO[s.proto] || PROTO.ssh)[0]} to ${s.host}${s.port ? `:${s.port}` : ""}`); t.writeln(""); t.writeln(DT ? "The desktop app connects SSH and Telnet itself; it can't open this kind of connection." : "A page inside claude.ai can't open this connection itself."); t.writeln(s.proto === "rdp" ? "Download the .rdp file above, or run this on Windows:" : "Run this in your own terminal:"); t.writeln(""); t.writeln(`  \x1b[32m${cmd}\x1b[0m`); t.writeln(""); t.writeln("Copy command and Copy password are above."); }
-    t.onData(d => { if (askR.current) { askR.current(d); return; } if (!writer.current) return; if (d === "\r") d = EOL[optR.current.eol]; out(d); if (optR.current.echo) t.write(d.replace(/\r(?!\n)/g, "\r\n"));
+    t.onData(d => { if (askR.current) { askR.current(d); return; } if (xferR.current) { if (d === "\x03") xferR.current.cancel(); return; } if (!writer.current) return; if (d === "\r") d = EOL[optR.current.eol]; out(d); if (optR.current.echo) t.write(d.replace(/\r(?!\n)/g, "\r\n"));
       const b = bc && bc.current; if (b && b.on && b.keys.has(tk)) b.send(tk, d); });
     reg({ host: s.host || "", log: () => stat.current.log, raw: (d) => { if (writer.current) out(d, { via: "broadcast" }); }, write: (text, via = "sent from NetConfig") => { if (writer.current) out(text.replace(/\n/g, "\r") + "\r", { via }); else t.writeln("\r\n[not connected: commands weren't sent]"); }, live: () => !!writer.current, name: s.name, connect: () => connR.current && connR.current() });
     const el = box.current; return () => { ro.disconnect(); el.removeEventListener("contextmenu", cm); disconnect(); t.dispose(); }; }, []);
@@ -374,7 +437,7 @@ function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
     try { const p = await (navigator.serial as any).requestPort(); await p.open({ baudRate: baud, dataBits: +opt.dbits, stopBits: +opt.sbits, parity: opt.parity, flowControl: opt.flow }); port.current = p; writer.current = p.writable.getWriter();
       const info = p.getInfo ? p.getInfo() : {}; stat.current = { ...stat.current, since: Date.now(), adapter: info.usbVendorId ? `USB ${info.usbVendorId.toString(16).padStart(4, "0")}:${(info.usbProductId || 0).toString(16).padStart(4, "0")}` : "Serial port" };
       setLive(true); term.current.writeln(`\r\n[connected at ${baud} baud]`); term.current.focus(); startLogon(); audit("connect", `console cable connected at ${baud} baud`);
-      (async () => { const dec = new TextDecoder(); while (port.current === p && p.readable) { const r = p.readable.getReader(); port.current.reader = r; try { for (;;) { const { value, done } = await r.read(); if (done) break; stat.current.inB += value.length; got(dec.decode(value, { stream: true })); } }
+      (async () => { const dec = new TextDecoder(); while (port.current === p && p.readable) { const r = p.readable.getReader(); port.current.reader = r; try { for (;;) { const { value, done } = await r.read(); if (done) break; stat.current.inB += value.length; incoming(value, dec); } }
         catch (e) { if (port.current === p) term.current.write(`\r\n\x1b[31m[${e && e.name === "BreakError" ? "break received" : e && e.name === "FramingError" ? "framing error: check the speed" : e && e.name === "ParityError" ? "parity error: check the parity" : `read error: ${(e && e.message) || ""}`}]\x1b[0m\r\n`); }
         finally { try { r.releaseLock(); } catch (e) {} } if (!writer.current) break; } })(); }
     catch (e) { setErr(e && e.name === "NotFoundError" ? "No port was chosen." : e && (e.name === "SecurityError" || /permissions policy/i.test(e.message || "")) ? BLOCKED : e && e.name === "InvalidStateError" ? "That port is already open in another program or tab. Close it there first." : (e && e.message) || "The port couldn't be opened."); } };
@@ -435,7 +498,8 @@ function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
     let r = null;
     for (let tries = 0; ; tries++) {
       r = await DT.open({ proto: s.proto, host: s.host, port, user, password, cols: t.cols, rows: t.rows, oldSsh: s.oldSsh !== false, auth, keyPath: s.keyPath || "", passphrase, ...(jump ? { jump } : {}) },
-        (data) => { stat.current.inB += data.length; got(data); }, onEnd);
+        (data) => { stat.current.inB += data.length; if (typeof data !== "string") { if (xferR.current) xferR.current.feed(data); else got(new TextDecoder().decode(data)); return; }
+          if (!xferR.current && zseen(data)) return; got(data); }, onEnd);
       if (r && !r.ok && (r.code === "need_passphrase" || r.code === "bad_passphrase") && tries < 3 && !again) {
         if (r.code === "bad_passphrase") t.writeln("\x1b[31m[That passphrase is not right.]\x1b[0m");
         const pp = await ask(`Passphrase for the key ${String(s.keyPath).split(/[\\/]/).pop()}: `, true); if (pp == null) return; passphrase = pp; continue; }
@@ -465,12 +529,13 @@ function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
           <select aria-label="Flow control" title="Flow control" className="nc2-in h-6 rounded px-1 text-[10px]" value={opt.flow} disabled={live} onChange={(e) => setOpt({ ...opt, flow: e.target.value })}><option value="none">No flow</option><option value="hardware">RTS/CTS</option></select>
           <select aria-label="Enter sends" title="What the Enter key sends" className="nc2-in h-6 rounded px-1 text-[10px]" value={opt.eol} onChange={(e) => setOpt({ ...opt, eol: e.target.value })}><option value="cr">Enter: CR</option><option value="crlf">Enter: CR+LF</option><option value="lf">Enter: LF</option></select>
           <label className="flex items-center gap-1 text-[10px] text-slate-400" title="Show what you type, for devices that don't echo"><input type="checkbox" aria-label="Local echo" checked={opt.echo} onChange={(e) => setOpt({ ...opt, echo: e.target.checked })} />Echo</label>
+          <label className="flex items-center gap-1 text-[10px] text-slate-400" title="Show what the cable sends as hex bytes, and send bytes in hex"><input type="checkbox" aria-label="Hex view" checked={hex} onChange={(e) => setHex(e.target.checked)} />Hex</label>
           {!live ? <button type="button" data-connect onClick={connect} className="px-2 py-0.5 rounded text-[10px] text-white bg-amber-600 hover:bg-amber-500 flex items-center gap-1"><Usb className="w-3 h-3" />Connect USB Hardware</button> : <button type="button" onClick={disconnect} className="px-2 py-0.5 rounded text-[10px] bg-slate-700 flex items-center gap-1"><Unplug className="w-3 h-3" />Disconnect</button>}
           {!live && !DT && <button type="button" data-console onClick={() => getConsole(s.name, baud, setNote)} title="Connect the console cable" className="px-2 py-0.5 rounded text-[10px] text-white bg-emerald-700 hover:bg-emerald-600 flex items-center gap-1"><Download className="w-3 h-3" />Terminal app</button>}
           {cred && <button type="button" disabled={!live} onClick={async () => { const p = await secret(); if (p && writer.current) out(p + "\r", { hidden: "[hidden: the vault password]", via: "Type password" }); }} className="px-2 py-0.5 rounded text-[10px] bg-slate-700 flex items-center gap-1 disabled:opacity-50"><KeyRound className="w-3 h-3" />Type password</button>}
           <button type="button" data-brk disabled={!live} onClick={brk} title="Send a break (ROMMON, password recovery)" className="px-2 py-0.5 rounded text-[10px] bg-slate-700 disabled:opacity-50">Break</button>
           <button type="button" data-clear onClick={() => { term.current && term.current.clear(); }} className="px-2 py-0.5 rounded text-[10px] bg-slate-700">Clear</button>
-          {macroBar}<button type="button" data-find onClick={() => setFind(f => f == null ? "" : null)} className="px-2 py-0.5 rounded text-[10px] bg-slate-700">Find</button>
+          {xferBar}{macroBar}<button type="button" data-find onClick={() => setFind(f => f == null ? "" : null)} className="px-2 py-0.5 rounded text-[10px] bg-slate-700">Find</button>
           <button type="button" data-log onClick={saveLog} title="Download everything the device sent" className="px-2 py-0.5 rounded text-[10px] bg-slate-700">Save log</button>
           <button type="button" aria-label="Smaller text" onClick={() => setFont(f => Math.max(9, f - 1))} className="px-1.5 py-0.5 rounded text-[10px] bg-slate-700">A−</button><button type="button" aria-label="Larger text" onClick={() => setFont(f => Math.min(28, f + 1))} className="px-1.5 py-0.5 rounded text-[10px] bg-slate-700">A+</button></>
         : <>{remoteOk && <>{!live ? <button type="button" data-connect onClick={() => connectRemote()} className="px-2 py-0.5 rounded text-[10px] text-white bg-emerald-600 hover:bg-emerald-500 flex items-center gap-1"><Plug className="w-3 h-3" />Connect</button> : <button type="button" onClick={disconnect} className="px-2 py-0.5 rounded text-[10px] bg-slate-700 flex items-center gap-1"><Unplug className="w-3 h-3" />Disconnect</button>}
@@ -478,7 +543,7 @@ function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
           {keyChanged && <button type="button" onClick={trustNewKey} title="The device's SSH key is not the one saved before. Only trust it if you know the device was replaced or reset." className="px-2 py-0.5 rounded text-[10px] text-white bg-red-700 hover:bg-red-600">Trust the new key</button>}
           {cred && <button type="button" disabled={!live} onClick={async () => { const p = await secret(); if (p && writer.current) out(p + "\r", { hidden: "[hidden: the vault password]", via: "Type password" }); }} className="px-2 py-0.5 rounded text-[10px] bg-slate-700 flex items-center gap-1 disabled:opacity-50"><KeyRound className="w-3 h-3" />Type password</button>}
           <button type="button" onClick={() => { term.current && term.current.clear(); }} className="px-2 py-0.5 rounded text-[10px] bg-slate-700">Clear</button>
-          {macroBar}<button type="button" data-find onClick={() => setFind(f => f == null ? "" : null)} className="px-2 py-0.5 rounded text-[10px] bg-slate-700">Find</button>
+          {xferBar}{macroBar}<button type="button" data-find onClick={() => setFind(f => f == null ? "" : null)} className="px-2 py-0.5 rounded text-[10px] bg-slate-700">Find</button>
           <button type="button" data-log onClick={saveLog} title="Download everything the device sent" className="px-2 py-0.5 rounded text-[10px] bg-slate-700">Save log</button>
           <button type="button" aria-label="Smaller text" onClick={() => setFont(f => Math.max(9, f - 1))} className="px-1.5 py-0.5 rounded text-[10px] bg-slate-700">A−</button><button type="button" aria-label="Larger text" onClick={() => setFont(f => Math.min(28, f + 1))} className="px-1.5 py-0.5 rounded text-[10px] bg-slate-700">A+</button></>}
           {s.proto === "rdp" && <button type="button" onClick={rdpFile} className="px-2 py-0.5 rounded text-[10px] text-white bg-blue-600 flex items-center gap-1"><Download className="w-3 h-3" />.rdp file</button>}
@@ -497,6 +562,10 @@ function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
       <span className="truncate max-w-[40%] opacity-80">{pend.lines[0]}{pend.lines.length > 1 ? " …" : ""}</span>
       <span className="ml-auto flex gap-1.5"><button type="button" data-pasteslow onClick={() => pasteNow(true)} className="px-2 py-0.5 rounded bg-amber-500 text-black font-semibold">Paste line by line</button>
         <button type="button" data-pasteall onClick={() => pasteNow(false)} className="px-2 py-0.5 rounded bg-slate-700 text-slate-100">Paste all at once</button><button type="button" onClick={() => setPend(null)} className="px-2 py-0.5 rounded bg-slate-700 text-slate-100">Cancel</button></span></div>}
+    {xferLine}
+    {serial && hex && <div className="flex items-center gap-2 px-2 py-1 text-[11px] bg-slate-800"><span className="text-cyan-300">Hex view: what the cable sends is shown as bytes.</span>
+      <input aria-label="Send hex bytes" className="nc2-in h-6 rounded px-1 mono w-56" value={hexIn} placeholder="Send bytes: 1b 5b 41" onChange={(e) => setHexIn(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") sendHex(); }} />
+      <button type="button" data-sendhex disabled={!live} onClick={sendHex} className="px-2 py-0.5 rounded bg-slate-700 disabled:opacity-50">Send</button></div>}
     <div className="flex-1 min-h-[300px] flex min-w-0"><div ref={box} className="flex-1 min-w-0 p-1" style={{ background: P.term }} />
       {files && <Files key={s.id} name={s.name} setNote={setNote} onClose={() => setFiles(false)} open={() => { const c = credsR.current || {}; return desktop().sftp.open({ session: s.name, host: s.host, port: +(s.port || 22), user: c.user || s.user,
         password: c.password, passphrase: c.passphrase, auth: s.auth || "password", keyPath: s.keyPath || "", oldSsh: s.oldSsh !== false, ...(c.jump ? { jump: c.jump } : {}) }); }} />}</div>

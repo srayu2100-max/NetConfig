@@ -17,6 +17,9 @@ it runs on.
 - **Tunnels:** SSH port forwarding (-L, -R and a SOCKS proxy, -D) runs inside the app and keeps running until Stop.
 - **Run on many:** Broadcast sends the same keys to several sessions. Snippets are saved commands with fill-in values.
   More › Run on many sends a template or script to many devices, with a dry run and checks before and after.
+- **File transfer in a session:** Transfer ▸ sends a file with Xmodem, Xmodem-1K, Ymodem or Zmodem (for a ROMMON image
+  over the console cable, or rz/sz on a server) and receives with Xmodem or Zmodem; sz on the device is noticed by
+  itself. The console cable has a Hex view that shows the bytes and sends bytes typed in hex.
 - **Macros and workspaces:** ● Rec in a session records what you type; keep it under a name and play it from Macros in
   any session (a vault password is kept as {password}, never the password). More › Workspaces saves the open tabs and
   the split view under a name and opens them again, connecting the sessions.
@@ -83,6 +86,7 @@ node scripts/test-terminal.cjs    # SSH, jump host, old SSH methods, key files, 
 node scripts/test-tunnels.cjs     # tunnels: -L, -R and SOCKS (-D)
 node scripts/test-sftp.cjs        # the SFTP file browser
 node scripts/test-audit.cjs       # the audit log and its hash chain
+node scripts/test-xmodem.mjs       # Xmodem, Xmodem-1K and Ymodem send and receive, and the hex view
 node scripts/test-services.cjs    # DHCP, DNS, SNTP (as administrator / root: ports 53 and 67)
 ```
 
