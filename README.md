@@ -10,7 +10,9 @@ it runs on.
   a password, a private key file (passphrase from the vault or asked) or the SSH agent. Logon actions wait for a prompt
   and type the answer; a session can reconnect by itself when the link drops. **Files** opens an SFTP browser beside
   an SSH terminal (download, upload, new folder, rename, delete). FTP and RDP open in the computer's own programs.
-  Quick connect, a sessions list with folders, split view, and Import sessions from PuTTY, MobaXterm, SecureCRT or CSV.
+  The box at the top (Ctrl+K) connects (`admin@10.0.0.1`, `telnet 10.0.0.1 23`, `com3:9600`), runs a tool (`ping 10.0.0.1`,
+  `trace 10.0.0.1`, `ports 10.0.0.1`, `subnet 10.0.0.0/22`) or finds a tool or session by name. Exit asks first while
+  sessions, tunnels or servers are still running. A sessions list with folders, split view, and Import sessions from PuTTY, MobaXterm, SecureCRT or CSV.
 - **Audit log** (More): every connection, every line sent to a device (typed, broadcast, snippet, logon action, Send
   to console) and every SFTP file moved, with the computer's user. Passwords are logged hidden. Each entry is chained
   to the one before by its SHA-256 hash, so Check the log finds an entry changed or removed; Export CSV for an audit.
