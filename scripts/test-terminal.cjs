@@ -113,6 +113,17 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     ok(r.ok && asked && asked.prompts.length === 1 && /Verification code/.test(asked.prompts[0].prompt) && asked.prompts[0].echo === true && /Two-step/.test(asked.instructions), "a one-time code prompt is asked in the terminal; the password answers the password prompt");
     ok(r.ok && mw.got.join("").includes("mfa ok") && seen && seen[1] === "492039", "the code typed is sent and the device lets the user in");
     handlers["term:close"]({ sender: mw }, "mfa"); mfa.close(); }
+  // A FIDO2 security key goes through this computer's OpenSSH; a stand-in ssh asks for the PIN and shows the touch notice.
+  { process.env.NC_SSH_BIN = path.join(__dirname, "fake-ssh.cjs"); let asked = null;
+    const fw = wc(); const s0 = fw.send; fw.send = (ch, id, d) => { if (ch === "term:prompt") { asked = d; handlers["term:answer"]({ senderFrame: { url: "https://netconfig.invalid/" } }, id, ["2468"]); } else s0(ch, id, d); };
+    r = await open(fw, "fido", { proto: "ssh", host: "10.0.0.9", port: 2200, user: "netops", auth: "fido", keyPath: "/home/me/.ssh/id_ed25519_sk" }); await wait(1500);
+    const txt = fw.got.join("");
+    ok(r.ok && asked && /Enter PIN for ED25519-SK/.test(asked.prompts[0].prompt), "a security key session asks for the key's PIN in the terminal");
+    ok(/Confirm user presence/.test(txt), "the 'touch your key' notice is shown");
+    ok(/welcome pin=2468 args=-tt -p 2200 .*-i \/home\/me\/.ssh\/id_ed25519_sk .*-l netops 10.0.0.9/.test(txt), "OpenSSH gets the PIN, the key file, the user, the port and the host");
+    handlers["term:write"]({ sender: fw }, "fido", "show clock\r"); await wait(300);
+    ok(/echo:show clock/.test(fw.got.join("")), "typing goes to the OpenSSH session");
+    handlers["term:close"]({ sender: fw }, "fido"); delete process.env.NC_SSH_BIN; }
   dev.close(); old.close(); j.close();
   console.log(fail ? `FAIL ${fail}` : "OK"); process.exit(fail ? 1 : 0);
 })();

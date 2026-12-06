@@ -178,6 +178,17 @@ function openTelnet(wc, id, o) {
   });
 }
 
+// A FIDO2 security key: this computer's OpenSSH does the sign-in (sysssh.js).
+async function openSys(wc, id, o) {
+  const dec = new StringDecoder("utf8"); let S = null;
+  const r = await require("./sysssh.js").open(o, app.getPath("userData"), (d) => { if (typeof d === "string") return send(wc, "term:data", id, d); S && S.bin ? send(wc, "term:bin", id, new Uint8Array(d)) : send(wc, "term:data", id, dec.write(d)); },
+    (info) => ended(id, info), process.env.NC_SSH_BIN || "ssh");
+  if (!r.ok) return r;
+  sessions.set(id, S = { wc, bin: false, ...r.session });
+  send(wc, "term:data", id, `[signing in with this computer's OpenSSH: touch the security key when it blinks]\r\n`);
+  return { ok: true, id };
+}
+
 const asks = new Map();   // session id -> answer for a sign-in prompt
 // Only the app's own page may open connections.
 function register(isApp) {
@@ -202,6 +213,7 @@ function register(isApp) {
       opts.jump = { host: jh, port: jp, user: String(j.user), password: j.password == null ? "" : String(j.password) }; }
     // A one-time code or other prompt during sign-in: asked in the page's terminal, answered with term:answer.
     const wc = e.sender; opts.ask = (q) => new Promise((res) => { asks.set(id, res); send(wc, "term:prompt", id, q); setTimeout(() => { if (asks.get(id) === res) { asks.delete(id); res(null); } }, 180000); });
+    if (proto === "ssh" && o.auth === "fido") return openSys(e.sender, id, opts);
     return proto === "ssh" ? openSsh(e.sender, id, opts) : openTelnet(e.sender, id, opts);
   });
   ipcMain.handle("term:write", (e, id, t) => { const s = sessions.get(id); if (s && s.wc === e.sender) s.write(String(t)); });

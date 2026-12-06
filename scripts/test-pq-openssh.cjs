@@ -18,5 +18,13 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   handlers["term:write"]({ sender: w }, "pq", "echo pq-$((40+2))\n"); await wait(800);
   ok(/pq-42/.test(got.join("")), "the shell answers over the post-quantum connection");
   handlers["term:close"]({ sender: w }, "pq");
+  // The security key path runs this computer's real OpenSSH client; without a key it falls back to the password, which
+  // OpenSSH asks through NetConfig's SSH_ASKPASS helper. That checks the helper, -tt and the pipes for real.
+  const g2 = [], w2 = { isDestroyed: () => false, send: (ch, id, d) => { if (ch === "term:data") g2.push(d);
+    if (ch === "term:prompt") handlers["term:answer"]({ senderFrame: { url: "https://netconfig.invalid/" } }, id, /password/i.test(d.prompts[0].prompt) ? ["pqtest"] : null); } };
+  const r2 = await handlers["term:open"]({ sender: w2, senderFrame: { url: "https://netconfig.invalid/" } }, "sys", { proto: "ssh", host: "127.0.0.1", port, user: "netconfig", auth: "fido" });
+  await wait(4000); handlers["term:write"]({ sender: w2 }, "sys", "echo sys-$((40+2))\n"); await wait(1500);
+  ok(r2.ok && /sys-42/.test(g2.join("")), `this computer's OpenSSH signs in through NetConfig's askpass helper${/sys-42/.test(g2.join("")) ? "" : ": " + JSON.stringify(g2.join("").slice(-400))}`);
+  handlers["term:close"]({ sender: w2 }, "sys");
   console.log(fail ? `FAIL ${fail}` : "OK"); process.exit(fail ? 1 : 0);
 })();
