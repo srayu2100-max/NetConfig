@@ -216,3 +216,46 @@ export function predictAt(aps: PlanAp[], x: number, y: number, mPerPx: number, w
 export function plannedPoint(aps: PlanAp[], x: number, y: number, mPerPx: number, walls: Wall[] = []): Point {
   return { id: "plan", x, y, at: "", aps: aps.map(a => ({ ssid: "Planned", bssid: a.id, signal: 0, dbm: predict(a, x, y, mPerPx, walls), channel: a.channel, band: a.band, radio: "", auth: "", enc: "" })) };
 }
+
+// ---------- Roaming history ----------
+// The access point this computer is joined to, read every few seconds: Windows `netsh wlan show interfaces`, Linux
+// `nmcli -t -f ACTIVE,SSID,BSSID,CHAN,FREQ,SIGNAL,RATE dev wifi list --rescan no`, macOS system_profiler (no BSSID
+// there, so a roam shows as a channel change). A change of access point is a roam; no link at all is a drop.
+export type Link = { ssid: string; bssid: string; channel: number; band: string; dbm: number | null; rate: number | null };
+export function parseLink(text: string): Link | null {
+  const t = String(text || "");
+  if (/^\s*[{[]/.test(t)) { let j: any; try { j = JSON.parse(t); } catch (e) { return null; }
+    for (const sec of j.SPAirPortDataType || []) for (const itf of sec.spairport_airport_interfaces || []) { const n = itf.spairport_current_network_information; if (!n) continue;
+      const chs = String(n.spairport_network_channel || ""), ch = parseInt(chs, 10) || 0, d = parseInt((String(n.spairport_signal_noise || "").match(/(-\d+)\s*dBm/) || [])[1], 10);
+      return { ssid: n._name || "", bssid: "", channel: ch, band: /6GHz/i.test(chs) ? "6 GHz" : /5GHz/i.test(chs) ? "5 GHz" : bandOf(ch), dbm: isNaN(d) ? null : d, rate: n.spairport_network_rate != null ? +n.spairport_network_rate : null }; }
+    return null; }
+  if (/^\s*(Name|State|SSID)\s*:/m.test(t)) {   // netsh wlan show interfaces
+    const f = (k: RegExp) => ((t.match(k) || [])[1] || "").trim();
+    if (/^\s*State\s*:\s*disconnected/im.test(t) || !f(/^\s*SSID\s*:\s*(.+)$/m)) return null;
+    const ch = parseInt(f(/^\s*Channel\s*:\s*(\d+)/m), 10) || 0, rssi = parseInt(f(/^\s*Rssi\s*:\s*(-?\d+)/m), 10), pct = parseInt(f(/^\s*Signal\s*:\s*(\d+)%/m), 10);
+    return { ssid: f(/^\s*SSID\s*:\s*(.+)$/m), bssid: f(/^\s*(?:AP )?BSSID\s*:\s*([0-9a-f:]{17})/im).toLowerCase(), channel: ch, band: f(/^\s*Band\s*:\s*(.+)$/m) || bandOf(ch),
+      dbm: !isNaN(rssi) ? rssi : !isNaN(pct) ? pctToDbm(pct) : null, rate: parseFloat(f(/^\s*Receive rate \(Mbps\)\s*:\s*([\d.]+)/m)) || null }; }
+  for (const line of t.split(/\r?\n/)) { if (!line.startsWith("yes:")) continue;   // nmcli -t: colons inside values are \:
+    const v = line.split(/(?<!\\):/).map(x => x.replace(/\\:/g, ":")); const [, ssid, bssid, chan, freq, sig, rate] = v, ch = parseInt(chan, 10) || 0;
+    return { ssid, bssid: (bssid || "").toLowerCase(), channel: ch, band: bandOf(ch, parseInt(freq, 10) || 0), dbm: sig ? pctToDbm(+sig) : null, rate: parseFloat(rate) || null }; }
+  return null;
+}
+export type Sample = { t: number; link: Link | null };
+export type RoamEvent = { kind: "roam" | "drop"; t: number; from: Link | null; to: Link | null; gapMs: number };
+const apKey = (l: Link) => l.bssid || `${l.ssid}|${l.channel}`;
+// Roams (another access point) and drops (no WiFi, then back), from a list of samples in time order.
+export function roamEvents(samples: Sample[]): RoamEvent[] {
+  const out: RoamEvent[] = []; let last: Sample | null = null, lostAt = 0;
+  for (const s of samples) {
+    if (!s.link) { if (last && last.link && !lostAt) lostAt = s.t; continue; }
+    if (last && last.link && apKey(last.link) !== apKey(s.link)) out.push({ kind: "roam", t: s.t, from: last.link, to: s.link, gapMs: lostAt ? s.t - lostAt : 0 });
+    else if (lostAt && last && last.link) out.push({ kind: "drop", t: lostAt, from: last.link, to: s.link, gapMs: s.t - lostAt });
+    lostAt = 0; last = s;
+  }
+  return out;
+}
+export function roamCsv(samples: Sample[]) {
+  const rows = [["Time", "Network", "BSSID", "Band", "Channel", "Signal dBm", "Rate Mbit/s"]];
+  for (const s of samples) rows.push([new Date(s.t).toISOString(), s.link ? s.link.ssid : "(no WiFi)", s.link ? s.link.bssid : "", s.link ? s.link.band : "", s.link && s.link.channel ? String(s.link.channel) : "", s.link && s.link.dbm != null ? String(s.link.dbm) : "", s.link && s.link.rate != null ? String(s.link.rate) : ""]);
+  return rows.map(r => r.map(x => `"${String(x).replace(/"/g, '""')}"`).join(",")).join("\r\n");
+}

@@ -150,6 +150,10 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
     // { ok, down, up, pings } (iperf3 -J output each way) or { ok: false, code: "noiperf", message }; pickIperf() chooses iperf3.
     wifi: {
       scan: () => ipcRenderer.invoke("net:wifiScan"),
+      // link(): the access point joined now, as the computer's own text { ok, os, text } (the page reads it).
+      link: () => ipcRenderer.invoke("net:wifiLink"),
+      // capture: start({ iface, monitor }) answers { ok, file }; stop() answers { ok, file, size, seconds }.
+      capture: { start: (o) => ipcRenderer.invoke("net:captureStart", o), stop: () => ipcRenderer.invoke("net:captureStop"), show: (f) => ipcRenderer.invoke("net:showFile", f) },
       speed: (o) => ipcRenderer.invoke("net:speed", o),
       pickIperf: () => ipcRenderer.invoke("net:pickIperf"),
     },

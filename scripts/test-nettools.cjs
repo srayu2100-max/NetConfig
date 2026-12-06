@@ -61,5 +61,12 @@ const dgram = require("dgram"), fs = require("fs");
   const r1 = await T.tftpStart(wl, { root: ROOT, port: 6973, address: "127.0.0.1" });
   ok(r1.ok && r1.addresses.join() === "127.0.0.1" && await ask(6973) === "sent", "the server can listen on one network card only");
   T.tftpStop();
+  // Packet capture: the command for each computer, and a friendly answer when tcpdump is missing or not allowed.
+  { const [w, wa] = T.captureCmd("win32", "", "C:\\x\\c.pcapng", false), [m, ma] = T.captureCmd("darwin", "en0", "/d/c.pcapng", true), [l, la] = T.captureCmd("linux", "wlan0", "/d/c.pcapng", false);
+    ok(w === "pktmon" && wa.includes("--file-name") && wa.at(-1).endsWith(".etl") && m === "tcpdump" && ma.join(" ") === "-i en0 -I -y IEEE802_11_RADIO -w /d/c.pcapng" && la.join(" ") === "-i wlan0 -w /d/c.pcapng", "capture commands: pktmon on Windows, tcpdump -I (monitor mode) on a Mac, tcpdump on Linux");
+    const fs = require("fs"), path = require("path"), os = require("os"), dl = fs.mkdtempSync(path.join(os.tmpdir(), "cap-")); fake.app.getPath = () => dl;
+    const r = await T.captureStart({ iface: "lo" });
+    if (r.ok) { await new Promise((x) => setTimeout(x, 800)); const st = await T.captureStop(); ok(st.ok && fs.existsSync(st.file), `a capture runs and is saved: ${st.file}`); }
+    else ok(/tcpdump|permission|setcap/i.test(r.message), `without tcpdump or permission it says what to do: ${r.message}`); }
   console.log(fail ? `FAIL ${fail}` : "OK"); process.exit(fail ? 1 : 0);
 })();

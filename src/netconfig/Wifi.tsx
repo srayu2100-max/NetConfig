@@ -64,10 +64,11 @@ export function WifiAnalyzer({ setNote, start = "networks" }) {
   return <div className="p-4 space-y-3 text-xs" id="ncfWifiAn">
     <div className="flex flex-wrap items-center gap-2"><h2 className="font-bold text-sm flex items-center gap-1.5 mr-2"><WifiIcon className="w-4 h-4 text-sky-400" />WiFi analyzer</h2>
       <div className="flex gap-1 rounded-lg p-0.5 border border-slate-700" role="tablist" aria-label="WiFi analyzer views" style={{ background: P.panel }}>
-        {[["networks", "Networks"], ["survey", "Floor heatmap"], ["speed", "Speed test"]].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={view === k} data-wview={k} onClick={() => setView(k)} className="px-3 py-1.5 rounded-md" style={view === k ? { background: "#37373d", color: "#fff", fontWeight: 600 } : { color: "#CBD5E1" }}>{l}</button>)}</div>
+        {[["networks", "Networks"], ["survey", "Floor heatmap"], ["speed", "Speed test"], ["roaming", "Roaming and capture"]].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={view === k} data-wview={k} onClick={() => setView(k)} className="px-3 py-1.5 rounded-md" style={view === k ? { background: "#37373d", color: "#fff", fontWeight: 600 } : { color: "#CBD5E1" }}>{l}</button>)}</div>
       <span className="flex-1" /><span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${desk ? "bg-emerald-900 text-emerald-200" : "bg-amber-950 text-amber-300"}`} id="ncfWifiMode">{desk ? "Desktop app: reads this computer's WiFi" : "Browser: paste a scan (the desktop app scans by itself)"}</span></div>
     <div style={{ display: view === "networks" ? "" : "none" }}><Networks aps={aps} setAps={setAps} setNote={setNote} /></div>
     <div style={{ display: view === "survey" ? "" : "none" }}><Survey setNote={setNote} addHist={addHist} /></div>
+    <div style={{ display: view === "roaming" ? "" : "none" }}><Roaming setNote={setNote} /></div>
     <div style={{ display: view === "speed" ? "" : "none" }}><Speed setNote={setNote} hist={hist} addHist={addHist} clear={() => { setHist([]); keep({ ...kept(), hist: [] }); }} /></div>
   </div>;
 }
@@ -250,6 +251,49 @@ function Survey({ setNote, addHist }) {
       <div className="flex flex-wrap items-center gap-2 text-slate-400"><span id="ncfSurveyLegendL">{W.LEGEND[metric][0]}</span><span className="w-64 h-3 rounded-full" style={{ background: "linear-gradient(90deg,#EF4444,#F59E0B,#84CC16,#10B981)" }} /><span>{W.LEGEND[metric][1]}</span>
         <span className="flex-1" /><span>AP = an access point, placed at the reading where it was strongest.</span></div>
     </div>
+  </div>;
+}
+
+// ---------- Roaming history and packet capture ----------
+// Watches the access point this computer is joined to while you walk: every roam (another access point), every drop
+// (no WiFi) and how long it took, with the signal over time. A capture saves the packets as a file for Wireshark.
+function Roaming({ setNote }) {
+  const A = wifiApi(), [on, setOn] = useState(false), [samples, setSamples] = useState<W.Sample[]>([]), timer = useRef<any>(null), busy = useRef(false);
+  const [capOn, setCapOn] = useState<null | { file: string; at: number }>(null), [iface, setIface] = useState(""), [monitor, setMonitor] = useState(false), [capDone, setCapDone] = useState<any>(null), [, tick] = useState(0);
+  const poll = async () => { if (busy.current || !A || !A.link) return; busy.current = true; try { const r = await A.link(); const link = r && r.ok ? W.parseLink(r.text) : null; setSamples(x => [...x, { t: Date.now(), link }].slice(-5000)); } finally { busy.current = false; } };
+  const start = () => { if (!A || !A.link) return setNote("Roaming history needs the NetConfig desktop app."); setOn(true); poll(); timer.current = setInterval(poll, /Mac/i.test(navigator.userAgent) ? 6000 : 2000); };
+  const stop = () => { setOn(false); clearInterval(timer.current); };
+  useEffect(() => () => clearInterval(timer.current), []);
+  useEffect(() => { if (!capOn) return; const t = setInterval(() => tick(x => x + 1), 1000); return () => clearInterval(t); }, [capOn]);
+  const ev = useMemo(() => W.roamEvents(samples), [samples]), cur = samples.length ? samples[samples.length - 1].link : null;
+  const fmtT = (t) => new Date(t).toLocaleTimeString("en-GB"), apName = (l) => l ? `${l.bssid || l.ssid} · ch ${l.channel}${l.dbm != null ? ` · ${l.dbm} dBm` : ""}` : "–";
+  const pts = samples.filter(x => x.link && x.link.dbm != null), t0 = samples.length ? samples[0].t : 0, t1 = samples.length ? samples[samples.length - 1].t : 1;
+  const C = A && A.capture;
+  const capStart = async () => { if (!C) return setNote("Packet capture needs the NetConfig desktop app."); setCapDone(null); const r = await C.start({ iface, monitor }); if (!r || !r.ok) return setNote((r && r.message) || "The capture didn't start."); setCapOn({ file: r.file, at: Date.now() }); };
+  const capStop = async () => { const r = await C.stop(); setCapOn(null); if (!r || !r.ok) return setNote((r && r.message) || "The capture couldn't be saved."); setCapDone(r); setNote(`The capture is saved: ${r.file}. Open it with Wireshark.`); };
+  return <div className="space-y-3" id="ncfRoam">
+    <section className="rounded-xl p-3 border border-slate-700 space-y-2" style={{ background: P.panel }}>
+      <div className="flex flex-wrap items-center gap-2"><h3 className="font-bold text-sm">Roaming history</h3>
+        {!on ? <button type="button" id="ncfRoamStart" className={go} onClick={start}><Play className="w-3.5 h-3.5" />Start watching</button> : <button type="button" id="ncfRoamStop" className={btn} onClick={stop}>Stop</button>}
+        <button type="button" className={btn} disabled={!samples.length} onClick={() => saveBlob(`WiFi roaming ${stamp()}.csv`, new Blob([W.roamCsv(samples)], { type: "text/csv" }), setNote)}><Download className="w-3.5 h-3.5" />CSV</button>
+        <button type="button" className={btn} disabled={!samples.length || on} onClick={() => setSamples([])}>Clear</button>
+        <span className="text-slate-400" id="ncfRoamNow">{on ? (cur ? `Joined to ${cur.ssid}: ${apName(cur)}${cur.rate ? ` · ${cur.rate} Mbit/s` : ""}` : "No WiFi link right now") : "Walk the building with the laptop; NetConfig notes every change of access point."}</span></div>
+      {pts.length > 1 && <svg viewBox="0 0 600 80" className="w-full h-20 rounded" style={{ background: "#1e1e1e" }} id="ncfRoamChart" aria-label="Signal over time">
+        <polyline fill="none" stroke="#38BDF8" strokeWidth="1.5" points={pts.map(x => `${(600 * (x.t - t0)) / Math.max(1, t1 - t0)},${80 - ((x.link!.dbm! + 95) / 60) * 80}`).join(" ")} />
+        {ev.map((e, i) => <line key={i} x1={(600 * (e.t - t0)) / Math.max(1, t1 - t0)} x2={(600 * (e.t - t0)) / Math.max(1, t1 - t0)} y1="0" y2="80" stroke={e.kind === "roam" ? "#FBBF24" : "#EF4444"} strokeDasharray="3 2" />)}</svg>}
+      <p className="text-slate-400">{samples.length} readings · {ev.filter(e => e.kind === "roam").length} roams · {ev.filter(e => e.kind === "drop").length} drops{ev.length ? ` · longest gap ${(Math.max(...ev.map(e => e.gapMs)) / 1000).toFixed(1)} s` : ""}</p>
+      <table className="w-full mono text-[11px]" id="ncfRoamTable"><thead><tr className="text-left text-slate-400"><th>When</th><th>What</th><th>From</th><th>To</th><th>Gap</th></tr></thead>
+        <tbody>{ev.slice().reverse().map((e, i) => <tr key={i} data-roam={e.kind} className="border-t border-slate-700"><td>{fmtT(e.t)}</td><td style={{ color: e.kind === "roam" ? "#FBBF24" : "#F87171" }}>{e.kind === "roam" ? "Roamed" : "Dropped"}</td><td>{apName(e.from)}</td><td>{apName(e.to)}</td><td>{e.gapMs ? `${(e.gapMs / 1000).toFixed(1)} s` : "none"}</td></tr>)}</tbody></table>
+      {!ev.length && <p className="text-slate-500">No roams yet.</p>}</section>
+    <section className="rounded-xl p-3 border border-slate-700 space-y-2" style={{ background: P.panel }} id="ncfCapture">
+      <h3 className="font-bold text-sm">Packet capture</h3>
+      <p className="text-slate-400">Saves the packets to a .pcapng file in Downloads for Wireshark. Windows uses its own pktmon (run NetConfig as administrator). Mac and Linux use tcpdump; on a Mac, Monitor mode captures the WiFi frames themselves (beacons, probes, roaming) and leaves the network while it runs.</p>
+      <div className="flex flex-wrap items-center gap-2"><input aria-label="Network card" className={`${inp} w-32`} value={iface} placeholder={/Mac/i.test(navigator.userAgent) ? "en0" : "wlan0"} onChange={(e) => setIface(e.target.value)} disabled={!!capOn} />
+        <label className="flex items-center gap-1 text-slate-300"><input type="checkbox" aria-label="Monitor mode" checked={monitor} disabled={!!capOn} onChange={(e) => setMonitor(e.target.checked)} />Monitor mode (WiFi frames)</label>
+        {!capOn ? <button type="button" id="ncfCapStart" className={go} onClick={capStart}><Play className="w-3.5 h-3.5" />Start capture</button>
+          : <button type="button" id="ncfCapStop" className={btn} onClick={capStop}>Stop and save ({Math.round((Date.now() - capOn.at) / 1000)} s)</button>}
+        {capDone && <button type="button" className={btn} onClick={() => C.show(capDone.file)}><FolderOpen className="w-3.5 h-3.5" />Show the file</button>}</div>
+      {capDone && <p className="text-emerald-300" id="ncfCapDone">Saved {capDone.file}{capDone.size ? ` (${Math.round(capDone.size / 1024)} KB)` : ""}, {capDone.seconds} s.</p>}</section>
   </div>;
 }
 

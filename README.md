@@ -37,7 +37,11 @@ it runs on.
   calculators, TFTP (choose the network card, a folder for received files, what to do with a name already there,
   stop after 15 idle minutes, and the device's copy commands with Send to console), Syslog, DHCP, DNS and SNTP servers.
 - **WiFi:** the WiFi analyzer (the networks this computer hears), a WiFi survey on a floor plan, and the Wi-Fi and
-  LAN speed test with PDF reports. The installers carry iperf3 for the speed test.
+  LAN speed test with PDF reports. The installers carry iperf3 for the speed test. The survey map shows signal,
+  second access point, SNR, 5/6 GHz, speed, ping, jitter, overlap and pass/fail against a requirement (voice, data,
+  basic, IoT), and the PDF report says which points fail and why. Plan mode places access points and walls on the plan
+  and shows the predicted signal. Roaming and capture watches the access point you are joined to while you walk (every
+  roam and drop, with the gap) and saves a packet capture for Wireshark (monitor mode on a Mac).
 - **Languages:** English, Lao, Thai, French and Chinese (Settings › Select System Language), remembered on this computer.
 - **Vault:** device passwords kept encrypted with a master password (PBKDF2, AES-256-GCM), on this computer only.
 - **Backup and updates:** Settings › Your data backs up everything into one file and restores it; NetConfig checks
