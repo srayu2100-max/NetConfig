@@ -2,6 +2,8 @@
 // and MAC tables over the console, or pasted output), PoE budget, transfer time, password, MAC formats, ports, and
 // the new builder tasks for every command family.
 import { chromium } from "playwright"; import { APP } from "./_serve.mjs"; import fs from "fs"; import path from "path"; import { SEED } from "./seed.mjs";
+// Save & Launch and quick connect now connect by themselves (6 Dec 2026); a console cable still has its Connect button.
+const connectIfNeeded = async (p, sel) => { const l = p.locator(sel); if (await l.count()) await l.first().click(); };
 const DIR = import.meta.dirname, ROOT = path.resolve(DIR, "..");
 const errors = [], ok = (m) => console.log("  ✓ " + m), bad = (m) => { errors.push(m); console.log("  ✗ " + m); };
 const b = await chromium.launch({ executablePath: process.env.CHROME || undefined });
@@ -19,7 +21,7 @@ await p.goto(APP); await p.waitForTimeout(2500);
 const W = (ms = 300) => p.waitForTimeout(ms);
 
 await p.click('[data-rib="session"]'); await W(); await p.click('#ncfEdit [data-proto="serial"]'); await p.fill('#ncfEdit [aria-label="Session Name / Label *"]', "Core"); await p.click("#ncfSave"); await W(700);
-await p.click('[data-term="Core"] [data-connect]'); await W(400);
+await connectIfNeeded(p, '[data-term="Core"] [data-connect]'); await W(400);
 await p.click('[data-rib="tools"]'); await W(300); await p.click('#ncfToolbox [data-tool="find"]'); await W(200); await p.click("#ncfFindWhole"); await W(200);
 await p.click("#ncfScanGo"); await W(11000);
 const sent = (await p.evaluate(() => window.__sent)).join("|");

@@ -148,8 +148,12 @@ function register() {
   ipcMain.handle("store:backup", (e, local) => (fromApp(e) ? backup(e, local) : { ok: false }));
   ipcMain.handle("store:restore", (e) => (fromApp(e) ? restore(e) : { ok: false }));
   ipcMain.handle("store:openBackups", async (e) => { if (!fromApp(e)) return { ok: false }; await fs.promises.mkdir(BACKUPS(), { recursive: true }); return { ok: !(await shell.openPath(BACKUPS())) }; });
+  ipcMain.handle("app:close", (e) => { if (!fromApp(e)) return { ok: false }; const w = BrowserWindow.fromWebContents(e.sender); if (w) w.close(); return { ok: true }; });
   ipcMain.on("app:user", (e) => { let u = ""; try { u = os.userInfo().username; } catch (x) {} e.returnValue = u; });
 }
+
+let quitting = false;   // Cmd+Q / Quit: once the window may close, the app quits too (also on a Mac)
+app.on("before-quit", () => { quitting = true; });
 
 function createWindow() {
   win = new BrowserWindow({
@@ -158,6 +162,21 @@ function createWindow() {
     webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false, preload: path.join(__dirname, "preload.js") },
   });
   const wc = win.webContents;
+  // Exit (or the window's close button) asks first when something is still running: connected sessions, tunnels,
+  // servers, a capture, or a console cable/file transfer in the page (window.__ncBusy). Test, 6 Dec 2026: Exit closed
+  // a connected SSH session with no question.
+  let asked = false;
+  const done = () => { asked = true; win.close(); if (quitting) app.quit(); };
+  win.on("close", async (e) => {
+    if (asked) return;
+    e.preventDefault();   // at once: the answer below comes later
+    let page = [];
+    try { page = await Promise.race([wc.executeJavaScript("window.__ncBusy ? window.__ncBusy() : []"), new Promise((r) => setTimeout(() => r([]), 500))]); } catch (x) {}
+    const list = [...(Array.isArray(page) ? page.map(String) : []), ...terminal.busy(), ...tunnels.busy(), ...sftp.busy(), ...nettools.busy()];
+    if (!list.length) return done();
+    const { response } = await dialog.showMessageBox(win, { type: "warning", message: "Close NetConfig?", detail: `Still running:\n• ${list.join("\n• ")}\n\nClosing NetConfig stops all of them.`, buttons: ["Keep NetConfig open", "Close NetConfig"], defaultId: 0, cancelId: 0, noLink: true });
+    if (response === 1) done(); else quitting = false;
+  });
   wc.on("destroyed", () => { terminal.closeFor(wc); tunnels.closeFor(wc); sftp.closeFor(wc); vnc.closeFor(wc); nettools.closeFor(wc); });
   // Pages of the app, print previews (about:blank) and opened files (blob:) stay inside the app;
   // any other address (help links, vendor pages) opens in the computer's own browser.

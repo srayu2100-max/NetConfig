@@ -1,6 +1,8 @@
 // NetConfig › IP Scanner (owner, 28 Nov 2026: "ok add IP Scanner", both ways): (A) scan from the switch over the
 // console cable, (B) paste a scan from your own computer. The result is checked against the IP plan: NEW and NO ANSWER.
 import { chromium } from "playwright"; import { APP } from "./_serve.mjs"; import fs from "fs"; import path from "path"; import { SEED } from "./seed.mjs";
+// Save & Launch and quick connect now connect by themselves (6 Dec 2026); a console cable still has its Connect button.
+const connectIfNeeded = async (p, sel) => { const l = p.locator(sel); if (await l.count()) await l.first().click(); };
 const DIR = import.meta.dirname, ROOT = path.resolve(DIR, "..");
 const errors = [], ok = (m) => console.log("  ✓ " + m), bad = (m) => { errors.push(m); console.log("  ✗ " + m); };
 const b = await chromium.launch({ executablePath: process.env.CHROME });
@@ -29,7 +31,7 @@ if (/Everything found/.test(ranges[0]) && ranges.some(r => /10\.10\.0\.0\/24\s+S
 await p.click("#ncfIpScanGo"); await W(300);
 if (/Connect a console cable session first/.test(await p.locator("#netConfig").innerText())) ok("with no console connected, Scan from switch says to connect one or paste a scan"); else bad("no note without a cable");
 await p.click('[data-rib="session"]'); await W(); await p.click('#ncfEdit [data-proto="serial"]'); await p.fill('#ncfEdit [aria-label="Session Name / Label *"]', "Core"); await p.click("#ncfSave"); await W(700);
-await p.click('[data-term="Core"] [data-connect]'); await W(500);
+await connectIfNeeded(p, '[data-term="Core"] [data-connect]'); await W(500);
 await p.locator('[role="tab"]', { hasText: "IP Scanner" }).first().click().catch(async () => { await p.click('[data-rib="tools"]'); await W(300); await p.click('#ncfToolbox [data-tool="ipscan"]'); }); await W(400);
 await p.selectOption("#ncfIpScanRange", "10.10.0.0/24"); await p.click("#ncfIpScanGo"); await W(13500);
 const sent = (await p.evaluate(() => window.__sent)).join("|");

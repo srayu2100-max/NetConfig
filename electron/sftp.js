@@ -111,4 +111,6 @@ function register(isApp, dial) {
 }
 function closeFor(wc) { for (const [id, c] of conns) if (c.wc === wc) { conns.delete(id); try { c.endAll(); } catch (e) {} } }
 
-module.exports = { register, closeFor };
+const busy = () => (conns.size ? [`${conns.size} file browser${conns.size === 1 ? "" : "s"} (SFTP/FTP) open`] : []);
+
+module.exports = { register, closeFor, busy };

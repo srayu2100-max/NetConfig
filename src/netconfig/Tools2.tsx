@@ -100,8 +100,8 @@ function Scanner({ live, setNote, addScan, onScanNet = null }) {
 const PORTS = [[20, "TCP", "FTP data"], [21, "TCP", "FTP"], [22, "TCP", "SSH, SFTP, SCP"], [23, "TCP", "Telnet (unencrypted)"], [25, "TCP", "SMTP mail"], [49, "TCP", "TACACS+"], [53, "TCP/UDP", "DNS"], [67, "UDP", "DHCP server"], [68, "UDP", "DHCP client"], [69, "UDP", "TFTP"],
   [80, "TCP", "HTTP"], [110, "TCP", "POP3"], [123, "UDP", "NTP time"], [137, "UDP", "NetBIOS name"], [143, "TCP", "IMAP"], [161, "UDP", "SNMP"], [162, "UDP", "SNMP trap"], [389, "TCP", "LDAP"], [443, "TCP", "HTTPS"], [445, "TCP", "SMB file sharing"],
   [500, "UDP", "IPsec IKE"], [514, "UDP", "Syslog"], [587, "TCP", "SMTP submission"], [636, "TCP", "LDAPS"], [993, "TCP", "IMAPS"], [1194, "UDP", "OpenVPN"], [1433, "TCP", "SQL Server"], [1645, "UDP", "RADIUS (old)"], [1812, "UDP", "RADIUS auth"], [1813, "UDP", "RADIUS accounting"],
-  [3306, "TCP", "MySQL"], [3389, "TCP", "RDP remote desktop"], [4500, "UDP", "IPsec NAT-T"], [5060, "UDP/TCP", "SIP (IP phones)"], [5061, "TCP", "SIP over TLS"], [5432, "TCP", "PostgreSQL"], [8080, "TCP", "HTTP alternate"], [8291, "TCP", "MikroTik Winbox"], [8443, "TCP", "HTTPS alternate"], [8728, "TCP", "MikroTik API"],
-  [8880, "TCP", "UniFi guest portal"], [8080, "TCP", "UniFi device inform"], [10443, "TCP", "Fortinet SSL VPN (common)"], [554, "TCP", "RTSP cameras"], [37777, "TCP", "Dahua cameras"], [8000, "TCP", "Hikvision SDK"]];
+  [3306, "TCP", "MySQL"], [3389, "TCP", "RDP remote desktop"], [4500, "UDP", "IPsec NAT-T"], [5060, "UDP/TCP", "SIP (IP phones)"], [5061, "TCP", "SIP over TLS"], [5432, "TCP", "PostgreSQL"], [8080, "TCP", "HTTP alternate, UniFi device inform"], [8291, "TCP", "MikroTik Winbox"], [8443, "TCP", "HTTPS alternate"], [8728, "TCP", "MikroTik API"],
+  [8880, "TCP", "UniFi guest portal"], [10443, "TCP", "Fortinet SSL VPN (common)"], [554, "TCP", "RTSP cameras"], [37777, "TCP", "Dahua cameras"], [8000, "TCP", "Hikvision SDK"]];
 const POE = [["IP phone", 6.5], ["IP phone with colour screen", 12], ["Wi-Fi 6 access point", 25.5], ["Wi-Fi 7 access point", 45], ["Indoor camera", 7], ["PTZ / outdoor camera", 25.5], ["Door phone / access control", 12], ["Digital signage player", 25.5]];
 function MoreTools({ setNote }) {
   const [poe, setPoe] = useState(POE.map(([l, w]) => ({ l, w, n: 0 }))), [budget, setBudget] = useState(370);
@@ -110,7 +110,7 @@ function MoreTools({ setNote }) {
   const bits = (Number(size) || 0) * { MB: 8e6, GB: 8e9, TB: 8e12 }[unit], secs = bits / ((Number(speed) || 1) * 1e6 * 0.9), tt = secs < 60 ? `${secs.toFixed(1)} seconds` : secs < 3600 ? `${(secs / 60).toFixed(1)} minutes` : `${(secs / 3600).toFixed(1)} hours`;
   const [len, setLen] = useState(20), [pw, setPw] = useState(""), gen = () => { const A = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!#%+-=?@_"; let t = ""; for (let k = 0; k < 50; k++) { const r = crypto.getRandomValues(new Uint32Array(len)); t = Array.from(r, x => A[x % A.length]).join(""); if (/[A-Z]/.test(t) && /[a-z]/.test(t) && /\d/.test(t) && /[^A-Za-z0-9]/.test(t)) break; } setPw(t); }; // every kind of character, every time
   const [mac, setMac] = useState("00:1A:2B:3C:4D:5E"), h = String(mac).toLowerCase().replace(/[^0-9a-f]/g, ""), ok = h.length === 12;
-  const [pq, setPq] = useState(""), plist = PORTS.filter(([n, , d]) => !pq || `${n} ${d}`.toLowerCase().includes(pq.toLowerCase()));
+  const [pq, setPq] = useState(""), plist = PORTS.slice().sort((a: any, b: any) => a[0] - b[0]).filter(([n, , d]) => !pq || `${n} ${d}`.toLowerCase().includes(pq.toLowerCase()));
   const card = "rounded-xl p-3 space-y-2 border border-slate-700";
   return <div className="grid gap-3 lg:grid-cols-2 text-xs" id="ncfMoreTools">
     <section className={card} style={{ background: P.panel }} id="ncfPoe"><h3 className="font-bold text-sm">PoE budget</h3>
@@ -126,7 +126,7 @@ function MoreTools({ setNote }) {
       <div className="flex gap-2"><input aria-label="Length" type="number" min="12" max="64" className={`${inp} !w-20`} value={len} onChange={(e) => setLen(Math.max(12, Math.min(64, +e.target.value || 20)))} /><button type="button" id="ncfPwGo" className={btn} onClick={gen}><KeyRound className="w-3.5 h-3.5" />Make one</button>
         {pw && <button type="button" className={btn} onClick={() => { navigator.clipboard && navigator.clipboard.writeText(pw); setNote("The password is copied. Keep it in the Vault."); }}><Copy className="w-3.5 h-3.5" />Copy</button>}</div>
       {pw && <p id="ncfPw" className="mono break-all text-amber-200">{pw}</p>}
-      <p className="text-slate-500">Made in this browser and not kept anywhere. Store it in NetConfig's Vault.</p></section>
+      <p className="text-slate-500">Made on this computer and not kept anywhere. Store it in NetConfig's Vault.</p></section>
     <section className={card} style={{ background: P.panel }}><h3 className="font-bold text-sm">MAC address formats</h3>
       <input aria-label="MAC address" className={inp} value={mac} onChange={(e) => setMac(e.target.value)} />
       {ok ? <table className="w-full" id="ncfMacFmt"><tbody>{[["Colons", h.match(/../g).join(":")], ["Dashes (Windows)", h.toUpperCase().match(/../g).join("-")], ["Cisco", h.match(/..../g).join(".")], ["HPE Comware / Huawei", h.match(/..../g).join("-")], ["AOS-S", `${h.slice(0, 6)}-${h.slice(6)}`], ["Plain", h.toUpperCase()]].map(([k, v]) => <tr key={k}><th className="text-left font-normal text-slate-400 pr-2">{k}</th><td className="mono">{v}</td></tr>)}</tbody></table>

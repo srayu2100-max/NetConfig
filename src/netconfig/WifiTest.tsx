@@ -34,9 +34,10 @@ export const pr = (ms) => ms == null ? null : Math.max(0, Math.round((100 - ms /
 const fmtS = (ms) => ms == null ? "-" : ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`;
 
 // ---------- the test servers (owner: "WiFi test can choose server") ----------
-// "This app" needs no server. Cloudflare's public speed test answers the same paths as server/speedtest-worker.js
-// (/__down and /__up) and is free. Your own servers are added in the list and kept with NetConfig's settings.
-export const BUILTIN = [{ name: "This app (no server, no upload)", url: "" }, { name: "Cloudflare speed test (public, free)", url: "https://speed.cloudflare.com" }];
+// Cloudflare's public speed test answers the same paths as server/speedtest-worker.js (/__down and /__up) and is free.
+// Your own servers are added in the list and kept with NetConfig's settings. There is no "This app" server: in the
+// desktop app the page is read from this computer's disk, so it measured the disk, not the network (test, 6 Dec 2026).
+export const BUILTIN = [{ name: "Cloudflare speed test (public, free)", url: "https://speed.cloudflare.com" }];
 export const serversOf = (cfg) => [...BUILTIN, ...((cfg && cfg.speedServers) || [])];
 // Automatic: the server that answers fastest, of those that answer (3 tries each).
 export async function pickServer(list) { let best = null;
@@ -123,9 +124,8 @@ export function WifiTest({ cfg, saveCfg, setNote }) {
   const rows = (useCol(WIFITESTS) || []).slice().sort((a, b) => String(b.at).localeCompare(String(a.at)));
   const [tab, setTab] = useState("speed"), [busy, setBusy] = useState(""), [live, setLive] = useState({ v: null, label: "Download" });
   const [kind, setKind] = useState("wifi"), [res, setRes] = useState<any>({}), [place, setPlace] = useState(""), [net, setNet] = useState(""), [sites, setSites] = useState(SITES.join("\n")), stop = useRef(false);
-  const servers = serversOf(cfg), choice = cfg.speedChoice ?? "auto", [auto, setAuto] = useState(null), [addSv, setAddSv] = useState(null);
-  const chosen = choice === "auto" ? auto : servers.find(x => x.url === choice) || BUILTIN[0], src = source(chosen ? chosen.url : "");
-  const conn = (() => { try { const c = (navigator as any).connection; return c ? [c.type, c.effectiveType && `${c.effectiveType.toUpperCase()}`].filter(Boolean).join(" · ") : ""; } catch (e) { return ""; } })();
+  const servers = serversOf(cfg), choice = servers.some(x => x.url && x.url === cfg.speedChoice) ? cfg.speedChoice : "auto", [auto, setAuto] = useState(null), [addSv, setAddSv] = useState(null);
+  const chosen = choice === "auto" ? auto : servers.find(x => x.url === choice) || BUILTIN[0], src = source(chosen ? chosen.url : BUILTIN[0].url);
   const runSpeed = async (r) => {
     setBusy("Latency"); setLive({ v: null, label: "Latency" }); try { Object.assign(r, await latency(src)); } catch (e) { r.err = (e && e.message) || "No answer."; return r; } setRes({ ...r });
     setBusy("Download"); setLive({ v: null, label: "Download" });
@@ -145,7 +145,7 @@ export function WifiTest({ cfg, saveCfg, setNote }) {
     catch (e) { r.err = (e && e.message) || "The test stopped."; }
     setRes({ ...r }); setBusy(""); setLive({ v: r.down ?? null, label: "Download" }); };
   const save = async () => { if (!res.down && !res.web && !res.video) return setNote("Run a test first.");
-    await put(WIFITESTS, newId(), { hotel: S.adminScope ?? 0, kind, place: place.trim(), network: net.trim(), at: new Date().toISOString(), by: me(), server: res.server || (chosen ? chosen.name : "This app"), conn,
+    await put(WIFITESTS, newId(), { hotel: S.adminScope ?? 0, kind, place: place.trim(), network: net.trim(), at: new Date().toISOString(), by: me(), server: res.server || (chosen ? chosen.name : BUILTIN[0].name),
       down: res.down ?? null, up: res.up ?? null, ping: res.ping ?? null, jitter: res.jitter ?? null, web: res.web || null, video: res.video || null }, `NetConfig ${kind === "lan" ? "LAN" : "Wi-Fi"} test ${place || ""}`.trim()); setNote("The result is saved in the history below."); };
   // The reports (wifiReport.ts): the summary, or a page for each place (or only the chosen one), saved in My Documents.
   const places: string[] = [...new Set<string>(rows.map(r => String((r.place || "Not named")).trim() || "Not named"))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
@@ -178,7 +178,7 @@ export function WifiTest({ cfg, saveCfg, setNote }) {
       <button type="button" className={btn} onClick={() => setAddSv(null)}>Cancel</button>
       {(cfg.speedServers || []).length > 0 && <span className="w-full text-slate-500">Yours: {(cfg.speedServers || []).map(x => <button key={x.url} type="button" className="ml-2 text-slate-300 hover:text-red-400" title="Remove" onClick={() => saveCfg({ ...cfg, speedServers: cfg.speedServers.filter(y => y.url !== x.url), speedChoice: cfg.speedChoice === x.url ? "auto" : cfg.speedChoice })}>{x.name} ×</button>)}</span>}
       <span className="w-full text-slate-500">Any server that answers /__down and /__up works: server/speedtest-worker.js deploys free on your own Cloudflare.</span></div>}
-    <p className="text-slate-500">{choice === "auto" && !auto ? "Automatic tries every server in the list and uses the one that answers fastest." : src.server ? `Uses ${chosen ? chosen.name : src.server}.` : "Uses this app's own address, so no server is needed; upload needs a test server from the list."} Run it on the phone or laptop connected to the Wi-Fi, or the laptop plugged into the LAN port, that you want to check.{conn ? ` This device reports: ${conn}.` : ""}</p>
+    <p className="text-slate-500">{choice === "auto" && !auto ? "Automatic tries every server in the list and uses the one that answers fastest." : `Uses ${chosen ? chosen.name : src.server}.`} Run it on the laptop connected to the Wi-Fi, or plugged into the LAN port, that you want to check. For a test inside your own network with no internet, use WiFi analyzer › Speed test (iperf3).</p>
     <div className="flex gap-1" style={{ borderBottom: `1px solid ${P.line}` }}><Tab k="speed" I={Gauge} l="Speed" /><Tab k="web" I={Globe} l="Websites" /><Tab k="video" I={Film} l="Video" /></div>
     {res.err && <p role="alert" className="text-red-400 font-semibold">{res.err}</p>}
     {tab === "speed" && <div className="flex flex-wrap items-center gap-6">

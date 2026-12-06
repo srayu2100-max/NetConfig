@@ -1,6 +1,8 @@
 // The audit log (the plan's Phase 2, 6 Dec 2026): what a session sends reaches the log line by line, with where it came
 // from; a line typed at a password prompt and the vault password are logged hidden; the Audit log page lists and checks.
 import { chromium } from "playwright"; import { APP } from "./_serve.mjs"; import fs from "fs"; import { SEED } from "./seed.mjs";
+// Save & Launch and quick connect now connect by themselves (6 Dec 2026); a console cable still has its Connect button.
+const connectIfNeeded = async (p, sel) => { const l = p.locator(sel); if (await l.count()) await l.first().click(); };
 const DIR = import.meta.dirname;
 const errors = [], ok = (m) => console.log("  ✓ " + m), bad = (m) => { errors.push(m); console.log("  ✗ " + m); };
 const b = await chromium.launch({ executablePath: process.env.CHROME || undefined });
@@ -18,7 +20,7 @@ p.on("pageerror", e => bad("pageerror: " + e.message));
 await p.goto(APP); await W(2500);
 await p.click('[data-rib="session"]'); await W(); await p.click('#ncfEdit [data-proto="telnet"]'); await W(200);
 await p.fill('#ncfEdit [aria-label="Session Name / Label *"]', "Dist sw"); await p.fill('#ncfEdit [aria-label="Remote Host / IP Address *"]', "10.99.0.50");
-await p.click("#ncfSave"); await W(800); await p.click('[data-term="Dist sw"] [data-connect]'); await W(600);
+await p.click("#ncfSave"); await W(800); await connectIfNeeded(p, '[data-term="Dist sw"] [data-connect]'); await W(600);
 const A = () => p.evaluate(() => window.__a);
 let a = await A(); if (a.some(x => x.kind === "connect" && x.session === "Dist sw" && x.host === "10.99.0.50")) ok("connecting is logged"); else bad("no connect: " + JSON.stringify(a));
 await p.click('[data-term="Dist sw"] .xterm'); await p.keyboard.type("show ip int brf"); await p.keyboard.press("Backspace"); await p.keyboard.press("Backspace"); await p.keyboard.type("rief\r"); await W(300);

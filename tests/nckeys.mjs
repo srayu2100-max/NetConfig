@@ -2,6 +2,8 @@
 // (owner, 6 Dec 2026: "Please start" on the plan's Phase 1). The desktop app is stood in for by window.netconfigDesktop,
 // which records what NetConfig asks it to do and lets the test send text or end the connection.
 import { chromium } from "playwright"; import { APP } from "./_serve.mjs"; import fs from "fs"; import { SEED } from "./seed.mjs";
+// Save & Launch and quick connect now connect by themselves (6 Dec 2026); a console cable still has its Connect button.
+const connectIfNeeded = async (p, sel) => { const l = p.locator(sel); if (await l.count()) await l.first().click(); };
 const DIR = import.meta.dirname;
 const errors = [], ok = (m) => console.log("  ✓ " + m), bad = (m) => { errors.push(m); console.log("  ✗ " + m); };
 const b = await chromium.launch({ executablePath: process.env.CHROME || undefined });
@@ -32,7 +34,7 @@ await p.click("#ncfPickKey"); await W(200);
 if (await p.inputValue('#ncfEdit [aria-label="Private key file"]') === "/home/me/.ssh/id_enc") ok("Choose… fills in the key file the computer's dialog picked"); else bad("key path not filled");
 if (/Key passphrase/.test(await p.locator("#ncfEdit").innerText())) ok("with a key file, the vault entry is the key's passphrase"); else bad("no passphrase label");
 await p.click("#ncfSave"); await W(800);
-await p.click('[data-term="Core with key"] [data-connect]'); await W(500);
+await connectIfNeeded(p, '[data-term="Core with key"] [data-connect]'); await W(500);
 await p.keyboard.type("nope\r"); await W(500);
 await p.keyboard.type("right\r"); await W(600);
 const opens = await p.evaluate(() => window.__opens.filter(o => o.host === "10.99.0.21"));
@@ -45,7 +47,7 @@ console.log("SSH agent");
 await newSsh("Core with agent", "10.99.0.22");
 await p.selectOption('#ncfEdit [aria-label="Sign in with"]', "agent"); await W(200);
 await p.click("#ncfSave"); await W(800);
-await p.click('[data-term="Core with agent"] [data-connect]'); await W(600);
+await connectIfNeeded(p, '[data-term="Core with agent"] [data-connect]'); await W(600);
 let o = await last();
 if (o && o.host === "10.99.0.22" && o.auth === "agent" && o.password == null) ok("an agent session connects without asking for a password"); else bad("agent open: " + JSON.stringify(o));
 
@@ -53,7 +55,7 @@ console.log("X11");
 await newSsh("Lab server", "10.99.0.24");
 await p.check('#ncfEdit [aria-label="X11 forwarding"]'); await p.fill('#ncfEdit [aria-label="X display"]', "localhost:10.0");
 await p.click("#ncfSave"); await W(800);
-await p.click('[data-term="Lab server"] [data-connect]'); await W(400); await p.keyboard.type("pw\r"); await W(600);
+await connectIfNeeded(p, '[data-term="Lab server"] [data-connect]'); await W(400); await p.keyboard.type("pw\r"); await W(600);
 o = await last();
 if (o && o.host === "10.99.0.24" && o.x11 === true && o.display === "localhost:10.0") ok("X11 forwarding and the display chosen go with the connection"); else bad("x11 open: " + JSON.stringify(o));
 
@@ -62,7 +64,7 @@ await newSsh("Old router", "10.99.0.23");
 await p.fill('#ncfEdit [aria-label="Logon actions"]', "> => enable\nPassword: => secret123\n# => terminal length 0");
 await p.check('#ncfEdit [aria-label="Reconnect by itself"]');
 await p.click("#ncfSave"); await W(800);
-await p.click('[data-term="Old router"] [data-connect]'); await W(400); await p.keyboard.type("pw\r"); await W(600);
+await connectIfNeeded(p, '[data-term="Old router"] [data-connect]'); await W(400); await p.keyboard.type("pw\r"); await W(600);
 const say = (t) => p.evaluate((t) => window.__h.onData(t), t);
 await p.evaluate(() => { window.__sent = []; });
 await say("\r\nRouter>"); await W(300); await say("\r\nPassword: "); await W(300); await say("\r\nRouter#"); await W(300);

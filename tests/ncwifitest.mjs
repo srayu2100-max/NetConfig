@@ -26,7 +26,7 @@ await p.goto(`${origin}/dist/index.html`); await W(2500);
 await p.click('[data-rib="tools"]'); await W(); await p.click('#ncfToolbox [data-tool="wifi"]'); await W(500);
 if (await p.locator("#ncfWifi").count()) ok("Tools › Wi-Fi and LAN test opens its tab"); else bad("no wifi tab");
 const opts = await p.locator("#ncfWifiServer option").allInnerTexts();
-if (/Automatic/.test(opts[0]) && opts.some(o => /This app/.test(o)) && opts.some(o => /Cloudflare speed test/.test(o)) && opts.some(o => /Local test server/.test(o)) && /Add a server/.test(opts.at(-1))) ok("server list: Automatic, This app, Cloudflare, your own servers, Add a server"); else bad("servers: " + opts.join(" | "));
+if (/Automatic/.test(opts[0]) && !opts.some(o => /This app/.test(o)) && opts.some(o => /Cloudflare speed test/.test(o)) && opts.some(o => /Local test server/.test(o)) && /Add a server/.test(opts.at(-1))) ok("server list: Automatic, Cloudflare, your own servers, Add a server (no \"This app\": it measured the disk)"); else bad("servers: " + opts.join(" | "));
 await p.click('[data-kind="lan"]'); await p.fill('[aria-label="Place"]', "Room 305"); await p.fill('[aria-label="Network name"]', "SW-FL3-1 Gi1/0/12");
 console.log("Speed");
 await p.click('[data-wrun="speed"]'); await p.waitForSelector("#ncfWifiAll", { timeout: 40000 }); await W(300);

@@ -5,6 +5,7 @@ import { la } from "./la";
 import { th } from "./th";
 import { fr } from "./fr";
 import { zh } from "./zh";
-export const PH: Record<string, Record<string, string>> = { la, th, fr, zh };
+import { EXTRA } from "./extra";
+export const PH: Record<string, Record<string, string>> = { la: { ...EXTRA.la, ...la }, th: { ...EXTRA.th, ...th }, fr: { ...EXTRA.fr, ...fr }, zh: { ...EXTRA.zh, ...zh } };
 // A phrase written "Text@netconfig" in the lists is NetConfig's own wording of a word used differently elsewhere.
 export const pick = (d, s) => d[s + "@netconfig"] || d[s];

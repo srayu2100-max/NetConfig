@@ -1,6 +1,8 @@
 // NetConfig's own serial terminal (owner, 17 Nov 2026): the Talio Terminal features inside a NetConfig session —
 // port settings, Enter as CR / CR+LF, local echo, break, save log, text size, and the status line.
 import { chromium } from "playwright"; import { APP } from "./_serve.mjs"; import fs from "fs"; import path from "path"; import { SEED } from "./seed.mjs";
+// Save & Launch and quick connect now connect by themselves (6 Dec 2026); a console cable still has its Connect button.
+const connectIfNeeded = async (p, sel) => { const l = p.locator(sel); if (await l.count()) await l.first().click(); };
 const DIR = import.meta.dirname, ROOT = path.resolve(DIR, "..");
 const errors = [], ok = (m) => console.log("  ✓ " + m), bad = (m) => { errors.push(m); console.log("  ✗ " + m); };
 const b = await chromium.launch({ executablePath: process.env.CHROME || undefined });
@@ -17,7 +19,7 @@ const W = (ms = 300) => p.waitForTimeout(ms);
 await p.click('[data-rib="session"]'); await W(); await p.click('#ncfEdit [data-proto="serial"]'); await p.fill('#ncfEdit [aria-label="Session Name / Label *"]', "Lobby SW2"); await p.click("#ncfSave"); await W(800);
 const T = '[data-term="Lobby SW2"]';
 await p.selectOption(`${T} [aria-label="Baud rate"]`, "115200"); await p.selectOption(`${T} [aria-label="Parity"]`, "even"); await p.selectOption(`${T} [aria-label="Stop bits"]`, "2");
-await p.click(`${T} [data-connect]`); await W(500);
+await connectIfNeeded(p, `${T} [data-connect]`); await W(500);
 const o = await p.evaluate(() => window.__opened);
 if (o && o.baudRate === 115200 && o.parity === "even" && o.stopBits === 2 && o.dataBits === 8 && o.flowControl === "none") ok("Connect uses the port settings chosen in the session (115200, even parity, 2 stop bits)"); else bad("open " + JSON.stringify(o));
 if (await p.locator(`${T} [aria-label="Parity"]`).isDisabled()) ok("the port settings lock while connected"); else bad("not locked");

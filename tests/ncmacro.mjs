@@ -1,6 +1,8 @@
 // Macros: record what is typed in a session, keep it under a name, and play it again (owner, 6 Dec 2026:
 // "I want to all is yes for every function"). window.netconfigDesktop stands in for the desktop app.
 import { chromium } from "playwright"; import { APP } from "./_serve.mjs"; import fs from "fs"; import { SEED } from "./seed.mjs";
+// Save & Launch and quick connect now connect by themselves (6 Dec 2026); a console cable still has its Connect button.
+const connectIfNeeded = async (p, sel) => { const l = p.locator(sel); if (await l.count()) await l.first().click(); };
 const DIR = import.meta.dirname;
 const errors = [], ok = (m) => console.log("  ✓ " + m), bad = (m) => { errors.push(m); console.log("  ✗ " + m); };
 const b = await chromium.launch({ executablePath: process.env.CHROME || undefined });
@@ -20,7 +22,7 @@ await p.click('[data-rib="session"]'); await W(); await p.click('#ncfEdit [data-
 await p.fill('#ncfEdit [aria-label="Session Name / Label *"]', "Edge"); await p.fill('#ncfEdit [aria-label="Remote Host / IP Address *"]', "10.99.0.31"); await p.fill('#ncfEdit [aria-label="Username"]', "admin");
 await p.click("#ncfSave"); await W(800);
 const T = '[data-term="Edge"]';
-await p.click(`${T} [data-connect]`); await W(400); await p.keyboard.type("pw\r"); await W(600);
+await connectIfNeeded(p, `${T} [data-connect]`); await W(400); await p.keyboard.type("pw\r"); await W(600);
 
 console.log("Record");
 await p.click(`${T} [data-rec]`); await W(200);
