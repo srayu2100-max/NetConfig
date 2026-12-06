@@ -15,9 +15,11 @@
     "test": "npm run build && node tests/run-all.mjs && node scripts/test-nettools.cjs && node scripts/test-services.cjs && node scripts/test-terminal.cjs",
     "dist:win": "vite build && electron-builder --win --publish never",
     "dist:mac": "vite build && electron-builder --mac --publish never",
-    "dist:linux": "vite build && electron-builder --linux --publish never"
+    "dist:linux": "vite build && electron-builder --linux --publish never",
+    "iperf3": "bash scripts/get-iperf3.sh"
   },
   "dependencies": {
+    "electron-updater": "^6.8.11",
     "ssh2": "^1.17.0"
   },
   "devDependencies": {
@@ -45,7 +47,8 @@
     "appId": "app.netconfig.desktop",
     "productName": "NetConfig",
     "directories": {
-      "output": "release"
+      "output": "release",
+      "buildResources": "build"
     },
     "files": [
       "electron/**",
@@ -63,7 +66,8 @@
             "x64"
           ]
         }
-      ]
+      ],
+      "artifactName": "${productName}-Setup-${version}.${ext}"
     },
     "nsis": {
       "oneClick": false,
@@ -79,11 +83,19 @@
           "arch": [
             "universal"
           ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "universal"
+          ]
         }
       ],
       "category": "public.app-category.utilities",
       "identity": "-",
-      "hardenedRuntime": false
+      "hardenedRuntime": false,
+      "artifactName": "${productName}-${version}-mac.${ext}",
+      "x64ArchFiles": "Contents/Resources/iperf3/iperf3"
     },
     "dmg": {
       "title": "NetConfig"
@@ -93,8 +105,27 @@
         "AppImage"
       ],
       "category": "Network",
-      "synopsis": "Network devices, sessions and configs"
+      "synopsis": "Network devices, sessions and configs",
+      "artifactName": "${productName}-${version}.${ext}"
     },
-    "npmRebuild": false
+    "npmRebuild": false,
+    "icon": "build/icon.png",
+    "extraResources": [
+      {
+        "from": "vendor/iperf3",
+        "to": "iperf3",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "srayu2100-max",
+        "repo": "NetConfig",
+        "releaseType": "release"
+      }
+    ]
   }
 }

@@ -10,11 +10,11 @@ export function serialAllowed() {
   return true;
 }
 const esc = (s) => String(s || "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-export const consoleName = (name) => `${String(name || "Console").replace(/[\\/:*?"<>|\u0000-\u001f]+/g, "_").slice(0, 60)} - Talio Console.html`;
+export const consoleName = (name) => `${String(name || "Console").replace(/[\\/:*?"<>|\u0000-\u001f]+/g, "_").slice(0, 60)} - NetConfig Console.html`;
 
 export function consoleHtml(name, baud = 9600) {
   const t = esc(name || "Console"), b = [9600, 19200, 38400, 57600, 115200].includes(+baud) ? +baud : 9600;
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${t} - Talio Console</title>
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${t} - NetConfig Console</title>
 <style>:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;height:100vh;display:flex;flex-direction:column;background:#0b1020;color:#e2e8f0;font:13px system-ui,sans-serif}
 header{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 12px;background:#161b2e;border-bottom:1px solid #2a3350}h1{font-size:14px;margin:0 12px 0 0}
 button,select{font:inherit;height:30px;border-radius:6px;border:1px solid #334155;background:#1e2640;color:#e2e8f0;padding:0 10px;cursor:pointer}button:disabled{opacity:.45;cursor:default}
@@ -24,7 +24,7 @@ button,select{font:inherit;height:30px;border-radius:6px;border:1px solid #33415
 <body><header><h1>${t}</h1><label>Baud <select id="baud">${[9600, 19200, 38400, 57600, 115200].map(x => `<option${x === b ? " selected" : ""}>${x}</option>`).join("")}</select></label>
 <button id="go">Connect USB cable</button><button id="stop" disabled>Disconnect</button><button id="brk" disabled title="Send a break (for ROMMON / password recovery)">Send break</button><button id="clr">Clear</button><button id="log">Save log</button><span id="state">Not connected</span></header>
 <div id="msg" role="alert"></div><pre id="out" tabindex="0" aria-label="Console output. Click here and type to send to the device."></pre>
-<footer>Click the black area and type: every key goes to the device. Paste with Ctrl+V (or Cmd+V). 8 data bits, no parity, 1 stop bit, no flow control. Made by Talio NetConfig.</footer>
+<footer>Click the black area and type: every key goes to the device. Paste with Ctrl+V (or Cmd+V). 8 data bits, no parity, 1 stop bit, no flow control. Made by NetConfig.</footer>
 <script>
 const out=document.getElementById("out"),msg=document.getElementById("msg"),st=document.getElementById("state"),go=document.getElementById("go"),stop=document.getElementById("stop"),brk=document.getElementById("brk");
 let port=null,writer=null,reader=null,log="";const dec=new TextDecoder(),enc=new TextEncoder();

@@ -1,6 +1,7 @@
 // What the NetConfig page gets from the desktop app, as window.netconfigDesktop (src/lib/desktop.ts):
 //   user                  the name of the person signed in to this computer (saved with each record)
-//   store                 NetConfig's records, kept in a file on this computer (main.js)
+//   store                 NetConfig's records, kept in a file on this computer, with backup and restore (main.js)
+//   about                 the app's version and automatic updates (updater.js)
 //   files                 Save a file NetConfig made, with the computer's own Save dialog (main.js)
 //   term                  SSH and Telnet sessions, connected by the app itself (terminal.js)
 //   net                   the network tools run from this computer (nettools.js)
@@ -33,6 +34,17 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
   store: {
     load: () => ipcRenderer.invoke("store:load"),
     save: (obj) => ipcRenderer.invoke("store:save", obj),
+    // backup(local settings) answers { ok, name, records }; restore() answers { ok, records, local } once the data
+    // file is replaced (the page then reloads), or { ok: false, message } when the file isn't a backup.
+    backup: (local) => ipcRenderer.invoke("store:backup", local || {}),
+    restore: () => ipcRenderer.invoke("store:restore"),
+    openBackups: () => ipcRenderer.invoke("store:openBackups"),
+  },
+  about: {
+    info: () => ipcRenderer.invoke("app:info"),
+    checkUpdates: () => ipcRenderer.invoke("app:updateCheck"),
+    setAuto: (on) => ipcRenderer.invoke("app:updateAuto", !!on),
+    onUpdate: (f) => { const h = (_e, s) => { try { f(s); } catch (e) {} }; ipcRenderer.on("app:update", h); return () => ipcRenderer.removeListener("app:update", h); },
   },
   files: {
     // name, bytes (Uint8Array) -> { ok, name, path } or { ok: false } when the person cancelled

@@ -15,7 +15,7 @@ import { desktopNet } from "./DesktopNet";
 
 const P = { bg: "#1e1e1e", panel: "#252526", line: "#334155" };
 const inp = "nc2-in h-8 rounded px-2.5 text-xs mono", btn = "nc2-btn inline-flex items-center gap-1.5 h-8 px-3 rounded text-xs font-medium", go = "h-8 px-4 rounded text-white text-xs font-medium bg-emerald-600 hover:bg-emerald-500 inline-flex items-center gap-1.5 disabled:opacity-50";
-const KEEP = "talio.netconfig.wifi";
+const KEEP = "netconfig.wifi";
 const kept = () => { try { return { host: "", port: "5201", seconds: "5", hist: [], ...JSON.parse(localStorage.getItem(KEEP) || "{}") }; } catch (e) { return { host: "", port: "5201", seconds: "5", hist: [] }; } };
 const keep = (v) => { try { localStorage.setItem(KEEP, JSON.stringify(v)); } catch (e) {} };
 const wifiApi = () => { const N = desktopNet(); return N && N.wifi ? N.wifi : null; };
@@ -147,8 +147,8 @@ function Survey({ setNote, addHist }) {
   // Each access point at the reading where it was strongest.
   const apMarks = useMemo(() => { const best = new Map<string, { a: W.Ap; p: W.Point }>(); for (const p of sv.points) for (const a of p.aps) { if (ssid && a.ssid !== ssid) continue; const k = a.bssid || `${a.ssid}|${a.channel}`, b = best.get(k); if (!b || a.dbm > b.a.dbm) best.set(k, { a, p }); }
     return [...best.values()].filter(x => x.a.dbm >= -60); }, [sv.points, ssid]);
-  const saveSurvey = () => saveBlob(`${sv.name || "WiFi survey"} ${stamp()}.wifisurvey.json`, new Blob([JSON.stringify({ kind: "talio-wifi-survey", v: 1, ...sv })], { type: "application/json" }), setNote);
-  const openSurvey = (f) => { if (!f) return; f.text().then(t => { const j = JSON.parse(t); if (j.kind !== "talio-wifi-survey" || !j.image) throw new Error(); setSv({ name: j.name || "", image: j.image, w: j.w, h: j.h, mPerPx: j.mPerPx || null, points: j.points || [] }); setNote(`${f.name} is open: ${(j.points || []).length} readings.`); }).catch(() => setNote("That file isn't a NetConfig WiFi survey.")); };
+  const saveSurvey = () => saveBlob(`${sv.name || "WiFi survey"} ${stamp()}.wifisurvey.json`, new Blob([JSON.stringify({ kind: "netconfig-wifi-survey", v: 1, ...sv })], { type: "application/json" }), setNote);
+  const openSurvey = (f) => { if (!f) return; f.text().then(t => { const j = JSON.parse(t); if (!["netconfig-wifi-survey", "talio-wifi-survey"].includes(j.kind) || !j.image) throw new Error(); setSv({ name: j.name || "", image: j.image, w: j.w, h: j.h, mPerPx: j.mPerPx || null, points: j.points || [] }); setNote(`${f.name} is open: ${(j.points || []).length} readings.`); }).catch(() => setNote("That file isn't a NetConfig WiFi survey.")); };
   // The plan, the heat and the numbered points as one picture (for the PDF).
   const picture = async () => { const im = new Image(); im.src = sv.image; await im.decode(); const c = document.createElement("canvas"), k = Math.min(1, 1600 / sv.w); c.width = Math.round(sv.w * k); c.height = Math.round(sv.h * k);
     const g = c.getContext("2d")!; g.drawImage(im, 0, 0, c.width, c.height); g.imageSmoothingEnabled = true; g.drawImage(canvas.current!, 0, 0, c.width, c.height);
@@ -229,12 +229,12 @@ function Speed({ setNote, hist, addHist, clear }) {
     ["Ping", show && show.ping != null ? String(show.ping) : "–", "ms", o.host ? `To ${o.host}` : "", "#E2E8F0"], ["Jitter", show && show.jitter != null ? String(show.jitter) : "–", "ms", show && show.jitter != null ? (show.jitter < 30 ? "Good for calls (under 30 ms)" : "Calls may break up (30 ms or more)") : "", "#E2E8F0"]];
   return <div className="space-y-3" id="ncfSpeed">
     <section className="rounded-xl p-3 border border-slate-700 flex flex-wrap items-end gap-3" style={{ background: P.panel }}>
-      <label className="block space-y-1"><span className="text-slate-400 block">Speed test server (in your hotel)</span><input id="ncfSpeedHost" className={`${inp} w-52`} value={o.host} placeholder="10.99.0.5" onChange={(e) => save({ ...o, host: e.target.value.trim() })} /></label>
+      <label className="block space-y-1"><span className="text-slate-400 block">Speed test server (on your network)</span><input id="ncfSpeedHost" className={`${inp} w-52`} value={o.host} placeholder="10.99.0.5" onChange={(e) => save({ ...o, host: e.target.value.trim() })} /></label>
       <label className="block space-y-1"><span className="text-slate-400 block">Port</span><input id="ncfSpeedPort" className={`${inp} w-20`} value={o.port} onChange={(e) => save({ ...o, port: e.target.value.replace(/\D/g, "") })} /></label>
       <label className="block space-y-1"><span className="text-slate-400 block">Length</span><select id="ncfSpeedSecs" className={`${inp} w-40`} value={o.seconds} onChange={(e) => save({ ...o, seconds: e.target.value })}>{["3", "5", "10", "20"].map(s => <option key={s} value={s}>{s} seconds each way</option>)}</select></label>
       {wifiApi() && <button type="button" id="ncfSpeedRun" className={go} disabled={busy} onClick={run}><Play className="w-3.5 h-3.5" />{busy ? "Testing…" : "Run speed test"}</button>}
       <button type="button" id="ncfSpeedPaste" aria-expanded={paste} className={btn} onClick={() => setPaste(x => !x)}><ClipboardPaste className="w-4 h-4" />Paste a result</button>
-      <span className="flex-1" /><p className="max-w-md text-slate-400 leading-relaxed">Uses iperf3 (free, open source) against a computer in your hotel. Start the server there once with <span className="mono text-slate-200">iperf3 -s</span>. No outside service is used.</p></section>
+      <span className="flex-1" /><p className="max-w-md text-slate-400 leading-relaxed">Uses iperf3 (free, open source) against a computer on your network. Start the server there once with <span className="mono text-slate-200">iperf3 -s</span>. No outside service is used.</p></section>
     {err && <div className="text-amber-300 space-y-1.5" role="alert" id="ncfSpeedErr"><p>{err}</p>{code === "noiperf" && <div className="flex flex-wrap gap-2"><button type="button" className={btn} id="ncfSpeedPick" onClick={pick}><FolderOpen className="w-3.5 h-3.5" />Choose iperf3 on this computer</button>
       <a className="underline self-center text-sky-300" href="https://iperf.fr/iperf-download.php" target="_blank" rel="noreferrer">Get iperf3 (free)</a></div>}</div>}
     {paste && <div className="rounded border border-slate-700 p-2 space-y-2" style={{ background: P.bg }} id="ncfSpeedBox">

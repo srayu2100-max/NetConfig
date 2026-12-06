@@ -19,7 +19,7 @@ export const TOOLS: [string, string, string, string, number, string, string][] =
   ["find", "Find a device", "Type a MAC or IP: the maker, the switch port and the VLAN it is on.", "find", 3, "Merged", "mac address vendor oui maker port vlan where plugged"],
   ["subnet", "Subnet calculator", "Network, mask, wildcard, first and last host, broadcast, hosts.", "plan", 4, "", "ip calculator cidr mask wildcard"],
   ["tftp", "TFTP server", "Firmware upgrades and config backups for switches and phones.", "serve", 5, "Desktop", "firmware upgrade backup tftpd64 ftp"],
-  ["ipam", "IP plan", "The hotel's VLANs and subnets, with every planned address.", "plan", 7, "", "ipam vlan subnet addresses"],
+  ["ipam", "IP plan", "Your VLANs and subnets, with every planned address.", "plan", 7, "", "ipam vlan subnet addresses"],
   ["wifi", "Wi-Fi and LAN test", "Download, upload, latency and jitter, websites and video, room by room, with PDF reports.", "test", 8, "New", "speed test wifi lan bandwidth latency jitter video website report room"],
   ["syslog", "Syslog server", "Collects the log messages switches and firewalls send.", "serve", 9, "Desktop", "logs syslog"],
   ["wifian", "WiFi analyzer", "Networks and channels, a floor heatmap from a walk survey, and a speed test at each point.", "find", 10, "New", "wireless wlan ssid bssid channel heatmap survey netspot speed iperf"],
@@ -34,7 +34,7 @@ export const TOOLS: [string, string, string, string, number, string, string][] =
   ["transfer", "Transfer time", "How long a file takes at a given speed.", "ref", 19, "", "transfer time speed file size"],
 ];
 export const TOP = ["ipscan", "check", "find", "subnet", "tftp", "ipam"];
-const GROUPS = [["find", "Find devices", "Who is on the network, and where", "#60A5FA"], ["test", "Test a connection", "Is it up, and how do we get there", "#34D399"], ["plan", "Plan addresses", "Subnets and the hotel IP plan", "#A78BFA"],
+const GROUPS = [["find", "Find devices", "Who is on the network, and where", "#60A5FA"], ["test", "Test a connection", "Is it up, and how do we get there", "#34D399"], ["plan", "Plan addresses", "Subnets and the IP plan", "#A78BFA"],
   ["serve", "Servers on this computer", "Start and stop from here", "#FBBF24"], ["ref", "Handy references", "Quick sums and look-ups", "#F87171"]];
 const TAG = { Merged: "bg-emerald-950 text-emerald-300", New: "bg-blue-950 text-blue-200", Desktop: "bg-amber-950 text-amber-300" };
 
