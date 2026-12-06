@@ -8,10 +8,38 @@ const path = require("path").posix, lpath = require("path");
 const audit = (o) => { try { require("./audit")._test.add(o); } catch (e) {} };
 const conns = new Map();   // id -> { wc, client, sftp, endAll }
 const send = (wc, ...a) => { if (wc && !wc.isDestroyed()) wc.send("sftp:event", ...a); };
-const msg = (err) => { const c = err && err.code; if (c === 2) return "That file or folder is not there."; if (c === 3) return "The device did not allow that (permission denied).";
+const msg = (err) => { const c = err && err.code; if (c === 550) return "The server refused that (the file is not there, or it is not allowed)."; if (c === 2) return "That file or folder is not there."; if (c === 3) return "The device did not allow that (permission denied).";
   if (c === 4 && /not empty|directory/i.test(err.message || "")) return "Only an empty folder can be deleted."; return (err && err.message) || "The device refused that."; };
 const call = (fn) => new Promise((res) => fn((err, v) => res(err ? { ok: false, message: msg(err) } : { ok: true, value: v })));
 const clean = (p) => { p = String(p || "."); if (p.length > 4096 || p.includes("\0")) return null; return p; };
+
+// FTP and FTPS (basic-ftp) behind the same calls as SFTP, so the file panel works the same for both. One command at a
+// time goes to the server (FTP can't do two at once on one connection), so calls wait in a queue.
+function ftpAdapter(cl) {
+  let q = Promise.resolve();
+  const run = (f, cb) => { q = q.then(f).then((v) => cb(null, v), (e) => cb(e)); };
+  const fsize = async (p) => { try { return await cl.size(p); } catch (e) { return 0; } };
+  return {
+    realpath: (p, cb) => run(async () => { const cur = await cl.pwd(); if (p === "." || p === cur) return cur; await cl.cd(p); const r = await cl.pwd(); await cl.cd(cur); return r; }, cb),
+    readdir: (p, cb) => run(async () => (await cl.list(p)).map((x) => ({ filename: x.name, attrs: { isDirectory: () => !!x.isDirectory, isSymbolicLink: () => !!x.isSymbolicLink,
+      size: x.size || 0, mtime: x.modifiedAt ? x.modifiedAt.getTime() / 1000 : 0, mode: 0 } })), cb),
+    fastGet: (from, to, o, cb) => run(async () => { const total = await fsize(from); cl.trackProgress((i) => o.step && o.step(i.bytes, 0, total)); try { await cl.downloadTo(to, from); } finally { cl.trackProgress(); } }, cb),
+    fastPut: (from, to, o, cb) => run(async () => { const total = require("fs").statSync(from).size; cl.trackProgress((i) => o.step && o.step(i.bytes, 0, total)); try { await cl.uploadFrom(from, to); } finally { cl.trackProgress(); } }, cb),
+    mkdir: (p, cb) => run(() => cl.send("MKD " + p), cb),
+    rename: (a, b, cb) => run(() => cl.rename(a, b), cb),
+    rmdir: (p, cb) => run(() => cl.send("RMD " + p), cb),
+    unlink: (p, cb) => run(() => cl.remove(p), cb),
+  };
+}
+// Signs in to an FTP server: FTPS (TLS) first, plain FTP only when the server has no TLS. Answers { ok, sftp, endAll, tls }.
+async function ftpOpen(o) {
+  const { Client } = require("basic-ftp");
+  const tryOne = async (secure) => { const cl = new Client(20000); try { await cl.access({ host: o.host, port: o.port, user: o.user || "anonymous", password: o.password || "", secure, secureOptions: { rejectUnauthorized: false } }); return { cl }; } catch (e) { cl.close(); return { e }; } };
+  let r = o.proto === "ftp-plain" ? { e: { code: 534 } } : await tryOne(true), tls = true;
+  if (r.e && (r.e.code === 534 || r.e.code === 500 || r.e.code === 502 || /AUTH|TLS|SSL/i.test(r.e.message || ""))) { r = await tryOne(false); tls = false; }
+  if (r.e) return { ok: false, message: r.e.code === 530 ? "The FTP server did not accept the user name or password." : `FTP: ${r.e.message || r.e.code}` };
+  return { ok: true, sftp: ftpAdapter(r.cl), endAll: () => r.cl.close(), tls };
+}
 
 function register(isApp, dial) {
   const fromApp = (e) => { try { return isApp(e.senderFrame.url); } catch (x) { return false; } };
@@ -19,6 +47,15 @@ function register(isApp, dial) {
   ipcMain.handle("sftp:open", async (e, id, o) => {
     if (!fromApp(e) || typeof id !== "string" || conns.has(id)) return { ok: false, message: "not allowed" };
     o = o || {}; const host = String(o.host || "").trim();
+    if (o.proto === "ftp" || o.proto === "ftp-plain") {
+      if (!host || /\s/.test(host)) return { ok: false, message: "The session needs a host." };
+      const f = await ftpOpen({ proto: o.proto, host, port: Number(o.port) || 21, user: String(o.user || ""), password: o.password == null ? "" : String(o.password) });
+      if (!f.ok) return f;
+      conns.set(id, { wc: e.sender, sftp: f.sftp, endAll: f.endAll, who: { session: String(o.session || ""), host, proto: f.tls ? "ftps" : "ftp" } });
+      audit({ session: String(o.session || ""), host, proto: f.tls ? "ftps" : "ftp", kind: "connect", text: f.tls ? "FTP with TLS (FTPS)" : "FTP without encryption: the server has no TLS" });
+      const home = await call((cb) => f.sftp.realpath(".", cb));
+      return { ok: true, id, home: home.ok ? home.value : "/", tls: f.tls };
+    }
     if (!host || /\s/.test(host) || !o.user) return { ok: false, message: "The session needs a host and a user name." };
     const r = await dial({ host, port: Number(o.port) || 22, user: String(o.user), password: o.password == null ? "" : String(o.password), oldSsh: o.oldSsh !== false, pqOnly: !!o.pqOnly,
       auth: o.auth === "key" || o.auth === "agent" ? o.auth : "password", keyPath: o.keyPath ? String(o.keyPath) : "", passphrase: o.passphrase ? String(o.passphrase) : "",

@@ -21,6 +21,7 @@
   },
   "dependencies": {
     "@noble/post-quantum": "^0.7.1",
+    "basic-ftp": "^5.3.1",
     "electron-updater": "^6.8.11",
     "ssh2": "^1.17.0",
     "zmodem.js": "^0.1.10"
@@ -35,6 +36,7 @@
     "diff": "^9.0.0",
     "electron": "^45.6.0",
     "electron-builder": "^26.18.0",
+    "ftp-srv": "^4.6.3",
     "jspdf": "^3.0.4",
     "lucide-react": "^1.59.0",
     "patch-package": "^8.0.1",
