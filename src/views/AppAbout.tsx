@@ -1,12 +1,12 @@
 // About NetConfig: the version of this app and the open-source parts it is built with.
 import { useState } from "react";
 import { createPortal } from "react-dom";
-import { Info, X, HelpCircle, TerminalSquare } from "lucide-react";
+import { Info, X, HelpCircle } from "lucide-react";
 
 declare const __APP_VERSION__: string;
-const A = { name: "NetConfig", bg: "#0F766E", line: "Network devices, sessions and configs.",
+const A = { name: "NetConfig", line: "Network devices, sessions and configs.",
   credits: [["React", "19", "MIT"], ["xterm.js (@xterm/xterm)", "6.0.0", "MIT"], ["@xterm/addon-fit", "0.11.0", "MIT"], ["jsdiff (diff)", "9.0.0", "BSD-3-Clause"], ["Lucide icons", "1.x", "ISC"],
-    ["ssh2", "1.17", "MIT"], ["Electron", "45", "MIT"], ["IEEE MAC vendor list (oui-data)", "", "BSD-2-Clause"]] };
+    ["ssh2", "1.17", "MIT"], ["Electron", "45", "MIT"], ["IEEE MAC vendor list (oui-data)", "", "BSD-2-Clause"], ["iperf3 (ESnet), in the installers", "3.22", "BSD-3-Clause"], ["electron-updater", "6", "MIT"]] };
 
 export function AboutButton({ className = "", style }: { app?: string; style?: any; className?: string }) {
   const [open, setOpen] = useState(false);
@@ -22,7 +22,7 @@ export function AppAbout({ onClose }: { onClose: () => void }) {
       <button type="button" onClick={onClose} aria-label="Close" className="absolute top-4 right-4 w-9 h-9 grid place-items-center rounded-lg text-slate-500 hover:bg-slate-100"><X className="w-5 h-5" /></button>
       {!credits ? <>
         <h2 className="text-4xl font-light m-0">About</h2>
-        <div className="flex items-center gap-4 mt-8"><span className="w-[70px] h-[70px] rounded-xl grid place-items-center text-white shrink-0" style={{ background: A.bg }}><TerminalSquare className="w-9 h-9" /></span>
+        <div className="flex items-center gap-4 mt-8"><img src="icon.png" alt="" className="w-[70px] h-[70px] shrink-0" />
           <span className="text-4xl font-light" data-about-name>{A.name}</span></div>
         <p className="text-lg text-slate-500 mt-4 mb-1" data-about-version>{v ? `Version ${v}` : ""}</p>
         <p className="text-lg text-slate-500 m-0">{A.line}</p>

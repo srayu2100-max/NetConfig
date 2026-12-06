@@ -32,13 +32,13 @@ if (/port default vlan/.test(await p.locator("#ncfSteps").innerText()) && /Vlani
 await p.fill("#ncfGuideQ", "Instant On"); await W(); await p.click('#ncfModelList [data-model^="Aruba Instant On"]'); await W(300);
 const io = await p.locator("#ncfSteps").innerText();
 if (/Add it to the app/.test(io) && /Instant On app/.test(io) && !(await p.locator("#ncfSteps [data-step=cable]").count())) ok("Instant On is set up in its app: the steps say where to click, with no console cable"); else bad("instant on " + io.slice(0, 300));
-// No builder yet: Ask Claude, with the model filled in
+// No builder yet: the manual, and Open in Setup helper with the model filled in
 await p.fill("#ncfGuideQ", "PA-4"); await W(); await p.click('#ncfModelList [data-model^="PA-400"]'); await W(300);
-if (await p.locator("#ncfGuideNone").count()) ok("a model without a builder (Palo Alto) says to ask Claude, and keeps the glossary open"); else bad("none");
+if (await p.locator("#ncfGuideNone").count()) ok("a model without a builder (Palo Alto) says to follow its manual, and keeps the glossary open"); else bad("none");
 await p.click("#ncfGuideAsk"); await W(400);
 const v = await p.locator('#ncfAi #ncfAiDev').inputValue();
-if (/^Palo Alto Networks PA-410$/.test(v)) ok("Ask Claude about this model opens the AI assistant with the model filled in"); else bad("ai preset " + v);
-const opts = +((await p.locator("#ncfAi #ncfDevAll").innerText()).match(/\((\d+)\)/) || [])[1]; if (opts > 100) ok(`the AI assistant's device list has ${opts} names`); else bad("device list " + opts);
+if (/^Palo Alto Networks PA-410$/.test(v)) ok("Open in Setup helper opens it with the model filled in"); else bad("ai preset " + v);
+const opts = +((await p.locator("#ncfAi #ncfDevAll").innerText()).match(/\((\d+)\)/) || [])[1]; if (opts > 100) ok(`the Setup helper's device list has ${opts} names`); else bad("device list " + opts);
 await p.keyboard.press("Escape"); await p.click('[data-rib="builder"]').catch(() => {}); await W(300);
 const bv = await p.locator("#ncfVendor option").allInnerTexts();
 if (bv.length >= 13 && bv.some(x => /AOS-S/.test(x)) && bv.some(x => /Comware/.test(x)) && bv.some(x => /Huawei/.test(x))) ok(`the config builder has ${bv.length} command families, including AOS-S, Comware and Huawei`); else bad("builder " + bv);

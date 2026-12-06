@@ -13,6 +13,7 @@ const fs = require("fs");
 const os = require("os");
 const terminal = require("./terminal");
 const nettools = require("./nettools");
+const updater = require("./updater");
 
 const HOST = "netconfig.invalid";
 const START = `https://${HOST}/index.html`;
@@ -62,6 +63,62 @@ function saveData(obj) {
   return writing.then(() => ({ ok: true }));
 }
 
+// ---- Backup and restore of all of NetConfig's data ----
+// A backup file holds every record (sessions, devices, IP plan, config backups, the vault as it is stored, encrypted
+// with its master password, Wi-Fi tests) and the settings kept in the page (language, terminal, servers).
+// NetConfig also keeps a copy of its data by itself in the backups folder once a day (the newest 14 are kept), and
+// one just before a restore, so a restore can be undone.
+const BACKUPS = () => path.join(app.getPath("userData"), "backups");
+const KIND = "netconfig-backup";
+const day = () => new Date().toISOString().slice(0, 10);
+const stamp = () => new Date().toISOString().slice(0, 19).replace(/[T:]/g, "-");
+async function copyNow(prefix) {
+  await writing;
+  if (!fs.existsSync(DATA())) return "";
+  await fs.promises.mkdir(BACKUPS(), { recursive: true });
+  const to = path.join(BACKUPS(), `${prefix}-${prefix === "auto" ? day() : stamp()}.json`);
+  await fs.promises.copyFile(DATA(), to);
+  return to;
+}
+async function autoCopy() {
+  try {
+    if (fs.existsSync(path.join(BACKUPS(), `auto-${day()}.json`))) return;
+    await copyNow("auto");
+    const old = (await fs.promises.readdir(BACKUPS())).filter((f) => /^auto-\d{4}-\d{2}-\d{2}\.json$/.test(f)).sort().reverse().slice(14);
+    for (const f of old) await fs.promises.unlink(path.join(BACKUPS(), f)).catch(() => {});
+  } catch (e) { /* the next start tries again */ }
+}
+// Records are saved at "collection/id" keys under netconfig/; anything else in a file is not NetConfig's.
+const isData = (d) => d && typeof d === "object" && !Array.isArray(d) && Object.entries(d).every(([k, v]) => k.startsWith("netconfig/") && v && typeof v === "object");
+async function backup(e, local) {
+  await writing;
+  const data = loadData(), w = BrowserWindow.fromWebContents(e.sender);
+  const keep = {}; for (const [k, v] of Object.entries(local && typeof local === "object" ? local : {})) if (/^netconfig\./.test(k) && typeof v === "string") keep[k] = v;
+  const file = { kind: KIND, v: 1, app: app.getVersion(), made: new Date().toISOString(), records: Object.keys(data).length, data, local: keep };
+  const r = await dialog.showSaveDialog(w, { title: "Back up all NetConfig data", defaultPath: path.join(app.getPath("documents"), `NetConfig backup ${day()}.json`), filters: [{ name: "NetConfig backup", extensions: ["json"] }] });
+  if (r.canceled || !r.filePath) return { ok: false };
+  await fs.promises.writeFile(r.filePath, JSON.stringify(file), "utf8");
+  return { ok: true, name: path.basename(r.filePath), records: file.records };
+}
+async function restore(e) {
+  const w = BrowserWindow.fromWebContents(e.sender);
+  const r = await dialog.showOpenDialog(w, { title: "Restore NetConfig from a backup", defaultPath: app.getPath("documents"), properties: ["openFile"], filters: [{ name: "NetConfig backup", extensions: ["json"] }] });
+  if (r.canceled || !r.filePaths[0]) return { ok: false };
+  let file;
+  try { file = JSON.parse(await fs.promises.readFile(r.filePaths[0], "utf8")); } catch (x) { return { ok: false, message: "That file isn't a NetConfig backup." }; }
+  // A backup made with Back up all data, or one of the copies NetConfig keeps by itself (the data file as it is).
+  const data = file && file.kind === KIND ? file.data : file, local = file && file.kind === KIND && file.local && typeof file.local === "object" ? file.local : {};
+  if (!isData(data)) return { ok: false, message: "That file isn't a NetConfig backup." };
+  const n = Object.keys(data).length, when = file.made ? new Date(file.made).toLocaleString() : "";
+  const ask = await dialog.showMessageBox(w, { type: "warning", buttons: ["Replace my data", "Cancel"], defaultId: 1, cancelId: 1,
+    message: `Replace all of NetConfig's data with this backup?`,
+    detail: `${path.basename(r.filePaths[0])}${when ? `, made ${when}` : ""}: ${n} record${n === 1 ? "" : "s"}.\nWhat NetConfig holds now is saved first in its backups folder, so this can be undone. Open sessions are closed.` });
+  if (ask.response !== 0) return { ok: false };
+  const before = await copyNow("before-restore");
+  await saveData(data);
+  return { ok: true, records: n, local, before: before ? path.basename(before) : "" };
+}
+
 // Only one copy of the app runs; opening it again brings the open window forward.
 if (!app.requestSingleInstanceLock()) app.quit();
 let win = null;
@@ -83,12 +140,16 @@ function register() {
     await fs.promises.writeFile(r.filePath, Buffer.from(bytes));
     return { ok: true, name: path.basename(r.filePath), path: r.filePath };
   });
+  ipcMain.handle("store:backup", (e, local) => (fromApp(e) ? backup(e, local) : { ok: false }));
+  ipcMain.handle("store:restore", (e) => (fromApp(e) ? restore(e) : { ok: false }));
+  ipcMain.handle("store:openBackups", async (e) => { if (!fromApp(e)) return { ok: false }; await fs.promises.mkdir(BACKUPS(), { recursive: true }); return { ok: !(await shell.openPath(BACKUPS())) }; });
   ipcMain.on("app:user", (e) => { let u = ""; try { u = os.userInfo().username; } catch (x) {} e.returnValue = u; });
 }
 
 function createWindow() {
   win = new BrowserWindow({
     width: 1400, height: 900, minWidth: 900, minHeight: 600, title: "NetConfig", backgroundColor: "#1e1e1e", autoHideMenuBar: true,
+    icon: path.join(ROOT, "icon.png"),
     webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false, preload: path.join(__dirname, "preload.js") },
   });
   const wc = win.webContents;
@@ -108,6 +169,8 @@ app.whenReady().then(() => {
   register();
   terminal.register(isApp);
   nettools.register(isApp);
+  updater.register(isApp);
+  autoCopy();
   // The app's own address is answered from the files inside the app; every other https address goes out as usual.
   protocol.handle("https", (req) => {
     const u = new URL(req.url);

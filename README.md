@@ -10,14 +10,16 @@ it runs on.
   RDP open in the computer's own programs. Quick connect, a sessions list with folders, split view, and Import sessions
   from PuTTY, MobaXterm, SecureCRT or CSV.
 - **Run on many:** Broadcast sends the same keys to several sessions. Snippets are saved commands with fill-in values.
-- **Network:** Devices, config Backups with the differences between versions, the config Builder, the AI Config page
-  (without AI it gives NetConfig's own commands for the chosen device), and the Setup guide for each model.
+- **Network:** Devices, config Backups with the differences between versions, the config Builder, the Setup helper
+  (NetConfig's own commands for a job, step by step, for the chosen device), and the Setup guide for each model.
 - **Tools:** IP plan, IP scanner, ping, traceroute, port scan, LAN scan, MAC vendor lookup, subnet and VLSM
   calculators, TFTP, Syslog, DHCP, DNS and SNTP servers.
 - **WiFi:** the WiFi analyzer (the networks this computer hears), a WiFi survey on a floor plan, and the Wi-Fi and
-  LAN speed test with PDF reports.
+  LAN speed test with PDF reports. The installers carry iperf3 for the speed test.
 - **Languages:** English, Lao, Thai, French and Chinese (Settings › Select System Language), remembered on this computer.
 - **Vault:** device passwords kept encrypted with a master password (PBKDF2, AES-256-GCM), on this computer only.
+- **Backup and updates:** Settings › Your data backs up everything into one file and restores it; NetConfig checks
+  for a new version by itself and installs it when it restarts (Settings › Updates).
 
 ## Where the data is kept
 
@@ -29,20 +31,25 @@ In one file, `netconfig-data.json`, in the app's own folder:
 | Mac     | `~/Library/Application Support/NetConfig` |
 | Linux   | `~/.config/NetConfig` |
 
-To move NetConfig to another computer, copy that file. Export sessions (More › Export sessions) saves the sessions
-without their passwords.
+**Back up all data** (Settings › Your data, or More) saves every record and setting in one file; **Restore from
+backup** puts it back, on this computer or another one. NetConfig also keeps a copy of its data by itself once a day
+(the newest 14) and one just before each restore, in the `backups` folder beside the data file (Settings › Open the
+copies folder). Export sessions (More › Export sessions) saves only the sessions, without their passwords.
 
 ## Install
 
 Installers are made on GitHub's free build machines (Actions › **Build installers**):
 
-- **Windows:** `NetConfig Setup <version>.exe`. If Windows says "Windows protected your PC", press More info › Run anyway.
-- **Mac:** `NetConfig-<version>-universal.dmg` (Intel and Apple silicon). Open it and drag NetConfig to Applications.
-  The first time, right-click NetConfig › Open, because the app is not signed.
+- **Windows:** `NetConfig-Setup-<version>.exe`. Until the installer is signed, Windows may say "Windows protected your
+  PC": press More info › Run anyway.
+- **Mac:** `NetConfig-<version>-mac.dmg` (Intel and Apple silicon). Open it and drag NetConfig to Applications.
+  Until the app is signed, the first time right-click NetConfig › Open.
 - **Linux:** `NetConfig-<version>.AppImage`. Make it executable (`chmod +x`), then open it.
 
 To publish installers on a GitHub Release, run **Build installers** by hand with a release name such as `v1.0.0`, or
-push a tag such as `v1.0.0`.
+push a tag such as `v1.0.0`. The release name sets the app's version. Installed copies find the new release by
+themselves (electron-updater): this needs the releases to be readable without signing in, so the repository named
+under `build.publish` in `package.json` must be public. Signing the installers is described in [SIGNING.md](SIGNING.md).
 
 ## Build it yourself
 
@@ -51,6 +58,7 @@ Needs Node.js 22.
 ```
 npm ci
 npm run dev          # build the screens and open the app
+npm run iperf3       # put iperf3 in vendor/iperf3 for the installer (scripts/get-iperf3.sh), on the same system
 npm run dist:win     # or dist:mac, dist:linux: the installer, in release/
 ```
 
@@ -68,8 +76,9 @@ node scripts/test-services.cjs    # DHCP, DNS, SNTP (as administrator / root: po
 
 - `src/` — the screens (React). `src/netconfig/` is NetConfig itself; `src/lib/store.ts` keeps the records on this
   computer; `src/lib/files.ts` saves files with the computer's own Save dialog.
-- `electron/` — the desktop app: the window (`main.js`), what the screens may use (`preload.js`), SSH and Telnet
-  (`terminal.js`), and the network tools (`nettools.js`).
+- `electron/` — the desktop app: the window, the data file and its backups (`main.js`), what the screens may use
+  (`preload.js`), SSH and Telnet (`terminal.js`), the network tools (`nettools.js`) and automatic updates (`updater.js`).
+- `build/` — the app icon (`icon.svg`, drawn into `icon.png`) and the Mac signing entitlements.
 - `server/speedtest-worker.js` — an optional test server for the Wi-Fi and LAN test, free on your own Cloudflare
   account (Workers, free plan). The test also works without it.
 - `public/netconfig/oui.json` — the IEEE MAC vendor list (from the BSD-2 oui-data package, see `oui-LICENSE.txt`).

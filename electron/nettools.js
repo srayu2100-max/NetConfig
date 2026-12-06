@@ -422,7 +422,8 @@ const dhcpLeases = () => [...dhcp.leases].filter(([, l]) => !l.offered && l.unti
 // ---------- WiFi analyzer (owner, 6 Dec 2026: NetSpot's features in NetConfig, "I choose all") ----------
 // The WiFi this computer hears, with the computer's own command: Windows netsh, macOS system_profiler, Linux nmcli.
 // The page reads the text (src/netconfig/wifiscan.ts), the same as text pasted in a browser.
-// The speed test runs iperf3 (free, open source; not bundled) to a computer in the hotel that runs `iperf3 -s`.
+// The speed test runs iperf3 (free, open source) to a computer on your network that runs `iperf3 -s`. The installers
+// carry iperf3 in resources/iperf3/ (scripts/get-iperf3.sh); a copy chosen with Choose iperf3 is used first.
 const runCmd = (cmd, args, ms = 15000) => new Promise((r) => execFile(cmd, args, { timeout: ms, windowsHide: true, maxBuffer: 8e6 }, (e, out, err) => r({ e, out: String(out || ""), err: String(err || "") })));
 const connectedOf = (netshInterfaces) => ((String(netshInterfaces).match(/^\s*SSID\s*:\s*(.+)$/m) || [])[1] || "").trim();
 async function wifiScan() {
@@ -446,7 +447,7 @@ function iperfBin() {
   if (iperfPath === null) { try { iperfPath = JSON.parse(fs.readFileSync(iperfFile(), "utf8")).path || ""; } catch (e) { iperfPath = ""; } }
   if (iperfPath && fs.existsSync(iperfPath)) return iperfPath;
   const name = WIN ? "iperf3.exe" : "iperf3";
-  for (const p of [process.resourcesPath && path.join(process.resourcesPath, name), path.join(app.getPath("userData"), name)]) if (p && fs.existsSync(p)) return p;
+  for (const p of [process.resourcesPath && path.join(process.resourcesPath, "iperf3", name), process.resourcesPath && path.join(process.resourcesPath, name), path.join(app.getPath("userData"), name)]) if (p && fs.existsSync(p)) return p;
   return name;   // on the PATH
 }
 async function speed(o) {

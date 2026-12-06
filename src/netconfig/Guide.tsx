@@ -8,7 +8,7 @@ import { S } from "../lib/live";
 import * as C from "./nc";
 import { MODELS, VENDOR_NAMES, GLOSSARY } from "./models";
 import { serialAllowed } from "./console";
-import { Copy, Send, Search, Cpu, Bot, Usb, BookOpen, Check, Download } from "lucide-react";
+import { Copy, Send, Search, Cpu, ListChecks, Usb, BookOpen, Check, Download } from "lucide-react";
 
 const P = { bg: "#1e1e1e", panel: "#252526", line: "#334155", text: "#E2E8F0", muted: "#94A3B8", inp: "#1e1e1e", term: "#090d16" };
 const btn = "nc2-btn inline-flex items-center gap-1.5 h-8 px-3 rounded text-xs font-medium", inp = "nc2-in h-8 rounded px-2.5 text-xs w-full mono";
@@ -45,7 +45,7 @@ export function Guide({ start = null, vendor: _v, vlans, prefixes, sendTo, setNo
     !app && { k: "login", t: "Log in the first time", why: m.login, cmd: cli === "ios" ? "enable\nconfigure terminal" : cli === "cbs" ? "configure terminal" : cli === "aruba" ? "configure terminal" : cli === "aoss" ? "configure" : cli === "junos" ? "cli\nconfigure" : cli === "fortios" ? "" : cli === "mikrotik" ? "" : "" },
     { k: "harden", t: "Name it and protect it", why: "Give the switch a name you'll recognise and an administrator account, and turn on the safe ways in (SSH, HTTPS). Type your own password where it says <password>.", cmd: gen("harden") },
     { k: "mgmt", t: "Give it a management address", why: `So you can reach it later from the network instead of the cable: an address in the management VLAN (${o.mgmtVlan || 99}) and the gateway it uses (${gwOf}).`, cmd: gen("mgmt") },
-    { k: "vlans", t: "Make the hotel's VLANs", why: `Each VLAN is a separate network: ${vl.map(x => `${x.id} ${x.name}`).join(", ")}${V.length ? " (from this hotel's IP plan)" : " (an example: add the hotel's VLANs in the IP plan)"}.`, cmd: gen("vlans") },
+    { k: "vlans", t: "Make the VLANs", why: `Each VLAN is a separate network: ${vl.map(x => `${x.id} ${x.name}`).join(", ")}${V.length ? " (from your IP plan)" : " (an example: add your VLANs in the IP plan)"}.`, cmd: gen("vlans") },
     { k: "access", t: "Set the ports for devices", why: `Ports where PCs, phones, printers or TVs plug in: each belongs to one VLAN. Here ${o.accessPort || "the first ports"} go in VLAN ${o.accessVlan || vl[0].id}.`, cmd: gen("access", { vlan: Number(o.accessVlan) || vl[0].id, port: o.accessPort }) },
     { k: "trunk", t: "Set the uplink", why: "The port that goes to the core switch or the firewall. It carries every VLAN, each with its tag; the other end must allow the same VLANs and the same native VLAN.", cmd: gen("trunk", { port: o.uplink }) },
     { k: "save", t: "Save", why: "Otherwise the switch forgets everything when it restarts.", cmd: gen("save") },
@@ -59,10 +59,10 @@ export function Guide({ start = null, vendor: _v, vlans, prefixes, sendTo, setNo
       <div className="relative"><Search className="w-3.5 h-3.5 absolute left-2 top-2.5 text-slate-500" /><input id="ncfGuideQ" aria-label="Find a model" className={`${inp} pl-7`} value={q} onChange={(e) => setQ(e.target.value)} placeholder="9300, 2930F, CRS328, FortiGate…" /></div>
       <select id="ncfGuideVendor" aria-label="Vendor" className={inp} value={ven} onChange={(e) => setVen(e.target.value)}><option value="">Every vendor ({MODELS.length} model families)</option>{VENDOR_NAMES.map(v => <option key={(v as any)} value={(v as any)}>{v} ({MODELS.filter(x => x.vendor === v).length})</option>)}</select>
       <div className="max-h-[62vh] overflow-y-auto rounded border divide-y" style={{ borderColor: P.line }} id="ncfModelList">
-        {!list.length && <p className="p-3" style={{ color: P.muted }}>No model matches "{q}". Ask Claude about it in AI Config.</p>}
+        {!list.length && <p className="p-3" style={{ color: P.muted }}>No model matches "{q}". Check the model name on its label.</p>}
         {list.map(x => <button key={x.id} type="button" data-model={x.family} onClick={() => { setPick(x); setDone({}); }} className="w-full text-left px-2.5 py-2 hover:bg-slate-700/60" style={{ borderColor: P.line, background: x.id === m.id ? "#1E3A5F" : "transparent" }}>
           <span className="flex items-center gap-1.5"><b className="truncate">{x.vendor} {x.family}</b>{x.isNew && <span className="shrink-0 px-1.5 rounded text-[10px] font-bold bg-emerald-600 text-white">New</span>}</span>
-          <span className="block truncate" style={{ color: P.muted }}>{x.type} · {x.cli && C.VENDORS[(x.cli as any)] ? (C.APP_VENDORS.includes((x.cli as any)) ? "app" : "commands") : x.cli === "web" ? "web page" : "ask Claude"}</span></button>)}</div>
+          <span className="block truncate" style={{ color: P.muted }}>{x.type} · {x.cli && C.VENDORS[(x.cli as any)] ? (C.APP_VENDORS.includes((x.cli as any)) ? "app" : "commands") : x.cli === "web" ? "web page" : "see its manual"}</span></button>)}</div>
     </aside>
     <section className="space-y-3 min-w-0" id="ncfGuideModel">
       <div className="rounded-lg p-3 space-y-2" style={{ background: P.panel, border: `1px solid ${P.line}` }}>
@@ -70,18 +70,18 @@ export function Guide({ start = null, vendor: _v, vlans, prefixes, sendTo, setNo
         <p style={{ color: P.muted }}>{m.models}</p><p>{m.note}</p>
         <dl className="grid sm:grid-cols-2 gap-x-4 gap-y-1" id="ncfFacts">
           <div><dt className="inline font-semibold">Type: </dt><dd className="inline">{m.type}</dd></div>
-          <div><dt className="inline font-semibold">Set up with: </dt><dd className="inline">{cli && C.VENDORS[(cli as any)] ? C.VENDORS[(cli as any)] : cli === "web" ? "its web page (no command line)" : "its own commands: ask Claude"}</dd></div>
+          <div><dt className="inline font-semibold">Set up with: </dt><dd className="inline">{cli && C.VENDORS[(cli as any)] ? C.VENDORS[(cli as any)] : cli === "web" ? "its web page (no command line)" : "its own commands (see its manual)"}</dd></div>
           <div><dt className="inline font-semibold">Console port: </dt><dd className="inline">{m.port === "none" ? "none (set up in the app or web page)" : `${m.port}, ${m.baud} baud`}</dd></div>
           <div className="sm:col-span-2"><dt className="inline font-semibold">First login: </dt><dd className="inline">{m.login}</dd></div></dl>
         <div className="flex flex-wrap gap-2">
           {m.port !== "none" && (blocked ? <button type="button" className={btn} id="ncfGuideDl" onClick={() => onDownloadConsole(m.family, m.baud || 9600)}><Download className="w-4 h-4" />Install the terminal app (Windows or Mac)</button>
             : <button type="button" className={btn} id="ncfGuideConsole" onClick={() => onConsole(m.family, m.baud || 9600)}><Usb className="w-4 h-4" />Open a console session ({m.baud || 9600} baud)</button>)}
-          <button type="button" className={btn} id="ncfGuideAsk" onClick={() => onAsk(`${m.vendor} ${String(m.models).split(/,\s*/)[0].replace(/\s*\(.*\)$/, "")}`)}><Bot className="w-4 h-4" />Ask Claude about this model</button>
+          <button type="button" className={btn} id="ncfGuideAsk" onClick={() => onAsk(`${m.vendor} ${String(m.models).split(/,\s*/)[0].replace(/\s*\(.*\)$/, "")}`)}><ListChecks className="w-4 h-4" />Open in Setup helper</button>
           {all && <button type="button" className={btn} id="ncfGuideCopyAll" onClick={() => copy(all, "Every step's commands are")}><Copy className="w-4 h-4" />Copy all steps</button>}</div>
       </div>
       {!steps.length ? <div className="rounded-lg p-3 space-y-1" style={{ background: P.panel, border: `1px solid ${P.line}` }} id="ncfGuideNone">
           <p className="font-semibold">{cli === "web" ? "This model is set up from its web page." : "The guide doesn't write commands for this model yet."}</p>
-          <p style={{ color: P.muted }}>{cli === "web" ? "Plug a PC into it, open the address on its label (or the one your router gave it) in a browser, log in, and use its VLAN and Port settings. The words below explain what each setting means." : "Press Ask Claude about this model: Claude explains each step and writes the commands for it. The words below explain what each setting means."}</p></div>
+          <p style={{ color: P.muted }}>{cli === "web" ? "Plug a PC into it, open the address on its label (or the one your router gave it) in a browser, log in, and use its VLAN and Port settings. The words below explain what each setting means." : "NetConfig has no commands for this model yet: follow its manual, using the steps above as the order of work. The words below explain what each setting means."}</p></div>
         : <>
         <div className="rounded-lg p-3 grid sm:grid-cols-2 lg:grid-cols-4 gap-2" style={{ background: P.panel, border: `1px solid ${P.line}` }} id="ncfGuideForm">
           <p className="sm:col-span-2 lg:col-span-4 font-semibold">Your answers (the commands below change as you type)</p>
@@ -97,7 +97,7 @@ export function Guide({ start = null, vendor: _v, vlans, prefixes, sendTo, setNo
           {s.cmd && <><pre className="text-[11px] font-mono rounded p-2 overflow-x-auto" style={{ background: P.term, color: "#D1FAE5" }}>{s.cmd}</pre>
             <div className="flex gap-2"><button type="button" className={btn} onClick={() => copy(s.cmd, "The commands are")}><Copy className="w-3.5 h-3.5" />Copy</button>{!app && <button type="button" className={btn} onClick={() => sendTo(s.cmd)}><Send className="w-3.5 h-3.5" />Send to console</button>}</div></>}
         </li>)}</ol>
-        <p style={{ color: P.muted }}>The commands follow each vendor's documented command line. Firmware versions differ: if a command is refused, press Ask Claude about this model and paste the error.</p></>}
+        <p style={{ color: P.muted }}>The commands follow each vendor's documented command line. Firmware versions differ: if a command is refused, check the model's manual for your software version.</p></>}
       <details className="rounded-lg p-3" style={{ background: P.panel, border: `1px solid ${P.line}` }} id="ncfGlossary" open={!steps.length}><summary className="font-semibold cursor-pointer">Words used here, in plain language</summary>
         <dl className="mt-2 space-y-1.5">{GLOSSARY.map(([w, d]) => <div key={w}><dt className="inline font-semibold">{w}: </dt><dd className="inline" style={{ color: P.muted }}>{d}</dd></div>)}</dl></details>
     </section>
