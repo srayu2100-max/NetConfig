@@ -21,8 +21,9 @@ import { serialAllowed } from "./console";
 import { LANGS, getLang, setLang } from "../lib/i18n";
 import { desktop, desktopTerm } from "../lib/desktop";
 import { AuditLog } from "./Audit";
+import { Workspaces } from "./Workspaces";
 import { check, customRules, drift } from "./compliance";
-import { ShieldCheck, RefreshCw, Layers } from "lucide-react";
+import { ShieldCheck, RefreshCw, Layers, LayoutGrid } from "lucide-react";
 import { Bulk } from "./Bulk";
 import { Guide } from "./Guide";
 import { MoreTools } from "./Tools2";
@@ -52,6 +53,10 @@ const PORT = { ssh: 22, sftp: 22, telnet: 23, rdp: 3389, ftp: 21 };
 // "user@bastion", "user@bastion:2222" or "user@[fe80::1]:22" -> { user, host, port }
 export const parseJump = (v) => { const m = String(v || "").trim().match(/^([^@\s]+)@(\[[^\]]+\]|[^:\s]+)(?::(\d{1,5}))?$/); if (!m) return null;
   const port = m[3] ? +m[3] : 22; return port >= 1 && port <= 65535 ? { user: m[1], host: m[2].replace(/^\[|\]$/g, ""), port } : null; };
+// Macros, kept on this computer (Settings › Your data backs them up with the page's settings).
+const MAC_KEY = "netconfig.macros";
+const loadMacros = () => { try { const m = JSON.parse(localStorage.getItem(MAC_KEY) || "[]"); return Array.isArray(m) ? m : []; } catch (e) { return []; } };
+const saveMacros = (m) => { try { localStorage.setItem(MAC_KEY, JSON.stringify(m)); } catch (e) {} };
 // A device asking for a password or secret: what is typed next is not written to the audit log.
 const PWPROMPT = /(pass(word|phrase|code)?|secret|pin|token|otp)[^\n]{0,40}[:>?]\s*$/i;
 // Logon actions: one per line, "text to wait for => what to type" (a line without "=>" is typed straight away).
@@ -141,9 +146,19 @@ export function NetConfig() {
     const MORE = [["guide", "Setup guide", BookOpen, "#22D3EE", () => openTab("guide", "Setup guide", BookOpen, "#22D3EE")], ["vault", "Vault", KeyRound, "#A78BFA", () => openTab("vault", "Vault", KeyRound, "#A78BFA")],
       ["bulk", "Run on many", Layers, "#FBBF24", () => openTab("bulk", "Run on many", Layers, "#FBBF24")],
       ["audit", "Audit log", ShieldCheck, "#34D399", () => openTab("audit", "Audit log", ShieldCheck, "#34D399")],
+      ["workspaces", "Workspaces", LayoutGrid, "#60A5FA", () => setModal("workspaces")],
       ["import", "Import sessions", FileInput, "#94A3B8", () => setModal("import")], ["export", "Export sessions", FileOutput, "#94A3B8", () => exportSessions()],
       ["backup", "Back up all data", DatabaseBackup, "#34D399", () => backupAll().then((t) => t && setNote(t)).catch(() => setNote("The backup couldn't be saved."))], ["restore", "Restore from backup", ArchiveRestore, "#34D399", () => (canRestore() ? restoreAll().then((t) => t && setNote(t)) : setModal("settings"))]];
   const [more, setMore] = useState(false), [svc, setSvc] = useState("tftp");
+  // Workspaces: icons can't be saved, so a reopened tab takes its icon from the toolbar, More or Tools entry with the same key.
+  const keepable = (k) => k.startsWith("s:") ? sessions.some(s => s.id === k.slice(2)) : true;
+  const iconOf = (k) => { if (k === "home") return House; if (k.startsWith("s:")) { const s = sessOf(k.slice(2)); return PROTO[(s && s.proto) || "ssh"][1]; }
+    const e = [...TB, ...MORE].find(x => x[0] === k); return e ? e[2] : (k === "wifi" || k === "wifian") ? Wifi : k === "tools" ? Toolbox : Calculator; };
+  const openWs = (w, conn) => { const have = new Set(tabs.map(t => t.k)), add = w.tabs.filter(t => !have.has(t.k) && keepable(t.k)).map(t => ({ ...t, I: iconOf(t.k) }));
+    setTabs(ts => [...ts, ...add]); if (w.cur && keepable(w.cur)) setCur(w.cur); setSplit(w.split && keepable(w.split) && w.split !== w.cur ? w.split : null); setModal(null);
+    const gone = w.tabs.length - w.tabs.filter(t => keepable(t.k)).length;
+    if (conn) setTimeout(() => { for (const t of w.tabs) if (t.k.startsWith("s:")) { const c = consoles.current[t.k]; if (c && !c.live() && c.connect) c.connect(); } }, 700);
+    setNote(`Workspace "${w.name}" is open.${gone ? ` ${gone} tab${gone === 1 ? " was" : "s were"} for a session that no longer exists.` : ""}`); };
   const tabView = (t) => <>
     {t.k === "home" && <Welcome sessions={sessions} devices={devices} configs={configs} vault={vault} cfg={cfg} />}
     {t.k.startsWith("s:") && sessOf(t.k.slice(2)) && <Session s={sessOf(t.k.slice(2))} tk={t.k} bc={bcRef} reg={(api) => { consoles.current[t.k] = api; }} vault={vault} vkey={vkey} setNote={setNote} cfg={cfg} />}
@@ -245,6 +260,7 @@ export function NetConfig() {
     {modal === "ai" && <Modal title="Setup helper: step-by-step switch and router setup" I={Sparkles} c="#22D3EE" wide onClose={() => { setModal(null); setAiPreset(""); }}><AiHelper key={aiPreset} preset={aiPreset} sendTo={sendTo} setNote={setNote} devices={devices || []} /></Modal>}
     {modal === "tftp" && <Modal title="TFTP/FTP Firmware Library for Switch Upgrades" I={Server} c="#FBBF24" wide onClose={() => setModal(null)}><Tftp firmware={firmware} cfg={cfg} saveCfg={saveCfg} setNote={setNote} sendTo={sendTo} svc={svc} /></Modal>}
     {modal === "settings" && <Modal title="NetConfig Settings" I={Settings} c="#3B82F6" onClose={() => setModal(null)} narrow><SettingsBox cfg={cfg} saveCfg={saveCfg} /></Modal>}
+    {modal === "workspaces" && <Modal title="Workspaces" I={LayoutGrid} c="#60A5FA" onClose={() => setModal(null)}><Workspaces tabs={tabs} cur={cur} split={split} keepable={keepable} onOpen={openWs} setNote={setNote} /></Modal>}
     {modal === "import" && <Modal title="Import sessions from PuTTY, MobaXterm, SecureCRT or CSV" I={FileInput} c="#94A3B8" onClose={() => setModal(null)}><ImportSessions hotel={S.adminScope ?? 0} existing={sessions} sessCol={COL.sessions} setNote={setNote} onDone={() => setModal(null)} /></Modal>}
     {modal === "help" && <Modal title="NetConfig Help" I={BookOpen} c="#67E8F9" onClose={() => setModal(null)} ok="Got it"><Help /></Modal>}
     {edit && edit.kind === "session" && <SessionModal v={edit.v} vault={vault} cfg={cfg} onClose={(s) => { setEdit(null); if (s) launch(s); }} setNote={setNote} />}
@@ -319,7 +335,23 @@ function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
       if (ch >= " " || ch === "\t") A.buf += ch; } };
   // o.hidden: what to log instead (a password from the vault); o.via: where it came from.
   const out = (str, o: any = {}) => { if (!writer.current) return; const b = new TextEncoder().encode(str); stat.current.outB += b.length; writer.current.write(b).catch(() => {});
-    if (o.hidden) audit("send", o.hidden, o.via || ""); else feed(str, o.via || ""); };
+    if (o.hidden) audit("send", o.hidden, o.via || ""); else feed(str, o.via || "");
+    if (recR.current != null && o.via !== "macro") recR.current += o.hidden ? "{password}\r" : str; };
+  // Macros: Record keeps what is sent (a vault password as {password}); Play sends it again line by line.
+  const connR = useRef<any>(null);
+  const recR = useRef<string | null>(null), [rec, setRec] = useState<null | "on" | "name">(null), [macName, setMacName] = useState(""), [macros, setMacros] = useState(loadMacros);
+  useEffect(() => { const f = () => setMacros(loadMacros()); window.addEventListener("nc-macros", f); return () => window.removeEventListener("nc-macros", f); }, []);
+  const stopRec = () => { setRec(recR.current && recR.current.trim() ? "name" : null); if (!(recR.current && recR.current.trim())) { recR.current = null; setNote("Nothing was typed: no macro kept."); } };
+  const keepMac = () => { const n = macName.trim() || `Macro ${macros.length + 1}`, text = recR.current || ""; recR.current = null; setRec(null); setMacName("");
+    const m = [...macros.filter(x => x.name !== n), { name: n, text }]; setMacros(m); saveMacros(m); window.dispatchEvent(new Event("nc-macros")); setNote(`Macro "${n}" is kept. Play it from Macros in any session.`); };
+  const playMac = async (name) => { const m = macros.find(x => x.name === name); if (!m || !writer.current) return; const pw = m.text.includes("{password}") ? await secret() : "";
+    if (m.text.includes("{password}") && pw == null) return; const parts = m.text.split(/(?<=[\r\n])/);
+    for (const part of parts) { if (!writer.current) break; const t = part.split("{password}").join(pw || ""); out(t, part.includes("{password}") ? { hidden: part.split("{password}").join("[hidden]"), via: "macro" } : { via: "macro" }); await new Promise(r => setTimeout(r, Math.max(50, +cfgR.current.pasteDelay || 200))); }
+    audit("send", `played macro "${name}"`, "macro"); };
+  const macroBar = <>{rec == null ? <button type="button" data-rec disabled={!live} onClick={() => { recR.current = ""; setRec("on"); }} title="Record what you type, to play it again later" className="px-2 py-0.5 rounded text-[10px] bg-slate-700 disabled:opacity-50">● Rec</button>
+      : rec === "on" ? <button type="button" data-recstop onClick={stopRec} className="px-2 py-0.5 rounded text-[10px] bg-red-700 text-white animate-pulse">■ Stop recording</button>
+      : <span className="flex items-center gap-1"><input aria-label="Macro name" autoFocus className="nc2-in h-6 rounded px-1 text-[10px] w-28" value={macName} placeholder="Macro name" onChange={(e) => setMacName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") keepMac(); }} /><button type="button" data-reckeep onClick={keepMac} className="px-2 py-0.5 rounded text-[10px] bg-blue-600 text-white">Keep</button><button type="button" onClick={() => { recR.current = null; setRec(null); }} className="px-1 text-[10px] text-slate-400">✕</button></span>}
+    {macros.length > 0 && <select aria-label="Play a macro" className="nc2-in h-6 rounded px-1 text-[10px]" value="" disabled={!live} onChange={(e) => { if (e.target.value === "__del") return; playMac(e.target.value); }}><option value="">Macros ▸</option>{macros.map(m => <option key={m.name} value={m.name}>▶ {m.name}</option>)}</select>}</>;
   // Several lines, hidden characters or a download run by a shell are shown first; slow consoles get one line at a time.
   const paste = async () => { try { const x = await navigator.clipboard.readText(); if (!x) return; const r = pasteRisk(x); if (r.ask) setPend({ text: x, ...r }); else out(x.replace(/\r?\n/g, EOL[optR.current.eol])); } catch (e) { setNote("The browser didn't allow reading the clipboard."); } };
   const pasteNow = async (slow) => { const p = pend; setPend(null); if (!p || !writer.current) return; const eol = EOL[optR.current.eol];
@@ -334,7 +366,7 @@ function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
     else { t.writeln(`\x1b[36m${s.name}\x1b[0m — ${(PROTO[s.proto] || PROTO.ssh)[0]} to ${s.host}${s.port ? `:${s.port}` : ""}`); t.writeln(""); t.writeln(DT ? "The desktop app connects SSH and Telnet itself; it can't open this kind of connection." : "A page inside claude.ai can't open this connection itself."); t.writeln(s.proto === "rdp" ? "Download the .rdp file above, or run this on Windows:" : "Run this in your own terminal:"); t.writeln(""); t.writeln(`  \x1b[32m${cmd}\x1b[0m`); t.writeln(""); t.writeln("Copy command and Copy password are above."); }
     t.onData(d => { if (askR.current) { askR.current(d); return; } if (!writer.current) return; if (d === "\r") d = EOL[optR.current.eol]; out(d); if (optR.current.echo) t.write(d.replace(/\r(?!\n)/g, "\r\n"));
       const b = bc && bc.current; if (b && b.on && b.keys.has(tk)) b.send(tk, d); });
-    reg({ host: s.host || "", log: () => stat.current.log, raw: (d) => { if (writer.current) out(d, { via: "broadcast" }); }, write: (text, via = "sent from NetConfig") => { if (writer.current) out(text.replace(/\n/g, "\r") + "\r", { via }); else t.writeln("\r\n[not connected: commands weren't sent]"); }, live: () => !!writer.current, name: s.name });
+    reg({ host: s.host || "", log: () => stat.current.log, raw: (d) => { if (writer.current) out(d, { via: "broadcast" }); }, write: (text, via = "sent from NetConfig") => { if (writer.current) out(text.replace(/\n/g, "\r") + "\r", { via }); else t.writeln("\r\n[not connected: commands weren't sent]"); }, live: () => !!writer.current, name: s.name, connect: () => connR.current && connR.current() });
     const el = box.current; return () => { ro.disconnect(); el.removeEventListener("contextmenu", cm); disconnect(); t.dispose(); }; }, []);
   const connect = async () => { setErr("");
     if (!("serial" in navigator)) return setErr("This window can't use a console cable.");
@@ -379,6 +411,7 @@ function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
   // with the same sign-in after 3, 6, 12, 24 and 48 seconds.
   const credsR = useRef(null), retryR = useRef({ n: 0, timer: null }), userEnd = useRef(false);
   const stopRetry = () => { if (retryR.current.timer) clearTimeout(retryR.current.timer); retryR.current = { n: 0, timer: null }; };
+  connR.current = remoteOk ? () => connectRemote() : null;
   const connectRemote = async (again = false) => { if (!DT || live || askR.current || remote.current) return; setErr(""); setKeyChanged(false); const t = term.current, port = +(s.port || PORT[s.proto]);
     userEnd.current = false; if (!again) stopRetry();
     const auth = s.proto === "ssh" ? (s.auth === "key" || s.auth === "agent" ? s.auth : "password") : "password";
@@ -437,7 +470,7 @@ function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
           {cred && <button type="button" disabled={!live} onClick={async () => { const p = await secret(); if (p && writer.current) out(p + "\r", { hidden: "[hidden: the vault password]", via: "Type password" }); }} className="px-2 py-0.5 rounded text-[10px] bg-slate-700 flex items-center gap-1 disabled:opacity-50"><KeyRound className="w-3 h-3" />Type password</button>}
           <button type="button" data-brk disabled={!live} onClick={brk} title="Send a break (ROMMON, password recovery)" className="px-2 py-0.5 rounded text-[10px] bg-slate-700 disabled:opacity-50">Break</button>
           <button type="button" data-clear onClick={() => { term.current && term.current.clear(); }} className="px-2 py-0.5 rounded text-[10px] bg-slate-700">Clear</button>
-          <button type="button" data-find onClick={() => setFind(f => f == null ? "" : null)} className="px-2 py-0.5 rounded text-[10px] bg-slate-700">Find</button>
+          {macroBar}<button type="button" data-find onClick={() => setFind(f => f == null ? "" : null)} className="px-2 py-0.5 rounded text-[10px] bg-slate-700">Find</button>
           <button type="button" data-log onClick={saveLog} title="Download everything the device sent" className="px-2 py-0.5 rounded text-[10px] bg-slate-700">Save log</button>
           <button type="button" aria-label="Smaller text" onClick={() => setFont(f => Math.max(9, f - 1))} className="px-1.5 py-0.5 rounded text-[10px] bg-slate-700">A−</button><button type="button" aria-label="Larger text" onClick={() => setFont(f => Math.min(28, f + 1))} className="px-1.5 py-0.5 rounded text-[10px] bg-slate-700">A+</button></>
         : <>{remoteOk && <>{!live ? <button type="button" data-connect onClick={() => connectRemote()} className="px-2 py-0.5 rounded text-[10px] text-white bg-emerald-600 hover:bg-emerald-500 flex items-center gap-1"><Plug className="w-3 h-3" />Connect</button> : <button type="button" onClick={disconnect} className="px-2 py-0.5 rounded text-[10px] bg-slate-700 flex items-center gap-1"><Unplug className="w-3 h-3" />Disconnect</button>}
@@ -445,7 +478,7 @@ function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
           {keyChanged && <button type="button" onClick={trustNewKey} title="The device's SSH key is not the one saved before. Only trust it if you know the device was replaced or reset." className="px-2 py-0.5 rounded text-[10px] text-white bg-red-700 hover:bg-red-600">Trust the new key</button>}
           {cred && <button type="button" disabled={!live} onClick={async () => { const p = await secret(); if (p && writer.current) out(p + "\r", { hidden: "[hidden: the vault password]", via: "Type password" }); }} className="px-2 py-0.5 rounded text-[10px] bg-slate-700 flex items-center gap-1 disabled:opacity-50"><KeyRound className="w-3 h-3" />Type password</button>}
           <button type="button" onClick={() => { term.current && term.current.clear(); }} className="px-2 py-0.5 rounded text-[10px] bg-slate-700">Clear</button>
-          <button type="button" data-find onClick={() => setFind(f => f == null ? "" : null)} className="px-2 py-0.5 rounded text-[10px] bg-slate-700">Find</button>
+          {macroBar}<button type="button" data-find onClick={() => setFind(f => f == null ? "" : null)} className="px-2 py-0.5 rounded text-[10px] bg-slate-700">Find</button>
           <button type="button" data-log onClick={saveLog} title="Download everything the device sent" className="px-2 py-0.5 rounded text-[10px] bg-slate-700">Save log</button>
           <button type="button" aria-label="Smaller text" onClick={() => setFont(f => Math.max(9, f - 1))} className="px-1.5 py-0.5 rounded text-[10px] bg-slate-700">A−</button><button type="button" aria-label="Larger text" onClick={() => setFont(f => Math.min(28, f + 1))} className="px-1.5 py-0.5 rounded text-[10px] bg-slate-700">A+</button></>}
           {s.proto === "rdp" && <button type="button" onClick={rdpFile} className="px-2 py-0.5 rounded text-[10px] text-white bg-blue-600 flex items-center gap-1"><Download className="w-3 h-3" />.rdp file</button>}

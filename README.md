@@ -16,6 +16,10 @@ it runs on.
   to the one before by its SHA-256 hash, so Check the log finds an entry changed or removed; Export CSV for an audit.
 - **Tunnels:** SSH port forwarding (-L, -R and a SOCKS proxy, -D) runs inside the app and keeps running until Stop.
 - **Run on many:** Broadcast sends the same keys to several sessions. Snippets are saved commands with fill-in values.
+  More › Run on many sends a template or script to many devices, with a dry run and checks before and after.
+- **Macros and workspaces:** ● Rec in a session records what you type; keep it under a name and play it from Macros in
+  any session (a vault password is kept as {password}, never the password). More › Workspaces saves the open tabs and
+  the split view under a name and opens them again, connecting the sessions.
 - **Network:** Devices, config Backups with the differences between versions, the config Builder, the Setup helper
   (NetConfig's own commands for a job, step by step, for the chosen device), and the Setup guide for each model.
 - **Tools:** IP plan, IP scanner, ping, traceroute, port scan, LAN scan, MAC vendor lookup, subnet and VLSM
