@@ -1,4 +1,4 @@
-# Makes the NetConfig installers for Windows (.exe), Mac (.dmg) and Linux (.AppImage) on GitHub's free build machines.
+# Makes the NetConfig installers for Windows (.exe), Mac (.dmg) and Linux (.AppImage), and the web version (.zip), on GitHub's build machines.
 #   - A pull request is built too, so a change is checked before it is merged (each build checks the app's files
 #     are inside it). Its installers are kept under the run's "Artifacts" when the account has room for them.
 #   - Run it by hand with a release name such as v1.0.0 (Actions › Build installers › Run workflow), or push a tag
@@ -30,7 +30,7 @@ jobs:
           pre=""; case "$TAG" in *-*) pre="--prerelease";; esac
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
             gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft $pre --title "NetConfig $TAG" \
-              --notes "Windows: the .exe installer. Mac: the .dmg (Intel and Apple silicon). Linux: the .AppImage (make it executable, then open it). NetConfig 1.0 and later update themselves from this page; the .yml, .zip and .blockmap files are for that."
+              --notes "Windows: the .exe installer. Mac: the .dmg (Intel and Apple silicon). Linux: the .AppImage (make it executable, then open it). Web: the NetConfig-Web .zip (unzip, open index.html in Chrome or Edge). NetConfig 1.0 and later update themselves from this page; the .yml, .zip and .blockmap files are for that."
         env:
           GH_TOKEN: ${{ github.token }}
   build:
@@ -62,6 +62,7 @@ jobs:
             files: |
               release/*.AppImage
               release/latest-linux.yml
+              release/NetConfig-Web-*.zip
             name: linux
     runs-on: ${{ matrix.os }}
     steps:
@@ -132,6 +133,15 @@ jobs:
           AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
           AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
           AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+      # The web version: the same screens as one page (dist/) for a browser, zipped. It keeps its data in that browser.
+      - name: Zip the web version
+        if: matrix.name == 'linux'
+        shell: bash
+        run: |
+          v=$(node -p 'require("./package.json").version')
+          rm -rf "web/NetConfig-Web-$v"; mkdir -p "web/NetConfig-Web-$v"; cp -R dist/. "web/NetConfig-Web-$v/"
+          (cd web && zip -qr "../release/NetConfig-Web-$v.zip" "NetConfig-Web-$v")
+          ls -la release/NetConfig-Web-*.zip
       # The app must carry its own files: without them it can't start.
       - name: Check the app's files are inside it
         shell: bash
