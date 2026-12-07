@@ -24,7 +24,9 @@ const W = (ms = 300) => p.waitForTimeout(ms);
 await p.goto(`${origin}/dist/index.html`); await W(2500);
 
 await p.click('[data-rib="tools"]'); await W(); await p.click('#ncfToolbox [data-tool="wifi"]'); await W(500);
-if (await p.locator("#ncfWifi").count()) ok("Tools › Wi-Fi and LAN test opens its tab"); else bad("no wifi tab");
+if (await p.locator("#ncfWifi").isVisible() && /Wi-Fi and LAN/.test(await p.locator("#ncfWifiAn h2").innerText())) ok("Tools › Wi-Fi and LAN test opens the one Wi-Fi and LAN tool, on its Room test"); else bad("no wifi tab");
+if ((await p.locator("#ncfWifiAn [data-wview]").allInnerTexts()).join(",") === "Room test,Networks,Floor heatmap,Speed test,Roaming and capture") ok("the analyzer's views are in the same tool"); else bad("views");
+if ((await p.locator("#ncfWifiSteps [data-wt]").allInnerTexts()).map(x => x.replace(/\s+/g, " ").trim()).join(",") === "1 Speed,2 Websites,3 Video") ok("the tests are steps 1, 2, 3: Speed, Websites, Video"); else bad("steps " + await p.locator("#ncfWifiSteps").innerText());
 const opts = await p.locator("#ncfWifiServer option").allInnerTexts();
 if (/Automatic/.test(opts[0]) && !opts.some(o => /This app/.test(o)) && opts.some(o => /Cloudflare speed test/.test(o)) && opts.some(o => /Local test server/.test(o)) && /Add a server/.test(opts.at(-1))) ok("server list: Automatic, Cloudflare, your own servers, Add a server (no \"This app\": it measured the disk)"); else bad("servers: " + opts.join(" | "));
 await p.click('[data-kind="lan"]'); await p.fill('[aria-label="Place"]', "Room 305"); await p.fill('[aria-label="Network name"]', "SW-FL3-1 Gi1/0/12");
@@ -39,8 +41,11 @@ const v = await p.locator('[data-vv="720p-Performance rate"]').innerText(), d = 
 if (/^\d+\.\d\d %$/.test(v) && /^\d+\.\d\d MB$/.test(d)) ok(`video: 720p plays ${v}, 4K used ${d}`); else bad(`video: ${v} / ${d}`);
 await p.click('[data-wt="web"]'); await p.click('[data-wrun="web"]'); await p.waitForSelector("#ncfWifiAll", { timeout: 60000 }); await W(300);
 if ((await p.locator("#ncfWifiWeb tbody tr").count()) === 5) ok("websites: each of the 5 sites gets a time or says why not"); else bad("web: " + await p.locator("#ncfWifiWeb").innerText());
+if ((await p.locator('#ncfWifiSteps [data-step="done"]').count()) === 3) ok("each step is ticked when done"); else bad("ticks");
+if (await p.locator("#ncfWifiDone").isVisible()) ok("when a test ends, a bar offers Save and make the report (PDF)"); else bad("no done bar");
 console.log("Save and report");
-await p.click("#ncfWifiSave"); await W(600);
+await p.click("#ncfWifiSaveReport"); await W(1500);
+if (/^Wi-Fi and LAN report Room 305 .*\.pdf$/.test((await p.evaluate(() => (window.__saves || []).slice(-1)[0])) || "") && /Downloads folder/.test(await p.locator("#ncfNote").innerText().catch(() => ""))) ok("…which saves the result and the room's PDF, and says it is in Downloads"); else bad("save and report");
 const hist = await p.locator("#ncfWifiHistory").innerText();
 if (/LAN\s+Room 305\s+SW-FL3-1 Gi1\/0\/12/.test(hist)) ok("the result is saved with LAN, the place and the switch port"); else bad("history: " + hist);
 if (!(await p.getByRole("button", { name: /CSV/ }).count())) ok("the report is PDF only (no CSV button)"); else bad("a CSV button is still there");

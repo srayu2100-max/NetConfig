@@ -5,13 +5,18 @@
 // - Websites: how long each site takes to answer.
 // - Video: whether the connection can play a 720p, 1080p and 4K video: time to start, time spent buffering, data used.
 // Each result is kept with the place (room, floor) and the Wi-Fi name, so a hotel's Wi-Fi can be checked room by room.
+// Owner, 7 Dec 2026: "when testing need to be the step: test speed, web, video; wifi name auto detecting current wifi
+// or LAN connecting", and "where the report? I cannot find": the three tests show as steps 1, 2, 3 and Test everything walks
+// through them in order; the desktop app finds the connection used now (the Wi-Fi's name, or the cable adapter); when a run ends, a bar offers to save
+// it and make the PDF report there and then.
 //
 // Where the data comes from: with no test server set, the test downloads this app's own page again (no server needed,
 // nothing to pay); upload needs a server that accepts data, so it says so. With your own test server (Settings › Test
 // server: the small Cloudflare Worker in server/speedtest-worker.js, free on your own Cloudflare account) download,
 // upload and latency all use it.
-import { useRef, useState } from "react";
-import { Gauge, Globe, Film, Play, Square, Trash2, Wifi, Cable, FileText } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Gauge, Globe, Film, Play, Square, Trash2, Wifi, Cable, FileText, ChevronRight, Check, RefreshCw } from "lucide-react";
+import { desktopNet } from "./DesktopNet";
 import { saveDocAsk } from "../pdf/store";
 import { makeReport } from "./wifiReport";
 import { S } from "../lib/live";
@@ -59,7 +64,7 @@ export function source(server: string) {
 }
 
 // Reads from the source again and again for `ms`, `streams` at a time; onBytes(total, elapsed) as data comes in.
-async function pull(src, ms, streams, onBytes, stop) {
+export async function pull(src, ms, streams, onBytes, stop) {
   const t0 = now(); let total = 0, err = null;
   const one = async () => { while (now() - t0 < ms && !stop.current) {
     try { const r = await fetch(src.down(), { cache: "no-store" }); if (!r.ok || !r.body) throw new Error(`The test server answered ${r.status}.`); const rd = r.body.getReader();
@@ -69,7 +74,7 @@ async function pull(src, ms, streams, onBytes, stop) {
   if (!total && err) throw err; return { bytes: total, ms: now() - t0 };
 }
 
-async function latency(src, n = 10) {
+export async function latency(src, n = 10) {
   const xs = [];
   for (let i = 0; i < n; i++) { const t = now(); try { const r = await fetch(src.ping(), { method: src.pingMethod, cache: "no-store" }); await r.arrayBuffer().catch(() => {}); xs.push(now() - t); } catch (e) { if (!xs.length && i > 2) throw e; } }
   if (!xs.length) throw new Error("No answer from the test server.");
@@ -77,11 +82,11 @@ async function latency(src, n = 10) {
   return { ping, jitter };
 }
 
-async function upload(src, ms, onBytes, stop) {
+export async function upload(src, ms, onBytes, stop, streams = 2) {
   const chunk = new Uint8Array(1 << 20); for (let i = 0; i < chunk.length; i += 65536) crypto.getRandomValues(chunk.subarray(i, i + 65536));
   const body = new Blob([chunk, chunk]); const t0 = now(); let total = 0;
   const one = async () => { while (now() - t0 < ms && !stop.current) { const r = await fetch(src.up, { method: "POST", body, cache: "no-store" }); if (!r.ok) throw new Error(`The test server answered ${r.status}.`); total += body.size; onBytes(total, now() - t0); } };
-  await Promise.all([one(), one()]); return { bytes: total, ms: now() - t0 };
+  await Promise.all(Array.from({ length: streams }, one)); return { bytes: total, ms: now() - t0 };
 }
 
 // ---------- the video test: plays a clip at the given bitrate from what arrives, and counts the waiting ----------
@@ -123,53 +128,69 @@ function Dial({ value, label, busy }) {
 export function WifiTest({ cfg, saveCfg, setNote }) {
   const rows = (useCol(WIFITESTS) || []).slice().sort((a, b) => String(b.at).localeCompare(String(a.at)));
   const [tab, setTab] = useState("speed"), [busy, setBusy] = useState(""), [live, setLive] = useState({ v: null, label: "Download" });
-  const [kind, setKind] = useState("wifi"), [res, setRes] = useState<any>({}), [place, setPlace] = useState(""), [net, setNet] = useState(""), [sites, setSites] = useState(SITES.join("\n")), stop = useRef(false);
+  const [kind, setKind] = useState("wifi"), [res, setRes] = useState<any>({}), [place, setPlace] = useState(""), [net, setNet] = useState(""), [sites, setSites] = useState(SITES.join("\n")), stop = useRef(false), all = useRef(false);
+  const [detected, setDetected] = useState(""), [done, setDone] = useState(false), picked = useRef(false);
+  // The connection this computer uses now (desktop app): the Wi-Fi it is on, or else a cable (LAN) adapter with an
+  // address. Fills in Connection and the name, unless something else was chosen or typed.
+  const detect = async (force = false) => { const N = desktopNet(); if (!N) return;
+    let ssid = ""; try { const r = N.wifi && N.wifi.scan ? await N.wifi.scan() : null; ssid = r && r.ok && r.connected ? String(r.connected) : ""; } catch (e) {}
+    let lan = ""; if (!ssid) { try { const ifs = (N.interfaces ? await N.interfaces() : []) || [];
+      const x = ifs.find(i => i && i.ip && !/^169\.254\./.test(i.ip) && !/wi-?fi|wlan|wlp|wireless|airport|awdl|utun|tun|tap|vethernet|vmnet|vbox|virtual|docker|br-|bridge|tailscale|zerotier|zt|wg|ppp|loopback|^lo/i.test(i.name));
+      lan = x ? `${x.name} (${x.ip})` : ""; } catch (e) {} }
+    const k = ssid ? "wifi" : lan ? "lan" : "", name = ssid || lan; setDetected(name);
+    if (!k) { if (force) setNote("No Wi-Fi or cable connection was found on this computer."); return; }
+    if (force || !picked.current) { setKind(k); setNet(n => force || !n.trim() || n === detected ? name : n); } };
+  useEffect(() => { detect(); }, []);
   const servers = serversOf(cfg), choice = servers.some(x => x.url && x.url === cfg.speedChoice) ? cfg.speedChoice : "auto", [auto, setAuto] = useState(null), [addSv, setAddSv] = useState(null);
   const chosen = choice === "auto" ? auto : servers.find(x => x.url === choice) || BUILTIN[0], src = source(chosen ? chosen.url : BUILTIN[0].url);
-  const runSpeed = async (r) => {
+  const runSpeed = async (r) => { if (all.current) setTab("speed");
     setBusy("Latency"); setLive({ v: null, label: "Latency" }); try { Object.assign(r, await latency(src)); } catch (e) { r.err = (e && e.message) || "No answer."; return r; } setRes({ ...r });
     setBusy("Download"); setLive({ v: null, label: "Download" });
     const d = await pull(src, 8000, 3, (b, ms) => ms > 300 && setLive({ v: mbps(b, ms), label: "Download" }), stop); r.down = mbps(d.bytes, d.ms); r.downData = d.bytes; setRes({ ...r });
     if (src.up) { setBusy("Upload"); setLive({ v: null, label: "Upload" }); try { const u = await upload(src, 8000, (b, ms) => ms > 300 && setLive({ v: mbps(b, ms), label: "Upload" }), stop); r.up = mbps(u.bytes, u.ms); } catch (e) { r.upErr = (e && e.message) || "Upload failed."; } }
     else r.upErr = "Upload needs your own test server (Settings › Test server).";
     setRes({ ...r }); return r; };
-  const runSites = async (r) => { setBusy("Websites"); r.web = [];
+  const runSites = async (r) => { if (all.current) setTab("web"); setBusy("Websites"); r.web = [];
     for (const u of sites.split(/\s+/).filter(x => /^https?:\/\//.test(x)).slice(0, 10)) { if (stop.current) break; const t = now();
       try { await fetch(u, { mode: "no-cors", cache: "no-store" }); r.web.push({ url: u, ms: now() - t }); } catch (e) { r.web.push({ url: u, ms: null, why: now() - t < 50 ? "blocked by this page" : "no answer" }); }
       setRes({ ...r }); } return r; };
-  const runVideo = async (r) => { r.video = {};
+  const runVideo = async (r) => { if (all.current) setTab("video"); r.video = {};
     for (const [k, rate] of VIDEO) { if (stop.current) break; setBusy(`Video ${k}`); try { r.video[k] = await video(src, rate, stop); } catch (e) { r.video[k] = { err: (e && e.message) || "failed" }; } setRes({ ...r }); } return r; };
-  const go = async (which) => { if (busy) return; stop.current = false; let r: any = { ...(which === "all" ? {} : res) };
+  const go = async (which) => { if (busy) return; stop.current = false; all.current = which === "all"; setDone(false); let r: any = { ...(which === "all" ? {} : res) };
     try { if (choice === "auto" && !auto && which !== "web") { setBusy("Choosing a server"); const b = await pickServer(servers); if (!b) throw new Error("No test server answered."); setAuto(b); Object.assign(src, source(b.url)); r.server = b.name; }
       else r.server = chosen ? chosen.name : BUILTIN[0].name; if (which === "all" || which === "speed") r = await runSpeed(r); if ((which === "all" || which === "web") && !stop.current) r = await runSites(r); if ((which === "all" || which === "video") && !stop.current) r = await runVideo(r); }
     catch (e) { r.err = (e && e.message) || "The test stopped."; }
-    setRes({ ...r }); setBusy(""); setLive({ v: r.down ?? null, label: "Download" }); };
-  const save = async () => { if (!res.down && !res.web && !res.video) return setNote("Run a test first.");
-    await put(WIFITESTS, newId(), { hotel: S.adminScope ?? 0, kind, place: place.trim(), network: net.trim(), at: new Date().toISOString(), by: me(), server: res.server || (chosen ? chosen.name : BUILTIN[0].name),
-      down: res.down ?? null, up: res.up ?? null, ping: res.ping ?? null, jitter: res.jitter ?? null, web: res.web || null, video: res.video || null }, `NetConfig ${kind === "lan" ? "LAN" : "Wi-Fi"} test ${place || ""}`.trim()); setNote("The result is saved in the history below."); };
+    setRes({ ...r }); setBusy(""); setLive({ v: r.down ?? null, label: "Download" }); if (!r.err && !stop.current) setDone(true); all.current = false; };
+  const save = async (quiet = false) => { if (!res.down && !res.web && !res.video) { setNote("Run a test first."); return null; }
+    const rec = { hotel: S.adminScope ?? 0, kind, place: place.trim(), network: net.trim(), at: new Date().toISOString(), by: me(), server: res.server || (chosen ? chosen.name : BUILTIN[0].name),
+      down: res.down ?? null, up: res.up ?? null, ping: res.ping ?? null, jitter: res.jitter ?? null, web: res.web || null, video: res.video || null }; await put(WIFITESTS, newId(), rec, `NetConfig ${kind === "lan" ? "LAN" : "Wi-Fi"} test ${place || ""}`.trim()); setDone(false); if (!quiet) setNote("The result is saved in the history below."); return rec; };
   // The reports (wifiReport.ts): the summary, or a page for each place (or only the chosen one), saved in My Documents.
   const places: string[] = [...new Set<string>(rows.map(r => String((r.place || "Not named")).trim() || "Not named"))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
   const [rp, setRp] = useState("summary");
-  const report = async () => { if (!rows.length) return setNote("Save at least one result first.");
-    const mode = rp === "summary" ? "summary" : "places", only = rp.startsWith("p:") ? rp.slice(2) : "";
+  const report = async (extra = null, pick = rp) => { const all = extra ? [extra, ...rows] : rows; if (!all.length) return setNote("Save at least one result first.");
+    const mode = pick === "summary" ? "summary" : "places", only = pick.startsWith("p:") ? pick.slice(2) : "";
     const name = `${mode === "summary" ? "Wi-Fi and LAN summary report" : only ? `Wi-Fi and LAN report ${only}` : "Wi-Fi and LAN report by place"} ${new Date().toISOString().slice(0, 10)}.pdf`.replace(/[\\/:*?"<>|]/g, "_");
-    try { const blob = makeReport(rows, { mode, only, hotel: (S.HOTELS || [])[S.adminScope ?? 0] || "", by: me() });
-      const r = await saveDocAsk(new File([blob], name, { type: "application/pdf" }), { tool: "NetConfig" }); setNote(r ? `${r.name} is saved.` : `${name} wasn't saved.`); }
+    try { const blob = makeReport(all, { mode, only, hotel: (S.HOTELS || [])[S.adminScope ?? 0] || "", by: me() });
+      const r = await saveDocAsk(new File([blob], name, { type: "application/pdf" }), { tool: "NetConfig" }); setNote(r ? `${r.name} is saved in your Downloads folder.` : `${name} wasn't saved.`); }
     catch (e) { setNote((e && e.message) || "The report couldn't be made."); } };
+  const saveAndReport = async () => { const rec = await save(true); if (rec) await report(rec, rec.place ? `p:${rec.place}` : "summary"); };
   const Tab = ({ k, I, l }) => <button type="button" data-wt={k} onClick={() => setTab(k)} className="flex items-center gap-1.5 px-3 py-1.5 rounded-t text-xs" style={tab === k ? { background: P.panel, border: `1px solid ${P.line}`, borderBottom: "none", color: "#4ADE80", fontWeight: 600 } : { color: "#94A3B8" }}><I className="w-3.5 h-3.5" />{l}</button>;
   const cell = "px-2 py-1.5";
   return <div className="p-4 space-y-4 text-xs text-slate-200" id="ncfWifi">
     <div className="flex flex-wrap items-end gap-3">
       <div className="space-y-1" role="radiogroup" aria-label="Connection"><span className="block text-slate-400">Connection</span><div className="flex">
-        {[["wifi", "Wi-Fi", Wifi], ["lan", "LAN cable", Cable]].map(([k, l, I]: any, i) => <button key={k} type="button" role="radio" aria-checked={kind === k} data-kind={k} onClick={() => setKind(k)} className={`h-8 px-3 inline-flex items-center gap-1.5 border border-slate-600 ${i ? "rounded-r" : "rounded-l"} ${kind === k ? "bg-emerald-700 text-white" : "text-slate-300"}`}><I className="w-3.5 h-3.5" />{l}</button>)}</div></div>
+        {[["wifi", "Wi-Fi", Wifi], ["lan", "LAN cable", Cable]].map(([k, l, I]: any, i) => <button key={k} type="button" role="radio" aria-checked={kind === k} data-kind={k} onClick={() => { picked.current = true; setKind(k); }} className={`h-8 px-3 inline-flex items-center gap-1.5 border border-slate-600 ${i ? "rounded-r" : "rounded-l"} ${kind === k ? "bg-emerald-700 text-white" : "text-slate-300"}`}><I className="w-3.5 h-3.5" />{l}</button>)}</div></div>
       <label className="space-y-1"><span className="block text-slate-400">Place (room, floor, area)</span><input aria-label="Place" className="nc2-in h-8 rounded px-2.5 w-48" value={place} onChange={(e) => setPlace(e.target.value)} placeholder="Room 305" /></label>
-      <label className="space-y-1"><span className="block text-slate-400">{kind === "lan" ? "Switch and port" : "Wi-Fi name"}</span><input aria-label="Network name" className="nc2-in h-8 rounded px-2.5 w-48" value={net} onChange={(e) => setNet(e.target.value)} placeholder={kind === "lan" ? "SW-FL3-1 Gi1/0/12" : "Guest-WiFi"} /></label>
+      <label className="space-y-1"><span className="block text-slate-400">{kind === "lan" ? "Switch and port" : "Wi-Fi name"}</span><span className="flex gap-1"><input aria-label="Network name" className="nc2-in h-8 rounded px-2.5 w-48" value={net} onChange={(e) => setNet(e.target.value)} placeholder={kind === "lan" ? "SW-FL3-1 Gi1/0/12" : desktopNet() ? "Finding the Wi-Fi…" : "Guest-WiFi"} />
+        {desktopNet() && <button type="button" id="ncfWifiDetect" title="Find the connection this computer uses now (Wi-Fi or cable)" aria-label="Find the connection this computer uses now" className={`${btn} px-2`} onClick={() => detect(true)}><RefreshCw className="w-3.5 h-3.5" /></button>}</span>
+        {detected && net === detected && <span className="block text-[10px] text-emerald-400" id="ncfWifiDetected">Found by itself: {kind === "lan" ? "the cable connection" : "the Wi-Fi"} this computer uses now</span>}</label>
       <label className="space-y-1"><span className="block text-slate-400">Test server</span><select aria-label="Test server" id="ncfWifiServer" className="nc2-in h-8 rounded px-2 w-72" value={choice} disabled={!!busy}
         onChange={(e) => { if (e.target.value === "+") { setAddSv({ name: "", url: "" }); return; } setAuto(null); saveCfg({ ...cfg, speedChoice: e.target.value }); }}>
         <option value="auto">Automatic: the fastest that answers{auto ? ` (${auto.name})` : ""}</option>{servers.map(x => <option key={x.url || "self"} value={x.url}>{x.name}</option>)}<option value="+">Add a server…</option></select></label>
       <span className="flex gap-2 ml-auto">{!busy ? <button type="button" id="ncfWifiAll" onClick={() => go("all")} className="h-8 px-4 rounded text-white font-semibold bg-emerald-600 hover:bg-emerald-500 inline-flex items-center gap-1.5"><Play className="w-3.5 h-3.5" />Test everything</button>
         : <button type="button" id="ncfWifiStop" onClick={() => { stop.current = true; }} className="h-8 px-4 rounded text-white font-semibold bg-red-600 hover:bg-red-500 inline-flex items-center gap-1.5"><Square className="w-3.5 h-3.5" />Stop ({busy})</button>}
-        <button type="button" id="ncfWifiSave" className={btn} disabled={!!busy} onClick={save}>Save result</button></span></div>
+        <button type="button" id="ncfWifiSave" className={btn} disabled={!!busy} onClick={() => save()}>Save result</button>
+        <button type="button" id="ncfWifiReportTop" className={btn} disabled={!!busy || !rows.length} onClick={() => report()} title="The report of the saved results (choose which in History below)"><FileText className="w-3.5 h-3.5" />Report (PDF)</button></span></div>
     {addSv && <div className="flex flex-wrap items-end gap-2 rounded p-3 border border-slate-700" style={{ background: P.bg }} id="ncfWifiAdd">
       <label className="space-y-1"><span className="block text-slate-400">Name</span><input aria-label="Server name" className="nc2-in h-8 rounded px-2.5 w-48" value={addSv.name} onChange={(e) => setAddSv({ ...addSv, name: e.target.value })} placeholder="Our Cloudflare" /></label>
       <label className="space-y-1"><span className="block text-slate-400">Address</span><input aria-label="Server address" className="nc2-in h-8 rounded px-2.5 w-80 mono" value={addSv.url} onChange={(e) => setAddSv({ ...addSv, url: e.target.value })} placeholder="https://speed.your-account.workers.dev" /></label>
@@ -178,8 +199,17 @@ export function WifiTest({ cfg, saveCfg, setNote }) {
       <button type="button" className={btn} onClick={() => setAddSv(null)}>Cancel</button>
       {(cfg.speedServers || []).length > 0 && <span className="w-full text-slate-500">Yours: {(cfg.speedServers || []).map(x => <button key={x.url} type="button" className="ml-2 text-slate-300 hover:text-red-400" title="Remove" onClick={() => saveCfg({ ...cfg, speedServers: cfg.speedServers.filter(y => y.url !== x.url), speedChoice: cfg.speedChoice === x.url ? "auto" : cfg.speedChoice })}>{x.name} ×</button>)}</span>}
       <span className="w-full text-slate-500">Any server that answers /__down and /__up works: server/speedtest-worker.js deploys free on your own Cloudflare.</span></div>}
-    <p className="text-slate-500">{choice === "auto" && !auto ? "Automatic tries every server in the list and uses the one that answers fastest." : `Uses ${chosen ? chosen.name : src.server}.`} Run it on the laptop connected to the Wi-Fi, or plugged into the LAN port, that you want to check. For a test inside your own network with no internet, use WiFi analyzer › Speed test (iperf3).</p>
-    <div className="flex gap-1" style={{ borderBottom: `1px solid ${P.line}` }}><Tab k="speed" I={Gauge} l="Speed" /><Tab k="web" I={Globe} l="Websites" /><Tab k="video" I={Film} l="Video" /></div>
+    <p className="text-slate-500">{choice === "auto" && !auto ? "Automatic tries every server in the list and uses the one that answers fastest." : `Uses ${chosen ? chosen.name : src.server}.`} Run it on the laptop connected to the Wi-Fi, or plugged into the LAN port, that you want to check. For a test inside your own network with no internet, use the Speed test view above and choose an iperf3 server.</p>
+    <div className="flex items-center gap-1 flex-wrap" id="ncfWifiSteps" style={{ borderBottom: `1px solid ${P.line}` }}>{([["speed", Gauge, "Speed", res.down != null], ["web", Globe, "Websites", !!res.web], ["video", Film, "Video", !!res.video]] as any[]).map(([k, I, l, ok], i) => {
+      const run = busy && (k === "speed" ? ["Latency", "Download", "Upload", "Choosing a server"].includes(busy) : k === "web" ? busy === "Websites" : busy.startsWith("Video"));
+      return <span key={k} className="flex items-center gap-1">{i > 0 && <ChevronRight className="w-3.5 h-3.5 text-slate-600" />}
+        <button type="button" data-wt={k} data-step={ok ? "done" : run ? "running" : "waiting"} onClick={() => setTab(k)} className="flex items-center gap-2 px-3 py-1.5 rounded-t text-xs" style={tab === k ? { background: P.panel, border: `1px solid ${P.line}`, borderBottom: "none", color: "#4ADE80", fontWeight: 600 } : { color: "#94A3B8" }}>
+          <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold ${ok ? "bg-emerald-600 text-white" : run ? "bg-sky-600 text-white animate-pulse" : "bg-slate-700 text-slate-300"}`}>{ok ? <Check className="w-3 h-3" /> : i + 1}</span><I className="w-3.5 h-3.5" />{l}</button></span>; })}
+      <span className="ml-auto text-slate-500 pb-1">Test everything runs 1, 2 and 3 in order.</span></div>
+    {done && <div className="flex flex-wrap items-center gap-3 rounded p-3 border border-emerald-700" style={{ background: "#052e1a" }} id="ncfWifiDone">
+      <Check className="w-4 h-4 text-emerald-400" /><span className="text-emerald-200 font-semibold">Test finished{place.trim() ? ` for ${place.trim()}` : ""}.</span><span className="text-slate-300">Save it to the history, and make the PDF report:</span>
+      <button type="button" id="ncfWifiSaveReport" className={`${btn} nc2-pri`} onClick={saveAndReport}><FileText className="w-3.5 h-3.5" />Save and make the report (PDF)</button>
+      <button type="button" className={btn} onClick={() => save()}>Save only</button></div>}
     {res.err && <p role="alert" className="text-red-400 font-semibold">{res.err}</p>}
     {tab === "speed" && <div className="flex flex-wrap items-center gap-6">
       <Dial value={busy === "Download" || busy === "Upload" ? live.v : res.down ?? null} label={busy === "Upload" ? "Upload" : "Download"} busy={!!busy} />
@@ -203,7 +233,7 @@ export function WifiTest({ cfg, saveCfg, setNote }) {
     <div className="space-y-2 pt-2" style={{ borderTop: `1px solid ${P.line}` }}>
       <div className="flex items-center justify-between"><b className="text-slate-100">History</b><span className="flex flex-wrap gap-2"><select aria-label="Report" id="ncfWifiRp" className="nc2-in h-8 rounded px-2" value={rp} onChange={(e) => setRp(e.target.value)}>
           <option value="summary">Summary report</option><option value="places">Report for each room and place</option>{places.map(x => <option key={x} value={`p:${x}`}>Report for {x} only</option>)}</select>
-        <button type="button" id="ncfWifiReport" className={`${btn} nc2-pri`} onClick={report} disabled={!rows.length}><FileText className="w-3.5 h-3.5" />Export report (PDF)</button></span></div>
+        <button type="button" id="ncfWifiReport" className={`${btn} nc2-pri`} onClick={() => report()} disabled={!rows.length}><FileText className="w-3.5 h-3.5" />Export report (PDF)</button></span></div>
       <div className="overflow-x-auto"><table className="w-full" id="ncfWifiHistory"><thead><tr className="text-slate-400">{["When", "Type", "Place", "Network", "Down", "Up", "Latency", "720p", "1080p", "4K", ""].map(h => <th key={h} className={cell}>{h}</th>)}</tr></thead>
         <tbody>{!rows.length && <tr><td colSpan={11} className={`${cell} text-slate-500`}>No saved results yet. Run a test in each room, then Save result.</td></tr>}
           {rows.map(r => <tr key={r.id}><td className={cell}>{new Date(r.at).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" })}</td><td className={cell}>{(r.kind || "wifi") === "lan" ? "LAN" : "Wi-Fi"}</td><td className={cell}>{r.place || "-"}</td><td className={cell}>{r.network || "-"}</td>

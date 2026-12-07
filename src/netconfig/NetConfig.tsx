@@ -38,7 +38,6 @@ import { desktopNet, Tftpd } from "./DesktopNet";
 import { DevicePick } from "./DevicePick";
 import { AiHelper } from "./AiHelper";
 import { DataAndUpdates, backupAll, restoreAll, canRestore } from "./DataBox";
-import { WifiTest } from "./WifiTest";
 import { BroadcastBar, Snippets, ButtonBar, ImportSessions, highlight, stamper, findInTerm, pasteRisk } from "./Workbench";
 import { TerminalSquare, Usb, Server, Folder, FolderOpen, Plus, Search, X, Copy, Send, Bot, Calculator, Wrench, KeyRound, Lock, LockOpen, History, Globe, Trash2, Upload, Plug, Unplug, ListTree, HardDrive,
   Sparkles, Monitor, Toolbox, Radio, ListChecks, FileInput, FolderTree, Columns2, Network, ShieldHalf, Settings, CircleHelp, Power, Star, ChevronDown, ChevronRight, FileOutput, Cpu, House, Pencil, Download, BookOpen, MoreHorizontal, Wifi, DatabaseBackup, ArchiveRestore } from "lucide-react";
@@ -123,6 +122,7 @@ export function NetConfig() {
   const toggleBc = () => setMulti(m => { if (!m) setBcKeys(new Set(live().map(([k]) => k))); return !m; });
   const sendTo = (text) => { const c = consoles.current[cur] && consoles.current[cur].live() ? consoles.current[cur] : (live()[0] || [])[1]; if (!c) return setNote("Connect a console cable session first, then send commands to it."); c.write(text, "Send to console"); setNote("Sent to the console."); };
   const [quickS, setQuickS] = useState({});
+  const [wifiGo, setWifiGo] = useState({ v: "test", n: 0 });
   const sessOf = (id) => sessions.find(s => s.id === id) || quickS[id];
   const launch = (s) => openTab(`s:${s.id}`, s.name, PROTO[s.proto || "ssh"][1], PROTO[s.proto || "ssh"][2]);
   const quick = (val) => { const v = val.trim(); if (!v) return; const com = v.match(/^(com\d+|\/dev\/\S+)(?::(\d+))?$/i);
@@ -155,9 +155,11 @@ export function NetConfig() {
     ["backups", "Backups", History, "#A78BFA", () => openTab("backups", "Backups", History, "#A78BFA")], ["builder", "Builder", Wrench, "#A78BFA", () => openTab("builder", "Config builder", Wrench, "#A78BFA")],
     ["ai", "Setup helper", Sparkles, "#22D3EE", () => setModal("ai")], ["tools", "Tools", Toolbox, "#F87171", () => openTab("tools", "Tools", Toolbox, "#F87171")]];
   // A tool card on the Tools page: its own tab, or the servers' window.
-  const TAB = { ipscan: "IP Scanner", check: "Check a host", find: "Find a device", wifian: "WiFi analyzer", wifi: "Wi-Fi and LAN test", tunnel: "Tunneling", subnet: "Subnet tools", vlsm: "Subnet tools", ipam: "IP plan", poe: "Handy references", password: "Handy references", ports: "Handy references", transfer: "Handy references" };
-  const KEY = { vlsm: "subnet", poe: "refs", password: "refs", ports: "refs", transfer: "refs" };
-  const openTool = (k) => { if (TAB[k]) return openTab(KEY[k] || k, TAB[k], k === "wifi" || k === "wifian" ? Wifi : Calculator, "#F87171");
+  const TAB = { ipscan: "IP Scanner", check: "Check a host", find: "Find a device", wifian: "Wi-Fi and LAN", wifi: "Wi-Fi and LAN", tunnel: "Tunneling", subnet: "Subnet tools", vlsm: "Subnet tools", ipam: "IP plan", poe: "Handy references", password: "Handy references", ports: "Handy references", transfer: "Handy references" };
+  const KEY = { wifian: "wifi", vlsm: "subnet", poe: "refs", password: "refs", ports: "refs", transfer: "refs" };
+  // Wi-Fi and LAN is one tool: the room test card opens its Room test, the analyzer card its Networks.
+  const openTool = (k) => { if (k === "wifi" || k === "wifian") setWifiGo(g => ({ v: k === "wifi" ? "test" : "networks", n: g.n + 1 }));
+    if (TAB[k]) return openTab(KEY[k] || k, TAB[k], k === "wifi" || k === "wifian" ? Wifi : Calculator, "#F87171");
     if (k === "tftp") { setSvc("tftp"); return setModal("tftp"); }
     if (!desktopNet()) return setNote("The Syslog, DHCP, DNS and SNTP servers run in the NetConfig desktop app, from that computer.");
     setSvc(k); setModal("tftp"); };
@@ -174,7 +176,7 @@ export function NetConfig() {
   // The menu on the left (redesign): [data-rib, label, icon, open, is it the page shown]. Servers opens the TFTP and servers window.
   const RAIL = [["home", "Home", House, () => setCur("home"), cur === "home"], ["sessions", "Sessions", TerminalSquare, () => setSide(x => !x), side],
     ["devices", "Devices", HardDrive, () => openTab("devices", "Devices", HardDrive, P.muted), cur === "devices"], ["backups", "Backups", History, () => openTab("backups", "Backups", History, P.muted), cur === "backups"],
-    ["tools", "Tools", Toolbox, () => openTab("tools", "Tools", Toolbox, P.muted), cur === "tools"], ["wifian", "Wi-Fi", Wifi, () => openTool("wifian"), cur === "wifian" || cur === "wifi"],
+    ["tools", "Tools", Toolbox, () => openTab("tools", "Tools", Toolbox, P.muted), cur === "tools"], ["wifian", "Wi-Fi", Wifi, () => openTool("wifi"), cur === "wifian" || cur === "wifi"],
     ["servers", "Servers", Server, () => { setSvc("tftp"); setModal("tftp"); }, modal === "tftp"], ["-", "gap"],
     ["more", "More", MoreHorizontal, () => setMore(m => !m), more], ["settings", "Settings", Settings, () => setModal("settings"), modal === "settings"], ["help", "Help", CircleHelp, () => setModal("help"), modal === "help"]];
   // The box at the top: an address connects (Quick connect); anything else finds a place, a tool or a saved session (Ctrl+K).
@@ -207,7 +209,6 @@ export function NetConfig() {
     {t.k === "tools" && <ToolsHub open={openTool} />}
     {t.k === "check" && <CheckHost sendTo={sendTo} live={live} />}
     {t.k === "find" && <FindDevice live={live} setNote={setNote} addScan={addScan} ips={ips} devices={devices} />}
-    {t.k === "wifian" && <WifiAnalyzer setNote={setNote} />}
     {t.k === "tunnel" && <div className="p-4"><Tunnel setNote={setNote} vault={vault} vkey={vkey} /></div>}
     {t.k === "refs" && <div className="p-4"><MoreTools setNote={setNote} /></div>}
     {t.k === "ipscan" && <IpScanner live={live} setNote={setNote} addScan={addScan} prefixes={prefixes} ips={ips} />}
@@ -216,7 +217,7 @@ export function NetConfig() {
     {t.k === "guide" && <Guide start={S.ncGuide} vlans={vlans} prefixes={prefixes} sendTo={sendTo} setNote={setNote} onConsole={(name, baud) => setEdit({ kind: "session", v: { proto: "serial", baud, name, hotel: S.adminScope ?? 0, port: null } })}
       onAsk={(m) => { setAiPreset(m); setModal("ai"); }} onDownloadConsole={(name, baud) => getConsole(name, baud, setNote)} />}
     {t.k === "subnet" && <Tools />}
-    {t.k === "wifi" && <WifiTest cfg={cfg} saveCfg={saveCfg} setNote={setNote} />}
+    {(t.k === "wifi" || t.k === "wifian") && <WifiAnalyzer setNote={setNote} cfg={cfg} saveCfg={saveCfg} go={wifiGo} start={wifiGo.v} />}
     {t.k === "audit" && <AuditLog setNote={setNote} />}
     {t.k === "bulk" && <Bulk live={live} setNote={setNote} />}
     {t.k === "vault" && <Vault vault={vault} setVault={setVault} vkey={vkey} setVkey={setVkey} setNote={setNote} />}</>;
