@@ -1,8 +1,8 @@
 # NetConfig
 
 NetConfig is a desktop app for Windows, Mac and Linux to set up and look after network devices: switches, routers,
-firewalls and access points. It has no web version, no sign-in and no cloud. Everything it saves stays on the computer
-it runs on.
+firewalls and access points. It also comes as a web version, the same screens in a browser. It has no sign-in and no
+cloud. Everything it saves stays on the computer it runs on (the web version keeps it in that browser).
 
 ## What it does
 
@@ -73,6 +73,13 @@ Installers are made on GitHub's free build machines (Actions › **Build install
 - **Mac:** `NetConfig-<version>-mac.dmg` (Intel and Apple silicon). Open it and drag NetConfig to Applications.
   Until the app is signed, the first time right-click NetConfig › Open.
 - **Linux:** `NetConfig-<version>.AppImage`. Make it executable (`chmod +x`), then open it.
+- **Web version:** `NetConfig-Web-<version>.zip`. Unzip it and open `index.html` in Chrome or Edge, or put the folder
+  on any web server. It has no server part and no sign-in: its records stay in that browser (Settings › Your data backs
+  them up to a file). A web page can't open SSH or Telnet, ping, scan, run the TFTP, Syslog, DHCP, DNS or SNTP servers,
+  or read this computer's WiFi, so those screens say they need the desktop app. The console cable works in Chrome and
+  Edge (Web Serial), and the calculators, IP plan, Devices, Backups, the config Builder, the Setup helper and guides,
+  and the vault work as in the desktop app. Looking up a MAC's maker needs the folder served from a web server
+  (`npx serve`, for example) rather than opened as a file.
 
 To publish installers on a GitHub Release, run **Build installers** by hand with a release name such as `v1.0.0`, or
 push a tag such as `v1.0.0`. The release name sets the app's version. Installed copies find the new release by
