@@ -1,8 +1,8 @@
 # Signing the NetConfig installers
 
 Unsigned, NetConfig works, but Windows shows "Windows protected your PC" and a Mac asks to right-click › Open the first
-time. A Mac also can't install automatic updates by itself until the app is signed (NetConfig then offers the download
-page instead). Signing needs paid accounts in the owner's name, so the build is ready for it and waits for these
+time. An unsigned Mac app installs automatic updates with its own small installer (`electron/macupdate.js`) rather
+than Apple's, which only accepts signed apps. Signing needs paid accounts in the owner's name, so the build is ready for it and waits for these
 secrets. Without them, **Build installers** keeps making unsigned installers, as now.
 
 Secrets go in the repository's **Settings › Secrets and variables › Actions**. Nothing else needs to change: the
@@ -77,4 +77,6 @@ Installed copies look for new versions on the GitHub Releases of the repository 
 `package.json` (now `srayu2100-max/NetConfig`). The app reads that page without signing in, so the repository must be
 **public**, or the releases must go to a separate public repository (then `build.publish.repo` names it, and the
 workflow needs a token that can write there).
-Windows and Linux update whether signed or not; a Mac needs the Developer ID signing above.
+Windows and Linux update whether signed or not. A Mac signed with a Developer ID updates through Apple's updater; an
+unsigned one replaces NetConfig.app itself (from 1.0.1 on, and only when NetConfig is in a folder it can write, such as
+Applications). If macOS blocks that, turn NetConfig on in System Settings › Privacy & Security › App Management.
