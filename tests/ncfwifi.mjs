@@ -56,10 +56,16 @@ const open = async (desk) => {
   const p = await (await b.newContext({ permissions: ["clipboard-read", "clipboard-write"], viewport: { width: 1600, height: 1000 } })).newPage();
   await p.route(/cdnjs|jsdelivr|fonts\.(googleapis|gstatic)/, r => r.abort());
   await p.route(/netconfig\/oui\.json$/, r => r.fulfill({ status: 200, contentType: "application/json", body: oui }));
+  // Cloudflare's speed test, answered here: 200 KB each download, the trace page with the IP and the city reached.
+  await p.route(/speed\.cloudflare\.com/, r => { const u = new URL(r.request().url()), h = { "access-control-allow-origin": "*" };
+    if (u.pathname === "/cdn-cgi/trace") return r.fulfill({ status: 200, headers: h, contentType: "text/plain", body: "ip=103.240.243.57\ncolo=BKK\nloc=LA\n" });
+    if (u.pathname === "/__down") return r.fulfill({ status: 200, headers: h, contentType: "application/octet-stream", body: Buffer.alloc(Math.min(200000, +u.searchParams.get("bytes") || 0)) });
+    return r.fulfill({ status: 200, headers: h, body: "" }); });
   await p.addInitScript(`window.__SEED=${JSON.stringify(SEED)};window.__EDIT=true;window.__UID="uid-admin";` + (desk ? `window.netconfigDesktop={net:{interfaces:async()=>[],wifi:{
       scan:async()=>{window.__scans=(window.__scans||0)+1;return{ok:true,os:"windows",text:${JSON.stringify(NETSH)},connected:"Talio-Guest"};},
       speed:async(o)=>{window.__speed=o;return{ok:true,down:JSON.stringify({end:{sum_received:{bits_per_second:412e6},sum_sent:{bits_per_second:415e6}}}),up:JSON.stringify({end:{sum_received:{bits_per_second:288e6},sum_sent:{bits_per_second:290e6,retransmits:3}}}),pings:[3,4,3,5]};},
       pickIperf:async()=>({ok:true,path:"C:/iperf3/iperf3.exe"}),
+      whoami:async()=>({ok:true,ip:"103.240.243.57",isp:"Lao Telecom",city:"Vientiane",country:"LA",colo:"Bangkok"}),
       link:async()=>{const L=window.__links||[];const i=Math.min(window.__li=(window.__li||0)+1,L.length)-1;const v=L[i];return v==null?{ok:true,os:"windows",text:"    State : disconnected"}:{ok:true,os:"windows",text:"    State : connected\\n    SSID : Hotel\\n    AP BSSID : "+v[0]+"\\n    Channel : "+v[1]+"\\n    Signal : 80%\\n    Rssi : "+v[2]+"\\n"};},
       capture:{start:async(o)=>{window.__cap=o;return{ok:true,file:"/Users/me/Downloads/NetConfig capture.pcapng"};},stop:async()=>({ok:true,file:"/Users/me/Downloads/NetConfig capture.pcapng",size:40960,seconds:3}),show:async(f)=>{window.__shown=f;}}}}};` : "") + fs.readFileSync(`${DIR}/mock.js`, "utf8"));
   p.on("pageerror", e => bad("pageerror: " + e.message));
@@ -135,24 +141,41 @@ console.log("Browser: pasted scans");
   if ((await p.evaluate(() => window.__saves || [])).some(n => / plan .*\.pdf$/.test(n))) ok("the plan is saved as a PDF report"); else bad("plan pdf");
   await p.click('[data-smode="survey"]');
 
+  console.log("\nSpeed test, over the internet with nothing to type");
+  await p.click('[data-wview="speed"]'); await W(600);
+  const head = (await p.locator("#ncfSpeedMe").innerText()) + " | " + (await p.locator("#ncfSpeedSv").innerText());
+  if (/103\.240\.243\.57/.test(head) && /Cloudflare\s*Automatic/i.test(head) && /BKK, the nearest to you/.test(head) && /Change server/.test(head)) ok(`the server is found by itself, with this computer's IP: ${head.replace(/\s+/g, " ")}`); else bad("head " + head);
+  if (!(await p.locator("#ncfSpeedHost").count()) && !(await p.locator("#ncfSpeedErr").count())) ok("no address to type, and no warning before a test"); else bad("host box shown");
+  await p.selectOption("#ncfSpeedSecs", "3"); await p.click("#ncfSpeedRun"); await W(9000);
+  const nt = await p.locator("#ncfSpeedTiles").innerText();
+  if (/Download\s*\d/i.test(nt) && /Upload\s*\d/i.test(nt) && /Ping\s*[\d.]+\s*ms/i.test(nt) && /To Cloudflare, BKK/.test(nt)) ok("GO measures download, upload and ping to Cloudflare"); else bad("net tiles " + nt);
+  await p.click('[data-conn="single"]'); if ((await p.locator('[data-conn="single"]').getAttribute("aria-checked")) === "true") ok("Connections: Multi or Single"); else bad("conn");
+  console.log("\nSpeed test, Change server");
+  await p.click("#ncfSpeedChange"); await W(200);
+  const n = await p.locator("#ncfSpeedList [data-sv]").count();
+  if (n >= 12 && /Singapore/.test(await p.locator("#ncfSpeedList").innerText())) ok(`Change server lists every server: Automatic and ${n - 1} more (Singapore, Hong Kong, Tokyo…)`); else bad("list " + n);
+  await p.click("#ncfSpeedAddOpen"); await p.fill('[aria-label="Server name"]', "Server room"); await p.fill("#ncfSpeedHost", "10.99.0.5"); await p.click("#ncfSpeedAddSave"); await W(300);
+  if (/Server room/.test(await p.locator("#ncfSpeedSv").innerText())) ok("a server of your own is added and chosen"); else bad("add");
   console.log("\nSpeed test, pasted");
-  await p.click('[data-wview="speed"]'); await W(300);
-  await p.fill("#ncfSpeedHost", "10.99.0.5"); await p.fill("#ncfSpeedDown", IPERF_TXT); await p.fill("#ncfSpeedUp", IPERF_TXT.replace(/93\.9 Mbits/, "41.5 Mbits")); await p.click("#ncfSpeedRead"); await W(300);
+  await p.click("#ncfSpeedPaste"); await W(100);
+  await p.fill("#ncfSpeedDown", IPERF_TXT); await p.fill("#ncfSpeedUp", IPERF_TXT.replace(/93\.9 Mbits/, "41.5 Mbits")); await p.click("#ncfSpeedRead"); await W(300);
   const tiles = await p.locator("#ncfSpeedTiles").innerText();
   if (/Download\s*94\s*Mbit\/s/i.test(tiles) && /Upload\s*42\s*Mbit\/s/i.test(tiles)) ok("iperf3's text is read: the receiver's 93.9 and 41.5 Mbit/s"); else bad("tiles " + tiles);
-  if ((await p.locator("#ncfSpeedHist tbody tr").count()) === 1) ok("…and kept in the history"); else bad("hist");
-  if (/iperf3 -c 10\.99\.0\.5 -p 5201 -t 5 -R/.test(await p.locator("#ncfSpeedBox").innerText())) ok("the commands to paste from use the server typed (download with -R)"); else bad("cmds");
+  if ((await p.locator("#ncfSpeedHist tbody tr").count()) === 2) ok("…and kept in the history"); else bad("hist");
+  if (/iperf3 -c 10\.99\.0\.5 -p 5201 -t 3 -R/.test(await p.locator("#ncfSpeedBox").innerText())) ok("the commands to paste from use the server typed (download with -R)"); else bad("cmds");
   await p.context().close(); }
 
 console.log("\nDesktop app: its own scan and iperf3");
 { const p = await open(true), W = (ms = 300) => p.waitForTimeout(ms); await W(1200);
   if (/Desktop app/.test(await p.locator("#ncfWifiMode").innerText()) && (await p.locator("#ncfWifiTable tbody tr").count()) === 4 && await p.evaluate(() => window.__scans) >= 1) ok("in the desktop app the WiFi is scanned straight away, with no paste"); else bad("desk scan");
-  await p.click('[data-wview="speed"]'); await W(200); await p.fill("#ncfSpeedHost", "10.99.0.5"); await p.click("#ncfSpeedRun"); await W(800);
+  await p.click('[data-wview="speed"]'); await W(400);
+  if (/Lao Telecom\s*103\.240\.243\.57/.test(await p.locator("#ncfSpeedMe").innerText()) && /Bangkok, the nearest to you/.test(await p.locator("#ncfSpeedSv").innerText())) ok("the desktop app names the internet provider and public IP, and the nearest Cloudflare city"); else bad("me " + await p.locator("#ncfSpeedMe").innerText());
+  await p.click("#ncfSpeedChange"); await p.click("#ncfSpeedAddOpen"); await p.fill("#ncfSpeedHost", "10.99.0.5"); await p.click("#ncfSpeedAddSave"); await W(200); await p.click("#ncfSpeedRun"); await W(800);
   const tiles = await p.locator("#ncfSpeedTiles").innerText();
   if (/Download\s*412/i.test(tiles) && /Upload\s*288/i.test(tiles) && /Ping\s*3\.8\s*ms/i.test(tiles) && /Jitter\s*1\.3\s*ms/i.test(tiles)) ok("Run speed test: 412 down, 288 up (iperf3 -J), ping 3.8 ms and jitter 1.3 ms from 10 pings"); else bad("desk tiles " + tiles);
   const row = await p.locator("#ncfSpeedHist tbody tr").first().innerText();
   if (/Talio-Guest\s+a4:6c:2a:10:01:a2\s+-51 dBm/.test(row)) ok("the test names the network and access point this computer is on"); else bad("row " + row);
-  if (JSON.stringify(await p.evaluate(() => window.__speed)) === '{"host":"10.99.0.5","port":5201,"seconds":5}') ok("it asks the app for 10.99.0.5, port 5201, 5 seconds"); else bad("asked " + JSON.stringify(await p.evaluate(() => window.__speed)));
+  if (JSON.stringify(await p.evaluate(() => window.__speed)) === '{"host":"10.99.0.5","port":5201,"seconds":5,"streams":4}') ok("it asks the app for 10.99.0.5, port 5201, 5 seconds, 4 connections at once"); else bad("asked " + JSON.stringify(await p.evaluate(() => window.__speed)));
   await p.click('[data-wview="survey"]'); await p.setInputFiles("#ncfSurveyImg", { name: "floor3.svg", mimeType: "image/svg+xml", buffer: SVG }); await W(600); await p.check("#ncfSurveySpeed");
   const box = await p.locator("#ncfSurveyMap").boundingBox(); await p.mouse.click(box.x + 200, box.y + 100); await W(1200);
   const li = await p.locator("#ncfSurveyList [data-point]").first().innerText().catch(() => "");

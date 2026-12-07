@@ -3,11 +3,15 @@
 //   Networks       every access point: network, BSSID, maker, band, channel, signal, security; channel charts; what to fix
 //   Floor heatmap  load a floor plan, click where you stand: the WiFi there (and a speed test) becomes a point; the map
 //                  is coloured by signal, download, upload, overlap or access points heard; survey file, CSV and PDF
-//   Speed test     iperf3 (free, open source) to a computer in the hotel running `iperf3 -s`, plus ping and jitter
+//   Speed test     the server is chosen from a list (owner, 7 Dec 2026, on the screen that asked to type an iperf3
+//                  server: "why need to add server, it need to chose with dropdown, and add the server"): Cloudflare's
+//                  free public speed test (the default, nothing to set up), public iperf3 servers, and your own
+//                  (a computer in the hotel running `iperf3 -s`, or your own speed-test Worker); with ping and jitter
 // The desktop app reads the WiFi and runs iperf3 (electron/nettools.js › netconfigDesktop.net.wifi). A web
-// page cannot, so in a browser each view takes the pasted output of the same command instead. No outside service.
+// page cannot, so in a browser each view takes the pasted output of the same command instead.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Wifi as WifiIcon, Radar, ClipboardPaste, Download, Upload, FolderOpen, Undo2, Gauge, Ruler, FileText, Play } from "lucide-react";
+import { Wifi as WifiIcon, Radar, ClipboardPaste, Download, Upload, FolderOpen, Undo2, Gauge, Ruler, FileText, Play, Server, User, Shuffle } from "lucide-react";
+import * as T from "./WifiTest";
 import { S } from "../lib/live";
 import * as C from "./nc";
 import * as W from "./wifiscan";
@@ -16,7 +20,31 @@ import { desktopNet } from "./DesktopNet";
 const P = { bg: "#1e1e1e", panel: "#252526", line: "#334155" };
 const inp = "nc2-in h-8 rounded px-2.5 text-xs mono", btn = "nc2-btn inline-flex items-center gap-1.5 h-8 px-3 rounded text-xs font-medium", go = "h-8 px-4 rounded text-white text-xs font-medium bg-emerald-600 hover:bg-emerald-500 inline-flex items-center gap-1.5 disabled:opacity-50";
 const KEEP = "netconfig.wifi";
-const kept = () => { try { return { host: "", port: "5201", seconds: "5", hist: [], ...JSON.parse(localStorage.getItem(KEEP) || "{}") }; } catch (e) { return { host: "", port: "5201", seconds: "5", hist: [] }; } };
+// The speed test servers (owner, 7 Dec 2026: "autodetect", and Change server lists every server you can test to).
+// An https:// server is a web speed test (Cloudflare's, or your own server/speedtest-worker.js) and works in a browser
+// too; the others are iperf3 servers (desktop app). Public iperf3 servers from github.com/R0GGER/public-iperf3-servers:
+// each listens on a few ports, so when one port is busy with someone else's test the next one is tried.
+export const CF = "https://speed.cloudflare.com";
+export type Sv = { name: string; place: string; host: string; port?: string; ports?: [number, number]; mine?: boolean };
+export const PUBLIC_SERVERS: Sv[] = [
+  { name: "Cloudflare", place: "Nearest city, found by itself", host: CF },
+  ...([["Leaseweb", "Singapore", "speedtest.sin1.sg.leaseweb.net", 5201, 5210], ["OVHcloud", "Singapore", "sgp.proof.ovh.net", 5201, 5210],
+    ["Leaseweb", "Hong Kong", "speedtest.hkg12.hk.leaseweb.net", 5201, 5210], ["FDCservers", "Hong Kong", "lg-hkg.fdcservers.net", 5201, 5202],
+    ["Leaseweb", "Tokyo, Japan", "speedtest.tyo11.jp.leaseweb.net", 5201, 5210], ["MyRepublic", "Indonesia", "speedtest.tangerang2.myrepublic.net.id", 9205, 9240],
+    ["Realtel", "Delhi, India", "sp2.realtel.in", 5201, 5203], ["Leaseweb", "Sydney, Australia", "speedtest.syd12.au.leaseweb.net", 5201, 5210],
+    ["OVHcloud", "Sydney, Australia", "syd.proof.ovh.net", 5201, 5210], ["Leaseweb", "Amsterdam, Netherlands", "speedtest.ams1.nl.leaseweb.net", 5201, 5210],
+    ["Online.net", "Paris, France", "iperf.online.net", 5200, 5209]] as const).map(([name, place, host, a, b]) => ({ name, place, host, port: String(a), ports: [a, b] as [number, number] }))];
+const isWeb = (host) => /^https:\/\//i.test(String(host || ""));
+export const svKey = (x: Sv) => isWeb(x.host) ? x.host.toLowerCase() : `${x.host}:${x.port || 5201}`;
+// sv: the server chosen ("auto" finds one by itself); mine: the servers you added; streams: "multi" or "single".
+// Someone who typed an iperf3 server before this list keeps it, as one of theirs, chosen.
+const kept = () => { let v: any = {}; try { v = JSON.parse(localStorage.getItem(KEEP) || "{}") || {}; } catch (e) {} const k = { seconds: "5", hist: [], mine: [], sv: "auto", streams: "multi", ...v };
+  if (v.host && !v.sv) { const x = { name: v.host, place: "Your network", host: v.host, port: v.port || "5201", mine: true }; if (!k.mine.some(y => svKey(y) === svKey(x))) k.mine = [...k.mine, x]; k.sv = svKey(x); }
+  return k; };
+const allServers = (o) => [...PUBLIC_SERVERS, ...(o.mine || []).map(x => ({ ...x, mine: true }))];
+// The server "auto" means: of the web speed tests (Cloudflare, and any of yours), the one that answers fastest.
+async function autoServer(o): Promise<Sv> { const web = allServers(o).filter(x => isWeb(x.host)); if (web.length < 2) return PUBLIC_SERVERS[0];
+  const b = await T.pickServer(web.map(x => ({ ...x, url: x.host }))); return b ? web.find(x => x.host === b.url) || PUBLIC_SERVERS[0] : PUBLIC_SERVERS[0]; }
 const keep = (v) => { try { localStorage.setItem(KEEP, JSON.stringify(v)); } catch (e) {} };
 const wifiApi = () => { const N = desktopNet(); return N && N.wifi ? N.wifi : null; };
 const stamp = () => new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
@@ -35,14 +63,41 @@ async function readWifi(): Promise<{ aps: W.Ap[]; err?: string; connected?: stri
   if (W.needsLocation(r.text)) return { aps: [], err: LOCATION };
   const aps = W.parseWifi(r.text); return aps.length ? { aps, connected: r.connected || "" } : { aps, err: r.text && /no wireless|not running|There is no wireless interface/i.test(r.text) ? "This computer has no WiFi adapter switched on." : "No WiFi networks were found. Is WiFi switched on?" };
 }
-// Runs iperf3 both ways plus ping, from the desktop app.
-async function runSpeed(o): Promise<{ down?: number | null; up?: number | null; ping?: number | null; jitter?: number | null; err?: string; code?: string }> {
+const r1 = (n) => n == null ? null : Math.round(n * 10) / 10;
+// A web speed test: Cloudflare's free public one (as Wi-Fi and LAN test uses) or your own Worker. Works in a browser too.
+// onLive(step, bits per second so far) shows the progress. Answers bits per second, as iperf3 does.
+async function runWeb(sv: Sv, o, onLive = (step: string, bps?: number) => {}, stop = { current: false }) {
+  const src = T.source(sv.host), ms = Math.max(2, Math.min(30, +o.seconds || 5)) * 1000, bps = (b, t) => t > 0 ? (b * 8) / (t / 1000) : 0, many = o.streams !== "single";
+  let l; try { onLive("Ping"); l = await T.latency(src, 10); } catch (e) { return { err: `${sv.name} didn't answer. Is this computer connected to the internet?` }; }
+  let down = null, up = null;
+  try { onLive("Download"); const d = await T.pull(src, ms, many ? 4 : 1, (b, t) => t > 300 && onLive("Download", bps(b, t)), stop); down = bps(d.bytes, d.ms); }
+  catch (e) { return { err: "The download test stopped. Try again in a moment." }; }
+  try { onLive("Upload"); const u = await T.upload(src, ms, (b, t) => t > 300 && onLive("Upload", bps(b, t)), stop, many ? 3 : 1); up = bps(u.bytes, u.ms); } catch (e) { /* download and ping still count */ }
+  return { down, up, ping: r1(l.ping), jitter: r1(l.jitter) };
+}
+// Runs the speed test to the server chosen (o.sv, or the one given): a web speed test, or iperf3 both ways plus ping
+// from the desktop app. A public iperf3 server busy on one port is tried on the next (3 ports at most).
+async function runSpeed(o, onLive?, stop?, given?: Sv): Promise<{ down?: number | null; up?: number | null; ping?: number | null; jitter?: number | null; err?: string; code?: string; server?: string }> {
+  const sv = given || (o.sv === "auto" ? await autoServer(o) : allServers(o).find(x => svKey(x) === o.sv)) || PUBLIC_SERVERS[0], name = sv.host === CF ? sv.name : `${sv.name}, ${sv.place}`;
+  if (isWeb(sv.host)) return { ...(await runWeb(sv, o, onLive, stop)), server: name };
   const A = wifiApi(); if (!A || !A.speed) return { err: "browser" };
-  const r = await A.speed({ host: o.host, port: +o.port || 5201, seconds: Math.max(2, Math.min(30, +o.seconds || 5)) });
-  if (!r || !r.ok) return { err: (r && r.message) || "The speed test didn't run.", code: r && r.code };
-  const d = W.parseIperf(r.down), u = W.parseIperf(r.up), ps = W.pingStats(r.pings || []);
-  if ((d && d.err) || (u && u.err)) return { err: `iperf3: ${(d && d.err) || (u && u.err)}` };
-  return { down: d ? d.bps : null, up: u ? u.bps : null, ping: ps.avg, jitter: ps.jitter };
+  const n = sv.ports ? sv.ports[1] - sv.ports[0] + 1 : 1, s0 = Math.floor(Math.random() * n);
+  const ports = sv.ports ? [0, 1, 2].slice(0, Math.min(3, n)).map(i => sv.ports[0] + (s0 + i) % n) : [+sv.port || 5201];
+  for (const port of ports) { onLive && onLive("Testing");
+    const r = await A.speed({ host: sv.host, port, seconds: Math.max(2, Math.min(30, +o.seconds || 5)), streams: o.streams === "single" ? 1 : 4 });
+    if (!r || !r.ok) return { err: (r && r.message) || "The speed test didn't run.", code: r && r.code };
+    const d = W.parseIperf(r.down), u = W.parseIperf(r.up), ps = W.pingStats(r.pings || []), e = (d && d.err) || (u && u.err);
+    if (e && /busy/i.test(e)) continue;
+    if (e) return { err: `iperf3: ${e}` };
+    return { down: d ? d.bps : null, up: u ? u.bps : null, ping: ps.avg, jitter: ps.jitter, server: name }; }
+  return { err: `${name} is busy with someone else's test. Choose another server, or try again in a minute.` };
+}
+// Who and where this computer is on the internet: the provider and public IP (desktop app), or the IP and the
+// Cloudflare city it reaches (a browser, from Cloudflare's trace page).
+async function whoAmI(): Promise<{ ip?: string; isp?: string; colo?: string } | null> {
+  const A = wifiApi(); if (A && A.whoami) { try { const r = await A.whoami(); if (r && r.ok) return r; } catch (e) {} }
+  try { const t = await (await fetch(`${CF}/cdn-cgi/trace`, { cache: "no-store" })).text(), g = (k) => (t.match(new RegExp(`^${k}=(.*)$`, "m")) || [])[1] || "";
+    return g("ip") ? { ip: g("ip"), isp: "", colo: g("colo") } : null; } catch (e) { return null; }
 }
 
 // The paste box used when there is no desktop app.
@@ -146,7 +201,7 @@ function Survey({ setNote, addHist }) {
       return setNote("Choose Place access point or Draw wall first."); }
     if (!wifiApi()) { setPending(at); return; }
     setBusy("Scanning the WiFi here…"); const r = await readWifi(); if (r.err && !r.aps.length) { setBusy(""); setNote(r.err); return; }
-    let sp = {}; const o = kept(); if (speed) { if (!o.host) { setBusy(""); setNote("Type the speed test server in Speed test first, or untick the speed test."); return; } setBusy("Running the speed test here…"); const s = await runSpeed(o); if (s.err) setNote(s.err); else sp = s; }
+    let sp = {}; const o = kept(); if (speed) { setBusy("Running the speed test here…"); const s = await runSpeed(o); if (s.err) setNote(s.err); else sp = s; }
     await addPoint(at, r.aps, sp); setBusy(""); };
   const setScale = () => { const [a, b] = scaleStep || [], m = parseFloat(scaleM); if (!a || !b || !(m > 0)) return setNote("Click two points on the plan, then type the distance between them in metres.");
     const px = Math.hypot(a.x - b.x, a.y - b.y); if (px < 5) return setNote("Those two points are too close. Click two points further apart."); setSv(s => ({ ...s, mPerPx: m / px })); setScaleStep(null); setScaleM(""); setNote(`Scale set: ${m} m is ${Math.round(px)} pixels on the plan.`); };
@@ -299,41 +354,76 @@ function Roaming({ setNote }) {
 
 // ---------- Speed test ----------
 function Speed({ setNote, hist, addHist, clear }) {
-  const [o, setO] = useState(() => { const k = kept(); return { host: k.host, port: k.port, seconds: k.seconds }; }), [busy, setBusy] = useState(false), [last, setLast] = useState(null), [err, setErr] = useState(""), [code, setCode] = useState(""), [paste, setPaste] = useState(!wifiApi());
-  const [pd, setPd] = useState(""), [pu, setPu] = useState("");
+  const [o, setO] = useState(() => { const k = kept(); return { sv: k.sv, mine: k.mine, seconds: k.seconds, streams: k.streams }; }), [busy, setBusy] = useState(""), [last, setLast] = useState(null), [err, setErr] = useState(""), [code, setCode] = useState(""), [paste, setPaste] = useState(false);
+  const [pd, setPd] = useState(""), [pu, setPu] = useState(""), [live, setLive] = useState<{ step: string; bps?: number } | null>(null), stop = useRef({ current: false }).current;
+  const [me, setMe] = useState<{ ip?: string; isp?: string; colo?: string } | null>(null), [autoSv, setAutoSv] = useState<Sv | null>(null), [open, setOpen] = useState(false), [add, setAdd] = useState<{ name: string; host: string; port: string } | null>(null);
+  useEffect(() => { let on = true; whoAmI().then(r => on && setMe(r)); return () => { on = false; }; }, []);
+  const list = allServers(o), chosen = o.sv === "auto" ? autoSv || PUBLIC_SERVERS[0] : list.find(x => svKey(x) === o.sv) || PUBLIC_SERVERS[0];
+  const net = isWeb(chosen.host), desk = !!wifiApi(), canRun = net || desk;
+  const placeOf = (x: Sv) => x.host === CF ? (me && me.colo ? `${me.colo}, the nearest to you` : "The nearest city to you") : x.place;
   const save = (n) => { setO(n); keep({ ...kept(), ...n }); };
-  const run = async () => { if (!o.host.trim()) return setErr("Type the address of the computer running iperf3 -s."); setBusy(true); setErr(""); setCode("");
-    const r = await runSpeed(o); setBusy(false); if (r.err) { setErr(r.err); setCode(r.code || ""); return; }
-    let ssid = "", bssid = "", dbm = null; const w = await readWifi(); if (w.aps.length && w.connected) { const me = w.aps.filter(a => a.ssid === w.connected).sort((a, b) => b.dbm - a.dbm)[0]; if (me) { ssid = me.ssid; bssid = me.bssid; dbm = me.dbm; } }
-    const row = { at: new Date().toISOString(), where: "Here", ssid, bssid, dbm, ...r }; setLast(row); addHist(row); };
+  const choose = (k) => { setErr(""); setCode(""); setPaste(false); save({ ...o, sv: k }); setOpen(false); };
+  const addIt = () => { const h = add.host.trim().replace(/\/+$/, ""); if (!h || !(isWeb(h) || /^[\w.:-]+$/.test(h))) return setErr("Type the server's address, like 10.99.0.5 or https://speed.example.com.");
+    const x: Sv = { name: add.name.trim() || h.replace(/^https:\/\//i, ""), place: isWeb(h) ? "Your web speed test" : "Your network", host: h, port: isWeb(h) ? "" : (add.port.replace(/\D/g, "") || "5201") };
+    save({ ...o, mine: [...o.mine.filter(y => svKey(y) !== svKey(x)), x], sv: svKey(x) }); setAdd(null); setErr(""); setOpen(false); };
+  const remove = (x: Sv) => save({ ...o, mine: o.mine.filter(y => svKey(y) !== svKey(x)), sv: o.sv === svKey(x) ? "auto" : o.sv });
+  const run = async () => { if (busy) { stop.current = true; return; } stop.current = false; setBusy(o.sv === "auto" ? "Finding a server" : "Ping"); setErr(""); setCode("");
+    let sv = chosen; if (o.sv === "auto") { sv = await autoServer(o); setAutoSv(sv); }
+    const r = await runSpeed(o, (step, bps) => { setBusy(step); setLive({ step, bps }); }, stop, sv); setBusy(""); setLive(null); if (r.err) { setErr(r.err === "browser" ? "A web page can't run iperf3. Use the desktop app, or Paste a result." : r.err); setCode(r.code || ""); return; }
+    let ssid = "", bssid = "", dbm = null; const w = await readWifi(); if (w.aps.length && w.connected) { const m = w.aps.filter(a => a.ssid === w.connected).sort((a, b) => b.dbm - a.dbm)[0]; if (m) { ssid = m.ssid; bssid = m.bssid; dbm = m.dbm; } }
+    const row = { at: new Date().toISOString(), where: "Here", ssid, bssid, dbm, ...r, server: sv.host === CF && me && me.colo ? `Cloudflare, ${me.colo}` : r.server }; setLast(row); addHist(row); };
   const readPasted = () => { const d = W.parseIperf(pd), u = W.parseIperf(pu); if (!d && !u) return setErr("No iperf3 result was found in that text."); if ((d && d.err) || (u && u.err)) return setErr(`iperf3: ${(d && d.err) || (u && u.err)}`);
-    const row = { at: new Date().toISOString(), where: "Pasted", ssid: "", bssid: "", dbm: null, down: d ? d.bps : null, up: u ? u.bps : null, ping: null, jitter: null }; setErr(""); setLast(row); addHist(row); setPd(""); setPu(""); };
+    const row = { at: new Date().toISOString(), where: "Pasted", server: `${chosen.name}, ${chosen.place}`, ssid: "", bssid: "", dbm: null, down: d ? d.bps : null, up: u ? u.bps : null, ping: null, jitter: null }; setErr(""); setLast(row); addHist(row); setPd(""); setPu(""); };
   const pick = async () => { const A = wifiApi(); if (!A || !A.pickIperf) return; const r = await A.pickIperf(); if (r && r.ok) { setCode(""); setErr(""); setNote(`iperf3 is set: ${r.path}`); } };
   const show = last || hist[0] || null;
-  const csv = () => saveBlob(`WiFi speed tests ${stamp()}.csv`, new Blob([["Time,Where,Network,Access point,Signal dBm,Download Mbit/s,Upload Mbit/s,Ping ms,Jitter ms", ...hist.map(h => [h.at, h.where, h.ssid, h.bssid, h.dbm ?? "", h.down == null ? "" : (h.down / 1e6).toFixed(1), h.up == null ? "" : (h.up / 1e6).toFixed(1), h.ping ?? "", h.jitter ?? ""].map(x => `"${String(x).replace(/"/g, '""')}"`).join(","))].join("\r\n")], { type: "text/csv" }), setNote);
-  const tiles = [["Download", show && show.down != null ? (show.down / 1e6).toFixed(show.down < 1e7 ? 1 : 0) : "–", "Mbit/s", "Server to this computer", "#34D399"], ["Upload", show && show.up != null ? (show.up / 1e6).toFixed(show.up < 1e7 ? 1 : 0) : "–", "Mbit/s", "This computer to the server", "#60A5FA"],
-    ["Ping", show && show.ping != null ? String(show.ping) : "–", "ms", o.host ? `To ${o.host}` : "", "#E2E8F0"], ["Jitter", show && show.jitter != null ? String(show.jitter) : "–", "ms", show && show.jitter != null ? (show.jitter < 30 ? "Good for calls (under 30 ms)" : "Calls may break up (30 ms or more)") : "", "#E2E8F0"]];
+  const csv = () => saveBlob(`WiFi speed tests ${stamp()}.csv`, new Blob([["Time,Where,Server,Network,Access point,Signal dBm,Download Mbit/s,Upload Mbit/s,Ping ms,Jitter ms", ...hist.map(h => [h.at, h.where, h.server || "", h.ssid, h.bssid, h.dbm ?? "", h.down == null ? "" : (h.down / 1e6).toFixed(1), h.up == null ? "" : (h.up / 1e6).toFixed(1), h.ping ?? "", h.jitter ?? ""].map(x => `"${String(x).replace(/"/g, '""')}"`).join(","))].join("\r\n")], { type: "text/csv" }), setNote);
+  const v = (bps) => bps == null ? "–" : (bps / 1e6).toFixed(bps < 1e7 ? 1 : 0), lv = (k) => live && live.step === k && live.bps != null ? v(live.bps) : null;
+  const tiles = [["Download", lv("Download") ?? (show && show.down != null ? v(show.down) : "–"), "Mbit/s", "Server to this computer", "#34D399"], ["Upload", lv("Upload") ?? (show && show.up != null ? v(show.up) : "–"), "Mbit/s", "This computer to the server", "#60A5FA"],
+    ["Ping", show && show.ping != null ? String(show.ping) : "–", "ms", show && show.server ? `To ${show.server}` : "", "#E2E8F0"], ["Jitter", show && show.jitter != null ? String(show.jitter) : "–", "ms", show && show.jitter != null ? (show.jitter < 30 ? "Good for calls (under 30 ms)" : "Calls may break up (30 ms or more)") : "", "#E2E8F0"]];
+  const ring = "w-11 h-11 rounded-full border border-slate-600 flex items-center justify-center text-slate-300 shrink-0";
+  const conn = (k, l) => <button type="button" role="radio" aria-checked={o.streams === k} data-conn={k} disabled={!!busy} onClick={() => save({ ...o, streams: k })} className={`text-sm ${o.streams === k ? "text-sky-400 font-semibold" : "text-slate-400 hover:text-slate-200"}`}>{l}</button>;
   return <div className="space-y-3" id="ncfSpeed">
-    <section className="rounded-xl p-3 border border-slate-700 flex flex-wrap items-end gap-3" style={{ background: P.panel }}>
-      <label className="block space-y-1"><span className="text-slate-400 block">Speed test server (on your network)</span><input id="ncfSpeedHost" className={`${inp} w-52`} value={o.host} placeholder="10.99.0.5" onChange={(e) => save({ ...o, host: e.target.value.trim() })} /></label>
-      <label className="block space-y-1"><span className="text-slate-400 block">Port</span><input id="ncfSpeedPort" className={`${inp} w-20`} value={o.port} onChange={(e) => save({ ...o, port: e.target.value.replace(/\D/g, "") })} /></label>
-      <label className="block space-y-1"><span className="text-slate-400 block">Length</span><select id="ncfSpeedSecs" className={`${inp} w-40`} value={o.seconds} onChange={(e) => save({ ...o, seconds: e.target.value })}>{["3", "5", "10", "20"].map(s => <option key={s} value={s}>{s} seconds each way</option>)}</select></label>
-      {wifiApi() && <button type="button" id="ncfSpeedRun" className={go} disabled={busy} onClick={run}><Play className="w-3.5 h-3.5" />{busy ? "Testing…" : "Run speed test"}</button>}
-      <button type="button" id="ncfSpeedPaste" aria-expanded={paste} className={btn} onClick={() => setPaste(x => !x)}><ClipboardPaste className="w-4 h-4" />Paste a result</button>
-      <span className="flex-1" /><p className="max-w-md text-slate-400 leading-relaxed">Uses iperf3 (free, open source) against a computer on your network. Start the server there once with <span className="mono text-slate-200">iperf3 -s</span>. No outside service is used.</p></section>
+    <section className="rounded-xl p-5 border border-slate-700 space-y-5" style={{ background: P.panel }}>
+      <div className="flex flex-wrap items-center justify-center gap-x-10 gap-y-4">
+        <div className="flex items-center gap-3" id="ncfSpeedMe"><div className="text-right"><div className="text-base font-semibold text-slate-100">{me ? me.isp || "Your internet" : "Finding your internet…"}</div><div className="mono text-slate-400">{me && me.ip ? me.ip : "–"}</div></div><span className={ring}><User className="w-5 h-5" /></span></div>
+        <div className="flex items-center gap-3" id="ncfSpeedSv"><span className={ring}><Server className="w-5 h-5" /></span><div>
+          <div className="text-base font-semibold text-slate-100">{chosen.name}{o.sv === "auto" && <span className="ml-2 text-[10px] uppercase tracking-wider text-emerald-400 font-semibold align-middle">Automatic</span>}</div>
+          <div className="text-slate-400">{placeOf(chosen)}{!net && " · iperf3"}</div>
+          <button type="button" id="ncfSpeedChange" aria-expanded={open} disabled={!!busy} className="text-sky-400 hover:underline" onClick={() => { setOpen(x => !x); setAdd(null); }}>Change server</button></div></div></div>
+      <div className="flex flex-wrap items-center justify-center gap-x-10 gap-y-3">
+        <div className="text-center"><div className="text-slate-400 mb-1">Connections</div><div className="flex items-center gap-3" role="radiogroup" aria-label="Connections" id="ncfSpeedConn">{conn("multi", "Multi")}<span className={ring} style={{ width: 34, height: 34 }}><Shuffle className="w-4 h-4" /></span>{conn("single", "Single")}</div></div>
+        {canRun && <button type="button" id="ncfSpeedRun" onClick={run} className={`w-28 h-28 rounded-full border-4 text-white font-bold tracking-wide flex flex-col items-center justify-center gap-1 ${busy ? "border-red-500 bg-red-600/20 hover:bg-red-600/30" : "border-emerald-500 bg-emerald-600/20 hover:bg-emerald-600/30"}`}>
+          {busy ? <><span className="text-sm">STOP</span><span className="text-[10px] font-normal text-slate-300">{busy}…</span></> : <><Play className="w-6 h-6" /><span className="text-sm">GO</span></>}</button>}
+        <label className="text-center"><span className="text-slate-400 block mb-1">Length</span><select id="ncfSpeedSecs" className="nc2-in h-8 rounded px-2 text-xs w-44" value={o.seconds} disabled={!!busy} onChange={(e) => save({ ...o, seconds: e.target.value })}>{["3", "5", "10", "20"].map(s => <option key={s} value={s}>{s} seconds each way</option>)}</select></label></div>
+      {!net && <div className="flex justify-center"><button type="button" id="ncfSpeedPaste" aria-expanded={paste || !desk} className={btn} onClick={() => setPaste(x => !x)}><ClipboardPaste className="w-4 h-4" />Paste an iperf3 result</button></div>}
+      {open && <div className="rounded-lg border border-slate-700 overflow-hidden" style={{ background: P.bg }} id="ncfSpeedList">
+        <div className="px-3 py-2 text-slate-400 flex items-center gap-2"><b className="text-slate-200 flex-1">Choose a server</b>{!desk && <span>iperf3 servers need the desktop app.</span>}</div>
+        <div className="max-h-72 overflow-auto"><table className="w-full"><tbody>
+          {[{ key: "auto", name: "Automatic", place: "The fastest that answers, found by itself", kind: "", x: null }, ...list.map(x => ({ key: svKey(x), name: x.name, place: placeOf(x), kind: isWeb(x.host) ? "Web" : "iperf3", x }))].map(r =>
+            <tr key={r.key} data-sv={r.key} onClick={() => choose(r.key)} className={`cursor-pointer border-t border-slate-800 hover:bg-slate-800 ${o.sv === r.key ? "bg-emerald-900/30" : ""}`}>
+              <td className="px-3 py-1.5 w-5">{o.sv === r.key ? "●" : "○"}</td><td className="py-1.5 font-semibold text-slate-100">{r.name}</td><td className="py-1.5 text-slate-400">{r.place}</td>
+              <td className="py-1.5 text-slate-500">{r.kind}{r.kind === "iperf3" && !desk ? " (desktop app)" : ""}</td>
+              <td className="px-3 py-1.5 text-right">{r.x && r.x.mine && <button type="button" className="text-slate-500 hover:text-red-400" onClick={(e) => { e.stopPropagation(); remove(r.x); }}>Remove</button>}</td></tr>)}</tbody></table></div>
+        {!add ? <div className="px-3 py-2 border-t border-slate-800"><button type="button" id="ncfSpeedAddOpen" className={btn} onClick={() => setAdd({ name: "", host: "", port: "5201" })}>+ Add a server</button></div>
+        : <div className="flex flex-wrap items-end gap-2 p-3 border-t border-slate-800" id="ncfSpeedAdd">
+          <label className="block space-y-1"><span className="text-slate-400 block">Name</span><input aria-label="Server name" className="nc2-in h-8 rounded px-2.5 text-xs w-44" value={add.name} placeholder="Hotel server room" onChange={(e) => setAdd({ ...add, name: e.target.value })} /></label>
+          <label className="block space-y-1"><span className="text-slate-400 block">Address</span><input id="ncfSpeedHost" aria-label="Server address" className={`${inp} w-64`} value={add.host} placeholder="10.99.0.5 or https://speed.example.com" onChange={(e) => setAdd({ ...add, host: e.target.value.trim() })} /></label>
+          {!isWeb(add.host) && <label className="block space-y-1"><span className="text-slate-400 block">Port</span><input id="ncfSpeedPort" aria-label="Server port" className={`${inp} w-20`} value={add.port} onChange={(e) => setAdd({ ...add, port: e.target.value.replace(/\D/g, "") })} /></label>}
+          <button type="button" id="ncfSpeedAddSave" className={go} disabled={!add.host.trim()} onClick={addIt}>Add</button><button type="button" className={btn} onClick={() => { setAdd(null); setErr(""); }}>Cancel</button>
+          <p className="w-full text-slate-500">A computer on your network: start iperf3 (free, open source) there once with <span className="mono text-slate-300">iperf3 -s</span> and type its address. Your own web speed test (server/speedtest-worker.js): type its https:// address.</p></div>}</div>}</section>
     {err && <div className="text-amber-300 space-y-1.5" role="alert" id="ncfSpeedErr"><p>{err}</p>{code === "noiperf" && <div className="flex flex-wrap gap-2"><button type="button" className={btn} id="ncfSpeedPick" onClick={pick}><FolderOpen className="w-3.5 h-3.5" />Choose iperf3 on this computer</button>
       <a className="underline self-center text-sky-300" href="https://iperf.fr/iperf-download.php" target="_blank" rel="noreferrer">Get iperf3 (free)</a></div>}</div>}
-    {paste && <div className="rounded border border-slate-700 p-2 space-y-2" style={{ background: P.bg }} id="ncfSpeedBox">
+    {!net && (paste || !desk) && <div className="rounded border border-slate-700 p-2 space-y-2" style={{ background: P.bg }} id="ncfSpeedBox">
       <p className="text-slate-400">Run these on your computer, then paste what each printed:</p>
-      <div className="flex flex-wrap gap-2">{[["Download", `iperf3 -c ${o.host || "10.99.0.5"} -p ${o.port || 5201} -t ${o.seconds} -R`], ["Upload", `iperf3 -c ${o.host || "10.99.0.5"} -p ${o.port || 5201} -t ${o.seconds}`]].map(([l, c]) => <button key={l} type="button" className="px-2 h-6 rounded bg-slate-700 mono text-[11px]" title="Copy" onClick={() => { navigator.clipboard && navigator.clipboard.writeText(c); setNote(`Copied: ${c}`); }}>{l}: {c}</button>)}</div>
+      <div className="flex flex-wrap gap-2">{[["Download", `iperf3 -c ${chosen.host} -p ${chosen.port || 5201} -t ${o.seconds}${o.streams === "single" ? "" : " -P 4"} -R`], ["Upload", `iperf3 -c ${chosen.host} -p ${chosen.port || 5201} -t ${o.seconds}${o.streams === "single" ? "" : " -P 4"}`]].map(([l, c]) => <button key={l} type="button" className="px-2 h-6 rounded bg-slate-700 mono text-[11px]" title="Copy" onClick={() => { navigator.clipboard && navigator.clipboard.writeText(c); setNote(`Copied: ${c}`); }}>{l}: {c}</button>)}</div>
       <div className="grid md:grid-cols-2 gap-2"><textarea aria-label="Download result" id="ncfSpeedDown" className="nc2-in h-24 rounded p-2 mono text-[11px]" placeholder="Download (-R) result" value={pd} onChange={(e) => setPd(e.target.value)} /><textarea aria-label="Upload result" id="ncfSpeedUp" className="nc2-in h-24 rounded p-2 mono text-[11px]" placeholder="Upload result" value={pu} onChange={(e) => setPu(e.target.value)} /></div>
       <button type="button" className={btn} id="ncfSpeedRead" disabled={!pd.trim() && !pu.trim()} onClick={readPasted}>Read it</button></div>}
     <div className="grid grid-cols-2 lg:grid-cols-4 gap-3" id="ncfSpeedTiles">{tiles.map(([l, v, u, s, c]) => <div key={l} className="rounded-xl p-4 border border-slate-700" style={{ background: P.panel }} data-tile={l}>
       <div className="text-slate-400 text-[11px] font-semibold uppercase tracking-wider">{l}</div><div className="flex items-baseline gap-1.5 mt-1"><span className="text-4xl font-bold" style={{ color: c }}>{v}</span><span className="text-slate-400">{u}</span></div><div className="text-slate-500 mt-1">{s}</div></div>)}</div>
     <section className="rounded-xl border border-slate-700 overflow-hidden"><div className="flex items-center gap-2 px-3 py-2" style={{ background: P.panel }}><h3 className="font-bold text-sm flex-1 flex items-center gap-1.5"><Gauge className="w-4 h-4" />History</h3>
       <button type="button" className={btn} onClick={clear} disabled={!hist.length}>Clear</button><button type="button" className={btn} id="ncfSpeedCsv" disabled={!hist.length} onClick={csv}><Download className="w-3.5 h-3.5" />Save as CSV</button></div>
-      {hist.length ? <div className="overflow-auto max-h-80"><table className="w-full text-[11px]" id="ncfSpeedHist"><thead><tr>{["Time", "Where", "Network", "Access point", "Signal", "Download", "Upload", "Ping", "Jitter"].map(h => <th key={h} className="text-slate-400 font-semibold">{h}</th>)}</tr></thead>
-        <tbody>{hist.map((h, i) => <tr key={i} className="mono"><td>{new Date(h.at).toLocaleTimeString("en-GB")}</td><td className="font-sans">{h.where}</td><td className="font-sans">{h.ssid}</td><td>{h.bssid}</td><td>{h.dbm != null ? `${h.dbm} dBm` : ""}</td>
+      {hist.length ? <div className="overflow-auto max-h-80"><table className="w-full text-[11px]" id="ncfSpeedHist"><thead><tr>{["Time", "Where", "Server", "Network", "Access point", "Signal", "Download", "Upload", "Ping", "Jitter"].map(h => <th key={h} className="text-slate-400 font-semibold">{h}</th>)}</tr></thead>
+        <tbody>{hist.map((h, i) => <tr key={i} className="mono"><td>{new Date(h.at).toLocaleTimeString("en-GB")}</td><td className="font-sans">{h.where}</td><td className="font-sans">{h.server || ""}</td><td className="font-sans">{h.ssid}</td><td>{h.bssid}</td><td>{h.dbm != null ? `${h.dbm} dBm` : ""}</td>
           <td style={{ color: h.down == null ? undefined : h.down >= 1e8 ? "#34D399" : h.down >= 4e7 ? "#F59E0B" : "#F87171" }}>{W.mbps(h.down)}</td><td>{W.mbps(h.up)}</td><td>{h.ping != null ? `${h.ping} ms` : ""}</td><td>{h.jitter != null ? `${h.jitter} ms` : ""}</td></tr>)}</tbody></table></div>
         : <p className="p-3 text-slate-500">No tests yet. Readings taken on the Floor heatmap with a speed test also appear here, named by the place.</p>}</section>
   </div>;

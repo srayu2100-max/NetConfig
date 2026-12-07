@@ -510,12 +510,22 @@ function iperfBin() {
 async function speed(o) {
   const host = String(o.host || "").trim(); if (!host || !/^[\w.:-]+$/.test(host)) return { ok: false, message: "Type the address of the computer running iperf3 -s." };
   const port = Math.max(1, Math.min(65535, +o.port || 5201)), t = Math.max(2, Math.min(30, +o.seconds || 5)), bin = iperfBin();
-  const one = (reverse) => runCmd(bin, ["-c", host, "-p", String(port), "-t", String(t), "-J", ...(reverse ? ["-R"] : [])], (t + 20) * 1000);
+  const par = Math.max(1, Math.min(8, +o.streams || 1));   // Connections: Multi (several streams at once) or Single
+  const one = (reverse) => runCmd(bin, ["-c", host, "-p", String(port), "-t", String(t), "-J", ...(par > 1 ? ["-P", String(par)] : []), ...(reverse ? ["-R"] : [])], (t + 20) * 1000);
   const down = await one(true);
   if (down.e && (down.e.code === "ENOENT" || down.e.code === "EACCES")) return { ok: false, code: "noiperf", message: "iperf3 isn't on this computer. Get it free from iperf.fr, then press Choose iperf3 on this computer." };
   const up = await one(false), pings = [];
   for (let i = 0; i < 10; i++) { const r = await pingOnce(host, 1000); if (r.alive && r.ms != null) pings.push(r.ms); }
   return { ok: true, down: down.out || down.err, up: up.out || up.err, pings };
+}
+// Who and where this computer is on the internet, for the speed test's header (owner's Speedtest-style screenshot,
+// 7 Dec 2026: the provider and public IP, the server and its city). Cloudflare's speed test answers it; asked from here
+// because it answers only with its own page as the referrer, which a page in the app can't send.
+async function whoami() {
+  try { const r = await fetch("https://speed.cloudflare.com/meta", { headers: { Referer: "https://speed.cloudflare.com/" }, signal: AbortSignal.timeout(6000) });
+    if (!r.ok) return { ok: false }; const m = await r.json();
+    return { ok: true, ip: m.clientIp || "", isp: m.asOrganization || "", city: m.city || "", country: m.country || "", colo: m.colo && m.colo.city ? m.colo.city : "" }; }
+  catch (e) { return { ok: false }; }
 }
 async function pickIperf(wc) {
   const w = BrowserWindow.fromWebContents(wc);
@@ -552,6 +562,7 @@ function register(isApp) {
   h("net:showFile", (wc, f) => { if (typeof f === "string" && f.startsWith(app.getPath("downloads"))) shell.showItemInFolder(f); });
   h("net:speed", (wc, o) => speed(o || {}));
   h("net:pickIperf", (wc) => pickIperf(wc));
+  h("net:whoami", () => whoami());
   h("net:svcStatus", () => ({ ok: true, sntp: !!sntp.sock, dns: !!dnsSrv.sock, dhcp: !!dhcp.sock, leases: dhcpLeases(), sntpPort: sntp.port, dnsPort: dnsSrv.port }));
 }
 function closeFor(wc) { for (const [, j] of jobs) { try { j.stop(); } catch (e) {} } if (tftp.wc === wc) tftpStop(); if (syslog.wc === wc) syslogStop(); if (sntp.wc === wc) sntpStop(); if (dnsSrv.wc === wc) dnsStop(); if (dhcp.wc === wc) dhcpStop(); }

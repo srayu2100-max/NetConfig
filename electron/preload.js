@@ -148,7 +148,7 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
       dhcpStart: (o) => ipcRenderer.invoke("net:dhcpStart", o), dhcpStop: () => ipcRenderer.invoke("net:dhcpStop"),
       onEvent: (f) => { listeners.svc.add(f); return () => listeners.svc.delete(f); },
     },
-    // WiFi analyzer: scan() answers { ok, os, text, connected }; speed({ host, port, seconds }) answers
+    // WiFi analyzer: scan() answers { ok, os, text, connected }; speed({ host, port, seconds, streams }) answers
     // { ok, down, up, pings } (iperf3 -J output each way) or { ok: false, code: "noiperf", message }; pickIperf() chooses iperf3.
     wifi: {
       scan: () => ipcRenderer.invoke("net:wifiScan"),
@@ -158,6 +158,8 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
       capture: { start: (o) => ipcRenderer.invoke("net:captureStart", o), stop: () => ipcRenderer.invoke("net:captureStop"), show: (f) => ipcRenderer.invoke("net:showFile", f) },
       speed: (o) => ipcRenderer.invoke("net:speed", o),
       pickIperf: () => ipcRenderer.invoke("net:pickIperf"),
+      // whoami() answers { ok, ip, isp, city, country, colo } (the internet provider, public IP and nearest Cloudflare city).
+      whoami: () => ipcRenderer.invoke("net:whoami"),
     },
     syslog: {
       start: (o) => ipcRenderer.invoke("net:syslogStart", o), stop: () => ipcRenderer.invoke("net:syslogStop"),

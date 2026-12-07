@@ -59,7 +59,7 @@ export function source(server: string) {
 }
 
 // Reads from the source again and again for `ms`, `streams` at a time; onBytes(total, elapsed) as data comes in.
-async function pull(src, ms, streams, onBytes, stop) {
+export async function pull(src, ms, streams, onBytes, stop) {
   const t0 = now(); let total = 0, err = null;
   const one = async () => { while (now() - t0 < ms && !stop.current) {
     try { const r = await fetch(src.down(), { cache: "no-store" }); if (!r.ok || !r.body) throw new Error(`The test server answered ${r.status}.`); const rd = r.body.getReader();
@@ -69,7 +69,7 @@ async function pull(src, ms, streams, onBytes, stop) {
   if (!total && err) throw err; return { bytes: total, ms: now() - t0 };
 }
 
-async function latency(src, n = 10) {
+export async function latency(src, n = 10) {
   const xs = [];
   for (let i = 0; i < n; i++) { const t = now(); try { const r = await fetch(src.ping(), { method: src.pingMethod, cache: "no-store" }); await r.arrayBuffer().catch(() => {}); xs.push(now() - t); } catch (e) { if (!xs.length && i > 2) throw e; } }
   if (!xs.length) throw new Error("No answer from the test server.");
@@ -77,11 +77,11 @@ async function latency(src, n = 10) {
   return { ping, jitter };
 }
 
-async function upload(src, ms, onBytes, stop) {
+export async function upload(src, ms, onBytes, stop, streams = 2) {
   const chunk = new Uint8Array(1 << 20); for (let i = 0; i < chunk.length; i += 65536) crypto.getRandomValues(chunk.subarray(i, i + 65536));
   const body = new Blob([chunk, chunk]); const t0 = now(); let total = 0;
   const one = async () => { while (now() - t0 < ms && !stop.current) { const r = await fetch(src.up, { method: "POST", body, cache: "no-store" }); if (!r.ok) throw new Error(`The test server answered ${r.status}.`); total += body.size; onBytes(total, now() - t0); } };
-  await Promise.all([one(), one()]); return { bytes: total, ms: now() - t0 };
+  await Promise.all(Array.from({ length: streams }, one)); return { bytes: total, ms: now() - t0 };
 }
 
 // ---------- the video test: plays a clip at the given bitrate from what arrives, and counts the waiting ----------
