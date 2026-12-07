@@ -90,25 +90,77 @@ export async function upload(src, ms, onBytes, stop, streams = 2) {
 }
 
 // ---------- the video test: plays a clip at the given bitrate from what arrives, and counts the waiting ----------
-// samples: [elapsed ms, total bytes] as the download went. Returns time to start, buffering after the start, and a
-// rate: the clip's length over the time it took to watch it.
-export function playback(samples: [number, number][], rateMbps: number, clip = CLIP, start = START) {
+// samples: [elapsed ms, total bytes] as the download went. Returns time to start, buffering after the start, a rate
+// (the clip's length over the time it took to watch it), and track: [wall ms, "load" | "play" | "stall", seconds
+// played] at each change, which the player below replays. done: the download has ended (otherwise, while the test is
+// still running, a stall at the end of the samples only means "not yet").
+export function playback(samples: [number, number][], rateMbps: number, clip = CLIP, start = START, done = true) {
   const need = (sec) => (rateMbps * 1e6 / 8) * sec, at = (bytes) => { const s = samples.find(([, b]) => b >= bytes); return s ? s[0] : null; };
-  const first = at(need(start)); if (first == null) return { initial: null, buffering: null, rate: 0 };
-  let t = first, played = 0, stall = 0, step = 50;
-  while (played < clip) { const have = (() => { let b = 0; for (const [ms, x] of samples) { if (ms <= t) b = x; else break; } return b; })();
+  const track: [number, string, number][] = [[0, "load", 0]];
+  const first = at(need(start)); if (first == null) return { initial: null, buffering: null, rate: 0, track, pending: !done };
+  let t = first, played = 0, stall = 0, step = 50, state = "play", i = 0, have = 0; track.push([first, "play", 0]);
+  while (played < clip) { while (i < samples.length && samples[i][0] <= t) have = samples[i++][1];
     const bufferedSec = have / need(1);
-    if (bufferedSec > played + 0.05 || bufferedSec >= clip) played = Math.min(clip, played + step / 1000); else { stall += step; if (t > samples[samples.length - 1][0] + 1) { stall += 1e9; break; } }
+    if (bufferedSec > played + 0.05 || bufferedSec >= clip) { if (state !== "play") track.push([t, state = "play", played]); played = Math.min(clip, played + step / 1000); }
+    else { if (state !== "stall") track.push([t, state = "stall", played]); stall += step; if (t > samples[samples.length - 1][0] + 1) { stall += 1e9; break; } }
     t += step; }
-  return stall >= 1e9 ? { initial: first, buffering: null, rate: 0 } : { initial: first, buffering: stall, rate: Math.round((clip * 1000) / (clip * 1000 + first + stall) * 10000) / 100 };
+  if (stall >= 1e9) return { initial: first, buffering: null, rate: 0, track, pending: !done };
+  track.push([t, "end", clip]);
+  return { initial: first, buffering: stall, rate: Math.round((clip * 1000) / (clip * 1000 + first + stall) * 10000) / 100, track, pending: false };
 }
 
-async function video(src, rateMbps, stop) {
-  const bytes = (rateMbps * 1e6 / 8) * CLIP, samples: [number, number][] = [], t0 = now(); let total = 0;
-  while (total < bytes && now() - t0 < 30000 && !stop.current) {
-    const r = await fetch(src.down(), { cache: "no-store" }); if (!r.ok || !r.body) throw new Error(`The test server answered ${r.status}.`); const rd = r.body.getReader();
-    for (;;) { const { value, done } = await rd.read(); if (done) break; total += value.length; samples.push([now() - t0, total]); if (total >= bytes) { try { await rd.cancel(); } catch (e) {} break; } } }
-  return { ...playback(samples, rateMbps), data: total };
+// One download for every quality (owner, 7 Dec 2026: 1080p and 4K came back "-" while each quality took its own 30 s
+// download in turn): two streams at once, as a video app uses, until 4K's 10 seconds have arrived or 25 s pass.
+// onTick(samples) every quarter second, so the table and the player follow it live ("need to have real time update").
+async function videoDownload(src, stop, onTick) {
+  const bytes = (VIDEO[VIDEO.length - 1][1] * 1e6 / 8) * CLIP, samples: [number, number][] = [[0, 0]], t0 = now(); let total = 0, err = null, last = 0;
+  const one = async () => { while (total < bytes && now() - t0 < 25000 && !stop.current) {
+    try { const r = await fetch(src.down(), { cache: "no-store" }); if (!r.ok || !r.body) throw new Error(`The test server answered ${r.status}.`); const rd = r.body.getReader();
+      for (;;) { const { value, done } = await rd.read(); if (done) break; total += value.length; samples.push([now() - t0, total]);
+        if (now() - last > 250) { last = now(); onTick(samples.slice()); }
+        if (total >= bytes || now() - t0 >= 25000 || stop.current) { try { await rd.cancel(); } catch (e) {} break; } } }
+    catch (e) { err = e; break; } } };
+  await Promise.all([one(), one()]); if (total <= 0 && err) throw err; return samples;
+}
+const videoOf = (samples, rate, done) => { const need = (rate * 1e6 / 8) * CLIP, total = samples.length ? samples[samples.length - 1][1] : 0; return { ...playback(samples, rate, CLIP, START, done), data: Math.min(need, total) }; };
+// How a quality plays: smoothly (it never stops after starting, and starts within 5 s), stops now and then (under 2 s
+// of waiting in all), or a lot. The highest quality that plays smoothly is the one to name.
+export const smooth = (v) => !!v && !v.err && !v.pending && v.buffering === 0 && v.initial != null && v.initial < 5000;
+export const grade = (v) => !v || v.err || v.pending ? "" : smooth(v) ? "good" : v.buffering != null && v.buffering < 2000 ? "some" : "bad";
+export const bestQuality = (video) => { let best = null; for (const [k] of VIDEO) if (video && smooth(video[k])) best = k; return best; };
+const QLABEL = { "720p": "HD 720p", "1080p": "Full HD 1080p", "2160p": "4K 2160p" };
+
+// ---------- the player: a picture drawn at each quality's own size, so 720p looks softer than 4K ----------
+// It plays the clip as this connection would have: the spinner shows where it would stop to load. Live, while the test
+// runs, it shows the quality a video app would pick from the speed arriving now.
+function VideoView({ quality, track, live = null }) {
+  const cv = useRef<HTMLCanvasElement>(null), off = useRef<HTMLCanvasElement>(null), t0 = useRef(now()), [, tick] = useState(0);
+  useEffect(() => { t0.current = now(); }, [quality, track]);
+  useEffect(() => { let raf = 0; const W0 = { "360p": 96, "720p": 192, "1080p": 320, "2160p": 640 };   // on a 640-wide picture: 4K at full sharpness
+    const draw = () => { const c = cv.current; if (!c) return; const g = c.getContext("2d"); const q = live ? live.q : quality, w = W0[q] || 320, h = Math.round(w * 9 / 16);
+      if (!off.current) off.current = document.createElement("canvas"); const o = off.current; if (o.width !== w) { o.width = w; o.height = h; }
+      const e = now() - t0.current, len = CLIP * 1000;
+      // where the clip is: live, it plays unless it is buffering; replaying, it follows the track
+      let state = "play", pos = (e / 1000) % CLIP;
+      if (!live && track && track.length) { const wall = e % (track[track.length - 1][0] + 2500); let cur = track[0];
+        for (const x of track) if (x[0] <= wall) cur = x; state = cur[1] === "end" ? "end" : cur[1]; pos = cur[1] === "play" ? Math.min(CLIP, cur[2] + (wall - cur[0]) / 1000) : cur[2]; }
+      else if (live && live.stall) state = "stall";
+      const x = o.getContext("2d"), s = w / 320, k = pos / CLIP;
+      const sky = x.createLinearGradient(0, 0, 0, h); sky.addColorStop(0, "#0EA5E9"); sky.addColorStop(1, "#FDE68A"); x.fillStyle = sky; x.fillRect(0, 0, w, h);
+      x.fillStyle = "#FCD34D"; x.beginPath(); x.arc(w * (0.15 + 0.7 * k), h * 0.3, 18 * s, 0, Math.PI * 2); x.fill();
+      for (const [col, yy, amp, sp] of [["#15803D", 0.72, 0.08, 1], ["#166534", 0.82, 0.06, 1.8]] as any) { x.fillStyle = col; x.beginPath(); x.moveTo(0, h);
+        for (let i = 0; i <= w; i += 2) x.lineTo(i, h * yy + Math.sin((i / w) * 6 + k * 6 * sp) * h * amp); x.lineTo(w, h); x.fill(); }
+      x.strokeStyle = "rgba(255,255,255,.85)"; x.lineWidth = Math.max(1, s * 0.6); for (let i = 0; i < 24; i++) { const xx = w * 0.62 + i * 3 * s; x.beginPath(); x.moveTo(xx, h * 0.08); x.lineTo(xx, h * 0.22); x.stroke(); }
+      x.fillStyle = "#fff"; x.font = `700 ${Math.round(22 * s)}px sans-serif`; x.fillText("NetConfig", 12 * s, 30 * s);
+      x.font = `${Math.round(7 * s)}px sans-serif`; x.fillText("Fine print shows how sharp this quality is: abcdefghijklmnopqrstuvwxyz 0123456789", 12 * s, h - 10 * s);
+      g.imageSmoothingEnabled = true; g.drawImage(o, 0, 0, c.width, c.height);
+      if (state === "load" || state === "stall") { g.fillStyle = "rgba(0,0,0,.45)"; g.fillRect(0, 0, c.width, c.height); g.strokeStyle = "#fff"; g.lineWidth = 5; const a = (e / 150) % (Math.PI * 2);
+        g.beginPath(); g.arc(c.width / 2, c.height / 2, 26, a, a + Math.PI * 1.4); g.stroke(); g.fillStyle = "#fff"; g.font = "600 14px sans-serif"; g.textAlign = "center"; g.fillText(state === "load" ? "Loading…" : "Buffering…", c.width / 2, c.height / 2 + 52); g.textAlign = "left"; }
+      if (state === "end") { g.fillStyle = "rgba(0,0,0,.35)"; g.fillRect(0, 0, c.width, c.height); g.fillStyle = "#fff"; g.font = "600 14px sans-serif"; g.textAlign = "center"; g.fillText("Played to the end", c.width / 2, c.height / 2); g.textAlign = "left"; }
+      g.fillStyle = "rgba(0,0,0,.6)"; g.fillRect(0, c.height - 6, c.width, 6); g.fillStyle = "#EF4444"; g.fillRect(0, c.height - 6, c.width * (pos / CLIP), 6);
+      raf = requestAnimationFrame(draw); };
+    raf = requestAnimationFrame(draw); return () => cancelAnimationFrame(raf); }, [quality, track, live]);
+  return <canvas ref={cv} width={640} height={360} className="rounded-lg border border-slate-700 w-full max-w-[640px] bg-black" id="ncfVideoView" data-quality={live ? live.q : quality} />;
 }
 
 // ---------- the gauge ----------
@@ -129,6 +181,7 @@ export function WifiTest({ cfg, saveCfg, setNote }) {
   const rows = (useCol(WIFITESTS) || []).slice().sort((a, b) => String(b.at).localeCompare(String(a.at)));
   const [tab, setTab] = useState("speed"), [busy, setBusy] = useState(""), [live, setLive] = useState({ v: null, label: "Download" });
   const [kind, setKind] = useState("wifi"), [res, setRes] = useState<any>({}), [place, setPlace] = useState(""), [net, setNet] = useState(""), [sites, setSites] = useState(SITES.join("\n")), stop = useRef(false), all = useRef(false);
+  const [liveV, setLiveV] = useState(null), [vq, setVq] = useState(null);
   const [detected, setDetected] = useState(""), [done, setDone] = useState(false), picked = useRef(false);
   // The connection this computer uses now (desktop app): the Wi-Fi it is on, or else a cable (LAN) adapter with an
   // address. Fills in Connection and the name, unless something else was chosen or typed.
@@ -154,8 +207,16 @@ export function WifiTest({ cfg, saveCfg, setNote }) {
     for (const u of sites.split(/\s+/).filter(x => /^https?:\/\//.test(x)).slice(0, 10)) { if (stop.current) break; const t = now();
       try { await fetch(u, { mode: "no-cors", cache: "no-store" }); r.web.push({ url: u, ms: now() - t }); } catch (e) { r.web.push({ url: u, ms: null, why: now() - t < 50 ? "blocked by this page" : "no answer" }); }
       setRes({ ...r }); } return r; };
-  const runVideo = async (r) => { if (all.current) setTab("video"); r.video = {};
-    for (const [k, rate] of VIDEO) { if (stop.current) break; setBusy(`Video ${k}`); try { r.video[k] = await video(src, rate, stop); } catch (e) { r.video[k] = { err: (e && e.message) || "failed" }; } setRes({ ...r }); } return r; };
+  // The video test: one download, every quality worked out from it as it arrives (live), then the player replays it.
+  const runVideo = async (r) => { if (all.current) setTab("video"); r.video = {}; setBusy("Video"); setVq(null);
+    const show = (samples, done) => { const v = {}; for (const [k, rate] of VIDEO) v[k] = videoOf(samples, rate, done); r.video = v;
+      // live: the quality a video app would pick from the last second's speed, and whether it would be waiting
+      const n = samples.length - 1, tEnd = samples[n][0], back = samples.find(([t]) => t >= tEnd - 1000) || samples[0], mb = tEnd - back[0] > 200 ? ((samples[n][1] - back[1]) * 8) / ((tEnd - back[0]) * 1000) : 0;
+      const q = done ? null : mb >= 25 * 1.2 ? "2160p" : mb >= 8 * 1.2 ? "1080p" : mb >= 5 * 1.2 ? "720p" : "360p";
+      setLiveV(done ? null : { q, mbps: mb, stall: mb < 1.5, t: tEnd }); setRes({ ...r }); };
+    try { const samples = await videoDownload(src, stop, (sm) => show(sm, false)); show(samples, true); }
+    catch (e) { for (const [k] of VIDEO) r.video[k] = { err: (e && e.message) || "failed" }; setLiveV(null); setRes({ ...r }); }
+    return r; };
   const go = async (which) => { if (busy) return; stop.current = false; all.current = which === "all"; setDone(false); let r: any = { ...(which === "all" ? {} : res) };
     try { if (choice === "auto" && !auto && which !== "web") { setBusy("Choosing a server"); const b = await pickServer(servers); if (!b) throw new Error("No test server answered."); setAuto(b); Object.assign(src, source(b.url)); r.server = b.name; }
       else r.server = chosen ? chosen.name : BUILTIN[0].name; if (which === "all" || which === "speed") r = await runSpeed(r); if ((which === "all" || which === "web") && !stop.current) r = await runSites(r); if ((which === "all" || which === "video") && !stop.current) r = await runVideo(r); }
@@ -163,7 +224,7 @@ export function WifiTest({ cfg, saveCfg, setNote }) {
     setRes({ ...r }); setBusy(""); setLive({ v: r.down ?? null, label: "Download" }); if (!r.err && !stop.current) setDone(true); all.current = false; };
   const save = async (quiet = false) => { if (!res.down && !res.web && !res.video) { setNote("Run a test first."); return null; }
     const rec = { hotel: S.adminScope ?? 0, kind, place: place.trim(), network: net.trim(), at: new Date().toISOString(), by: me(), server: res.server || (chosen ? chosen.name : BUILTIN[0].name),
-      down: res.down ?? null, up: res.up ?? null, ping: res.ping ?? null, jitter: res.jitter ?? null, web: res.web || null, video: res.video || null }; await put(WIFITESTS, newId(), rec, `NetConfig ${kind === "lan" ? "LAN" : "Wi-Fi"} test ${place || ""}`.trim()); setDone(false); if (!quiet) setNote("The result is saved in the history below."); return rec; };
+      down: res.down ?? null, up: res.up ?? null, ping: res.ping ?? null, jitter: res.jitter ?? null, web: res.web || null, video: res.video ? Object.fromEntries(Object.entries(res.video).map(([k, v]: any) => [k, v && !v.err ? { rate: v.rate, initial: v.initial, buffering: v.buffering, data: v.data } : v])) : null }; await put(WIFITESTS, newId(), rec, `NetConfig ${kind === "lan" ? "LAN" : "Wi-Fi"} test ${place || ""}`.trim()); setDone(false); if (!quiet) setNote("The result is saved in the history below."); return rec; };
   // The reports (wifiReport.ts): the summary, or a page for each place (or only the chosen one), saved in My Documents.
   const places: string[] = [...new Set<string>(rows.map(r => String((r.place || "Not named")).trim() || "Not named"))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
   const [rp, setRp] = useState("summary");
@@ -201,7 +262,7 @@ export function WifiTest({ cfg, saveCfg, setNote }) {
       <span className="w-full text-slate-500">Any server that answers /__down and /__up works: server/speedtest-worker.js deploys free on your own Cloudflare.</span></div>}
     <p className="text-slate-500">{choice === "auto" && !auto ? "Automatic tries every server in the list and uses the one that answers fastest." : `Uses ${chosen ? chosen.name : src.server}.`} Run it on the laptop connected to the Wi-Fi, or plugged into the LAN port, that you want to check. For a test inside your own network with no internet, use the Speed test view above and choose an iperf3 server.</p>
     <div className="flex items-center gap-1 flex-wrap" id="ncfWifiSteps" style={{ borderBottom: `1px solid ${P.line}` }}>{([["speed", Gauge, "Speed", res.down != null], ["web", Globe, "Websites", !!res.web], ["video", Film, "Video", !!res.video]] as any[]).map(([k, I, l, ok], i) => {
-      const run = busy && (k === "speed" ? ["Latency", "Download", "Upload", "Choosing a server"].includes(busy) : k === "web" ? busy === "Websites" : busy.startsWith("Video"));
+      const run = busy && (k === "speed" ? ["Latency", "Download", "Upload", "Choosing a server"].includes(busy) : k === "web" ? busy === "Websites" : busy === "Video");
       return <span key={k} className="flex items-center gap-1">{i > 0 && <ChevronRight className="w-3.5 h-3.5 text-slate-600" />}
         <button type="button" data-wt={k} data-step={ok ? "done" : run ? "running" : "waiting"} onClick={() => setTab(k)} className="flex items-center gap-2 px-3 py-1.5 rounded-t text-xs" style={tab === k ? { background: P.panel, border: `1px solid ${P.line}`, borderBottom: "none", color: "#4ADE80", fontWeight: 600 } : { color: "#94A3B8" }}>
           <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold ${ok ? "bg-emerald-600 text-white" : run ? "bg-sky-600 text-white animate-pulse" : "bg-slate-700 text-slate-300"}`}>{ok ? <Check className="w-3 h-3" /> : i + 1}</span><I className="w-3.5 h-3.5" />{l}</button></span>; })}
@@ -225,11 +286,26 @@ export function WifiTest({ cfg, saveCfg, setNote }) {
           {!res.web && <tr><td colSpan={3} className={`${cell} text-slate-500`}>Not tested yet.</td></tr>}</tbody></table>
         <button type="button" data-wrun="web" disabled={!!busy} onClick={() => go("web")} className={btn}><Play className="w-3.5 h-3.5" />Test websites only</button>
         <p className="text-slate-500">Under 1 s is good, 1 to 3 s is slow, over 3 s is poor. PR (performance rate) starts at 100% and loses 10 points for each second. A browser page may not be allowed to reach every site; the desktop app can.</p></div></div>}
-    {tab === "video" && <div className="space-y-2"><table className="w-full" id="ncfWifiVideo"><thead><tr className="text-slate-400"><th className={cell}>A {CLIP}-second video</th>{VIDEO.map(([k, r]) => <th key={k} className={cell}>{k} <span className="text-slate-500 font-normal">({r} Mbit/s)</span></th>)}</tr></thead>
-      <tbody>{[["Performance rate", (v) => v.err ? v.err : `${v.rate.toFixed(2)} %`], ["Initial loading", (v) => v.initial == null ? "-" : `${(v.initial / 1000).toFixed(2)} s`], ["Buffering total time", (v) => v.buffering == null ? "didn't finish" : v.buffering ? `${(v.buffering / 1000).toFixed(2)} s` : "-"], ["Data used", (v) => v.data == null ? "-" : `${(v.data / 1048576).toFixed(2)} MB`]].map(([l, fn]: any) =>
-        <tr key={l}><td className={`${cell} text-slate-400`}>{l}</td>{VIDEO.map(([k]) => { const v = res.video && res.video[k]; return <td key={k} className={`${cell} ${l === "Performance rate" && v && !v.err ? v.rate >= 90 ? "text-emerald-400" : v.rate >= 60 ? "text-amber-300" : "text-red-400" : ""}`} data-vv={`${k}-${l}`}>{v ? fn(v) : "-"}</td>; })}</tr>)}</tbody></table>
+    {tab === "video" && (() => { const best = bestQuality(res.video), shown = vq || best || "720p", running = busy === "Video";
+      const verdict = (v) => !v ? "-" : v.err ? v.err : v.pending ? "Testing…" : grade(v) === "good" ? "Plays smoothly" : grade(v) === "some" ? "Stops to load now and then" : v.initial == null ? "Can't start" : "Stops to load a lot";
+      return <div className="space-y-3">
+      <div className="flex flex-wrap gap-4 items-start">
+        <div className="space-y-2 flex-1 min-w-[300px] max-w-[640px]"><VideoView quality={shown} track={res.video && res.video[shown] && !running ? res.video[shown].track : null} live={running && liveV ? liveV : null} />
+          <div className="flex flex-wrap items-center gap-2" role="radiogroup" aria-label="Watch at" id="ncfVideoQ"><span className="text-slate-400">Watch at:</span>
+            {VIDEO.map(([k]) => <button key={k} type="button" role="radio" aria-checked={shown === k && !running} data-vq={k} disabled={running || !res.video || !res.video[k]} onClick={() => setVq(k)}
+              className={`h-7 px-2.5 rounded border text-xs ${shown === k && !running ? "border-emerald-500 text-emerald-300" : "border-slate-600 text-slate-300"} disabled:opacity-40`}>{QLABEL[k]}</button>)}
+            <span className="text-slate-500">{running ? "" : res.video ? "It plays the 10 seconds as this connection would: the spinner is where it would stop to load." : ""}</span></div></div>
+        <div className="space-y-2 min-w-[240px]" id="ncfVideoBest">
+          {running && liveV ? <><div className="text-slate-400">Live</div><div className="text-2xl font-bold text-white" data-live-q>{liveV.q === "360p" ? "Below HD" : QLABEL[liveV.q]}</div><div className="text-slate-400">{f1(liveV.mbps)} Mbit/s arriving now · {(liveV.t / 1000).toFixed(1)} s</div>
+              <div className="text-slate-500">A video app would pick this quality now.</div></>
+          : res.video && !running ? <><div className="text-slate-400">Best quality that plays smoothly</div><div className={`text-2xl font-bold ${best ? "text-emerald-400" : "text-red-400"}`} data-best>{best ? QLABEL[best] : "None: even 720p stops to load"}</div>
+              <div className="text-slate-500">{best === "2160p" ? "Good for 4K videos." : best === "1080p" ? "Good for Full HD; 4K would stop to load." : best === "720p" ? "HD only; Full HD and 4K would stop to load." : "Videos will stop to load here."}</div></>
+          : <div className="text-slate-500">Run the test: the picture plays live, at the quality this connection can carry.</div>}</div></div>
+      <table className="w-full" id="ncfWifiVideo"><thead><tr className="text-slate-400"><th className={cell}>A {CLIP}-second video</th>{VIDEO.map(([k, r]) => <th key={k} className={cell}>{QLABEL[k]} <span className="text-slate-500 font-normal">({r} Mbit/s)</span></th>)}</tr></thead>
+      <tbody>{[["Video quality", (v) => verdict(v)], ["Performance rate", (v) => v.err ? v.err : v.pending ? "…" : `${v.rate.toFixed(2)} %`], ["Initial loading", (v) => v.initial == null ? v.pending ? "…" : "-" : `${(v.initial / 1000).toFixed(2)} s`], ["Buffering total time", (v) => v.buffering == null ? v.pending ? "…" : "didn't finish" : v.buffering ? `${(v.buffering / 1000).toFixed(2)} s` : "-"], ["Data used", (v) => v.data == null ? "-" : `${(v.data / 1048576).toFixed(2)} MB`]].map(([l, fn]: any) =>
+        <tr key={l}><td className={`${cell} text-slate-400`}>{l}</td>{VIDEO.map(([k]) => { const v = res.video && res.video[k]; return <td key={k} className={`${cell} ${(l === "Performance rate" || l === "Video quality") && v && grade(v) ? grade(v) === "good" ? "text-emerald-400" : grade(v) === "some" ? "text-amber-300" : "text-red-400" : ""} ${l === "Video quality" ? "font-semibold" : ""}`} data-vv={`${k}-${l}`}>{v ? fn(v) : "-"}</td>; })}</tr>)}</tbody></table>
       <button type="button" data-wrun="video" disabled={!!busy} onClick={() => go("video")} className={btn}><Play className="w-3.5 h-3.5" />Test video only</button>
-      <p className="text-slate-500">The video is not played: the test downloads what each quality needs and works out when it could start and how long it would stop to load. Performance rate: the clip's length over the time it took to watch, waiting included; 90% and above plays smoothly. Buffering "-" means it never stopped.</p></div>}
+      <p className="text-slate-500">One download, two streams at once as a video app uses, until 4K's 10 seconds have arrived (25 s at most); each quality is worked out from it as it arrives. Plays smoothly: it starts within 5 s and never stops to load. Performance rate: the clip's length over the time it took to watch, waiting included. The picture is drawn at each quality's own size, so you can see how sharp it is.</p></div>; })()}
     <div className="space-y-2 pt-2" style={{ borderTop: `1px solid ${P.line}` }}>
       <div className="flex items-center justify-between"><b className="text-slate-100">History</b><span className="flex flex-wrap gap-2"><select aria-label="Report" id="ncfWifiRp" className="nc2-in h-8 rounded px-2" value={rp} onChange={(e) => setRp(e.target.value)}>
           <option value="summary">Summary report</option><option value="places">Report for each room and place</option>{places.map(x => <option key={x} value={`p:${x}`}>Report for {x} only</option>)}</select>
