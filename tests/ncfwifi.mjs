@@ -168,6 +168,8 @@ console.log("Browser: pasted scans");
 console.log("\nDesktop app: its own scan and iperf3");
 { const p = await open(true), W = (ms = 300) => p.waitForTimeout(ms); await W(1200);
   if (/Desktop app/.test(await p.locator("#ncfWifiMode").innerText()) && (await p.locator("#ncfWifiTable tbody tr").count()) === 4 && await p.evaluate(() => window.__scans) >= 1) ok("in the desktop app the WiFi is scanned straight away, with no paste"); else bad("desk scan");
+  await p.click('[data-wview="test"]'); await W(400);
+  if ((await p.inputValue('[aria-label="Network name"]')) === "Talio-Guest" && (await p.locator('[data-kind="wifi"]').getAttribute("aria-checked")) === "true" && await p.locator("#ncfWifiDetected").isVisible()) ok("Room test finds the Wi-Fi this computer is on (Talio-Guest) by itself"); else bad("detect " + await p.inputValue('[aria-label="Network name"]'));
   await p.click('[data-wview="speed"]'); await W(400);
   if (/Lao Telecom\s*103\.240\.243\.57/.test(await p.locator("#ncfSpeedMe").innerText()) && /Bangkok, the nearest to you/.test(await p.locator("#ncfSpeedSv").innerText())) ok("the desktop app names the internet provider and public IP, and the nearest Cloudflare city"); else bad("me " + await p.locator("#ncfSpeedMe").innerText());
   await p.click("#ncfSpeedChange"); await p.click("#ncfSpeedAddOpen"); await p.fill("#ncfSpeedHost", "10.99.0.5"); await p.click("#ncfSpeedAddSave"); await W(200); await p.click("#ncfSpeedRun"); await W(800);

@@ -111,16 +111,21 @@ function PasteBox({ id, cmds, onRead, setNote, label = "Read it", children = nul
     <button type="button" id={`${id}Read`} className={btn} disabled={!t.trim()} onClick={() => onRead(t)}>{label}</button></div>;
 }
 
-export function WifiAnalyzer({ setNote, start = "networks" }) {
+// Wi-Fi and LAN (owner, 7 Dec 2026: "Merge WIFI analyzer with the WIFI and LAN TEST"): one tool, the room test
+// (WifiTest.tsx: speed, websites, video, PDF report) first, then the analyzer's views. go: { v: view, n } from the
+// Tools page or the ribbon picks the view to show, also when the tab is already open.
+export function WifiAnalyzer({ setNote, start = "test", go = null, cfg = {}, saveCfg = (c) => {} }) {
   const [view, setView] = useState(start), [aps, setAps] = useState<W.Ap[] | null>(null);
+  useEffect(() => { if (go && go.v) setView(go.v); }, [go && go.n]);
   const [hist, setHist] = useState(() => kept().hist || []);
   const addHist = (row) => setHist(h => { const n = [row, ...h].slice(0, 200); keep({ ...kept(), hist: n }); return n; });
   const desk = !!wifiApi();
   return <div className="p-4 space-y-3 text-xs" id="ncfWifiAn">
-    <div className="flex flex-wrap items-center gap-2"><h2 className="font-bold text-sm flex items-center gap-1.5 mr-2"><WifiIcon className="w-4 h-4 text-sky-400" />WiFi analyzer</h2>
-      <div className="flex gap-1 rounded-lg p-0.5 border border-slate-700" role="tablist" aria-label="WiFi analyzer views" style={{ background: P.panel }}>
-        {[["networks", "Networks"], ["survey", "Floor heatmap"], ["speed", "Speed test"], ["roaming", "Roaming and capture"]].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={view === k} data-wview={k} onClick={() => setView(k)} className="px-3 py-1.5 rounded-md" style={view === k ? { background: "#37373d", color: "#fff", fontWeight: 600 } : { color: "#CBD5E1" }}>{l}</button>)}</div>
+    <div className="flex flex-wrap items-center gap-2"><h2 className="font-bold text-sm flex items-center gap-1.5 mr-2"><WifiIcon className="w-4 h-4 text-sky-400" />Wi-Fi and LAN</h2>
+      <div className="flex gap-1 rounded-lg p-0.5 border border-slate-700" role="tablist" aria-label="Wi-Fi and LAN views" style={{ background: P.panel }}>
+        {[["test", "Room test"], ["networks", "Networks"], ["survey", "Floor heatmap"], ["speed", "Speed test"], ["roaming", "Roaming and capture"]].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={view === k} data-wview={k} onClick={() => setView(k)} className="px-3 py-1.5 rounded-md" style={view === k ? { background: "#37373d", color: "#fff", fontWeight: 600 } : { color: "#CBD5E1" }}>{l}</button>)}</div>
       <span className="flex-1" /><span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${desk ? "bg-emerald-900 text-emerald-200" : "bg-amber-950 text-amber-300"}`} id="ncfWifiMode">{desk ? "Desktop app: reads this computer's WiFi" : "Browser: paste a scan (the desktop app scans by itself)"}</span></div>
+    <div style={{ display: view === "test" ? "" : "none" }} className="-mx-4 -mt-1"><T.WifiTest cfg={cfg || {}} saveCfg={saveCfg} setNote={setNote} /></div>
     <div style={{ display: view === "networks" ? "" : "none" }}><Networks aps={aps} setAps={setAps} setNote={setNote} /></div>
     <div style={{ display: view === "survey" ? "" : "none" }}><Survey setNote={setNote} addHist={addHist} /></div>
     <div style={{ display: view === "roaming" ? "" : "none" }}><Roaming setNote={setNote} /></div>
