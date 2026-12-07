@@ -81,10 +81,17 @@ Installers are made on GitHub's free build machines (Actions › **Build install
   and the vault work as in the desktop app. Looking up a MAC's maker needs the folder served from a web server
   (`npx serve`, for example) rather than opened as a file.
 
-To publish installers on a GitHub Release, run **Build installers** by hand with a release name such as `v1.0.0`, or
-push a tag such as `v1.0.0`. The release name sets the app's version. Installed copies find the new release by
-themselves (electron-updater): this needs the releases to be readable without signing in, so the repository named
-under `build.publish` in `package.json` must be public. Signing the installers is described in [SIGNING.md](SIGNING.md).
+**New versions go out by themselves.** Each pull request merged into `main` makes a new GitHub Release (the last
+number plus one: v1.0.1, v1.0.2…) with the Windows, Mac, Linux and web files, in about 20 minutes. Installed copies
+look for it when they start, every hour and when the computer wakes, download it in the background and ask to
+restart (or install it when NetConfig closes). For a bigger step, set `version` in `package.json` (such as `1.1.0`)
+in the pull request. A change to `.md` files only, or a merge whose message has `[no release]`, makes no release.
+You can also run **Build installers** by hand with a release name such as `v1.2.0`, or push such a tag.
+
+Windows and Linux copies update themselves signed or not. An unsigned Mac copy updates itself too, from version 1.0.1
+on, when NetConfig is in the Applications folder (not run from the .dmg); a Mac copy of 1.0.0 needs the 1.0.1 .dmg
+installed once by hand. The releases must be readable without signing in, so the repository named under
+`build.publish` in `package.json` must be public. Signing the installers is described in [SIGNING.md](SIGNING.md).
 
 ## Build it yourself
 

@@ -1,6 +1,10 @@
 # Makes the NetConfig installers for Windows (.exe), Mac (.dmg) and Linux (.AppImage), and the web version (.zip), on GitHub's build machines.
 #   - A pull request is built too, so a change is checked before it is merged (each build checks the app's files
 #     are inside it). Its installers are kept under the run's "Artifacts" when the account has room for them.
+#   - Each merge (push) into main makes a new release by itself: the last release's number plus one (v1.0.0, then
+#     v1.0.1, v1.0.2…), or the version in package.json when that is higher (set it to 1.1.0 for a bigger step).
+#     Installed copies of NetConfig find it within the hour and update themselves (electron/updater.js).
+#     Changes to .md files only, or a commit message with [no release], make no release.
 #   - Run it by hand with a release name such as v1.0.0 (Actions › Build installers › Run workflow), or push a tag
 #     such as v1.0.0: the installers are put on a GitHub Release of that name. A name with a dash (v1.0.0-test) makes
 #     a pre-release. Releases don't use the Artifacts storage.
@@ -15,27 +19,69 @@ on:
   pull_request:
   push:
     tags: ["v*"]
+    branches: [main]
+    paths-ignore: ["**.md"]
 permissions:
   contents: read
-env:
-  TAG: ${{ inputs.release || (startsWith(github.ref, 'refs/tags/v') && github.ref_name) || '' }}
+# One release at a time: a second merge waits for the first release to finish, then takes the next number.
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && github.ref || 'release' }}
+  cancel-in-progress: false
 jobs:
   prepare:
-    if: inputs.release != '' || startsWith(github.ref, 'refs/tags/v')
+    if: >-
+      inputs.release != '' || startsWith(github.ref, 'refs/tags/v') ||
+      (github.ref == 'refs/heads/main' && github.event_name == 'push' && !contains(github.event.head_commit.message, '[no release]'))
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    outputs:
+      tag: ${{ steps.name.outputs.tag }}
     steps:
-      - run: |
-          pre=""; case "$TAG" in *-*) pre="--prerelease";; esac
-          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
-            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft $pre --title "NetConfig $TAG" \
-              --notes "Windows: the .exe installer. Mac: the .dmg (Intel and Apple silicon). Linux: the .AppImage (make it executable, then open it). Web: the NetConfig-Web .zip (unzip, open index.html in Chrome or Edge). NetConfig 1.0 and later update themselves from this page; the .yml, .zip and .blockmap files are for that."
+      # The release name: the one given by hand or by the tag, or for a merge into main the next number.
+      - id: name
+        run: |
+          if [ -n "$GIVEN" ]; then TAG="$GIVEN"
+          elif [ "$REF_TYPE" = tag ]; then TAG="$REF_NAME"
+          else
+            last=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>/dev/null) || last=""
+            case "$last" in v[0-9]*) ;; *) last="";; esac
+            pkg=$(gh api "repos/$GITHUB_REPOSITORY/contents/package.json?ref=$GITHUB_SHA" --jq .content | base64 -d | jq -r .version)
+            TAG="v$(node -e '
+              const p = (v) => String(v || "0.0.0").replace(/^v/, "").split("-")[0].split(".").map(Number);
+              const [a, b] = [p(process.argv[1]), p(process.argv[2])];
+              const next = [a[0], a[1], a[2] + 1];
+              const higher = b[0] - next[0] || b[1] - next[1] || b[2] - next[2];
+              console.log((higher > 0 ? b : next).join("."));' "$last" "$pkg")"
+            echo "Last release: ${last:-none}; package.json: $pkg"
+          fi
+          echo "Release: $TAG"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
         env:
           GH_TOKEN: ${{ github.token }}
+          GIVEN: ${{ inputs.release }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+      # A draft release that is published once every installer is on it. A draft left by a build that failed is reused.
+      # The notes list the changes merged since the last release, after the line on which file to download.
+      - run: |
+          pre=""; case "$TAG" in *-*) pre="--prerelease";; esac
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            if [ "$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true ]; then
+              gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA"
+            fi
+          else
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft $pre --title "NetConfig $TAG" --generate-notes \
+              --notes "Windows: the .exe installer. Mac: the .dmg (Intel and Apple silicon). Linux: the .AppImage (make it executable, then open it). Web: the NetConfig-Web .zip (unzip, open index.html in Chrome or Edge). Installed copies update themselves from this page (a Mac from 1.0.1 on); the .yml, .zip and .blockmap files are for that."
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.name.outputs.tag }}
   build:
     needs: prepare
-    if: always() && (needs.prepare.result == 'success' || needs.prepare.result == 'skipped')
+    # A pull request, or a run by hand without a release name, builds without releasing; a push into main builds only
+    # for its release.
+    if: always() && (needs.prepare.result == 'success' || (needs.prepare.result == 'skipped' && github.event_name != 'push'))
     permissions:
       contents: write
     strategy:
@@ -65,6 +111,8 @@ jobs:
               release/NetConfig-Web-*.zip
             name: linux
     runs-on: ${{ matrix.os }}
+    env:
+      TAG: ${{ needs.prepare.outputs.tag }}
     steps:
       # This repository uses SHA-256 commit ids, which actions/checkout can't fetch yet, so it is checked out here.
       - name: Check out
@@ -148,7 +196,7 @@ jobs:
         run: |
           asar=""; for a in $(find release -name app.asar -not -path '*-temp/*'); do asar="$a"; break; done; echo "$asar"
           list=$(npx --yes @electron/asar list "$asar" | tr '\\' '/')
-          for f in /electron/main.js /electron/preload.js /electron/terminal.js /electron/nettools.js /electron/updater.js /dist/index.html /dist/icon.png /dist/netconfig/oui.json /node_modules/ssh2/package.json /node_modules/electron-updater/package.json; do
+          for f in /electron/main.js /electron/preload.js /electron/terminal.js /electron/nettools.js /electron/updater.js /electron/macupdate.js /dist/index.html /dist/icon.png /dist/netconfig/oui.json /node_modules/ssh2/package.json /node_modules/electron-updater/package.json; do
             grep -qxF "$f" <<< "$list" && echo "found $f" || { echo "MISSING $f"; exit 1; }
           done
           # iperf3 and the update settings sit beside the app's files.
@@ -174,11 +222,13 @@ jobs:
           if-no-files-found: error
           retention-days: 7
   release:
-    needs: build
-    if: inputs.release != '' || startsWith(github.ref, 'refs/tags/v')
+    needs: [prepare, build]
+    if: needs.prepare.outputs.tag != ''
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    env:
+      TAG: ${{ needs.prepare.outputs.tag }}
     steps:
       - run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false
         env:
