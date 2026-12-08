@@ -72,7 +72,7 @@ jobs:
             fi
           else
             gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft $pre --title "NetConfig $TAG" --generate-notes \
-              --notes "Windows: the .exe installer. Mac: the .dmg (Intel and Apple silicon). Linux: the .AppImage (make it executable, then open it). Web: the NetConfig-Web .zip (unzip, open index.html in Chrome or Edge). Installed copies update themselves from this page (a Mac from 1.0.1 on); the .yml, .zip and .blockmap files are for that."
+              --notes "Windows: the .exe installer (or NetConfig from the Microsoft Store, which updates itself there; the -Store.appx file is for that). Mac: the .dmg (Intel and Apple silicon). Linux: the .AppImage (make it executable, then open it). Web: the NetConfig-Web .zip (unzip, open index.html in Chrome or Edge). Installed copies update themselves from this page (a Mac from 1.0.1 on); the .yml, .zip and .blockmap files are for that."
           fi
         env:
           GH_TOKEN: ${{ github.token }}
@@ -94,6 +94,7 @@ jobs:
               release/*.exe
               release/*.exe.blockmap
               release/latest.yml
+              release/*.appx
             name: windows
           - os: macos-latest
             cmd: dist:mac
@@ -205,11 +206,43 @@ jobs:
           [ -n "$ip" ] && echo "found $ip" || { echo "MISSING iperf3 in $res/iperf3"; exit 1; }
           if [ "$RUNNER_OS" != "Windows" ]; then "$ip" --version; fi
           [ -f "$res/app-update.yml" ] && echo "found app-update.yml" || { echo "MISSING app-update.yml"; exit 1; }
+      # The Microsoft Store package (.appx), made from the same app (STORE.md). The Store signs it, so Windows' Smart App
+      # Control lets it run with no paid certificate. It carries the identity Partner Center gives NetConfig, from the
+      # repository variables STORE_IDENTITY_NAME, STORE_PUBLISHER and STORE_PUBLISHER_NAME. Without them it is made with a
+      # test identity, only to check it builds, and is left off the release.
+      - name: Make the Microsoft Store package
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          if [ -n "$STORE_IDENTITY_NAME" ] && [ -n "$STORE_PUBLISHER" ]; then
+            echo "Store identity: $STORE_IDENTITY_NAME ($STORE_PUBLISHER)"
+            npm pkg set "build.appx.identityName=$STORE_IDENTITY_NAME" "build.appx.publisher=$STORE_PUBLISHER"
+            [ -n "$STORE_PUBLISHER_NAME" ] && npm pkg set "build.appx.publisherDisplayName=$STORE_PUBLISHER_NAME"
+          else
+            echo "No Store identity yet (STORE.md): making a test package to check it builds"
+          fi
+          npm pkg delete build.win.azureSignOptions
+          npx electron-builder --win appx --prepackaged release/win-unpacked --publish never
+          ls -la release/*.appx
+          if [ -z "$STORE_IDENTITY_NAME" ] || [ -z "$STORE_PUBLISHER" ]; then
+            if [ -n "$TAG" ]; then rm -f release/*.appx; fi
+          fi
+        env:
+          STORE_IDENTITY_NAME: ${{ vars.STORE_IDENTITY_NAME }}
+          STORE_PUBLISHER: ${{ vars.STORE_PUBLISHER }}
+          STORE_PUBLISHER_NAME: ${{ vars.STORE_PUBLISHER_NAME }}
+          # The Store signs the package itself: it is made unsigned whatever signing the installer used.
+          CSC_LINK: ""
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+          AZURE_CLIENT_ID: ""
       - name: Put the installer on the release
         if: env.TAG != ''
         shell: bash
         # FILES holds one pattern per line; left unquoted, the shell splits it and finds the files for each pattern.
-        run: gh release upload "$TAG" $FILES --repo "$GITHUB_REPOSITORY" --clobber
+        # nullglob: a pattern with no file (the Store package before Partner Center's identity is set) is skipped.
+        run: |
+          shopt -s nullglob
+          gh release upload "$TAG" $FILES --repo "$GITHUB_REPOSITORY" --clobber
         env:
           GH_TOKEN: ${{ github.token }}
           FILES: ${{ matrix.files }}

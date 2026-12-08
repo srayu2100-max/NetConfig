@@ -7,6 +7,7 @@
 //     Apple Developer ID. An unsigned Mac app updates itself through macupdate.js instead; when it can't (it runs from
 //     the .dmg, or its folder can't be written) NetConfig offers to open the download page.
 //   - The Releases page must be public: a private repository answers "not found" to the app.
+//   - A copy installed from the Microsoft Store (process.windowsStore) never looks here: the Store updates it (STORE.md).
 const { app, dialog, ipcMain, shell, powerMonitor, BrowserWindow } = require("electron");
 const mac = require("./macupdate");
 const path = require("path");
@@ -16,6 +17,7 @@ const pkg = require("../package.json");
 const pub = [].concat((pkg.build && pkg.build.publish) || [])[0] || {};
 const PAGE = pub.owner && pub.repo ? `https://github.com/${pub.owner}/${pub.repo}/releases/latest` : "";
 const EVERY = 60 * 60 * 1000;
+const STORE = process.windowsStore === true;
 
 let updater = null, state = { state: "idle", version: "" }, manual = false, timer = null, asked = false, self = false, offered = "";
 const prefsFile = () => path.join(app.getPath("userData"), "update.json");
@@ -101,6 +103,10 @@ async function macDownload(info) {
 }
 
 async function check(byHand) {
+  if (STORE) {
+    if (byHand) dialog.showMessageBox(win(), { type: "info", message: "The Microsoft Store updates NetConfig.", detail: "This copy came from the Microsoft Store, so the Store installs new versions by itself. To get one now, open the Store › Downloads › Get updates." });
+    return { ok: false, code: "store" };
+  }
   if (!app.isPackaged) {
     if (byHand) dialog.showMessageBox(win(), { type: "info", message: "Updates are checked only in the installed app." });
     return { ok: false, code: "dev" };
@@ -113,7 +119,7 @@ async function check(byHand) {
 
 function schedule() {
   clearInterval(timer); timer = null;
-  if (!app.isPackaged || !prefs().auto) return;
+  if (STORE || !app.isPackaged || !prefs().auto) return;
   setTimeout(() => check(false), 15000);
   timer = setInterval(() => check(false), EVERY);
 }
@@ -129,12 +135,12 @@ async function afterMacInstall() {
 
 function register(isApp) {
   const fromApp = (e) => { try { return isApp(e.senderFrame ? e.senderFrame.url : e.sender.getURL()); } catch (x) { return false; } };
-  ipcMain.handle("app:info", (e) => (fromApp(e) ? { version: app.getVersion(), packaged: app.isPackaged, page: PAGE, auto: prefs().auto, update: state } : {}));
+  ipcMain.handle("app:info", (e) => (fromApp(e) ? { version: app.getVersion(), packaged: app.isPackaged, page: PAGE, auto: prefs().auto, update: state, store: STORE } : {}));
   ipcMain.handle("app:updateCheck", (e) => (fromApp(e) ? check(true) : { ok: false }));
   ipcMain.handle("app:updateAuto", (e, on) => { if (!fromApp(e)) return { ok: false }; savePrefs({ ...prefs(), auto: !!on }); schedule(); return { ok: true, auto: !!on }; });
   schedule();
   // Look again a little after the computer wakes up, and install a downloaded Mac update when NetConfig closes.
-  try { powerMonitor.on("resume", () => { if (app.isPackaged && prefs().auto) setTimeout(() => check(false), 30000); }); } catch (e) {}
+  try { powerMonitor.on("resume", () => { if (!STORE && app.isPackaged && prefs().auto) setTimeout(() => check(false), 30000); }); } catch (e) {}
   app.on("will-quit", () => { if (self && mac.ready()) mac.install(false); });
   if (app.isPackaged) setTimeout(() => afterMacInstall(), 3000);
 }

@@ -29,7 +29,12 @@ person or an organisation).
 With these, the Mac build is signed with the hardened runtime (`build/entitlements.mac.plist`) and notarized by Apple,
 so it opens with a double-click and updates itself.
 
-## Windows: choose one
+## Windows: free, through the Microsoft Store
+
+The free way: publish NetConfig in the Microsoft Store, which signs it, so Smart App Control lets it run. Steps are in
+[STORE.md](STORE.md). The two paid ways below sign the `.exe` itself.
+
+## Windows: choose one (paid)
 
 Since June 2023 a Windows code-signing key must live in a hardware module or a cloud service, so there is no longer a
 plain certificate file to buy. Two ways are ready:
