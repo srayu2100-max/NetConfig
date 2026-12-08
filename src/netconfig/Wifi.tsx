@@ -12,6 +12,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Wifi as WifiIcon, Radar, ClipboardPaste, Download, Upload, FolderOpen, Undo2, Gauge, Ruler, FileText, Play, Server, User, Shuffle } from "lucide-react";
 import * as T from "./WifiTest";
+import * as N from "./WifiNear";
 import { S } from "../lib/live";
 import * as C from "./nc";
 import * as W from "./wifiscan";
@@ -123,7 +124,7 @@ export function WifiAnalyzer({ setNote, start = "test", go = null, cfg = {}, sav
   return <div className="p-4 space-y-3 text-xs" id="ncfWifiAn">
     <div className="flex flex-wrap items-center gap-2"><h2 className="font-bold text-sm flex items-center gap-1.5 mr-2"><WifiIcon className="w-4 h-4 text-sky-400" />Wi-Fi and LAN</h2>
       <div className="flex gap-1 rounded-lg p-0.5 border border-slate-700" role="tablist" aria-label="Wi-Fi and LAN views" style={{ background: P.panel }}>
-        {[["test", "Room test"], ["networks", "Networks"], ["survey", "Floor heatmap"], ["speed", "Speed test"], ["roaming", "Roaming and capture"]].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={view === k} data-wview={k} onClick={() => setView(k)} className="px-3 py-1.5 rounded-md" style={view === k ? { background: "#37373d", color: "#fff", fontWeight: 600 } : { color: "#CBD5E1" }}>{l}</button>)}</div>
+        {[["test", "Room test"], ["networks", "Networks around you"], ["survey", "Floor heatmap"], ["speed", "Speed test"], ["roaming", "Roaming and capture"]].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={view === k} data-wview={k} onClick={() => setView(k)} className="px-3 py-1.5 rounded-md" style={view === k ? { background: "#37373d", color: "#fff", fontWeight: 600 } : { color: "#CBD5E1" }}>{l}</button>)}</div>
       <span className="flex-1" /><span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${desk ? "bg-emerald-900 text-emerald-200" : "bg-amber-950 text-amber-300"}`} id="ncfWifiMode">{desk ? "Desktop app: reads this computer's WiFi" : "Browser: paste a scan (the desktop app scans by itself)"}</span></div>
     <div style={{ display: view === "test" ? "" : "none" }} className="-mx-4 -mt-1"><T.WifiTest cfg={cfg || {}} saveCfg={saveCfg} setNote={setNote} /></div>
     <div style={{ display: view === "networks" ? "" : "none" }}><Networks aps={aps} setAps={setAps} setNote={setNote} /></div>
@@ -133,38 +134,56 @@ export function WifiAnalyzer({ setNote, start = "test", go = null, cfg = {}, sav
   </div>;
 }
 
-// ---------- Networks ----------
+// ---------- Networks around you ----------
+// Every scan is added to what was heard before (wifiscan.ts › mergeScan), so each access point has its signal over time,
+// average, strongest and weakest, and when it was last heard. The desktop app scans by itself every few seconds; tick
+// networks to draw them on the chart. In a browser each pasted scan is added the same way.
 function Networks({ aps, setAps, setNote }) {
-  const [busy, setBusy] = useState(false), [auto, setAuto] = useState(false), [band, setBand] = useState("All"), [q, setQ] = useState(""), [paste, setPaste] = useState(!wifiApi()), [at, setAt] = useState(""), [err, setErr] = useState(""), [makers, setMakers] = useState({});
-  const scan = async () => { if (busy) return; setBusy(true); const r = await readWifi(); setBusy(false); if (r.err && r.err !== "browser") { setErr(r.err); if (!r.aps.length) return; } else setErr(""); got(r.aps); };
-  const got = (list) => { setAps(list); setAt(new Date().toLocaleTimeString("en-GB")); };
-  useEffect(() => { if (!auto) return; const t = setInterval(scan, 5000); return () => clearInterval(t); }, [auto]);
-  useEffect(() => { if (wifiApi() && !aps) scan(); }, []);
-  useEffect(() => { let off = false; (async () => { const want: string[] = [...new Set<string>((aps || []).map(a => a.bssid).filter(b => b && !(b in makers)))]; if (!want.length) return; const add = {};
-    for (const b of want) { try { add[b] = (await C.macVendor(b)).vendor || ""; } catch (e) { add[b] = ""; } } if (!off) setMakers(m => ({ ...m, ...add })); })(); return () => { off = true; }; }, [aps]);
-  const list = (aps || []).filter(a => (band === "All" || a.band === band) && (!q.trim() || `${a.ssid} ${a.bssid}`.toLowerCase().includes(q.trim().toLowerCase()))).sort((a, b) => b.dbm - a.dbm);
+  const desk = !!wifiApi();
+  const [busy, setBusy] = useState(false), [auto, setAuto] = useState(desk), [band, setBand] = useState("All"), [q, setQ] = useState(""), [paste, setPaste] = useState(!desk), [at, setAt] = useState(""), [err, setErr] = useState(""), [makers, setMakers] = useState({});
+  const [seen, setSeen] = useState<Record<string, W.Seen>>({}), [lastScan, setLastScan] = useState(0), [picked, setPicked] = useState<Set<string>>(new Set()), [now, setNow] = useState(Date.now());
+  const colours = useRef<Record<string, string>>({}), colourOf = (k) => colours.current[k] || (colours.current[k] = N.COLOURS[Object.keys(colours.current).length % N.COLOURS.length]);
+  const busyRef = useRef(false);
+  const scan = async () => { if (busyRef.current) return; busyRef.current = true; setBusy(true); const r = await readWifi(); busyRef.current = false; setBusy(false); if (r.err && r.err !== "browser") { setErr(r.err); if (!r.aps.length) return; } else setErr(""); got(r.aps); };
+  const got = (list: W.Ap[]) => { const t = Date.now(); setAps(list); setAt(new Date(t).toLocaleTimeString("en-GB")); setLastScan(t); setNow(t);
+    setSeen(prev => { const next = W.mergeScan(prev, list, t);
+      // The first time: the five strongest are ticked, so the chart shows something straight away.
+      if (!Object.keys(prev).length) setPicked(new Set(Object.values(next).sort((x, y) => y.ap.dbm - x.ap.dbm).slice(0, 5).map(x => x.key)));
+      return next; }); };
+  // Live: one scan after another, 4 seconds apart (a Mac takes a few seconds to answer, so they never overlap).
+  useEffect(() => { if (!auto) return; let off = false, t: any; const loop = async () => { await scan(); if (!off) t = setTimeout(loop, 4000); }; t = setTimeout(loop, lastScan ? 4000 : 0); return () => { off = true; clearTimeout(t); }; }, [auto]);
+  useEffect(() => { if (desk && !auto && !aps) scan(); }, []);
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
+  useEffect(() => { let off = false; (async () => { const want: string[] = [...new Set<string>(Object.values(seen).map(s => s.ap.bssid).filter(b => b && !W.isLocalMac(b) && !(b in makers)))]; if (!want.length) return; const add = {};
+    for (const b of want) { try { const v = (await C.macVendor(b)).vendor || ""; add[b] = /^Not in the IEEE|^Locally administered/.test(v) ? "" : v; } catch (e) { add[b] = ""; } } if (!off) setMakers(m => ({ ...m, ...add })); })(); return () => { off = true; }; }, [seen]);
+  const all = Object.values(seen), match = (a: W.Ap) => (band === "All" || a.band === band) && (!q.trim() || `${a.ssid || "[hidden ssid]"} ${a.bssid} ${makers[a.bssid] || ""}`.toLowerCase().includes(q.trim().toLowerCase()));
+  const rows = all.filter(s => match(s.ap)), list = (aps || []).filter(match), nPicked = all.filter(s => picked.has(s.key)).length;
   const tips = useMemo(() => W.advice(aps || []), [aps]), bands = ["2.4 GHz", "5 GHz", "6 GHz"].filter(b => (aps || []).some(a => a.band === b));
-  const csv = () => saveBlob(`WiFi scan ${stamp()}.csv`, new Blob([["Network,BSSID,Maker,Band,Channel,Signal dBm,Signal %,Security,Radio", ...list.map(a => [a.ssid, a.bssid, makers[a.bssid] || "", a.band, a.channel, a.dbm, a.signal, [a.auth, a.enc].filter(Boolean).join(" / "), a.radio].map(x => `"${String(x).replace(/"/g, '""')}"`).join(","))].join("\r\n")], { type: "text/csv" }), setNote);
-  return <div className="flex flex-wrap gap-4 items-start">
-    <div className="flex-1 min-w-[560px] space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
-        {wifiApi() && <><button type="button" id="ncfWifiScan" className={go} disabled={busy} onClick={scan}><Radar className="w-4 h-4" />{busy ? "Scanning…" : "Scan now"}</button>
-          <label className="flex items-center gap-1.5 text-slate-300"><input type="checkbox" id="ncfWifiAuto" checked={auto} onChange={(e) => setAuto(e.target.checked)} />Scan every 5 seconds</label></>}
-        <button type="button" id="ncfWifiPaste" aria-expanded={paste} className={btn} onClick={() => setPaste(x => !x)}><ClipboardPaste className="w-4 h-4" />Paste a scan</button>
-        <span className="w-px h-6 bg-slate-700" />
-        {["All", "2.4 GHz", "5 GHz", "6 GHz"].map(b => <button key={b} type="button" data-band={b} aria-pressed={band === b} onClick={() => setBand(b)} className="h-7 px-3 rounded-full border border-slate-700" style={{ background: band === b ? "#37373d" : "transparent" }}>{b}</button>)}
-        <span className="flex-1" /><input aria-label="Filter by name or BSSID" className={`${inp} w-52`} placeholder="Filter by name or BSSID" value={q} onChange={(e) => setQ(e.target.value)} />
-        <button type="button" id="ncfWifiCsv" className={btn} disabled={!list.length} onClick={csv}><Download className="w-3.5 h-3.5" />Save as CSV</button></div>
-      {paste && <PasteBox id="ncfWifiBox" cmds={SCAN_CMDS} setNote={setNote} onRead={(t) => { const l = W.parseWifi(t); if (W.needsLocation(t)) setErr(LOCATION); else setErr(l.length ? "" : "No WiFi networks were found in that text. Paste the whole output of the command."); if (l.length) { got(l); setPaste(false); } }} />}
-      {err && <p className="text-amber-300" role="alert" id="ncfWifiErr">{err}</p>}
-      {aps && <p className="text-slate-400" id="ncfWifiSum"><b className="text-slate-200">{list.length}</b> access point{list.length === 1 ? "" : "s"} · {new Set(list.map(a => a.ssid)).size} network{new Set(list.map(a => a.ssid)).size === 1 ? "" : "s"}{at ? ` · scanned at ${at}` : ""}</p>}
-      {!aps && !paste && <p className="text-slate-400">Press Scan now.</p>}
-      {aps && <div className="overflow-auto rounded border border-slate-700" style={{ maxHeight: "60vh" }}><table className="w-full text-[11px]" id="ncfWifiTable"><thead className="sticky top-0" style={{ background: P.panel }}><tr>{["Network", "BSSID", "Maker", "Band", "Channel", "Signal", "Security"].map(h => <th key={h} className="text-left text-slate-400 font-semibold">{h}</th>)}</tr></thead>
-        <tbody>{list.map((a, i) => <tr key={`${a.bssid}|${a.ssid}|${i}`} data-bssid={a.bssid} data-ssid={a.ssid}><td className="font-semibold">{a.ssid || <i className="text-slate-500">hidden</i>}</td><td className="mono">{a.bssid || "–"}</td><td>{makers[a.bssid] || ""}</td><td>{a.band}</td><td className="mono">{a.channel || ""}</td>
-          <td><span className="inline-flex items-center gap-2"><span className="inline-block w-20 h-2 rounded bg-slate-700 overflow-hidden"><span className="block h-2" style={{ width: `${Math.max(4, W.dbmToPct(a.dbm))}%`, background: sigCol(a.dbm) }} /></span><span className="mono">{a.dbm} dBm</span></span></td>
-          <td style={{ color: W.isOpen(a) ? "#F87171" : undefined }}>{W.isOpen(a) ? "Open" : [a.auth, a.enc].filter(Boolean).join(" / ")}</td></tr>)}</tbody></table></div>}
-    </div>
-    <aside className="w-[360px] shrink-0 space-y-3">
+  const clear = () => { setSeen({}); setPicked(new Set()); colours.current = {}; setAps(null); setAt(""); setLastScan(0); };
+  const csv = () => saveBlob(`WiFi scan ${stamp()}.csv`, new Blob([["SSID,BSSID,Vendor,Band,Channel,Security,Mode,Signal dBm,Avg dBm,Max dBm,Min dBm,Noise dBm,Last seen", ...rows.sort((x, y) => y.ap.dbm - x.ap.dbm).map(s => { const a = s.ap;
+    return [a.ssid || "[Hidden SSID]", a.bssid, W.isLocalMac(a.bssid) ? "" : makers[a.bssid] || "", a.band, a.channel, W.secLabel(a), W.modeOf(a), a.dbm, W.avgOf(s), s.max, s.min, a.noise ?? "", new Date(s.last).toISOString()].map(x => `"${String(x).replace(/"/g, '""')}"`).join(","); })].join("\r\n")], { type: "text/csv" }), setNote);
+  return <div className="space-y-3">
+    <div className="flex flex-wrap items-end gap-3"><div><h3 className="font-bold text-lg leading-tight">Networks around you</h3>
+      <p className="text-slate-400" id="ncfNearPicked">{all.length ? `${nPicked} of ${all.length} network${all.length === 1 ? "" : "s"} selected` : "Nothing heard yet"}</p></div><span className="flex-1" />
+      {desk && <><button type="button" id="ncfWifiScan" className={go} disabled={busy} onClick={scan}><Radar className="w-4 h-4" />{busy ? "Scanning…" : "Scan now"}</button>
+        <label className="flex items-center gap-1.5 text-slate-300 h-8"><input type="checkbox" id="ncfWifiAuto" checked={auto} onChange={(e) => setAuto(e.target.checked)} />Live (scan every few seconds)</label></>}
+      <button type="button" id="ncfWifiPaste" aria-expanded={paste} className={btn} onClick={() => setPaste(x => !x)}><ClipboardPaste className="w-4 h-4" />Paste a scan</button>
+      <button type="button" id="ncfNearClear" className={btn} disabled={!all.length} onClick={clear}><Undo2 className="w-3.5 h-3.5" />Start again</button></div>
+    {paste && <PasteBox id="ncfWifiBox" cmds={SCAN_CMDS} setNote={setNote} onRead={(t) => { const l = W.parseWifi(t); if (W.needsLocation(t)) setErr(LOCATION); else setErr(l.length ? "" : "No WiFi networks were found in that text. Paste the whole output of the command."); if (l.length) { got(l); setPaste(false); } }} />}
+    {err && <p className="text-amber-300" role="alert" id="ncfWifiErr">{err}</p>}
+    {all.length > 0 && <section className="rounded-xl p-3 border border-slate-700" style={{ background: P.panel }}>
+      <N.SignalChart rows={all.filter(s => picked.has(s.key))} colourOf={colourOf} now={now} />
+      <div className="flex flex-wrap gap-x-3 gap-y-1 mt-1" id="ncfNearLegend">{all.filter(s => picked.has(s.key)).sort((x, y) => y.ap.dbm - x.ap.dbm).map(s => <span key={s.key} className="inline-flex items-center gap-1"><span className="inline-block w-2.5 h-2.5 rounded-sm" style={{ background: colourOf(s.key) }} />{s.ap.ssid || "[Hidden SSID]"} <span className="mono text-slate-500">{s.ap.bssid ? s.ap.bssid.slice(-5).toUpperCase() : `ch ${s.ap.channel}`}</span></span>)}</div></section>}
+    <div className="flex flex-wrap items-center gap-2">
+      {["All", "2.4 GHz", "5 GHz", "6 GHz"].map(b => <button key={b} type="button" data-band={b} aria-pressed={band === b} onClick={() => setBand(b)} className="h-7 px-3 rounded-full border border-slate-700" style={{ background: band === b ? "#37373d" : "transparent" }}>{b}</button>)}
+      {aps && <p className="text-slate-400 ml-2" id="ncfWifiSum"><b className="text-slate-200">{list.length}</b> access point{list.length === 1 ? "" : "s"} · {new Set(list.map(a => a.ssid)).size} network{new Set(list.map(a => a.ssid)).size === 1 ? "" : "s"}{at ? ` · scanned at ${at}` : ""}</p>}
+      <span className="flex-1" /><input aria-label="Filter by name, BSSID or vendor" className={`${inp} w-56`} placeholder="Filter by name, BSSID or vendor" value={q} onChange={(e) => setQ(e.target.value)} />
+      <button type="button" id="ncfWifiCsv" className={btn} disabled={!rows.length} onClick={csv}><Download className="w-3.5 h-3.5" />Save as CSV</button></div>
+    {!all.length && !paste && <p className="text-slate-400">Press Scan now.</p>}
+    {all.length > 0 && <N.NearTable rows={rows} total={all.length} picked={picked} setPicked={setPicked} makers={makers} colourOf={colourOf} now={now} lastScan={lastScan} />}
+    {all.length > 0 && desk && all.every(s => !s.ap.bssid) && <p className="text-slate-500" id="ncfNearMacNote">macOS gives apps the BSSID only with Location permission, so BSSID and Vendor are empty here. Each row is one network name on one channel.</p>}
+    {all.length > 0 && !desk && <p className="text-slate-500">Paste another scan to add to the history (the graph, Avg, Max and Min). The desktop app does this by itself every few seconds.</p>}
+    <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))" }}>
       {(bands.length ? bands : ["2.4 GHz", "5 GHz"]).map(b => { const use = W.channelUse(aps || [], b), max = Math.max(1, ...use.map(c => c.n));
         return <section key={b} className="rounded-xl p-3 border border-slate-700" style={{ background: P.panel }} data-chart={b}><h3 className="font-bold text-sm mb-2">{b} channels</h3>
           {use.length ? <><div className="flex items-end gap-1 h-24 border-b border-slate-600">{use.map(c => <div key={c.ch} className="flex-1 flex flex-col items-center justify-end h-full gap-0.5" title={`Channel ${c.ch}: ${c.n} access point${c.n === 1 ? "" : "s"}${c.best != null ? `, strongest ${c.best} dBm` : ""}`}><span className="text-[10px] text-slate-300">{c.n || ""}</span><span className="w-full rounded-t" data-ch={c.ch} data-n={c.n} style={{ height: `${(c.n / max) * 80}%`, background: b !== "2.4 GHz" || W.NON_OVERLAP.includes(c.ch) ? "#60A5FA" : "#F59E0B" }} /></div>)}</div>
@@ -172,7 +191,7 @@ function Networks({ aps, setAps, setNote }) {
           {b === "2.4 GHz" && <p className="text-slate-500 mt-1.5">Blue: 1, 6 and 11 (they do not overlap). Orange: overlaps its neighbours.</p>}</section>; })}
       <section className="rounded-xl p-3 border space-y-1.5" style={{ background: "#2a2113", borderColor: "#92400E" }} id="ncfWifiFix"><h3 className="font-bold text-sm text-amber-300">What to fix</h3>
         {!aps ? <p className="text-slate-400">Scan first.</p> : tips.length ? tips.map((t, i) => <p key={i} className="text-slate-200 leading-relaxed">{t}</p>) : <p className="text-emerald-300">Nothing to fix from here.</p>}</section>
-    </aside>
+    </div>
   </div>;
 }
 

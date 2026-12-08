@@ -59,9 +59,22 @@ export function parseMacProfiler(text: string): Ap[] {
   return out;
 }
 
+// macOS CoreWLAN, as the desktop app reads it when macOS lets it (electron/nettools.js › COREWLAN): security and 802.11
+// modes come as CoreWLAN's numbers.
+const CW_SEC: Record<number, string> = { 0: "Open", 1: "WEP", 2: "WPA Personal", 3: "WPA/WPA2 Personal", 4: "WPA2 Personal", 5: "WPA2 Personal", 6: "WEP 802.1X", 7: "WPA Enterprise", 8: "WPA/WPA2 Enterprise",
+  9: "WPA2 Enterprise", 10: "WPA2 Enterprise", 11: "WPA3 Personal", 12: "WPA3 Enterprise", 13: "WPA2/WPA3 Personal", 14: "OWE", 15: "OWE" };
+const CW_PHY: Record<number, string> = { 1: "a", 2: "b", 3: "g", 4: "n", 5: "ac", 6: "ax", 7: "be" };
+export function parseCoreWlan(text: string): Ap[] {
+  let j: any; try { j = JSON.parse(text); } catch (e) { return []; }
+  return (j.corewlan || []).map((n: any) => { const ch = +n.ch || 0, band = n.band === 3 ? "6 GHz" : n.band === 2 ? "5 GHz" : n.band === 1 ? "2.4 GHz" : bandOf(ch), d = +n.rssi || -100;
+    const sec = (n.sec || []).filter((k: number) => k !== 0), best = sec.includes(13) || (sec.includes(4) && sec.includes(11)) ? 13 : sec.includes(3) || (sec.includes(2) && sec.includes(4)) ? 3 : sec.includes(8) || (sec.includes(7) && sec.includes(9)) ? 8 : sec.length ? Math.max(...sec) : 0;
+    return { ssid: n.ssid || "", bssid: normMac(n.bssid), signal: dbmToPct(d), dbm: d, channel: ch, band, radio: (n.phy || []).map((p: number) => CW_PHY[p]).filter(Boolean).join("/"), auth: CW_SEC[best] || "", enc: "", ...(n.noise ? { noise: +n.noise } : {}) }; });
+}
+
 // Whatever was given: the desktop app's answer or pasted text.
 export function parseWifi(text: string): Ap[] {
   const t = String(text || "").trim(); if (!t) return [];
+  if (t.startsWith('{"corewlan"')) return parseCoreWlan(t);
   if (t.startsWith("{")) return parseMacProfiler(t);
   if (/^\s*SSID \d+\s*:/m.test(t)) return parseNetsh(t);
   return parseNmcli(t);
@@ -259,3 +272,45 @@ export function roamCsv(samples: Sample[]) {
   for (const s of samples) rows.push([new Date(s.t).toISOString(), s.link ? s.link.ssid : "(no WiFi)", s.link ? s.link.bssid : "", s.link ? s.link.band : "", s.link && s.link.channel ? String(s.link.channel) : "", s.link && s.link.dbm != null ? String(s.link.dbm) : "", s.link && s.link.rate != null ? String(s.link.rate) : ""]);
   return rows.map(r => r.map(x => `"${String(x).replace(/"/g, '""')}"`).join(",")).join("\r\n");
 }
+
+// ---------- Networks around you (owner, 8 Dec 2026, with a screenshot of a scanner's "Networks around you" table) ----------
+// Every scan is added to what was heard before, per access point: its signal over time (the small graph and the chart of
+// the ticked networks), average, strongest, weakest, and when it was last heard. An access point is its BSSID; macOS
+// hides BSSIDs from apps, so there it is the network name, band and channel.
+export type Seen = { key: string; ap: Ap; hist: [number, number][]; first: number; last: number; min: number; max: number; sum: number; n: number };
+export const apKeyOf = (a: Ap) => a.bssid || `${a.ssid}|${a.band}|${a.channel}`;
+export const HIST_MAX = 360;   // 30 minutes at one scan every 5 seconds
+export function mergeScan(prev: Record<string, Seen>, aps: Ap[], t: number): Record<string, Seen> {
+  const best = new Map<string, Ap>(); for (const a of aps) { const k = apKeyOf(a), b = best.get(k); if (!b || a.dbm > b.dbm) best.set(k, a); }
+  const out = { ...prev };
+  for (const [k, a] of best) { const s = prev[k];
+    out[k] = s ? { ...s, ap: a, hist: [...s.hist, [t, a.dbm] as [number, number]].slice(-HIST_MAX), last: t, min: Math.min(s.min, a.dbm), max: Math.max(s.max, a.dbm), sum: s.sum + a.dbm, n: s.n + 1 }
+      : { key: k, ap: a, hist: [[t, a.dbm]], first: t, last: t, min: a.dbm, max: a.dbm, sum: a.dbm, n: 1 }; }
+  return out;
+}
+export const avgOf = (s: Seen) => s.n ? Math.round(s.sum / s.n) : null;
+// 802.11 mode as a scanner writes it: "ax", "ac/ax", "b/g/n". Windows says one ("802.11ax"); macOS lists them.
+export function modeOf(a: Ap) {
+  const r = String(a.radio || "").toLowerCase().replace(/802\.11/g, "").replace(/\s+/g, ""); if (!r) return "";
+  const parts = [...new Set(r.split(/[\/,]/).filter(Boolean))], order = ["a", "b", "g", "n", "ac", "ax", "be"];
+  parts.sort((x, y) => order.indexOf(x) - order.indexOf(y));
+  // Scanners show the newest modes only: a/n/ac/ax → ac/ax, b/g/n stays.
+  if (parts.includes("ax") || parts.includes("be") || parts.includes("ac")) return parts.filter(p => ["ac", "ax", "be"].includes(p)).join("/");
+  return parts.join("/");
+}
+// Security, short: Open, WPA2, WPA2/WPA3, WPA/WPA2 Enterprise.
+export function secLabel(a: Ap) {
+  if (isOpen(a)) return "Open";
+  const s = `${a.auth} ${a.enc}`.toLowerCase(), v: string[] = [];
+  if (/wep/.test(s)) v.push("WEP");
+  if (/wpa(?![23])|wpa1/.test(s)) v.push("WPA");
+  if (/wpa2/.test(s)) v.push("WPA2");
+  if (/wpa3|sae/.test(s)) v.push("WPA3");
+  if (/owe/.test(s)) v.push("OWE");
+  if (!v.length) return (a.auth || a.enc || "").trim() || "Open";
+  return v.join("/") + (/enterprise|802\.1x|eap/.test(s) ? " Enterprise" : "");
+}
+// A BSSID with the "locally administered" bit set is not in the makers' list (a second network on an access point, or
+// a phone's hotspot): scanners show "-" for its maker.
+export const isLocalMac = (mac: string) => { const h = String(mac || "").replace(/[^0-9a-f]/gi, ""); return h.length >= 2 && (parseInt(h.slice(0, 2), 16) & 2) === 2; };
+export const agoText = (ms: number) => ms < 8000 ? "now" : ms < 60000 ? `${Math.round(ms / 1000)} s ago` : ms < 3600000 ? `${Math.round(ms / 60000)} min ago` : `${Math.round(ms / 3600000)} h ago`;
