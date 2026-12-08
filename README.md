@@ -92,6 +92,8 @@ Windows and Linux copies update themselves signed or not. An unsigned Mac copy u
 on, when NetConfig is in the Applications folder (not run from the .dmg); a Mac copy of 1.0.0 needs the 1.0.1 .dmg
 installed once by hand. The releases must be readable without signing in, so the repository named under
 `build.publish` in `package.json` must be public. Signing the installers is described in [SIGNING.md](SIGNING.md).
+On Windows with Smart App Control on, the unsigned `.exe` is blocked: install NetConfig from the Microsoft Store
+instead, which signs it for free and updates it ([STORE.md](STORE.md)).
 
 ## Build it yourself
 
