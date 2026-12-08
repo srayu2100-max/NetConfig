@@ -43,6 +43,17 @@ SSID 3 : Lobby-Free
          Channel            : 6
 `;
 const weaker = NETSH.replace("98%", "40%").replace("86%", "30%");
+const HIDDEN = `
+SSID 4 : 
+    Network type            : Infrastructure
+    Authentication          : WPA3-Personal
+    Encryption              : CCMP
+    BSSID 1                 : 9e:ce:88:d4:58:f6
+         Signal             : 100%
+         Radio type         : 802.11ax
+         Band               : 5 GHz
+         Channel            : 100
+`;
 const IPERF_TXT = `Connecting to host 10.99.0.5, port 5201
 [  5] local 10.10.0.40 port 51234 connected to 10.99.0.5 port 5201
 [ ID] Interval           Transfer     Bitrate         Retr
@@ -83,9 +94,24 @@ console.log("Browser: pasted scans");
   if (/Copied: netsh wlan show networks mode=bssid/.test(await p.locator("#ncfNote").innerText().catch(() => ""))) ok("the Windows button copies the scan command and says so"); else bad("copy note");
   await p.fill("#ncfWifiBoxText", NETSH); await p.click("#ncfWifiBoxRead"); await W(1500);
   const rows = await p.locator("#ncfWifiTable tbody tr").evaluateAll(es => es.map(e => e.innerText.replace(/\s+/g, " ").trim()));
-  if (rows.length === 4 && /^Talio-Guest a4:6c:2a:10:01:a2 .*5 GHz 36 -51 dBm WPA2-Personal \/ CCMP$/.test(rows[0])) ok("4 access points from netsh, strongest first; 98% is shown as −51 dBm"); else bad("rows " + JSON.stringify(rows));
-  if (rows.some(r => /^CafeNet-2G .*2\.4 GHz 3 -71 dBm/.test(r))) ok("a network with no Band line gets it from its channel (3 → 2.4 GHz)"); else bad("band");
-  if (rows.some(r => /^Lobby-Free .* Open$/.test(r))) ok("an open network says Open"); else bad("open");
+  if (rows.length === 4 && /^Talio-Guest A4:6C:2A:10:01:A2 36 5 WPA2 Cisco Systems, Inc ax -51 -51 -51 -51 - now$/.test(rows[0])) ok("Networks around you: SSID, BSSID, channel, band, security, vendor, mode, signal, avg, max, min, noise, last seen; 98% is −51 dBm"); else bad("rows " + JSON.stringify(rows));
+  if (rows.some(r => /^CafeNet-2G 30:B5:C2:AA:10:20 3 2\.4 WPA2 TP-LINK .* n -71/.test(r))) ok("a network with no Band line gets it from its channel (3 → 2.4 GHz); its maker from the BSSID"); else bad("band");
+  if (rows.some(r => /^Lobby-Free .* 6 2\.4 Open Ubiquiti/.test(r))) ok("an open network says Open"); else bad("open");
+  if (/5 of 4|4 of 4/.test(await p.locator("#ncfNearPicked").innerText()) && (await p.locator("#ncfNearChart [data-line]").count()) === 4) ok("the first scan ticks the strongest (all 4 here) and draws them on the chart: 4 of 4 networks selected"); else bad("picked " + await p.locator("#ncfNearPicked").innerText());
+  await p.locator("#ncfWifiTable tbody tr").nth(3).click(); await W(200);
+  if (/^3 of 4 networks selected$/.test(await p.locator("#ncfNearPicked").innerText()) && (await p.locator("#ncfNearChart [data-line]").count()) === 3) ok("clicking a row unticks it: 3 of 4 networks selected, 3 lines"); else bad("untick " + await p.locator("#ncfNearPicked").innerText());
+  // A second scan: weaker, and a hidden network on top. Each access point now has an average, strongest and weakest.
+  await p.click("#ncfWifiPaste"); await p.fill("#ncfWifiBoxText", weaker + HIDDEN); await p.click("#ncfWifiBoxRead"); await W(800);
+  const rows2 = await p.locator("#ncfWifiTable tbody tr").evaluateAll(es => es.map(e => e.innerText.replace(/\s+/g, " ").trim()));
+  if (rows2.some(r => /^Talio-Guest A4:6C:2A:10:01:A2 .* -80 -65 -51 -80 - now$/.test(r))) ok("a second scan adds up: signal −80 now, average −65, strongest −51, weakest −80"); else bad("merge " + JSON.stringify(rows2));
+  if (rows2.some(r => /^\[Hidden SSID\] 9E:CE:88:D4:58:F6 100 5 WPA3 - ax/.test(r))) ok("a network with no name is [Hidden SSID]; its randomised BSSID has no vendor (-); WPA3"); else bad("hidden " + JSON.stringify(rows2));
+  if (/of 5 networks selected/.test(await p.locator("#ncfNearPicked").innerText())) ok("the hidden network is added to the count"); else bad("count5");
+  await p.click('[data-sort="ssid"]'); await W(200);
+  if (/^CafeNet-2G/.test((await p.locator("#ncfWifiTable tbody tr").first().innerText()).trim())) ok("clicking SSID sorts by name"); else bad("sort");
+  await p.click('[data-sort="signal"]'); await W(200);
+  if (/^\[Hidden SSID\]/.test((await p.locator("#ncfWifiTable tbody tr").first().innerText()).trim())) ok("clicking Signal sorts strongest first"); else bad("sort sig " + await p.locator("#ncfWifiTable tbody tr").first().innerText());
+  // Back to the first scan for the checks that follow.
+  await p.click("#ncfNearClear"); await p.click("#ncfWifiPaste"); await p.fill("#ncfWifiBoxText", NETSH); await p.click("#ncfWifiBoxRead"); await W(800);
   if (/4 access points · 3 networks/.test(await p.locator("#ncfWifiSum").innerText())) ok("summary: 4 access points · 3 networks"); else bad("sum " + await p.locator("#ncfWifiSum").innerText());
   const fix = await p.locator("#ncfWifiFix").innerText();
   if (/Channel 3 overlaps channels 1 and 6\. Move CafeNet-2G to 1, 6 or 11\./.test(fix) && /Lobby-Free is open, with no password\./.test(fix)) ok("What to fix: channel 3 overlaps 1 and 6; Lobby-Free has no password"); else bad("fix " + fix);

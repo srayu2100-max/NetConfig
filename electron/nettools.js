@@ -446,12 +446,53 @@ const dhcpLeases = () => [...dhcp.leases].filter(([, l]) => !l.offered && l.unti
 // carry iperf3 in resources/iperf3/ (scripts/get-iperf3.sh); a copy chosen with Choose iperf3 is used first.
 const runCmd = (cmd, args, ms = 15000) => new Promise((r) => execFile(cmd, args, { timeout: ms, windowsHide: true, maxBuffer: 8e6 }, (e, out, err) => r({ e, out: String(out || ""), err: String(err || "") })));
 const connectedOf = (netshInterfaces) => ((String(netshInterfaces).match(/^\s*SSID\s*:\s*(.+)$/m) || [])[1] || "").trim();
+// Windows: `netsh wlan show networks` lists what Windows heard at its last scan, which can be a minute old. WlanScan
+// (wlanapi.dll, through PowerShell) asks every WiFi card to scan again; the answer is ready a few seconds later, so it
+// is asked for after each read and the next read (Networks around you reads every few seconds) has fresh signals.
+const WLANSCAN = `$s=@'
+using System; using System.Runtime.InteropServices;
+public static class NcWlan {
+  [DllImport("wlanapi.dll")] static extern int WlanOpenHandle(uint v, IntPtr r, out uint nv, out IntPtr h);
+  [DllImport("wlanapi.dll")] static extern int WlanEnumInterfaces(IntPtr h, IntPtr r, out IntPtr list);
+  [DllImport("wlanapi.dll")] static extern int WlanScan(IntPtr h, ref Guid g, IntPtr ssid, IntPtr ie, IntPtr r);
+  [DllImport("wlanapi.dll")] static extern void WlanFreeMemory(IntPtr p);
+  [DllImport("wlanapi.dll")] static extern int WlanCloseHandle(IntPtr h, IntPtr r);
+  public static int Scan() { uint nv; IntPtr h; if (WlanOpenHandle(2, IntPtr.Zero, out nv, out h) != 0) return -1; IntPtr list; int n = 0;
+    if (WlanEnumInterfaces(h, IntPtr.Zero, out list) == 0) { int count = Marshal.ReadInt32(list);
+      for (int i = 0; i < count; i++) { Guid g = (Guid)Marshal.PtrToStructure(new IntPtr(list.ToInt64() + 8 + i * 532), typeof(Guid)); if (WlanScan(h, ref g, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero) == 0) n++; }
+      WlanFreeMemory(list); }
+    WlanCloseHandle(h, IntPtr.Zero); return n; } }
+'@
+Add-Type -TypeDefinition $s; [NcWlan]::Scan()`;
+let rescanAt = 0;
+const winRescan = () => { if (Date.now() - rescanAt < 4000) return; rescanAt = Date.now(); runCmd("powershell", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", WLANSCAN], 20000).catch(() => {}); };
+// macOS: CoreWLAN (through osascript) scans afresh and gives BSSID, noise and 802.11 modes, but only when macOS allows
+// it the location; otherwise it hides BSSIDs (and on newer macOS the names too). Tried once: when it gives no BSSIDs,
+// system_profiler is used from then on.
+const COREWLAN = `ObjC.import('CoreWLAN');
+var itf = $.CWWiFiClient.sharedWiFiClient.interface, out = [];
+if (itf && !itf.isNil()) { var set = itf.scanForNetworksWithSSIDError($(), $()); var arr = set && !set.isNil() ? set.allObjects : null;
+  for (var i = 0; arr && i < arr.count; i++) { var n = arr.objectAtIndex(i), ch = n.wlanChannel, sec = [], phy = [];
+    for (var k = 0; k <= 15; k++) if (n.supportsSecurity(k)) sec.push(k);
+    for (var m = 1; m <= 7; m++) if (n.supportsPHYMode(m)) phy.push(m);
+    out.push({ ssid: ObjC.unwrap(n.ssid) || "", bssid: ObjC.unwrap(n.bssid) || "", rssi: n.rssiValue, noise: n.noiseMeasurement, ch: ch && !ch.isNil() ? ch.channelNumber : 0, band: ch && !ch.isNil() ? ch.channelBand : 0, sec: sec, phy: phy }); } }
+JSON.stringify({ corewlan: out });`;
+let coreWlan = MAC;
+async function macCoreWlan() {
+  if (!coreWlan) return null;
+  const r = await runCmd("osascript", ["-l", "JavaScript", "-e", COREWLAN], 15000);
+  try { const j = JSON.parse(r.out.trim()); if ((j.corewlan || []).some((n) => n.bssid && n.ssid)) return r.out.trim(); } catch (e) { /* not JSON */ }
+  coreWlan = false; return null;
+}
 async function wifiScan() {
   if (WIN) {
     const a = await runCmd("netsh", ["wlan", "show", "networks", "mode=bssid"]), i = await runCmd("netsh", ["wlan", "show", "interfaces"]);
+    winRescan();
     return { ok: true, os: "windows", text: a.out || a.err, connected: connectedOf(i.out) };
   }
   if (MAC) {
+    const cw = await macCoreWlan();
+    if (cw) { const i = await runCmd("networksetup", ["-getairportnetwork", "en0"]); return { ok: true, os: "mac", text: cw, connected: ((i.out.match(/Network:\s*(.+)$/m) || [])[1] || "").trim() }; }
     const a = await runCmd("system_profiler", ["SPAirPortDataType", "-json"], 40000); let connected = "";
     try { for (const s of JSON.parse(a.out).SPAirPortDataType || []) for (const f of s.spairport_airport_interfaces || []) if (f.spairport_current_network_information) connected = f.spairport_current_network_information._name || connected; } catch (e) { /* not JSON: the page says nothing was found */ }
     return { ok: true, os: "mac", text: a.out, connected };
