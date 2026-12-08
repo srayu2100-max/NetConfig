@@ -64,5 +64,16 @@ if (got && has(got.text, "CERTIFIED BY NETCONFIG") && has(got.text, "Tested and 
 await p.selectOption("#ncfWifiRp", "p:Room 305"); await p.click("#ncfWifiReport"); await W(1500);
 got = await pdfText(/^Wi-Fi and LAN report Room 305 .*\.pdf$/);
 if (got && has(got.text, "Place report: Room 305") && has(got.text, "CERTIFIED BY NETCONFIG")) ok("Room 305 report has its own page and certification note"); else bad("place report: " + await p.locator("#ncfNote").innerText().catch(() => ""));
+console.log("4K on a slow connection");
+// Owner, 8 Dec 2026: "4K video test have issue not run". At 6 Mbit/s, 4K's 10 seconds can't arrive in the test's 25 s;
+// 4K still gets a time to start, its waiting and a rate (the rest worked out from the speed), and says so.
+const cdp = await p.context().newCDPSession(p); await cdp.send("Network.enable");
+await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 20, downloadThroughput: 6e6 / 8, uploadThroughput: 6e6 / 8 });
+await p.click('[data-wt="video"]'); await p.click('[data-wrun="video"]'); await p.waitForSelector("#ncfWifiAll", { timeout: 60000 }); await W(300);
+await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+const s4 = await p.locator('[data-vv="2160p-Performance rate"]').innerText(), b4 = await p.locator('[data-vv="2160p-Buffering total time"]').innerText(), n4 = await p.locator("#ncfVideoEst").innerText().catch(() => "");
+if (/^\d+\.\d\d %$/.test(s4) && parseFloat(s4) > 0 && /^\d+\.\d\d s$/.test(b4) && /^4K 2160p: the test stops at 25 s/.test(n4)) ok(`4K at 6 Mbit/s: ${s4}, ${b4} waiting, and says the rest is worked out from the speed`); else bad(`4K slow: ${s4} / ${b4} / ${n4}`);
+await p.click('[data-vq="2160p"]'); await W(300);
+if ((await p.locator("#ncfVideoView").getAttribute("data-quality")) === "2160p") ok("Watch at 4K plays the picture at 4K"); else bad("watch at 4K");
 await b.close(); srv.close();
 console.log(errors.length ? `\nFAIL — ${errors.length} problem(s)` : "\nPASS"); process.exit(errors.length ? 1 : 0);
