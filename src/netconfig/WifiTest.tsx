@@ -122,6 +122,17 @@ async function videoDownload(src, stop, onTick) {
     catch (e) { err = e; break; } } };
   await Promise.all([one(), one()]); if (total <= 0 && err) throw err; return samples;
 }
+// The download stops at 25 s. On a connection slower than about 12 Mbit/s, 4K's 10 seconds haven't all arrived by
+// then, and 4K came back "didn't finish", 0 % (owner, 8 Dec 2026: "4K video test have issue not run"). So when the
+// download ended at the time limit, the rest arrives at the speed of its last 5 seconds: every quality gets its time to
+// start, its waiting and its rate, and the player plays to the end. est: the speed used, when the rest was worked out.
+export function extend(samples: [number, number][], upto: number) {
+  const n = samples.length - 1, [tEnd, bEnd] = samples[n]; if (bEnd >= upto) return { samples, est: null };
+  const back = samples.find(([t]) => t >= tEnd - 5000) || samples[0], perMs = tEnd - back[0] > 500 ? (bEnd - back[1]) / (tEnd - back[0]) : bEnd / Math.max(1, tEnd);
+  if (!(perMs > 0)) return { samples, est: null };
+  const out = samples.slice(); for (let t = tEnd + 250, b = bEnd; b < upto; t += 250) { b = Math.min(upto, b + perMs * 250); out.push([t, b]); }
+  return { samples: out, est: perMs * 8 / 1000 };
+}
 const videoOf = (samples, rate, done) => { const need = (rate * 1e6 / 8) * CLIP, total = samples.length ? samples[samples.length - 1][1] : 0; return { ...playback(samples, rate, CLIP, START, done), data: Math.min(need, total) }; };
 // How a quality plays: smoothly (it never stops after starting, and starts within 5 s), stops now and then (under 2 s
 // of waiting in all), or a lot. The highest quality that plays smoothly is the one to name.
@@ -209,7 +220,8 @@ export function WifiTest({ cfg, saveCfg, setNote }) {
       setRes({ ...r }); } return r; };
   // The video test: one download, every quality worked out from it as it arrives (live), then the player replays it.
   const runVideo = async (r) => { if (all.current) setTab("video"); r.video = {}; setBusy("Video"); setVq(null);
-    const show = (samples, done) => { const v = {}; for (const [k, rate] of VIDEO) v[k] = videoOf(samples, rate, done); r.video = v;
+    const show = (got, done) => { const v: any = {}, top = (VIDEO[VIDEO.length - 1][1] * 1e6 / 8) * CLIP, x = done && !stop.current ? extend(got, top) : { samples: got, est: null }, samples = x.samples;
+      for (const [k, rate] of VIDEO) { v[k] = videoOf(samples, rate, done); if (x.est != null && (rate * 1e6 / 8) * CLIP > got[got.length - 1][1]) v[k].est = x.est; } r.video = v;
       // live: the quality a video app would pick from the last second's speed, and whether it would be waiting
       const n = samples.length - 1, tEnd = samples[n][0], back = samples.find(([t]) => t >= tEnd - 1000) || samples[0], mb = tEnd - back[0] > 200 ? ((samples[n][1] - back[1]) * 8) / ((tEnd - back[0]) * 1000) : 0;
       const q = done ? null : mb >= 25 * 1.2 ? "2160p" : mb >= 8 * 1.2 ? "1080p" : mb >= 5 * 1.2 ? "720p" : "360p";
@@ -304,6 +316,7 @@ export function WifiTest({ cfg, saveCfg, setNote }) {
       <table className="w-full" id="ncfWifiVideo"><thead><tr className="text-slate-400"><th className={cell}>A {CLIP}-second video</th>{VIDEO.map(([k, r]) => <th key={k} className={cell}>{QLABEL[k]} <span className="text-slate-500 font-normal">({r} Mbit/s)</span></th>)}</tr></thead>
       <tbody>{[["Video quality", (v) => verdict(v)], ["Performance rate", (v) => v.err ? v.err : v.pending ? "…" : `${v.rate.toFixed(2)} %`], ["Initial loading", (v) => v.initial == null ? v.pending ? "…" : "-" : `${(v.initial / 1000).toFixed(2)} s`], ["Buffering total time", (v) => v.buffering == null ? v.pending ? "…" : "didn't finish" : v.buffering ? `${(v.buffering / 1000).toFixed(2)} s` : "-"], ["Data used", (v) => v.data == null ? "-" : `${(v.data / 1048576).toFixed(2)} MB`]].map(([l, fn]: any) =>
         <tr key={l}><td className={`${cell} text-slate-400`}>{l}</td>{VIDEO.map(([k]) => { const v = res.video && res.video[k]; return <td key={k} className={`${cell} ${(l === "Performance rate" || l === "Video quality") && v && grade(v) ? grade(v) === "good" ? "text-emerald-400" : grade(v) === "some" ? "text-amber-300" : "text-red-400" : ""} ${l === "Video quality" ? "font-semibold" : ""}`} data-vv={`${k}-${l}`}>{v ? fn(v) : "-"}</td>; })}</tr>)}</tbody></table>
+      {!running && res.video && VIDEO.some(([k]) => res.video[k] && res.video[k].est != null) && <p className="text-amber-300" id="ncfVideoEst">{VIDEO.filter(([k]) => res.video[k] && res.video[k].est != null).map(([k]) => QLABEL[k]).join(", ")}: the test stops at 25 s, before all 10 seconds had arrived, so the rest is worked out from the speed at the end ({f1(VIDEO.map(([k]) => res.video[k] && res.video[k].est).find(e => e != null))} Mbit/s).</p>}
       <button type="button" data-wrun="video" disabled={!!busy} onClick={() => go("video")} className={btn}><Play className="w-3.5 h-3.5" />Test video only</button>
       <p className="text-slate-500">One download, two streams at once as a video app uses, until 4K's 10 seconds have arrived (25 s at most); each quality is worked out from it as it arrives. Plays smoothly: it starts within 5 s and never stops to load. Performance rate: the clip's length over the time it took to watch, waiting included. The picture is drawn at each quality's own size, so you can see how sharp it is.</p></div>; })()}
     <div className="space-y-2 pt-2" style={{ borderTop: `1px solid ${P.line}` }}>
