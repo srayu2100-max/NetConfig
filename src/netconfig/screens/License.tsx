@@ -76,7 +76,8 @@ export function LicenseSettings() {
     {st.kind === "licensed" ? <>
       <p className="flex items-center gap-1.5 text-emerald-300"><BadgeCheck className="w-4 h-4" />Licensed to <b id="ncLicTo">{st.info.licensee}</b></p>
       <p className="text-slate-400">{st.info.edition || "Enterprise"} licence from {st.info.issuer || ISSUER}{st.info.seats ? ` · ${st.info.seats} ${st.info.seats === 1 ? "seat" : "seats"}` : ""}{st.info.email ? ` · ${st.info.email}` : ""}{st.info.expires ? ` · until ${st.info.expires}` : " · no end date"}</p>
-      {!sure ? <button type="button" id="ncLicRemove" className={btn} onClick={() => setSure(true)}>Remove the key from this computer</button>
+      {st.until && <p className="text-slate-500 text-xs" id="ncLicOnline">Activated online on this computer. Checked again by itself; works offline until {fmt(st.until)}.</p>}
+      {!sure ? <button type="button" id="ncLicRemove" className={btn} onClick={() => setSure(true)}>Remove the key from this computer (frees its seat)</button>
         : <p className="text-amber-300">NetConfig will ask for a key again. <button type="button" id="ncLicRemoveYes" className={btn} onClick={() => { removeKey(); setSure(false); }}>Remove</button> <button type="button" className={btn} onClick={() => setSure(false)}>Keep</button></p>}
     </> : st.kind === "trial" ? <><p className="text-slate-300">Free trial{st.licensee ? ` for ${st.licensee}` : ""}: {st.daysLeft} {st.daysLeft === 1 ? "day" : "days"} left, until {fmt(st.ends)}.</p><LicenseForm mode="ask" st={st} /></>
       : <p className="text-slate-400">No licence.</p>}

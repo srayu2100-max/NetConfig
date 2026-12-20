@@ -7,10 +7,10 @@
 // (scripts/license-make.cjs). The app holds only the public key below, so it can check a key with no internet and no
 // server, and a key can't be made or changed without the private key. The licensee typed must be the one in the key.
 //
-// Where it is kept: in the desktop app, license.json in the app's own folder (electron/main.js license:get and
-// license:set), apart from the records, so a restore or a backup doesn't move the trial or the key to another
-// computer. In the web version, in this browser (localStorage). The date of the first start and the latest date
-// NetConfig was seen open are kept, so turning the computer's clock back doesn't give more trial days.
+// In the desktop app the check, the trial dates and online activation are all in the app's back end
+// (electron/license.js); this file only asks it. The web version, which has no back end, checks the key here and
+// keeps the dates in this browser (localStorage): fine for a trial, but not protected like the desktop app. The date
+// of the first start and the latest date NetConfig was seen open are kept, so turning the clock back gives nothing.
 import { desktop } from "./desktop";
 
 export const TRIAL_DAYS = 39;
@@ -20,17 +20,17 @@ const PUBLIC_KEY = "ioZ2QBHA7aJz4I3AX9XEir2a6ZM706T0mPp_m6a9oUA";
 const LS = "nclicense.v1";   // not "netconfig.": page settings with that start go into backups (lib/store.ts)
 const DAY = 86400000;
 
-export type LicenseInfo = { v: number; product: string; issuer?: string; licensee: string; email?: string; edition?: string; seats?: number; issued?: string; expires?: string; id?: string };
+export type LicenseInfo = { v: number; product: string; issuer?: string; server?: string; licensee: string; email?: string; edition?: string; seats?: number; issued?: string; expires?: string; id?: string };
 type Saved = { first?: number; last?: number; licensee?: string; key?: string };
 export type LicenseState =
   | { kind: "new" }                                                       // never opened: ask, and start the trial
   | { kind: "trial"; daysLeft: number; ends: number; licensee?: string }
   | { kind: "ended"; ended: number; licensee?: string; reason?: string }     // trial over (or licence expired): ask for a key
-  | { kind: "licensed"; info: LicenseInfo };
+  | { kind: "licensed"; info: LicenseInfo; until?: number };   // until: the online activation, renewed by itself
 
 const w: any = typeof window !== "undefined" ? window : {};
 const testMode = () => !!w.__SEED;
-const bridge = () => { const d = desktop(); return d && d.license ? d.license : null; };
+const bridge = () => { const d = desktop(); return d && d.license && !testMode() ? d.license : null; };
 
 const b64u = (s: string) => { s = s.replace(/-/g, "+").replace(/_/g, "/"); while (s.length % 4) s += "="; const bin = atob(s); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; };
 const norm = (s: string) => String(s || "").normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
@@ -38,14 +38,10 @@ const endOfDay = (ymd: string) => Date.parse(ymd + "T23:59:59Z");
 
 async function readSaved(): Promise<Saved> {
   if (testMode()) return w.__LIC ? { ...w.__LIC } : { first: Date.now() - DAY, key: "test" };
-  const b = bridge();
-  if (b) { try { return (await b.get()) || {}; } catch (e) { return {}; } }
   try { return JSON.parse(localStorage.getItem(LS) || "{}") || {}; } catch (e) { return {}; }
 }
 async function writeSaved(s: Saved) {
   if (testMode()) { if (w.__LIC) w.__LIC = { ...s }; return; }
-  const b = bridge();
-  if (b) { try { await b.set(s); } catch (e) {} return; }
   try { localStorage.setItem(LS, JSON.stringify(s)); } catch (e) {}
 }
 
@@ -69,6 +65,8 @@ export async function checkKey(key: string, licensee?: string): Promise<LicenseI
 
 // Where NetConfig stands now. Also notes today as seen, so a clock turned back doesn't add days.
 export async function licenseState(): Promise<LicenseState> {
+  const b = bridge();
+  if (b) { try { return (await b.status()) || { kind: "new" }; } catch (e) { return { kind: "new" }; } }
   if (testMode() && !w.__LIC) return { kind: "licensed", info: { v: 1, product: "NetConfig", licensee: "Test", edition: "Enterprise" } };
   const s = await readSaved();
   if (s.key) {
@@ -88,12 +86,15 @@ async function trialOrEnded(s: Saved, reason?: string): Promise<LicenseState> {
 
 // Starts the 39-day trial for this licensee (the first time NetConfig is opened).
 export async function startTrial(licensee: string) {
+  const b = bridge(); if (b) { await b.trial(licensee); return notify(); }
   const s = await readSaved();
   await writeSaved({ ...s, first: s.first || Date.now(), last: Date.now(), licensee: String(licensee || "").trim() || s.licensee });
   notify();
 }
 // Activates a key for the licensee: answers the licence details, or throws with a line to show.
 export async function activate(licensee: string, key: string): Promise<LicenseInfo> {
+  const b = bridge();
+  if (b) { const r = await b.activate(licensee, key); if (!r || !r.ok) throw new Error((r && r.message) || "That key wasn't accepted."); notify(); return r.state.info; }
   const info = await checkKey(key, licensee);
   const s = await readSaved();
   await writeSaved({ ...s, first: s.first || Date.now(), last: Date.now(), licensee: info.licensee, key: String(key).replace(/\s+/g, "") });
@@ -101,8 +102,8 @@ export async function activate(licensee: string, key: string): Promise<LicenseIn
   return info;
 }
 // Takes the key off this computer (to move it to another one). The trial days already used stay used.
-export async function removeKey() { const s = await readSaved(); delete s.key; await writeSaved({ ...s, first: s.first || Date.now() - TRIAL_DAYS * DAY }); notify(); }
+export async function removeKey() { const b = bridge(); if (b) { await b.remove(); return notify(); } const s = await readSaved(); delete s.key; await writeSaved({ ...s, first: s.first || Date.now() - TRIAL_DAYS * DAY }); notify(); }
 
 const subs = new Set<() => void>();
-export const onLicense = (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; };
+export const onLicense = (f: () => void) => { subs.add(f); const b = bridge(), off = b && b.onChange ? b.onChange(f) : null; return () => { subs.delete(f); if (off) off(); }; };
 const notify = () => { for (const f of [...subs]) { try { f(); } catch (e) {} } };

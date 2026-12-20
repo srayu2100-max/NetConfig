@@ -12,6 +12,10 @@ NetConfig has no accounts and no analytics. It does not collect, sell or share y
   dash.akamaized.net, or a stream address you type), as a video app would. NetConfig sends it nothing else.
 - **Updates.** A copy downloaded from GitHub looks for new versions on NetConfig's GitHub Releases page. A copy from the
   Microsoft Store is updated by the Store. Neither sends your data.
+- **Licence.** The licensee name and licence key you enter are kept on your computer. A licence key that needs online
+  activation is sent, when you activate it and about once a week after, to the Talio Enterprise licence server with a
+  one-way hash of your computer's id (not the id itself) and the computer's name, so the server can count the computers
+  the key is used on. Nothing else is sent. The free trial sends nothing.
 - **Children.** NetConfig is a tool for network work and is not made for children.
 
 Questions: open an issue at https://github.com/srayu2100-max/NetConfig/issues.

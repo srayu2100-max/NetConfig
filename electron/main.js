@@ -21,6 +21,7 @@ const nettools = require("./nettools");
 const lookups = require("./lookups");
 const updater = require("./updater");
 const ai = require("./ai");
+const license = require("./license");
 
 const HOST = "netconfig.invalid";
 const START = `https://${HOST}/index.html`;
@@ -135,6 +136,9 @@ function isApp(u) { try { return new URL(u).hostname === HOST; } catch (e) { ret
 
 function register() {
   const fromApp = (e) => { try { return isApp(e.senderFrame ? e.senderFrame.url : e.sender.getURL()); } catch (x) { return false; } };
+  // The licence (license.js): first, so every channel registered after this needs the trial or a licence key.
+  license.guard();
+  license.register(fromApp);
   ipcMain.handle("store:load", (e) => (fromApp(e) ? loadData() : {}));
   ipcMain.handle("store:save", (e, obj) => (fromApp(e) && obj && typeof obj === "object" ? saveData(obj) : { ok: false }));
   // Save a file NetConfig made: the computer's own Save dialog, in Downloads by default.
@@ -171,7 +175,7 @@ function createWindow() {
   win = new BrowserWindow({
     width: 1400, height: 900, minWidth: 900, minHeight: 600, title: "NetConfig", backgroundColor: "#1e1e1e", autoHideMenuBar: true,
     icon: path.join(ROOT, "icon.png"),
-    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false, preload: path.join(__dirname, "preload.js") },
+    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false, devTools: !app.isPackaged, preload: path.join(__dirname, "preload.js") },
   });
   const wc = win.webContents;
   // Exit (or the window's close button) asks first when something is still running: connected sessions, tunnels,
