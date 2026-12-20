@@ -25,7 +25,10 @@ case "$(uname -s)" in
       || { echo "No $zip in github.com/ar51an/iperf3-win-builds releases"; exit 1; }
     curl -fsSL --retry 4 -o "$WORK/$zip" "$url"
     echo "sha256 $(sha256sum "$WORK/$zip")"
-    mkdir "$WORK/x"; unzip -q "$WORK/$zip" -d "$WORK/x"
+    # Git Bash on the GitHub Windows runner has no unzip: PowerShell's Expand-Archive then does it.
+    mkdir "$WORK/x"
+    if command -v unzip >/dev/null; then unzip -q "$WORK/$zip" -d "$WORK/x"
+    else powershell.exe -NoProfile -Command "Expand-Archive -LiteralPath '$(cygpath -w "$WORK/$zip")' -DestinationPath '$(cygpath -w "$WORK/x")' -Force"; fi
     exe="$(find "$WORK/x" -iname iperf3.exe | head -1)"
     [ -n "$exe" ] || { echo "iperf3.exe is not in $zip"; exit 1; }
     cp "$(dirname "$exe")"/*.exe "$OUT/"
