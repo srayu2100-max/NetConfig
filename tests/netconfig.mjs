@@ -1,7 +1,7 @@
 // NetConfig (owner, 16 Nov 2026): Secure Office › NetConfig (src/netconfig). Checks the sessions tree and a
 // console session's terminal, devices, the IP plan with the hotel starter plan and next free address, config
 // backups (a version only on change, and the differences), the config builder, the tools (subnet, VLSM, MAC
-// vendor), the encrypted vault and the Setup helper.
+// vendor), the encrypted vault and the AI Config.
 import { chromium } from "playwright";
 import fs from "fs";
 import http from "http";
@@ -32,7 +32,7 @@ if (await p.locator("#netConfig").count() && !/Talio|Secure Office/.test(await p
   if (top.length === 2 && /Vault/.test(top[0]) && top[1] === "New session" && rail.join("|") === wantRail.join("|") && acts.join("|") === "Split|Broadcast|Snippets" && !(await p.locator('#netConfig [role="toolbar"]').count()))
     ok("top bar: Vault, New session; menu: " + rail.join(", ") + "; beside the tabs: " + acts.join(", ")); else bad("layout: " + top.join("|") + " / " + rail.join("|") + " / " + acts.join("|")); }
 await p.click('[data-rib="more"]'); await p.waitForTimeout(200);
-{ const m = await p.locator("#ncfMore").innerText().catch(() => ""); if (/Config builder[\s\S]*Setup helper[\s\S]*Setup guide[\s\S]*Vault[\s\S]*Import sessions[\s\S]*Export sessions/.test(m) && !/X server|Install terminal/.test(m)) ok("More: Config builder, Setup helper, Setup guide, Vault, Import sessions, Export sessions"); else bad("more " + m); }
+{ const m = await p.locator("#ncfMore").innerText().catch(() => ""); if (/Config builder[\s\S]*AI Config[\s\S]*Setup guide[\s\S]*Vault[\s\S]*Import sessions[\s\S]*Export sessions/.test(m) && !/X server|Install terminal/.test(m)) ok("More: Config builder, AI Config, Setup guide, Vault, Import sessions, Export sessions"); else bad("more " + m); }
 await p.keyboard.press("Escape"); await p.mouse.click(5, 880); await p.waitForTimeout(200);
 if (await p.locator("#ncfHome").count()) ok("it opens on Home, with the sessions list and the menu"); else bad("no home");
 const W = (ms = 300) => p.waitForTimeout(ms);
@@ -111,7 +111,7 @@ if (/cisco/i.test(await p.locator("#ncfMacOut").innerText())) ok("MAC vendor: 00
 await p.click('[data-rib="more"]'); await p.click('#ncfMore [data-rib="builder"]'); await W(); await p.selectOption("#ncfVendor", "ios"); await p.selectOption("#ncfTask", "vlans"); await p.click('#ncfBuilder button:has-text("Send to console")'); await W(500);
 if ((await p.evaluate(() => window.__serialSent.join(""))).includes("vlan 10\r name STAFF")) ok("Send to console types the built config into the connected switch"); else bad("send to console: " + await p.locator("#ncfNote").innerText().catch(() => ""));
 await p.click('[data-rib="more"]'); await p.click('#ncfMore [data-rib="ai"]'); await W(); await p.click("#ncfAiGo"); await W(600);
-if (/vlan 10/.test(await p.locator("#ncfAiOut").innerText()) && !/Claude/.test(await p.locator("#ncfAi").innerText())) ok("Setup helper shows the steps with commands to copy for the device and task, with no AI"); else bad("setup helper");
+if (/vlan 10/.test(await p.locator("#ncfAiOut").innerText()) && await p.locator("#ncfAiMore").count() === 1 && /Task: Initial setup/.test(await p.evaluate(() => window.__asked || ""))) ok("AI Config asks Claude for the device and task, shows the steps with commands, and offers a box for errors"); else bad("ai config");
 await p.keyboard.press("Escape"); await W();
 
 console.log("\nMock-up layout and its tools");

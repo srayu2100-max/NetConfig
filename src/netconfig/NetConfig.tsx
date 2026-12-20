@@ -36,7 +36,7 @@ import { WifiAnalyzer, FloorHeatmap } from "./Wifi";
 import { IpScanner } from "./IpScanner";
 import { desktopNet, Tftpd } from "./DesktopNet";
 import { DevicePick } from "./DevicePick";
-import { AiHelper } from "./AiHelper";
+import { AiHelper, AiKeySettings } from "./AiHelper";
 import { DataAndUpdates, backupAll, restoreAll, canRestore } from "./DataBox";
 import { BroadcastBar, Snippets, ButtonBar, ImportSessions, highlight, stamper, findInTerm, pasteRisk } from "./Workbench";
 import { TerminalSquare, Usb, Server, Folder, FolderOpen, Plus, Search, X, Copy, Send, Bot, Calculator, Wrench, KeyRound, Lock, LockOpen, History, Globe, Trash2, Upload, Plug, Unplug, ListTree, HardDrive,
@@ -156,7 +156,7 @@ export function NetConfig() {
     ["multi", "Broadcast", Radio, "#FBBF24", toggleBc], ["snippets", "Snippets", ListChecks, "#60A5FA", () => setSnip(x => !x)],
     ["devices", "Devices", HardDrive, "#A78BFA", () => openTab("devices", "Devices", HardDrive, "#A78BFA")],
     ["backups", "Backups", History, "#A78BFA", () => openTab("backups", "Backups", History, "#A78BFA")], ["builder", "Builder", Wrench, "#A78BFA", () => openTab("builder", "Config builder", Wrench, "#A78BFA")],
-    ["ai", "Setup helper", Sparkles, "#22D3EE", () => setModal("ai")], ["tools", "Tools", Toolbox, "#F87171", () => openTab("tools", "Tools", Toolbox, "#F87171")]];
+    ["ai", "AI Config", Sparkles, "#22D3EE", () => setModal("ai")], ["tools", "Tools", Toolbox, "#F87171", () => openTab("tools", "Tools", Toolbox, "#F87171")]];
   // A tool card on the Tools page: its own tab, or the servers' window.
   const TAB = { ipscan: "IP Scanner", check: "Check a host", find: "Find a device", wifian: "Wi-Fi and LAN", wifi: "Wi-Fi and LAN", heatmap: "Floor heatmap", tunnel: "Tunneling", subnet: "Subnet tools", vlsm: "Subnet tools", ipam: "IP plan", poe: "Handy references", password: "Handy references", ports: "Handy references", transfer: "Handy references" };
   const KEY = { wifian: "wifi", vlsm: "subnet", poe: "refs", password: "refs", ports: "refs", transfer: "refs" };
@@ -176,7 +176,7 @@ export function NetConfig() {
     setSvc(k); openServers(k); };
   // TFTP and the other servers were a pop-up window; since the tools redesign (owner, 20 Dec 2026) they are a tab like every tool.
   const openServers = (k) => { setSvc(k); openTab("servers", desktopNet() ? "Servers" : "TFTP server", Server, toolColor("tftp")); };
-    const MORE = [["builder", "Config builder", Wrench, "#A78BFA", () => openTab("builder", "Config builder", Wrench, "#A78BFA")], ["ai", "Setup helper", Sparkles, "#22D3EE", () => setModal("ai")],
+    const MORE = [["builder", "Config builder", Wrench, "#A78BFA", () => openTab("builder", "Config builder", Wrench, "#A78BFA")], ["ai", "AI Config", Sparkles, "#22D3EE", () => setModal("ai")],
       ["guide", "Setup guide", BookOpen, "#22D3EE", () => openTab("guide", "Setup guide", BookOpen, "#22D3EE")], ["vault", "Vault", KeyRound, "#A78BFA", () => openTab("vault", "Vault", KeyRound, "#A78BFA")],
       ["bulk", "Run on many", Layers, "#FBBF24", () => openTab("bulk", "Run on many", Layers, "#FBBF24")],
       ["audit", "Audit log", ShieldCheck, "#34D399", () => openTab("audit", "Audit log", ShieldCheck, "#34D399")],
@@ -342,7 +342,7 @@ export function NetConfig() {
       <span>{sessions.length} saved sessions · {devices.length} devices</span>
       <span className="ml-auto">Saved on this computer only · no account</span><span className="mono" id="ncfClock" title={`NetConfig has been open since ${new Date(opened.current).toLocaleTimeString("en-GB")}`}>Open {upTxt}</span>
     </footer>
-    {modal === "ai" && <Modal title="Setup helper: step-by-step switch and router setup" I={Sparkles} c="#22D3EE" wide onClose={() => { setModal(null); setAiPreset(""); }}><AiHelper key={aiPreset} preset={aiPreset} sendTo={sendTo} setNote={setNote} devices={devices || []} /></Modal>}
+    {modal === "ai" && <Modal title="AI Config: step-by-step switch and router setup" I={Sparkles} c="#22D3EE" wide onClose={() => { setModal(null); setAiPreset(""); }}><AiHelper key={aiPreset} preset={aiPreset} sendTo={sendTo} setNote={setNote} devices={devices || []} openSettings={() => { setModal("settings"); setAiPreset(""); }} /></Modal>}
     {modal === "settings" && <Modal title="NetConfig Settings" I={Settings} c="#3B82F6" onClose={() => setModal(null)} narrow><SettingsBox cfg={cfg} saveCfg={saveCfg} /></Modal>}
     {modal === "workspaces" && <Modal title="Workspaces" I={LayoutGrid} c="#60A5FA" onClose={() => setModal(null)}><Workspaces tabs={tabs} cur={cur} split={split} keepable={keepable} onOpen={openWs} setNote={setNote} /></Modal>}
     {modal === "import" && <Modal title="Import sessions from PuTTY, MobaXterm, SecureCRT or CSV" I={FileInput} c="#94A3B8" onClose={() => setModal(null)}><ImportSessions hotel={S.adminScope ?? 0} existing={sessions} sessCol={COL.sessions} setNote={setNote} onDone={() => setModal(null)} /></Modal>}
@@ -842,6 +842,7 @@ function SettingsBox({ cfg, saveCfg }) {
     <label className="flex items-center gap-2"><input type="checkbox" id="ncfSetAuto" checked={!!cfg.autoLog} onChange={(e) => saveCfg({ ...cfg, autoLog: e.target.checked })} /><span>Save the log by itself when a session disconnects or its tab closes</span></label>
     <label className="block space-y-1"><span className="text-slate-400">Line by line paste: wait between lines (ms)</span><input type="number" min={20} max={5000} className={inp} value={cfg.pasteDelay || 200} onChange={(e) => saveCfg({ ...cfg, pasteDelay: Math.max(20, Math.min(5000, +e.target.value || 200)) })} /></label>
     <p className="text-slate-500">Kept on this computer. New terminal tabs use them.</p>
+    <AiKeySettings />
     <DataAndUpdates /></div>;
 }
 function Help() {
@@ -851,7 +852,7 @@ function Help() {
         <li><b className="text-slate-200">The box at the top</b> (Ctrl K): admin@10.0.0.1, telnet 10.0.0.1 23, com3:9600, ping 10.0.0.1, trace 10.0.0.1, ports 10.0.0.1, subnet 10.0.0.0/22, or the name of a tool or session.</li>
         <li><b className="text-slate-200">Broadcast, Snippets and Run on many</b>: the same commands to several devices, saved commands with {"{values}"} to fill in, and a dry run with checks before and after.</li>
         <li><b className="text-slate-200">Devices, IP plan and Backups</b>: VLANs and subnets with the next free address, and config versions with what changed and the security rules.</li>
-        <li><b className="text-slate-200">Config builder and Setup helper</b>: commands for Cisco, Aruba, Juniper, Huawei, MikroTik, FortiGate and more, step by step.</li>
+        <li><b className="text-slate-200">Config builder and AI Config</b>: commands for Cisco, Aruba, Juniper, Huawei, MikroTik, FortiGate and more, step by step.</li>
         <li><b className="text-slate-200">Tools</b>: ping, traceroute, port check, IP scanner, subnet and VLSM, MAC lookup, tunnels, the Wi-Fi analyzer and speed tests. They run from this computer.</li>
         <li><b className="text-slate-200">Servers</b>: TFTP, Syslog, DHCP, DNS and SNTP on this computer, for firmware upgrades and config backups.</li>
         <li><b className="text-slate-200">Import sessions</b> (More): from PuTTY, MobaXterm, SecureCRT or a CSV file, without passwords.</li></ul></div>

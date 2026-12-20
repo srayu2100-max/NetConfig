@@ -1,13 +1,17 @@
-// NetConfig › Setup helper: the switch setup helper (owner, 4 Dec 2026: "not look good … not useful … help the IT with
-// no work experience configure network switches of all brands"). Three numbered steps on the left (your device, the job
-// in plain words, the details you know) and, on the right, the steps: each step's commands in their own box with Copy
-// and Send to console, and a tick to mark it done. The commands come from NetConfig's own config builder (nc.ts); the
-// desktop app has no AI (no sign-in, no paid service), so devices the builder doesn't know point to the Setup guide.
+// NetConfig › AI Config: the switch setup assistant (owner, 4 Dec 2026: "not look good … not useful … help the IT with
+// no work experience configure network switches of all brands"; 20 Dec 2026: "my AI NetConfig configuration assistant
+// is missing", so the AI is back). Three numbered steps on the left (your device, the job in plain words, the details
+// you know) and, on the right, the answer laid out as steps: each step's commands in their own box with Copy and Send
+// to console, a tick to mark it done, how to check it worked and how to undo it. Under the answer, paste an error or
+// ask a question and the AI answers with the earlier answer in mind. The AI is Claude with the person's own API key,
+// or a free local model in Ollama (Settings › AI Config, lib/ai.ts); with neither, the commands NetConfig's own
+// builder knows are shown instead.
 import { useState } from "react";
 import { S } from "../lib/live";
+import { AI, aiReady, aiWhyNot, aiAvailable, aiName, askAi, stopAi, setAiKey, setAiProvider, listOllamaModels } from "../lib/ai";
 import * as C from "./nc";
-import { DevicePick, ALL_DEVICES } from "./DevicePick";
-import { ListChecks, Copy, Send, Check, Rocket, Layers, Plug, Network, ShieldCheck, Save, Zap, Stethoscope, RotateCcw, ChevronDown, ChevronRight, CircleAlert } from "lucide-react";
+import { DevicePick, factsOf, ALL_DEVICES } from "./DevicePick";
+import { Sparkles, Copy, Send, Check, Rocket, Layers, Plug, Network, ShieldCheck, Save, Zap, Stethoscope, RotateCcw, ChevronDown, ChevronRight, MessageSquare, CircleAlert, Square, Settings, KeyRound } from "lucide-react";
 
 const P = { panel: "#252526", line: "#334155", text: "#E2E8F0", muted: "#94A3B8", inp: "#1e1e1e", card: "#1f2937", accent: "#22D3EE" };
 const btn = "nc2-btn inline-flex items-center gap-1.5 h-8 px-3 rounded text-xs font-medium", inp = "nc2-in h-8 rounded px-2.5 text-xs w-full mono";
@@ -89,27 +93,63 @@ function Answer({ text, sendTo, setNote, idp }: { text: string; sendTo: (s: stri
           : <p key={j}>{inline(b.t)}</p>)}</div></section>; })}</div>;
 }
 
-export function AiHelper({ sendTo, setNote, preset = "", devices = [] }) {
+export function AiHelper({ sendTo, setNote, preset = "", devices = [], openSettings = () => {} }: { sendTo: (s: string) => void; setNote: (s: string) => void; preset?: string; devices?: any[]; openSettings?: () => void }) {
   const [dev, setDev] = useState<any>(null), [own, setOwn] = useState(false), [ask, setAsk] = useState(0), [more, setMore] = useState(false);
-  const [o, setO] = useState({ vendor: preset || "Cisco Catalyst 9300", task: "Initial setup and VLAN trunking", hostname: "", mgmtVlan: "", mgmtIp: "", mgmtGw: "", vlans: "", ports: "" });
-  const [out, setOut] = useState(""), [none, setNone] = useState(false);
-  // The device: the one picked from the list, or a catalogue model or family whose name was typed in full.
+  const [o, setO] = useState({ vendor: preset || "Cisco Catalyst 9300", task: "Initial setup and VLAN trunking", extra: "", new: true, hostname: "", mgmtVlan: "", mgmtIp: "", mgmtGw: "", vlans: "", ports: "" });
+  const [out, setOut] = useState(""), [none, setNone] = useState(false), [busy, setBusy] = useState(false), [offline, setOffline] = useState(false), [follow, setFollow] = useState(""), [chat, setChat] = useState<{ q: string; a: string }[]>([]);
+  const ai = aiReady(), who = aiName(), Who = who.charAt(0).toUpperCase() + who.slice(1);
+  // The device Claude is told about: the one picked from the list, or a catalogue model or family whose name was typed
+  // in full (5 Dec 2026, "not accurate": a typed name such as "Cisco Catalyst 9300" sent Claude no facts at all).
   const typed = String(o.vendor || "").trim().toLowerCase();
   const known: any = dev && dev.name === o.vendor ? dev : typed ? ALL_DEVICES.find(d => d.name.toLowerCase() === typed) || ALL_DEVICES.find((d: any) => d.family && [d.family, String(d.family).split(" / ")[0]].some(f => `${d.vendor} ${f}`.toLowerCase() === typed)) || null : null;
-  // NetConfig's own commands for this job, laid out as steps.
+  const facts = known ? factsOf(known) : "";
+  const given = FIELDS.filter(([k]) => String(o[k] || "").trim()).map(([k, l]) => `${l}: ${String(o[k]).trim()}`).join("; ");
+  const fail = (e) => (e && e.message) || `${Who} couldn't answer.`;
+  // NetConfig's own commands for this job: shown without AI, and given to Claude as a reference with it.
   const builder = () => { const cli = known ? known.cli : null, tasks = OFFLINE[o.task];
     if (!cli || !C.VENDORS[cli] || C.APP_VENDORS.includes(cli) || !tasks) return null;
     const vl = parseVlans(o.vlans), opt = { hostname: o.hostname, mgmtVlan: o.mgmtVlan, mgmtIp: o.mgmtIp, mgmtGw: o.mgmtGw, vlans: vl.length ? vl : [{ id: 10, name: "Staff" }, { id: 20, name: "Guest" }], port: "", allowed: vl.map(v => v.id), user: "netadmin", dns: "8.8.8.8" };
     const steps = tasks.map(t => [C.TASKS[t], C.generate(cli, t, opt)]).filter(([, c]) => String(c || "").trim());
     return steps.length ? { cli, steps } : null; };
-  const go = () => { const b = builder();
-    if (!b) { setOut(""); setNone(true); return; }
-    const { cli, steps } = b; setNone(false);
-    setOut([`## Before you start`, `- Connect the console cable and log in. ${known.login || ""}`.trim(), `- These are ${C.VENDORS[cli]} commands from NetConfig's own builder. Change the example values (names, addresses, ports) to yours before you send them.`, `- Back up the configuration first (Backups, or the device's own copy command).`,
-      ...steps.flatMap(([t, c], i) => [`## Step ${i + 1}: ${t}`, "```", String(c).trim(), "```"]), `## If something goes wrong`, `- If the device refuses a command, check the model and software version on its label and in the Setup guide.`].join("\n")); };
-  const allCode = (out.match(/```[^\n]*\n[\s\S]*?```/g) || []);
+  const local = () => { const b = builder();
+    if (!b) return "";
+    const { cli, steps } = b;
+    return [`## Before you start`, `- Connect the console cable and log in. ${known.login || ""}`.trim(), `- These are ${C.VENDORS[cli]} commands from NetConfig's own builder. Change the example values (names, addresses, ports) to yours before you send them.`, `- Back up the configuration first (Backups, or the device's own copy command).`,
+      ...steps.flatMap(([t, c], i) => [`## Step ${i + 1}: ${t}`, "```", String(c).trim(), "```"]), `## If something goes wrong`, `- If the device refuses a command, check the model and software version on its label and in the Setup guide.`].join("\n"); };
+  const go = async () => {
+    setChat([]);
+    if (!aiReady()) { const l = local(); setOffline(true); setOut(l); setNone(!l); return; }
+    setOffline(false); setNone(false); setBusy(true); setOut("");
+    const b = builder(), ref = b ? `\nNetConfig's own command builder gives these ${C.VENDORS[b.cli]} commands for this job (example values where no detail was given). Use the same command syntax, keep every part of them the job needs, and correct anything that is wrong for this exact model:\n${b.steps.map(([t, c]) => `[${t}]\n${String(c).trim()}`).join("\n\n")}\n` : "";
+    try { const r = await askAi(`Help an IT person ${o.new ? "with no experience of network switches" : "who knows the basics"}. Device: ${o.vendor}. ${facts ? `${facts}. ` : ""}Task: ${o.task}. ${given ? `Details: ${given}. ` : ""}${o.extra ? `Requirements: ${o.extra}.` : ""}
+${ref}
+Accuracy rules:
+- Use every detail given exactly as written (every VLAN number and name, every port, name and address). Never leave one out.
+- The steps must do the whole task from start to end. For example a trunk job must set the trunk ports and the VLANs they carry, not only create VLANs.
+- Only give commands that exist on this device's software. If the commands differ between this model's software versions or between CLI families, say which one your commands are for and how to check it (for example the "show version" command).
+- Never invent a command, option or menu. If you are not sure of one, say so plainly instead of guessing.
+- Where a detail is missing, use a clear example value and say it must be changed. ${o.new ? "Explain each step in one or two plain sentences (what it does and why), say which mode the commands are typed in, and avoid jargon or explain it." : "Keep explanations short."}
+Answer in Markdown with these sections, in this order:
+## Before you start — the cable or address to connect to, how to log in, and the command to back up the current configuration.
+## Step 1: <short title> — the explanation, then only that step's commands in their own code block. Add as many steps as the job needs.
+## Check it worked — the commands to verify, in a code block, and what the output should show.
+## If something goes wrong — the usual errors and how to undo the change.
+Use the vendor's current CLI syntax. If this device is set up in a web page or an app instead of commands, give click-by-click steps instead of code. Keep management on its own VLAN, and say what to check before applying it in production.`, (t) => setOut(t));
+      setOut(r); }
+    catch (e) { setOut(""); setNote(fail(e)); if (!aiReady()) { const l = local(); setOffline(true); setOut(l); setNone(!l); } }
+    setBusy(false); };
+  const followUp = async () => { const q = follow.trim(); if (!q) return; if (!aiReady()) return setNote(aiWhyNot());
+    const at = chat.length; setChat(c => [...c, { q, a: "" }]); setFollow(""); setBusy(true);
+    const before = [out, ...chat.map(x => `Question: ${x.q}\n${x.a}`)].join("\n\n").slice(-8000);
+    try { const r = await askAi(`You are helping an IT person ${o.new ? "with no experience of network switches " : ""}on ${o.vendor}${facts ? ` (${facts})` : ""} (task: ${o.task}${given ? `; details: ${given}` : ""}). Your earlier answer:\n${before}\n\nThey now say:\n${q}\n\nIf it is an error from the device, say in plain words what it means and give the corrected commands in a code block. Only give commands that exist on this device's software; never invent one, and say plainly if you are not sure. Use the same Markdown layout (## headings, steps with their own code blocks). Keep it short.`,
+      (t) => setChat(c => c.map((x, i) => i === at ? { ...x, a: t } : x)));
+      setChat(c => c.map((x, i) => i === at ? { ...x, a: r } : x)); }
+    catch (e) { setChat(c => c.map((x, i) => i === at ? { ...x, a: fail(e) } : x)); }
+    setBusy(false); };
+  const allCode = [out, ...chat.map(x => x.a)].join("\n").match(/```[^\n]*\n[\s\S]*?```/g) || [];
   const head = (n, t, sub = "") => <div className="flex items-center gap-2"><span className="w-5 h-5 rounded-full grid place-items-center text-[11px] font-bold" style={{ background: P.accent, color: "#0b1220" }}>{n}</span><b className="text-[13px]">{t}</b>{sub && <span className="text-[11px]" style={{ color: P.muted }}>{sub}</span>}</div>;
   const card = { background: P.panel, border: `1px solid ${P.line}` };
+  const keyHint = <p className="text-[11px] flex gap-2 items-start" id="ncfAiKeyHint" style={{ color: P.muted }}><CircleAlert className="w-4 h-4 shrink-0 text-amber-300" /><span>{aiWhyNot()} Without it you get NetConfig's own commands, without the explanations. {aiAvailable() && <button type="button" id="ncfAiOpenSettings" className="underline text-cyan-300 inline-flex items-center gap-1" onClick={openSettings}><Settings className="w-3 h-3" />Open Settings</button>}</span></p>;
   return <div className="p-4 grid gap-4 lg:grid-cols-[24rem_1fr]" id="ncfAi">
     <div className="space-y-3 text-xs min-w-0">
       <section className="rounded-lg p-3 space-y-2" style={card}>{head(1, "Your device", "switch, router or firewall")}
@@ -121,22 +161,70 @@ export function AiHelper({ sendTo, setNote, preset = "", devices = [] }) {
             style={{ border: `1px solid ${on ? P.accent : P.line}`, background: on ? "rgba(34,211,238,.12)" : "transparent" }}><I className="w-4 h-4" style={{ color: on ? P.accent : P.muted }} />
             <span className="font-semibold text-[11px] leading-tight">{t}</span></button>; })}</div>
         {(() => { const q = QUICK.find(x => x[3] === o.task); return q && !own ? <p className="text-[11px]" id="ncfAiJobSays" style={{ color: P.muted }}><b className="text-slate-200">{q[0]}:</b> {q[1]}.</p> : null; })()}
-        <label className="block space-y-1"><span style={{ color: P.muted }}>Or choose any job</span><select id="ncfAiTask" className={inp} value={ALL_TASKS.includes(o.task) ? o.task : ""} onChange={(e) => { setOwn(false); setO({ ...o, task: e.target.value }); }}>
-          {AI_TASKS.map(([g, l]) => <optgroup key={g} label={g}>{l.map(m => <option key={m} value={m}>{m}{OFFLINE[m] ? "" : " (Setup guide)"}</option>)}</optgroup>)}</select></label></section>
+        <label className="block space-y-1"><span style={{ color: P.muted }}>Or choose any job</span><select id="ncfAiTask" className={inp} value={ALL_TASKS.includes(o.task) && !own ? o.task : "__own"} onChange={(e) => { if (e.target.value === "__own") { setOwn(true); setO({ ...o, task: "" }); } else { setOwn(false); setO({ ...o, task: e.target.value }); } }}>
+          {AI_TASKS.map(([g, l]) => <optgroup key={g} label={g}>{l.map(m => <option key={m} value={m}>{m}{ai || OFFLINE[m] ? "" : " (Setup guide)"}</option>)}</optgroup>)}{ai && <option value="__own">Something else (type it)…</option>}</select></label>
+        {ai && (own || !ALL_TASKS.includes(o.task)) && <input id="ncfAiTaskOwn" aria-label="Your task" autoFocus className={inp} value={o.task} onChange={(e) => setO({ ...o, task: e.target.value.slice(0, 200) })} placeholder="Say what you need in your own words" />}</section>
       <section className="rounded-lg p-3 space-y-2" style={card}>
         <button type="button" id="ncfAiDetails" aria-expanded={more} onClick={() => setMore(x => !x)} className="w-full flex items-center gap-2 text-left">{head(3, "Details you know", "optional")}<span className="ml-auto" style={{ color: P.muted }}>{more ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}</span></button>
-        {!more && <p className="text-[11px]" style={{ color: P.muted }}>Leave it empty and the steps use example values for you to change.</p>}
-        {more && <div className="grid grid-cols-2 gap-2">{FIELDS.map(([k, l, ph]) => <label key={k} className="block space-y-1"><span>{l}</span><input aria-label={l} data-field={k} className={inp} value={o[k]} placeholder={ph} onChange={(e) => setO({ ...o, [k]: e.target.value.slice(0, 200) })} /></label>)}</div>}</section>
-      <button type="button" id="ncfAiGo" onClick={go} className="w-full h-10 rounded-md inline-flex items-center justify-center gap-2 text-sm font-semibold" style={{ background: "#4F6BF5", color: "#fff" }}><ListChecks className="w-4 h-4" />Show me the steps</button></div>
+        {!more && <p className="text-[11px]" style={{ color: P.muted }}>{ai ? `Leave it empty and ${who} uses example values that it tells you to change.` : "Leave it empty and the steps use example values for you to change."}</p>}
+        {more && <><div className="grid grid-cols-2 gap-2">{FIELDS.map(([k, l, ph]) => <label key={k} className="block space-y-1"><span>{l}</span><input aria-label={l} data-field={k} className={inp} value={o[k]} placeholder={ph} onChange={(e) => setO({ ...o, [k]: e.target.value.slice(0, 200) })} /></label>)}</div>
+          {ai && <label className="block space-y-1"><span>Anything else</span><textarea id="ncfAiExtra" className="nc2-in w-full h-16 rounded-md p-2 text-xs" value={o.extra} onChange={(e) => setO({ ...o, extra: e.target.value.slice(0, 1500) })} placeholder="For example: ports 1 to 8 are for cameras on VLAN 50" /></label>}</>}</section>
+      {ai && <label className="flex items-center gap-2 px-1 cursor-pointer"><input type="checkbox" id="ncfAiNew" className="accent-cyan-400" checked={o.new} onChange={(e) => setO({ ...o, new: e.target.checked })} /><span>I'm new to this: explain every step</span></label>}
+      {busy ? <button type="button" id="ncfAiStop" onClick={stopAi} className="w-full h-10 rounded-md inline-flex items-center justify-center gap-2 text-sm font-semibold" style={{ background: "#334155", color: "#fff" }}><Square className="w-4 h-4" />Stop</button>
+        : <button type="button" id="ncfAiGo" onClick={go} className="w-full h-10 rounded-md inline-flex items-center justify-center gap-2 text-sm font-semibold" style={{ background: "#4F6BF5", color: "#fff" }}><Sparkles className="w-4 h-4" />Show me the steps</button>}
+      {!ai && keyHint}</div>
     <div className="space-y-3 min-w-0 text-slate-200 lg:sticky lg:top-0 self-start">
       <div className="flex items-center gap-2 flex-wrap"><b className="text-sm flex-1">{o.task ? `${o.task} on ${o.vendor || "your device"}` : "Your steps"}</b>
         {allCode.length > 1 && <button type="button" className={btn} id="ncfAiCopyAll" onClick={() => { navigator.clipboard && navigator.clipboard.writeText(allCode.map(c => c.replace(/^```[^\n]*\n|```$/g, "").trim()).join("\n\n")); setNote("Every command is copied."); }}><Copy className="w-4 h-4" />Copy all commands</button>}</div>
       <div id="ncfAiOut" className="rounded-lg min-h-[16rem]" style={{ background: P.inp, border: `1px solid ${P.line}`, padding: out ? 10 : 0 }}>
         {out ? <Answer text={out} sendTo={sendTo} setNote={setNote} idp="main" />
-          : none ? <div className="p-4 text-xs space-y-2" id="ncfAiNone"><p className="flex gap-2 text-amber-300"><CircleAlert className="w-4 h-4 shrink-0" />NetConfig has no commands for this job on this device yet.</p><p style={{ color: P.muted }}>Choose your device from the list (Cisco, Aruba, MikroTik, FortiGate, Juniper and others have commands), or open More › Setup guide for the steps by model.</p></div>
+          : busy ? <p className="p-4 text-xs" style={{ color: P.muted }}>{Who} is writing your steps…</p>
+          : none ? <div className="p-4 text-xs space-y-2" id="ncfAiNone"><p className="flex gap-2 text-amber-300"><CircleAlert className="w-4 h-4 shrink-0" />NetConfig has no commands for this job on this device yet.</p><p style={{ color: P.muted }}>Choose your device from the list (Cisco, Aruba, MikroTik, FortiGate, Juniper and others have commands), open More › Setup guide for the steps by model, or set up AI in Settings › AI Config (your Claude API key or a free local model) so the AI writes the steps for any device.</p></div>
           : <ol className="p-5 space-y-3 text-[12.5px]" style={{ color: P.muted }}>
               {[["Choose your device", "Pick it from the list so the commands fit it. It also shows which cable to use and how to log in."], ["Choose the job", "Press one of the buttons, or choose from the full list."], ["Press Show me the steps", "You get each step with its commands. Copy them, or send them to the switch over the console cable, and tick each step when it's done."]].map(([t, d], i) =>
                 <li key={t} className="flex gap-3"><span className="w-6 h-6 rounded-full grid place-items-center text-[11px] font-bold shrink-0" style={{ border: `1px solid ${P.line}`, color: P.accent }}>{i + 1}</span><span><b className="block text-slate-200">{t}</b>{d}</span></li>)}</ol>}</div>
-      <p className="text-[11px]" style={{ color: P.muted }}>Read each command before you send it, and back up the configuration first.</p></div>
+      {offline && out && <p className="text-[11px] text-amber-300" id="ncfAiOffline">These are NetConfig's own commands, without the explanations. Set up AI in Settings › AI Config for explained steps and answers to errors.</p>}
+      {chat.map((x, i) => <div key={i} className="space-y-2" data-follow={i}><p className="flex gap-2 text-xs rounded-md p-2" style={{ background: "#1e293b" }}><MessageSquare className="w-4 h-4 shrink-0 text-cyan-300" /><span className="whitespace-pre-wrap">{x.q}</span></p>
+        {x.a ? <Answer text={x.a} sendTo={sendTo} setNote={setNote} idp={`f${i}`} /> : <p className="text-xs" style={{ color: P.muted }}>{Who} is reading it…</p>}</div>)}
+      {out && !offline && <div className="rounded-lg p-3 space-y-2" style={card} id="ncfAiMore"><b className="text-xs">A command gave an error, or you have a question?</b>
+        <textarea id="ncfAiFollow" aria-label="Error or question" className="nc2-in w-full h-16 rounded-md p-2 text-xs mono" value={follow} onChange={(e) => setFollow(e.target.value.slice(0, 3000))} placeholder="Paste what the switch printed, or ask: what does trunk mean?" />
+        <button type="button" id="ncfAiAsk" className={btn} disabled={busy || !follow.trim()} onClick={followUp}><Sparkles className="w-4 h-4" />{busy && chat.length ? "Reading…" : who === "Claude" ? "Ask Claude" : "Ask the AI"}</button></div>}
+      <p className="text-[11px]" style={{ color: P.muted }}>{ai ? (who === "Claude" ? "Claude's answer can be wrong. " : "The AI's answer can be wrong, and small local models often are. ") : ""}Read each command before you send it, and back up the configuration first.</p></div>
+  </div>;
+}
+
+// Settings › AI Config: which AI answers (owner, 20 Dec 2026: "Both, chosen in Settings"). Claude with the person's own
+// API key, kept by the desktop app (encrypted on this computer, never shown to the page again: only its last four
+// characters), or a free model in Ollama on this computer or the network. Opened as a plain page there is no AI.
+export function AiKeySettings() {
+  const [k, setK] = useState(""), [msg, setMsg] = useState(""), [, redraw] = useState(0);
+  const [url, setUrl] = useState(AI.ollamaUrl), [models, setModels] = useState<string[]>([]), [busy, setBusy] = useState(false);
+  const say = (r: { ok: boolean; message?: string }, good: string) => { setMsg(r.ok ? good : (r.message || "That didn't work.")); redraw(n => n + 1); };
+  const saveKey = async (v: string) => { const r = await setAiKey(v); setK(""); say(r, v ? "The key is saved. AI Config now asks Claude." : "The key is removed."); };
+  const find = async () => { setBusy(true); const r = await listOllamaModels(url); setBusy(false); setModels(r.ok ? r.models || [] : []); if (!r.ok) say(r, ""); else setMsg(`Ollama has ${r.models.length} model${r.models.length === 1 ? "" : "s"}. Choose one.`); };
+  const ollama = AI.provider === "ollama";
+  const opts = Array.from(new Set([...(AI.ollamaModel ? [AI.ollamaModel] : []), ...models]));
+  return <div className="space-y-2 pt-3 border-t border-slate-700" id="ncfAiKey"><b className="text-slate-200">AI Config</b>
+    {!aiAvailable() ? <p className="text-slate-400">AI needs the NetConfig desktop app.</p> : <>
+      <p className="text-slate-400">AI Config asks an AI to write the steps for any switch, router or firewall, explain them, and read the errors you paste. Choose which AI:</p>
+      <div className="space-y-1.5" role="radiogroup" aria-label="Which AI">
+        <label className="flex items-start gap-2 cursor-pointer"><input type="radio" name="ncfAiProv" id="ncfAiProvClaude" checked={!ollama} onChange={async () => say(await setAiProvider({ provider: "claude" }), "AI Config now uses Claude.")} />
+          <span><b className="text-slate-200">Claude, with your own API key</b> <span className="text-slate-400">The most accurate. Anthropic bills your key for what you ask. Needs the internet.</span></span></label>
+        <label className="flex items-start gap-2 cursor-pointer"><input type="radio" name="ncfAiProv" id="ncfAiProvOllama" checked={ollama} onChange={async () => say(await setAiProvider({ provider: "ollama" }), "AI Config now uses Ollama.")} />
+          <span><b className="text-slate-200">A free local model, with Ollama</b> <span className="text-slate-400">No cost and nothing leaves your network, but small models get commands wrong more often.</span></span></label></div>
+      {!ollama ? <div className="space-y-2" id="ncfAiClaudeBox">
+        <p className="text-slate-400">Create a key in the Claude Console (console.anthropic.com › API keys) and paste it here.</p>
+        <p className="text-slate-400" id="ncfAiKeyState">{AI.hasKey ? `A key is saved (${AI.hint}). It is kept encrypted on this computer only.` : "No key is saved: AI Config shows NetConfig's own commands, without AI."}</p>
+        <div className="flex gap-2"><input type="password" id="ncfAiKeyIn" aria-label="Claude API key" autoComplete="off" spellCheck={false} className="nc2-in h-8 rounded px-2.5 text-xs flex-1 mono" value={k} onChange={(e) => setK(e.target.value)} placeholder="sk-ant-…" />
+          <button type="button" className={btn} id="ncfAiKeySave" disabled={!k.trim()} onClick={() => saveKey(k)}><KeyRound className="w-4 h-4" />Save key</button>
+          {AI.hasKey && <button type="button" className={btn} id="ncfAiKeyDel" onClick={() => saveKey("")}>Remove</button>}</div></div>
+      : <div className="space-y-2" id="ncfAiOllamaBox">
+        <p className="text-slate-400">Install Ollama from ollama.com, then a model, for example <code className="mono">ollama pull qwen3</code>. Larger models give better commands.</p>
+        <div className="flex gap-2"><input id="ncfAiOllamaUrl" aria-label="Ollama address" className="nc2-in h-8 rounded px-2.5 text-xs flex-1 mono" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="http://127.0.0.1:11434" />
+          <button type="button" className={btn} id="ncfAiOllamaFind" disabled={busy} onClick={find}>{busy ? "Looking…" : "Find models"}</button></div>
+        {opts.length > 0 && <label className="block space-y-1"><span className="text-slate-400">Model</span><select id="ncfAiOllamaModel" className="nc2-in h-8 rounded px-2.5 text-xs w-full mono" value={AI.ollamaModel} onChange={async (e) => say(await setAiProvider({ provider: "ollama", ollamaUrl: url, ollamaModel: e.target.value }), `AI Config now asks ${e.target.value}.`)}>
+          {!AI.ollamaModel && <option value="">Choose a model…</option>}{opts.map(m => <option key={m} value={m}>{m}</option>)}</select></label>}
+        <p className="text-slate-400" id="ncfAiOllamaState">{AI.ollamaModel ? `AI Config asks ${AI.ollamaModel} at ${AI.ollamaUrl}.` : "No model is chosen yet: press Find models."}</p></div>}
+      {msg && <p className="text-emerald-300" id="ncfAiKeyNote">{msg}</p>}</>}
   </div>;
 }

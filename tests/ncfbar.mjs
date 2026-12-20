@@ -22,7 +22,7 @@ for (const [w, h, label] of [[1600, 900, "wide"], [1100, 800, "narrow"], [820, 7
   if (!s.page && !s.toolbar && s.exit && s.more && PLACES.every(k => s.inRail.includes(k))) ok(`${label} (${w}×${h}): the whole menu, More and Exit are on screen, no sideways scroll`); else bad(`${label}: ${JSON.stringify(s)}`);
   await p.click('#netConfig [data-rib="more"]'); await W(250); const menu = await p.locator("#ncfMore [data-rib]").evaluateAll(es => es.map(e => e.dataset.rib)); await p.keyboard.press("Escape"); await W(150);
   if (await p.locator("#ncfMore").count()) { await p.mouse.click(5, 400); await W(150); }
-  if (["builder", "ai", "guide", "vault", "export"].every(k => menu.includes(k)) && !["tftp", "tunnel", "x", "games"].some(k => menu.includes(k))) ok(`${label}: More has the builder, Setup helper, Setup guide, Vault and Export`); else bad("more: " + menu); }
+  if (["builder", "ai", "guide", "vault", "export"].every(k => menu.includes(k)) && !["tftp", "tunnel", "x", "games"].some(k => menu.includes(k))) ok(`${label}: More has the builder, AI Config, Setup guide, Vault and Export`); else bad("more: " + menu); }
 await p.setViewportSize({ width: 1600, height: 900 }); await W(400);
 { await p.click('#netConfig [data-rib="more"]'); await W(200); await p.click('#ncfMore [data-rib="builder"]'); await W(400);
   if (!(await p.locator("#ncfMore").count()) && await p.locator("#ncfBuilder").isVisible()) ok("a tool chosen from More opens, and the menu closes"); else bad("more item"); }
