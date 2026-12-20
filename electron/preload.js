@@ -123,6 +123,10 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
     pickKey: () => ipcRenderer.invoke("term:pickKey"),
     // Is an SSH agent running on this computer? { ok, path }
     agent: () => ipcRenderer.invoke("term:agent"),
+    // A terminal on this computer: open({ proto: "local", shell, cwd, cols, rows }, …) answers { ok, id, mode, shell }
+    // (mode "lines": type a line, Enter sends it). shells() answers { shells: [{ id, name, path }], home, platform }.
+    shells: () => ipcRenderer.invoke("term:shells"),
+    pickDir: () => ipcRenderer.invoke("term:pickDir"),
   },
   // The audit log: add({ kind, session, host, proto, text, via }); list({ q, from, to, session, limit }) newest first;
   // verify() answers { ok, count } or { ok: false, at, message }; export(q) saves a CSV with the Save dialog.

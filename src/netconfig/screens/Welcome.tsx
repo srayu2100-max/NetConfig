@@ -1,9 +1,9 @@
 import { desktopTerm } from "../../lib/desktop";
-import { Cable, ArrowRight, TriangleAlert, CircleCheck, Zap, TerminalSquare, KeyRound, History, Toolbox, FileInput } from "lucide-react";
+import { Cable, SquareTerminal, ArrowRight, TriangleAlert, CircleCheck, Zap, TerminalSquare, KeyRound, History, Toolbox, FileInput } from "lucide-react";
 import { TOOLS, ToolTile, toolColor, TOOL_CSS } from "../tools/Hub";
 import { P, PROTO } from "../shared";
 
-export function Welcome({ sessions, devices, configs, vault, cfg, launch, openTool, openTab, onSerial, onNew, onImport }) {
+export function Welcome({ sessions, devices, configs, vault, cfg, launch, openTool, openTab, onSerial, onNew, onImport, onTerminal }) {
   const last = (id) => configs.filter(c => c.device === id).sort((a, b) => String(b.at).localeCompare(String(a.at)))[0];
   const stale = devices.filter(d => { const l = last(d.id); return !l || (Date.now() - new Date(l.at).getTime()) > 7 * 864e5; }).length;
   const recent = [...sessions].sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""))).slice(0, 6);
@@ -21,6 +21,9 @@ export function Welcome({ sessions, devices, configs, vault, cfg, launch, openTo
           <span className="text-[13px] leading-relaxed" style={{ color: P.muted }}>SSH or Telnet to a device that already has an IP address.</span><span className="mt-auto text-[13px] font-semibold flex items-center gap-1 text-[#7cc4ff]">New session <ArrowRight className="w-3.5 h-3.5" /></span></button>
         <button type="button" data-home="import" onClick={onImport} className={card} style={{ background: P.panel, borderColor: P.line, ["--c40" as any]: "#c7a6ff66" }}><ToolTile k="" I={FileInput} c="#c7a6ff" size={48} /><strong className="text-[16px] text-white">Bring your sessions</strong>
           <span className="text-[13px] leading-relaxed" style={{ color: P.muted }}>Import from PuTTY, MobaXterm, SecureCRT or a CSV file.</span><span className="mt-auto text-[13px] font-semibold flex items-center gap-1 text-[#c7a6ff]">Import sessions <ArrowRight className="w-3.5 h-3.5" /></span></button>
+        {/* A terminal on this computer, with Ask AI (owner, 20 Dec 2026: "add opend terminal card on home also"). */}
+        <button type="button" data-home="terminal" onClick={onTerminal} className={card} style={{ background: P.panel, borderColor: P.line, ["--c40" as any]: "#22d3ee66" }}><ToolTile k="" I={SquareTerminal} c="#22d3ee" size={48} /><strong className="text-[16px] text-white">Open a terminal</strong>
+          <span className="text-[13px] leading-relaxed" style={{ color: P.muted }}>{desktopTerm() ? "PowerShell, Command Prompt, zsh or bash on this computer, with Ask AI to explain and fix commands." : "A terminal on this computer, with Ask AI. Needs the NetConfig desktop app."}</span><span className="mt-auto text-[13px] font-semibold flex items-center gap-1 text-[#22d3ee]">Open the terminal <ArrowRight className="w-3.5 h-3.5" /></span></button>
       </div>
       {/* Quick tools (owner, 20 Dec 2026: Home "look messy"): six icon cards in a row, in their Tools colours, under the start cards. */}
       <section aria-label="Quick tools"><div className="flex items-center justify-between mb-2.5"><h2 className="m-0 flex items-center gap-2 text-[12px] font-semibold uppercase tracking-[.08em]" style={{ color: "#9aa3ad" }}><Zap className="w-3.5 h-3.5 text-amber-400" />Quick tools</h2>

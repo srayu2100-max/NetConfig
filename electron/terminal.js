@@ -214,6 +214,14 @@ async function openSys(wc, id, o) {
   return { ok: true, id };
 }
 
+// A terminal on this computer (localterm.js): the shell's text comes and goes like a device's.
+function openLocal(wc, id, o) {
+  const r = require("./localterm.js").open(o, (d) => send(wc, "term:data", id, d), (info) => ended(id, info));
+  if (!r.ok) return r;
+  sessions.set(id, { wc, bin: false, local: true, ...r.session });
+  return { ok: true, id, mode: r.mode, shell: r.shell };
+}
+
 const asks = new Map();   // session id -> answer for a sign-in prompt
 // Only the app's own page may open connections.
 function register(isApp) {
@@ -221,6 +229,8 @@ function register(isApp) {
   ipcMain.handle("term:open", async (e, id, o) => {
     if (!fromApp(e)) return { ok: false, message: "not allowed" };
     o = o || {};
+    if (o.proto === "local") { if (typeof id !== "string" || sessions.has(id)) return { ok: false, message: "not allowed" };
+      return openLocal(e.sender, id, { shell: String(o.shell || ""), cwd: o.cwd ? String(o.cwd).slice(0, 1000) : "", cols: Number(o.cols) || 80, rows: Number(o.rows) || 24 }); }
     const proto = o.proto === "telnet" ? "telnet" : o.proto === "ssh" ? "ssh" : null;
     const host = String(o.host || "").trim(), port = Number(o.port) || (proto === "telnet" ? 23 : 22);
     if (!proto) return { ok: false, message: "Only SSH and Telnet connect from here." };
@@ -253,6 +263,11 @@ function register(isApp) {
     const r = await dialog.showOpenDialog(BrowserWindow.fromWebContents(e.sender), { title: "Choose the private key file", defaultPath: fs.existsSync(ssh) ? ssh : home, properties: ["openFile", "showHiddenFiles"] });
     if (r.canceled || !r.filePaths[0]) return null; const k = readKey(r.filePaths[0], "");
     return k.error && k.error.code === "key_unreadable" ? { ok: false, message: k.error.message } : { ok: true, path: r.filePaths[0], locked: !!(k.error && k.error.code === "need_passphrase") }; });
+  // The shells on this computer, for a terminal session: [{ id, name, path }], and where it starts (the home folder).
+  ipcMain.handle("term:shells", (e) => fromApp(e) ? { shells: require("./localterm.js").shells().map(({ id, name, path: p }) => ({ id, name, path: p })), home: require("os").homedir(), platform: process.platform } : null);
+  ipcMain.handle("term:pickDir", async (e) => { if (!fromApp(e)) return null; const { dialog, BrowserWindow } = require("electron");
+    const r = await dialog.showOpenDialog(BrowserWindow.fromWebContents(e.sender), { title: "Start the terminal in this folder", defaultPath: require("os").homedir(), properties: ["openDirectory"] });
+    return r.canceled || !r.filePaths[0] ? null : r.filePaths[0]; });
   ipcMain.handle("term:agent", (e) => fromApp(e) ? { ok: !!agentPath(), path: agentPath() } : null);
   ipcMain.handle("term:forget", (e, host, port) => { if (!fromApp(e)) return; const k = readKnown(); delete k[`${String(host).trim()}:${Number(port) || 22}`]; writeKnown(k); });
 }
@@ -260,6 +275,7 @@ function register(isApp) {
 function closeFor(wc) { for (const [id, s] of sessions) if (s.wc === wc) { sessions.delete(id); try { s.close(); } catch (e) {} } }
 
 // What is open now, for the question before NetConfig closes (main.js).
-const busy = () => (sessions.size ? [`${sessions.size} SSH/Telnet session${sessions.size === 1 ? "" : "s"} connected`] : []);
+const busy = () => { const all = [...sessions.values()], loc = all.filter((s) => s.local).length, rem = all.length - loc;
+  return [...(rem ? [`${rem} SSH/Telnet session${rem === 1 ? "" : "s"} connected`] : []), ...(loc ? [`${loc} terminal${loc === 1 ? "" : "s"} running`] : [])]; };
 
 module.exports = { register, closeFor, dial, readKey, busy };
