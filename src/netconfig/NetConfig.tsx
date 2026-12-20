@@ -21,7 +21,7 @@ import { VncView } from "./screens/Vnc";
 import { ShieldCheck, Layers, LayoutGrid, TerminalSquare, Server, Folder, FolderOpen, Plus, Search, X, Calculator, Wrench, KeyRound, Lock, LockOpen, History, HardDrive, Sparkles, Toolbox, Radio, ListChecks, FileInput, Columns2, Settings, CircleHelp, Power, ChevronDown, ChevronRight, FileOutput, House, Pencil, BookOpen, MoreHorizontal, Wifi, DatabaseBackup } from "lucide-react";
 import { Bulk } from "./screens/Bulk";
 import { Guide } from "./screens/Guide";
-import { MoreTools } from "./tools/References";
+import { PoeBudget, TransferTime, CommonPorts, PasswordGen } from "./tools/References";
 import { ToolsHub, CheckHost, FindDevice, TOOLS, presetCheck, ToolHeader, TICON, toolColor, TOOL_CSS } from "./tools/Hub";
 import { WifiAnalyzer, FloorHeatmap } from "./tools/Wifi";
 import { IpScanner } from "./tools/IpScanner";
@@ -39,7 +39,7 @@ import { Devices } from "./screens/Devices";
 import { Ipam } from "./tools/IpPlan";
 import { Backups } from "./screens/Backups";
 import { Builder } from "./screens/Builder";
-import { presetSubnet, Tools } from "./tools/Subnet";
+import { presetSubnet, Tools, Vlsm } from "./tools/Subnet";
 import { Vault } from "./screens/Vault";
 import { Editor } from "./screens/Editor";
 import { Tunnel } from "./tools/Tunnel";
@@ -108,12 +108,12 @@ export function NetConfig() {
   // The icon of a tab opened from the rail (the old toolbar list, no longer shown, only gave these; clean-up 20 Dec 2026).
   const TB = [["devices", "", HardDrive], ["backups", "", History], ["builder", "", Wrench], ["tools", "", Toolbox]];
   // A tool card on the Tools page: its own tab, or the servers' window.
-  const TAB = { dnslookup: "DNS lookup", smtp: "Mail server test", thispc: "This computer", monitor: "Uptime monitor", ssl: "Certificate check", ipscan: "IP Scanner", check: "Check a host", find: "Find a device", wifian: "Wi-Fi and LAN", wifi: "Wi-Fi and LAN", heatmap: "Floor heatmap", tunnel: "Tunneling", subnet: "Subnet tools", vlsm: "Subnet tools", ipam: "IP plan", poe: "Handy references", password: "Handy references", ports: "Handy references", transfer: "Handy references" };
-  const KEY = { wifian: "wifi", vlsm: "subnet", poe: "refs", password: "refs", ports: "refs", transfer: "refs" };
+  const TAB = { dnslookup: "DNS lookup", smtp: "Mail server test", thispc: "This computer", monitor: "Uptime monitor", ssl: "Certificate check", ipscan: "IP Scanner", check: "Check a host", find: "Find a device", wifian: "Wi-Fi and LAN", wifi: "Wi-Fi and LAN", heatmap: "Floor heatmap", tunnel: "Tunneling", subnet: "Subnet calculator", vlsm: "VLSM planner", ipam: "IP plan", poe: "PoE budget", password: "Password generator", ports: "Common ports", transfer: "Transfer time" };
+  const KEY = { wifian: "wifi" };
   // The header of each tool's tab: [tool for its icon and colour, title, what it does, icon]; empty parts come from Tools.
   const HEAD: Record<string, any[]> = { dnslookup: ["dnslookup"], smtp: ["smtp"], thispc: ["thispc"], monitor: ["monitor"], ssl: ["ssl"], ipscan: ["ipscan"], check: ["check"], find: ["find"], tunnel: ["tunnel"], ipam: ["ipam"],
-    subnet: ["subnet", "Subnet tools", "Subnet calculator and VLSM planner."],
-    refs: ["poe", "Handy references", "PoE budget, transfer time, strong passwords and common ports.", BookOpen],
+    subnet: ["subnet"], vlsm: ["vlsm"], password: ["password"], poe: ["poe"], transfer: ["transfer"], ports: ["ports"],
+    refs: ["poe"], // a workspace saved before the split reopens its Handy references tab as PoE budget
     heatmap: ["heatmap"],
     wifi: ["wifi", "Wi-Fi and LAN", "Room-by-room speed, websites and video with PDF reports, plus the networks and channels around you.", Wifi],
     servers: ["tftp", desktopNet() ? "Servers on this computer" : "TFTP server", desktopNet() ? "TFTP, Syslog, DHCP, SNTP and DNS, started and stopped from here." : "Firmware upgrades and config backups for switches and phones.", Server] };
@@ -181,13 +181,17 @@ export function NetConfig() {
     {t.k === "ssl" && <CertTool />}
     {t.k === "find" && <FindDevice live={live} setNote={setNote} ips={ips} devices={devices} openScanner={() => openTool("ipscan")} />}
     {t.k === "tunnel" && <div className="px-6 pb-6"><Tunnel setNote={setNote} vault={vault} vkey={vkey} /></div>}
-    {t.k === "refs" && <div className="px-6 pb-6"><MoreTools setNote={setNote} /></div>}
+    {(t.k === "poe" || t.k === "refs") && <PoeBudget />}
+    {t.k === "transfer" && <TransferTime />}
+    {t.k === "ports" && <CommonPorts />}
+    {t.k === "password" && <PasswordGen setNote={setNote} />}
     {t.k === "ipscan" && <IpScanner live={live} setNote={setNote} addScan={addScan} prefixes={prefixes} ips={ips} />}
     {t.k === "backups" && <Backups devices={devices} configs={configs} setNote={setNote} live={live} sendTo={sendTo} />}
     {t.k === "builder" && <Builder vlans={vlans} prefixes={prefixes} sendTo={sendTo} setNote={setNote} devices={devices || []} />}
     {t.k === "guide" && <Guide start={S.ncGuide} vlans={vlans} prefixes={prefixes} sendTo={sendTo} setNote={setNote} onConsole={(name, baud) => setEdit({ kind: "session", v: { proto: "serial", baud, name, hotel: S.adminScope ?? 0, port: null } })}
       onAsk={(m) => { setAiPreset(m); setModal("ai"); }} onDownloadConsole={(name, baud) => getConsole(name, baud, setNote)} />}
     {t.k === "subnet" && <Tools />}
+    {t.k === "vlsm" && <Vlsm />}
     {(t.k === "wifi" || t.k === "wifian") && <WifiAnalyzer setNote={setNote} cfg={cfg} saveCfg={saveCfg} go={wifiGo} start={wifiGo.v} />}
     {t.k === "heatmap" && <FloorHeatmap setNote={setNote} />}
     {t.k === "servers" && <div className="px-6 pb-6 space-y-4 text-xs text-slate-300" id="ncfServers"><Tftp key={svc} firmware={firmware} cfg={cfg} saveCfg={saveCfg} setNote={setNote} sendTo={sendTo} svc={svc} /></div>}

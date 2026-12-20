@@ -47,20 +47,19 @@ const big = (n: bigint) => n.toLocaleString("en-US");
 const pow = (p: number) => `2^${128 - p}`;
 
 // ---------- tools ----------
-// "subnet 10.0.0.0/22" (or a bare 10.0.0.0/22) in the box at the top opens Subnet tools with it.
+// "subnet 10.0.0.0/22" (or a bare 10.0.0.0/22) in the box at the top opens the Subnet calculator with it.
 export const SUBNET: any = { v: null };
 export const presetSubnet = (v) => { SUBNET.v = v; try { window.dispatchEvent(new Event("nc:subnet")); } catch (e) {} };
 export function Tools({  }) {
   useEffect(() => { const take = () => { if (SUBNET.v) { setC(SUBNET.v); SUBNET.v = null; } }; take(); window.addEventListener("nc:subnet", take); return () => window.removeEventListener("nc:subnet", take); }, []);
-  const [c, setC] = useState(SUBNET.v || "10.10.0.25/24"), six = String(c).includes(":") ? subnet6(c) : null, s = six ? null : C.subnet(c), as6 = s ? v4as6(String(c).trim().split(/[\s/]/)[0]) : null, [base, setBase] = useState("10.0.0.0/16"), [needs, setNeeds] = useState("Guest Wi-Fi 600\nStaff 120\nIPTV 300\nPOS 30\nManagement 20");
-  const plan = C.vlsm(base, needs.split("\n").map(l => { const m = l.trim().match(/^(.*?)\s+(\d+)$/); return m ? { name: m[1], hosts: +m[2] } : null; }).filter(Boolean));
+  const [c, setC] = useState(SUBNET.v || "10.10.0.25/24"), six = String(c).includes(":") ? subnet6(c) : null, s = six ? null : C.subnet(c), as6 = s ? v4as6(String(c).trim().split(/[\s/]/)[0]) : null;
   const card = { background: P.panel, border: `1px solid #2a2e34` }, PC = "#A78BFA", cp = (v) => navigator.clipboard && navigator.clipboard.writeText(String(v));
   const rows = s ? [["Network", s.cidr], ["Mask", s.mask], ["Wildcard", s.wildcard], ["First host", s.first], ["Last host", s.last], ["Broadcast", s.prefix === 31 ? "none (/31 point-to-point link, RFC 3021)" : s.prefix === 32 ? "none (/32 is one address)" : s.broadcast], ["Usable hosts", s.hosts.toLocaleString()], ["Type", s.kind]] : [];
   const table6 = (rs, id) => <table className="w-full" id={id}><tbody>{rs.map(([k, v]) => <tr key={k}><th className="font-normal" style={{ color: "#9aa3ad", width: 160 }}>{k}</th><td className="font-mono text-slate-100 break-all">{v}</td>
     <td className="w-8 text-right"><button type="button" aria-label={`Copy ${k}`} title="Copy" onClick={() => cp(v)} className="text-slate-500 hover:text-white"><Copy className="w-3.5 h-3.5" /></button></td></tr>)}</tbody></table>;
   const stat = (l, v, sub, col = "#fff") => <div className="nct-stat"><div className="text-[12px]" style={{ color: "#8a919b" }}>{l}</div><div className="text-[22px] font-bold mt-0.5 truncate" style={{ color: col }}>{v}</div><div className="text-[12px] truncate" style={{ color: "#8a919b" }}>{sub}</div></div>;
-  return <div className="px-6 pb-6 grid gap-4 lg:grid-cols-2 text-[13px]" id="ncfTools">
-    <section className="lg:col-span-2 rounded-[14px] p-4 space-y-3" style={card}><h2 className="m-0 font-semibold text-[15px] text-white flex items-center gap-2"><ToolTile k="subnet" size={28} />Subnet calculator</h2>
+  return <div className="px-6 pb-6 grid gap-4 text-[13px]" id="ncfTools">
+    <section className="rounded-[14px] p-4 space-y-3" style={card}><h2 className="m-0 font-semibold text-[15px] text-white flex items-center gap-2"><ToolTile k="subnet" size={28} />Subnet calculator</h2>
       <label className="flex flex-col gap-1.5 text-[12px]" style={{ color: "#9aa3ad" }}>An IPv4 or IPv6 address with a /prefix (or an IPv4 mask)
         <span className="flex items-center gap-2.5 h-11 px-3 rounded-[10px] border focus-within:border-[#a78bfa]" style={{ background: "#0f1113", borderColor: "#343a41" }}><Calculator className="w-4 h-4 text-slate-500" />
           <input id="ncfCidr" className="flex-1 min-w-0 bg-transparent border-0 p-0 mono text-[14px] text-slate-100" style={{ outline: "none" }} value={c} onChange={(e) => setC(e.target.value)} placeholder="10.10.0.25/24, 10.10.0.25 255.255.255.0 or 2001:db8::1/64" /></span></label>
@@ -71,10 +70,34 @@ export function Tools({  }) {
         : six ? <><div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(170px,1fr))" }}>{stat("Addresses", six.prefix >= 96 ? big(six.count) : pow(six.prefix), `in a /${six.prefix}`, PC)}{stat("Prefix", `/${six.prefix}`, six.network)}{stat("/64 subnets inside", six.nets64 ? big(six.nets64) : six.prefix === 64 ? "1" : "0", six.nets64 ? "one /64 per VLAN" : six.prefix === 64 ? "one LAN or VLAN" : "smaller than a LAN")}{stat("Type", six.kind.split(" (")[0], six.v4 ? `IPv4 ${six.v4}` : (six.kind.match(/\((.*)\)/) || [])[1] || "")}</div>
           {table6([["Address (short)", six.address], ["Address (full)", six.expanded], ["Network", six.network], ["First address", six.first], ["Last address", six.last], ["Addresses", `${big(six.count)} (${pow(six.prefix)})`], ...(six.nets64 ? [["/64 subnets inside", big(six.nets64)]] : []), ["Type", six.kind], ...(six.v4 ? [["IPv4 inside", six.v4]] : []), ["Reverse DNS zone", six.reverse]], "ncfSubnet6")}</>
         : <p style={{ color: "#F87171" }}>Type an IPv4 address with /prefix or a mask, or an IPv6 address (with /prefix; /64 if none).</p>}</section>
-    <section className="rounded-[14px] p-4 space-y-2" style={card}><h2 className="m-0 font-semibold text-[15px] text-white flex items-center gap-2"><ToolTile k="vlsm" size={28} />VLSM planner</h2><input aria-label="Network to split" className={inp} value={base} onChange={(e) => setBase(e.target.value)} />
-      <textarea aria-label="Networks and hosts" className="nc2-in w-full h-24 rounded-md p-2 font-mono" value={needs} onChange={(e) => setNeeds(e.target.value)} />
-      {plan.err && <p style={{ color: "#DC2626" }}>{plan.err}</p>}
-      {plan.out && <table className="w-full" id="ncfVlsm"><thead><tr><th>Network</th><th>Hosts</th><th>Subnet</th><th>Gateway</th></tr></thead><tbody>{plan.out.map(x => <tr key={x.name}><td>{x.name}</td><td>{x.hosts} / {x.hosts > 0 ? (x.size - 2) : ""}</td><td className="font-mono">{x.cidr}</td><td className="font-mono">{x.first}</td></tr>)}</tbody></table>}
-      {plan.out && !plan.err && <p style={{ color: P.muted }}>Uses {plan.used.toLocaleString()} of {plan.total.toLocaleString()} addresses.</p>}</section>
+  </div>;
+}
+
+// VLSM planner: its own tool and tab (owner, 20 Dec 2026: "VLSM Planner need to separate"); it was the second half of Subnet tools.
+const parseNeeds = (t: string) => t.split("\n").map(l => { const m = l.trim().match(/^(.*?)[\s,:]+(\d+)$/); return m ? { name: m[1].trim() || "Network", hosts: +m[2] } : null; }).filter(Boolean);
+export function Vlsm() {
+  const [base, setBase] = useState("10.0.0.0/16"), [needs, setNeeds] = useState("Guest Wi-Fi 600\nStaff 120\nIPTV 300\nPOS 30\nManagement 20");
+  const list = parseNeeds(needs), plan: any = C.vlsm(base, list), b = C.subnet(base), PC = "#A78BFA", card = { background: P.panel, border: `1px solid #2a2e34` };
+  const cp = (v) => navigator.clipboard && navigator.clipboard.writeText(String(v));
+  const asText = () => (plan.out || []).map(x => [x.name, x.hosts, x.cidr, x.mask, x.first, `${x.first} - ${x.last}`, x.broadcast].join("\t")).join("\n");
+  const free = plan.out && !plan.err ? plan.total - plan.used : null;
+  const stat = (l, v, sub, col = "#fff") => <div className="nct-stat"><div className="text-[12px]" style={{ color: "#8a919b" }}>{l}</div><div className="text-[22px] font-bold mt-0.5 truncate" style={{ color: col }}>{v}</div><div className="text-[12px] truncate" style={{ color: "#8a919b" }}>{sub}</div></div>;
+  return <div className="px-6 pb-6 grid gap-4 text-[13px]" id="ncfVlsmTool">
+    <section className="rounded-[14px] p-4 space-y-3" style={card}><h2 className="m-0 font-semibold text-[15px] text-white flex items-center gap-2"><ToolTile k="vlsm" size={28} />VLSM planner</h2>
+      <div className="grid gap-3 md:grid-cols-[minmax(220px,1fr)_2fr]">
+        <label className="flex flex-col gap-1.5 text-[12px]" style={{ color: "#9aa3ad" }}>Network to split
+          <span className="flex items-center gap-2.5 h-11 px-3 rounded-[10px] border focus-within:border-[#a78bfa]" style={{ background: "#0f1113", borderColor: "#343a41" }}><Calculator className="w-4 h-4 text-slate-500" />
+            <input id="ncfVlsmBase" aria-label="Network to split" className="flex-1 min-w-0 bg-transparent border-0 p-0 mono text-[14px] text-slate-100" style={{ outline: "none" }} value={base} onChange={(e) => setBase(e.target.value)} placeholder="10.0.0.0/16" /></span>
+          <span style={{ color: "#6b737c" }}>{b ? `${b.cidr}: ${b.size.toLocaleString()} addresses` : "Like 10.0.0.0/16"}</span></label>
+        <label className="flex flex-col gap-1.5 text-[12px]" style={{ color: "#9aa3ad" }}>Networks and the hosts each needs, one per line
+          <textarea id="ncfVlsmNeeds" aria-label="Networks and hosts" className="nc2-in w-full h-32 rounded-[10px] p-2.5 font-mono text-[13px]" value={needs} onChange={(e) => setNeeds(e.target.value)} placeholder={"Guest Wi-Fi 600\nStaff 120"} /></label>
+      </div>
+      {plan.err && <p style={{ color: "#F87171" }}>{plan.err}</p>}
+      {plan.out && !plan.err && <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(170px,1fr))" }}>{stat("Subnets", plan.out.length, `from ${b.cidr}`, PC)}{stat("Addresses used", plan.used.toLocaleString(), `of ${plan.total.toLocaleString()} (${Math.round(plan.used / plan.total * 100)}%)`)}{stat("Left free", free.toLocaleString(), free > 0 ? `after ${plan.out[plan.out.length - 1].broadcast}` : "the network is full")}{stat("Hosts asked for", list.reduce((n, x) => n + x.hosts, 0).toLocaleString(), `in ${list.length} network${list.length === 1 ? "" : "s"}`)}</div>}
+      {plan.out && plan.out.length > 0 && <><div className="flex items-center justify-between"><h3 className="m-0 text-[13px] font-semibold" style={{ color: "#9aa3ad" }}>The plan, largest network first</h3>
+        <button type="button" id="ncfVlsmCopy" onClick={() => cp(asText())} className="nc2-btn inline-flex items-center gap-1.5 h-8 px-3 rounded-md text-[12px]"><Copy className="w-3.5 h-3.5" />Copy table</button></div>
+        <div className="overflow-x-auto"><table className="w-full" id="ncfVlsm"><thead><tr style={{ color: "#9aa3ad" }}><th className="font-normal text-left">Network</th><th className="font-normal text-left">Hosts (needed / usable)</th><th className="font-normal text-left">Subnet</th><th className="font-normal text-left">Mask</th><th className="font-normal text-left">Gateway</th><th className="font-normal text-left">Host range</th><th className="font-normal text-left">Broadcast</th></tr></thead>
+          <tbody>{plan.out.map(x => <tr key={x.name + x.cidr}><td className="text-slate-100">{x.name}</td><td>{x.hosts} / {x.hosts > 0 ? x.size - 2 : ""}</td><td className="font-mono" style={{ color: PC }}>{x.cidr}</td><td className="font-mono">{x.mask}</td><td className="font-mono">{x.first}</td><td className="font-mono">{x.first} to {x.last}</td><td className="font-mono">{x.broadcast}</td></tr>)}</tbody></table></div></>}
+    </section>
   </div>;
 }

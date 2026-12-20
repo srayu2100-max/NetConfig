@@ -105,9 +105,15 @@ if (/\/ip dhcp-server network add address=10\.10\.0\.0\/24 gateway=10\.10\.0\.1/
 await p.click('[data-rib="tools"]'); await W(); await p.click('#ncfToolbox [data-tool="subnet"]'); await W(); await p.fill("#ncfCidr", "192.168.10.77 255.255.255.192"); await W();
 const sub = await p.locator("#ncfSubnet").innerText();
 if (/192\.168\.10\.64\/26/.test(sub) && /192\.168\.10\.127/.test(sub) && /62/.test(sub)) ok("subnet calculator: 192.168.10.77/26 → network .64, broadcast .127, 62 hosts"); else bad("subnet: " + sub);
+// VLSM planner is its own tool and tab (owner, 20 Dec 2026: "VLSM Planner need to separate"), no longer under the calculator.
+if (await p.locator("#ncfVlsm").count() === 0 && /Subnet calculator/.test(await p.locator('[data-toolhead="subnet"]').innerText())) ok("the Subnet calculator tab holds only the calculator"); else bad("vlsm still in the subnet tab");
+await p.click('[data-rib="tools"]'); await W(); await p.click('#ncfToolbox [data-tool="vlsm"]'); await W();
+if (/VLSM planner/.test(await p.locator('[data-toolhead="vlsm"]').innerText().catch(() => ""))) ok("VLSM planner opens in its own tab"); else bad("vlsm tab");
 if (/Guest Wi-Fi.*10\.0\.0\.0\/22/s.test(await p.locator("#ncfVlsm").innerText())) ok("VLSM puts the largest network first (Guest Wi-Fi, 600 hosts → /22)"); else bad("vlsm");
-// MAC vendor lookup is only in Find a device now (clean-up, 20 Dec 2026), not repeated in Subnet tools.
-if (await p.locator("#ncfMac").count() === 0) ok("Subnet tools no longer repeats the MAC vendor lookup"); else bad("mac lookup still in Subnet tools");
+await p.fill("#ncfVlsmNeeds", "Big 70000"); await W();
+if (/doesn't fit/.test(await p.locator("#ncfVlsmTool").innerText())) ok("VLSM says when a network doesn't fit"); else bad("vlsm fit");
+// MAC vendor lookup is only in Find a device now (clean-up, 20 Dec 2026), not repeated in the Subnet calculator.
+if (await p.locator("#ncfMac").count() === 0) ok("Subnet calculator no longer repeats the MAC vendor lookup"); else bad("mac lookup still in Subnet tools");
 await p.click('[data-rib="tools"]'); await W(); await p.click('#ncfToolbox [data-tool="find"]'); await W(); await p.fill("#ncfFindQ", "00:00:0C:12:34:56"); await p.click("#ncfFindGo"); await W(1500);
 if (/cisco/i.test(await p.locator("#ncfFindMaker").innerText())) ok("MAC vendor (Find a device): 00:00:0C is Cisco"); else bad("mac: " + await p.locator("#ncfFindMaker").innerText().catch(() => ""));
 await p.click('[data-rib="more"]'); await p.click('#ncfMore [data-rib="builder"]'); await W(); await p.selectOption("#ncfVendor", "ios"); await p.selectOption("#ncfTask", "vlans"); await p.click('#ncfBuilder button:has-text("Send to console")'); await W(500);
