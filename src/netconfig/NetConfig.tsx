@@ -37,10 +37,10 @@ import { IpScanner } from "./IpScanner";
 import { desktopNet, Tftpd } from "./DesktopNet";
 import { DevicePick } from "./DevicePick";
 import { AiHelper, AiKeySettings } from "./AiHelper";
-import { DataAndUpdates, backupAll, restoreAll, canRestore } from "./DataBox";
+import { DataAndUpdates } from "./DataBox";
 import { BroadcastBar, Snippets, ButtonBar, ImportSessions, highlight, stamper, findInTerm, pasteRisk } from "./Workbench";
 import { TerminalSquare, Usb, Server, Folder, FolderOpen, Plus, Search, X, Copy, Send, Bot, Calculator, Wrench, KeyRound, Lock, LockOpen, History, Globe, Trash2, Upload, Plug, Unplug, ListTree, HardDrive,
-  Sparkles, Monitor, Toolbox, Radio, ListChecks, FileInput, FolderTree, Columns2, Network, ShieldHalf, Settings, CircleHelp, Power, Star, ChevronDown, ChevronRight, FileOutput, Cpu, House, Pencil, Download, BookOpen, MoreHorizontal, Wifi, DatabaseBackup, ArchiveRestore, Grid3x3 } from "lucide-react";
+  Sparkles, Monitor, Toolbox, Radio, ListChecks, FileInput, FolderTree, Columns2, Network, ShieldHalf, Settings, CircleHelp, Power, Star, ChevronDown, ChevronRight, FileOutput, Cpu, House, Pencil, Download, BookOpen, MoreHorizontal, Wifi, DatabaseBackup, Grid3x3 } from "lucide-react";
 
 export const openNetConfig = () => { S.netconfig = true; S.secureOffice = false; S.hub = false; bump(); };
 // Exit closes the NetConfig window (the desktop app then quits).
@@ -149,23 +149,17 @@ export function NetConfig() {
   // One toolbar, each action once (owner, 27 Nov 2026, draft option A): Connect, Help me, Network, then More ▾ for the
   // rarely used ones; Settings, Help, About and Exit on the right. The menu line and the icons under Sessions are gone.
   const newSession = () => setEdit({ kind: "session", v: { proto: "ssh", port: 22, baud: cfg.baud, hotel: S.adminScope ?? 0, user: "" } });
-  // The toolbar after the tools redesign (owner, 6 Dec 2026, "do it all"), with Broadcast and Snippets (the NetConfig redesign) in place of MultiExec: 10 buttons and More. TFTP/FTP, Tunneling and
-  // the servers are in Tools; Setup guide, Vault, Install terminal and Export sessions are under More.
-  const TB = [["session", "New session", Monitor, "#60A5FA", newSession], ["sessions", "Sessions list", FolderTree, "#FBBF24", () => setSide(x => !x)],
-    ["split", "Split", Columns2, "#93C5FD", () => { const other = [...tabs].reverse().find(t => t.k !== cur); if (split) return setSplit(null); if (!other) return setNote("Open a second tab to split the view."); setSplit(other.k); }],
-    ["multi", "Broadcast", Radio, "#FBBF24", toggleBc], ["snippets", "Snippets", ListChecks, "#60A5FA", () => setSnip(x => !x)],
-    ["devices", "Devices", HardDrive, "#A78BFA", () => openTab("devices", "Devices", HardDrive, "#A78BFA")],
-    ["backups", "Backups", History, "#A78BFA", () => openTab("backups", "Backups", History, "#A78BFA")], ["builder", "Builder", Wrench, "#A78BFA", () => openTab("builder", "Config builder", Wrench, "#A78BFA")],
-    ["ai", "AI Config", Sparkles, "#22D3EE", () => setModal("ai")], ["tools", "Tools", Toolbox, "#F87171", () => openTab("tools", "Tools", Toolbox, "#F87171")]];
+  // The icon of a tab opened from the rail (the old toolbar list, no longer shown, only gave these; clean-up 20 Dec 2026).
+  const TB = [["devices", "", HardDrive], ["backups", "", History], ["builder", "", Wrench], ["tools", "", Toolbox]];
   // A tool card on the Tools page: its own tab, or the servers' window.
   const TAB = { ipscan: "IP Scanner", check: "Check a host", find: "Find a device", wifian: "Wi-Fi and LAN", wifi: "Wi-Fi and LAN", heatmap: "Floor heatmap", tunnel: "Tunneling", subnet: "Subnet tools", vlsm: "Subnet tools", ipam: "IP plan", poe: "Handy references", password: "Handy references", ports: "Handy references", transfer: "Handy references" };
   const KEY = { wifian: "wifi", vlsm: "subnet", poe: "refs", password: "refs", ports: "refs", transfer: "refs" };
   // The header of each tool's tab: [tool for its icon and colour, title, what it does, icon]; empty parts come from Tools.
   const HEAD: Record<string, any[]> = { ipscan: ["ipscan"], check: ["check"], find: ["find"], tunnel: ["tunnel"], ipam: ["ipam"],
-    subnet: ["subnet", "Subnet tools", "Subnet calculator, VLSM planner and MAC vendor lookup."],
-    refs: ["poe", "Handy references", "PoE budget, transfer time, strong passwords, MAC formats and common ports.", BookOpen],
+    subnet: ["subnet", "Subnet tools", "Subnet calculator and VLSM planner."],
+    refs: ["poe", "Handy references", "PoE budget, transfer time, strong passwords and common ports.", BookOpen],
     heatmap: ["heatmap"],
-    wifi: ["wifi", "Wi-Fi and LAN", "Networks around you, room-by-room tests with PDF reports, and a floor heatmap.", Wifi],
+    wifi: ["wifi", "Wi-Fi and LAN", "Room-by-room speed, websites and video with PDF reports, plus the networks and channels around you.", Wifi],
     servers: ["tftp", desktopNet() ? "Servers on this computer" : "TFTP server", desktopNet() ? "TFTP, Syslog, DHCP, SNTP and DNS, started and stopped from here." : "Firmware upgrades and config backups for switches and phones.", Server] };
   // Wi-Fi and LAN is one tool: the room test card opens its Room test, the analyzer card its Networks.
   const openTool = (k) => { if (k === "wifi" || k === "wifian") setWifiGo(g => ({ v: k === "wifi" ? "test" : "networks", n: g.n + 1 }));
@@ -182,13 +176,14 @@ export function NetConfig() {
       ["audit", "Audit log", ShieldCheck, "#34D399", () => openTab("audit", "Audit log", ShieldCheck, "#34D399")],
       ["workspaces", "Workspaces", LayoutGrid, "#60A5FA", () => setModal("workspaces")],
       ["import", "Import sessions", FileInput, "#94A3B8", () => setModal("import")], ["export", "Export sessions", FileOutput, "#94A3B8", () => exportSessions()],
-      ["backup", "Back up all data", DatabaseBackup, "#34D399", () => backupAll().then((t) => t && setNote(t)).catch(() => setNote("The backup couldn't be saved."))], ["restore", "Restore from backup", ArchiveRestore, "#34D399", () => (canRestore() ? restoreAll().then((t) => t && setNote(t)) : setModal("settings"))]];
+      // Back up and Restore are in Settings › Your data (clean-up, 20 Dec 2026: they were in both places); More points there.
+      ["data", "Back up or restore…", DatabaseBackup, "#34D399", () => setModal("settings")]];
   const [more, setMore] = useState(false), [svc, setSvc] = useState("tftp");
   // Escape closes the window in front, or the More menu (test, 6 Dec 2026: Escape left the More menu open).
   useEffect(() => { const k = (e) => { if (e.key !== "Escape") return; if (edit || modal) { setEdit(null); setModal(null); } else if (more) setMore(false); }; document.addEventListener("keydown", k); return () => document.removeEventListener("keydown", k); }, [edit, modal, more]);
   // The menu on the left (redesign): [data-rib, label, icon, open, is it the page shown]. Servers opens the TFTP and servers window.
   const RAIL = [["home", "Home", House, () => setCur("home"), cur === "home"], ["sessions", "Sessions", TerminalSquare, () => setSide(x => !x), side],
-    ["devices", "Devices", HardDrive, () => openTab("devices", "Devices", HardDrive, P.muted), cur === "devices"], ["backups", "Backups", History, () => openTab("backups", "Backups", History, P.muted), cur === "backups"],
+    ["devices", "Devices", HardDrive, () => openTab("devices", "Devices", HardDrive, P.muted), cur === "devices"], ["backups", "Config backups", History, () => openTab("backups", "Config backups", History, P.muted), cur === "backups"],
     ["tools", "Tools", Toolbox, () => openTab("tools", "Tools", Toolbox, P.muted), cur === "tools"], ["wifian", "Wi-Fi", Wifi, () => openTool("wifi"), cur === "wifian" || cur === "wifi"],
     ["servers", "Servers", Server, () => openServers("tftp"), cur === "servers"], ["-", "gap"],
     ["more", "More", MoreHorizontal, () => setMore(m => !m), more], ["settings", "Settings", Settings, () => setModal("settings"), modal === "settings"], ["help", "Help", CircleHelp, () => setModal("help"), modal === "help"]];
@@ -223,7 +218,7 @@ export function NetConfig() {
     {t.k === "ipam" && <Ipam vlans={vlans} prefixes={prefixes} ips={ips} setEdit={setEdit} />}
     {t.k === "tools" && <ToolsHub open={openTool} />}
     {t.k === "check" && <CheckHost sendTo={sendTo} live={live} />}
-    {t.k === "find" && <FindDevice live={live} setNote={setNote} addScan={addScan} ips={ips} devices={devices} />}
+    {t.k === "find" && <FindDevice live={live} setNote={setNote} ips={ips} devices={devices} openScanner={() => openTool("ipscan")} />}
     {t.k === "tunnel" && <div className="px-6 pb-6"><Tunnel setNote={setNote} vault={vault} vkey={vkey} /></div>}
     {t.k === "refs" && <div className="px-6 pb-6"><MoreTools setNote={setNote} /></div>}
     {t.k === "ipscan" && <IpScanner live={live} setNote={setNote} addScan={addScan} prefixes={prefixes} ips={ips} />}
@@ -232,7 +227,7 @@ export function NetConfig() {
     {t.k === "guide" && <Guide start={S.ncGuide} vlans={vlans} prefixes={prefixes} sendTo={sendTo} setNote={setNote} onConsole={(name, baud) => setEdit({ kind: "session", v: { proto: "serial", baud, name, hotel: S.adminScope ?? 0, port: null } })}
       onAsk={(m) => { setAiPreset(m); setModal("ai"); }} onDownloadConsole={(name, baud) => getConsole(name, baud, setNote)} />}
     {t.k === "subnet" && <Tools />}
-    {(t.k === "wifi" || t.k === "wifian") && <WifiAnalyzer setNote={setNote} cfg={cfg} saveCfg={saveCfg} go={wifiGo} start={wifiGo.v} openHeatmap={() => openTool("heatmap")} />}
+    {(t.k === "wifi" || t.k === "wifian") && <WifiAnalyzer setNote={setNote} cfg={cfg} saveCfg={saveCfg} go={wifiGo} start={wifiGo.v} />}
     {t.k === "heatmap" && <FloorHeatmap setNote={setNote} />}
     {t.k === "servers" && <div className="px-6 pb-6 space-y-4 text-xs text-slate-300" id="ncfServers"><Tftp key={svc} firmware={firmware} cfg={cfg} saveCfg={saveCfg} setNote={setNote} sendTo={sendTo} svc={svc} /></div>}
     {t.k === "audit" && <AuditLog setNote={setNote} />}
@@ -369,7 +364,7 @@ function Welcome({ sessions, devices, configs, vault, cfg, launch, openTool, ope
   const stale = devices.filter(d => { const l = last(d.id); return !l || (Date.now() - new Date(l.at).getTime()) > 7 * 864e5; }).length;
   const recent = [...sessions].sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""))).slice(0, 6);
   const card = "nct-card text-left rounded-2xl p-5 flex flex-col gap-2.5 border";
-  const looks = [stale ? [false, <>{stale} device{stale === 1 ? " has" : "s have"} no config backup this week. <button type="button" className="underline text-[#7cc4ff]" onClick={() => openTab("backups", "Backups", History, P.muted)}>Back them up</button></>] : devices.length ? [true, "Every device has a config backup this week."] : null,
+  const looks = [stale ? [false, <>{stale} device{stale === 1 ? " has" : "s have"} no config backup this week. <button type="button" className="underline text-[#7cc4ff]" onClick={() => openTab("backups", "Config backups", History, P.muted)}>Back them up</button></>] : devices.length ? [true, "Every device has a config backup this week."] : null,
     !vault ? [false, <>Passwords are not protected yet. <button type="button" className="underline text-[#7cc4ff]" onClick={() => openTab("vault", "Vault", KeyRound, P.muted)}>Set a master password</button></>] : [true, `${Object.keys(vault.items || {}).length} passwords in the encrypted Vault.`],
     [true, "Everything you save stays on this computer. No account, no cloud."]].filter(Boolean) as any[];
   return <div className="min-h-full p-8 lg:px-10" style={{ background: P.bg }} id="ncfHome"><style>{TOOL_CSS}</style>
@@ -922,7 +917,7 @@ function Devices({ rows, configs, sessions, setEdit, openTab }) {
     {!list.length ? <p className="text-sm" style={{ color: P.muted }}>No devices yet. Add your switches, routers, firewalls and access points.</p> :
     <div className="overflow-x-auto"><table className="w-full text-xs"><thead><tr><th>Name</th><th>Role</th><th>Vendor / model</th><th>Management IP</th><th>Location</th><th>Firmware</th><th>Last backup</th><th></th></tr></thead>
       <tbody>{list.map(d => { const l = last(d.id), old = !l || Date.now() - new Date(l.at).getTime() > 7 * 864e5; return <tr key={d.id} data-device={d.name}><td className="font-semibold">{d.name}</td><td>{d.role}</td><td>{C.VENDORS[d.vendor] || d.vendor}{d.model ? ` · ${d.model}` : ""}</td><td className="font-mono">{d.ip}</td><td>{d.location}</td><td>{d.firmware}</td>
-        <td style={{ color: old ? "#D97706" : "#16A34A" }}>{l ? ago(l.at) : "never"}</td><td className="whitespace-nowrap"><button type="button" className="underline" onClick={() => setEdit({ kind: "device", v: d })}>Edit</button> · <button type="button" className="underline" onClick={() => openTab("backups", "Backups")}>Backups</button></td></tr>; })}</tbody></table></div>}
+        <td style={{ color: old ? "#D97706" : "#16A34A" }}>{l ? ago(l.at) : "never"}</td><td className="whitespace-nowrap"><button type="button" className="underline" onClick={() => setEdit({ kind: "device", v: d })}>Edit</button> · <button type="button" className="underline" onClick={() => openTab("backups", "Config backups")}>Backups</button></td></tr>; })}</tbody></table></div>}
   </div>;
 }
 
@@ -1057,7 +1052,7 @@ const SUBNET: any = { v: null };
 const presetSubnet = (v) => { SUBNET.v = v; try { window.dispatchEvent(new Event("nc:subnet")); } catch (e) {} };
 function Tools({  }) {
   useEffect(() => { const take = () => { if (SUBNET.v) { setC(SUBNET.v); SUBNET.v = null; } }; take(); window.addEventListener("nc:subnet", take); return () => window.removeEventListener("nc:subnet", take); }, []);
-  const [c, setC] = useState(SUBNET.v || "10.10.0.25/24"), s = C.subnet(c), [base, setBase] = useState("10.0.0.0/16"), [needs, setNeeds] = useState("Guest Wi-Fi 600\nStaff 120\nIPTV 300\nPOS 30\nManagement 20"), [mac, setMac] = useState(""), [mv, setMv] = useState(null);
+  const [c, setC] = useState(SUBNET.v || "10.10.0.25/24"), s = C.subnet(c), [base, setBase] = useState("10.0.0.0/16"), [needs, setNeeds] = useState("Guest Wi-Fi 600\nStaff 120\nIPTV 300\nPOS 30\nManagement 20");
   const plan = C.vlsm(base, needs.split("\n").map(l => { const m = l.trim().match(/^(.*?)\s+(\d+)$/); return m ? { name: m[1], hosts: +m[2] } : null; }).filter(Boolean));
   const card = { background: P.panel, border: `1px solid #2a2e34` }, PC = "#A78BFA", cp = (v) => navigator.clipboard && navigator.clipboard.writeText(String(v));
   const rows = s ? [["Network", s.cidr], ["Mask", s.mask], ["Wildcard", s.wildcard], ["First host", s.first], ["Last host", s.last], ["Broadcast", s.prefix === 31 ? "none (/31 point-to-point link, RFC 3021)" : s.prefix === 32 ? "none (/32 is one address)" : s.broadcast], ["Usable hosts", s.hosts.toLocaleString()], ["Type", s.kind]] : [];
@@ -1075,10 +1070,6 @@ function Tools({  }) {
       {plan.err && <p style={{ color: "#DC2626" }}>{plan.err}</p>}
       {plan.out && <table className="w-full" id="ncfVlsm"><thead><tr><th>Network</th><th>Hosts</th><th>Subnet</th><th>Gateway</th></tr></thead><tbody>{plan.out.map(x => <tr key={x.name}><td>{x.name}</td><td>{x.hosts} / {x.hosts > 0 ? (x.size - 2) : ""}</td><td className="font-mono">{x.cidr}</td><td className="font-mono">{x.first}</td></tr>)}</tbody></table>}
       {plan.out && !plan.err && <p style={{ color: P.muted }}>Uses {plan.used.toLocaleString()} of {plan.total.toLocaleString()} addresses.</p>}</section>
-    <section className="rounded-[14px] p-4 space-y-2" style={card}><h2 className="m-0 font-semibold text-[15px] text-white flex items-center gap-2"><ToolTile k="find" size={28} />MAC vendor lookup</h2><div className="flex gap-2"><input id="ncfMac" className={inp} value={mac} onChange={(e) => setMac(e.target.value)} placeholder="00:1A:2B:3C:4D:5E" onKeyDown={(e) => { if (e.key === "Enter") C.macVendor(mac).then(setMv).catch(x => setMv({ err: x.message })); }} />
-      <button type="button" className={btn} id="ncfMacGo" onClick={() => C.macVendor(mac).then(setMv).catch(x => setMv({ err: x.message }))}>Look up</button></div>
-      {mv && <p id="ncfMacOut" style={{ color: mv.err ? "#DC2626" : P.text }}>{mv.err || <><b>{mv.vendor}</b> <span style={{ color: P.muted }}>({mv.prefix})</span></>}</p>}
-      <p style={{ color: P.muted }}>From the IEEE registry (via the BSD-licensed oui-data list).</p></section>
   </div>;
 }
 

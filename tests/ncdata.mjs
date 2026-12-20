@@ -44,6 +44,9 @@ await p.setInputFiles("#ncfRestoreFile", "/tmp/nc-not-backup.json"); await W(300
 if (/isn't a NetConfig backup/.test(await p.locator("#ncfDataNote").innerText()) && await p.evaluate(() => window.__store.has("netconfig/d/devices/from-backup"))) ok("a file that isn't a backup is refused and nothing changes"); else bad("bad file");
 await p.keyboard.press("Escape"); await W(200);
 await p.click('[data-rib="more"]'); await W(200);
-if (await p.locator('text=Back up all data').count() && await p.locator('text=Restore from backup').count()) ok("More lists Back up all data and Restore from backup"); else bad("more menu");
+// Back up and Restore live in Settings only (clean-up, 20 Dec 2026); More has one entry that opens them there.
+if (await p.locator('text=Back up all data').count() === 0) ok("More no longer repeats Back up all data"); else bad("more still has backup");
+await p.locator('text=Back up or restore…').click(); await W(300);
+if (await p.locator("#ncfData #ncfBackup").count()) ok("More › Back up or restore… opens Settings › Your data"); else bad("more data link");
 await b.close();
 console.log(errors.length ? `\nFAIL ${errors.length}` : "\nPASS"); process.exit(errors.length ? 1 : 0);

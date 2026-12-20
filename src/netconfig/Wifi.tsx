@@ -1,17 +1,19 @@
-// NetConfig › WiFi analyzer (owner, 6 Dec 2026: NetSpot's features in our own tool, "I choose all": the WiFi scan,
+// NetConfig › Wi-Fi analyzer (owner, 6 Dec 2026: NetSpot's features in our own tool, "I choose all": the Wi-Fi scan,
 // a floor heatmap from a walk survey, and a speed test at each point). Three views, as drafted on the design canvas:
 //   Networks       every access point: network, BSSID, maker, band, channel, signal, security; channel charts; what to fix
-//   Floor heatmap  load a floor plan, click where you stand: the WiFi there (and a speed test) becomes a point; the map
+//   Floor heatmap  load a floor plan, click where you stand: the Wi-Fi there (and a speed test) becomes a point; the map
 //                  is coloured by signal, download, upload, overlap or access points heard; survey file, CSV and PDF
 //   Speed test     the server is chosen from a list (owner, 7 Dec 2026, on the screen that asked to type an iperf3
 //                  server: "why need to add server, it need to chose with dropdown, and add the server"): Cloudflare's
 //                  free public speed test (the default, nothing to set up), public iperf3 servers, and your own
 //                  (a computer in the hotel running `iperf3 -s`, or your own speed-test Worker); with ping and jitter
-// The desktop app reads the WiFi and runs iperf3 (electron/nettools.js › netconfigDesktop.net.wifi). A web
+// The desktop app reads the Wi-Fi and runs iperf3 (electron/nettools.js › netconfigDesktop.net.wifi). A web
 // page cannot, so in a browser each view takes the pasted output of the same command instead.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Wifi as WifiIcon, Radar, ClipboardPaste, Download, Upload, FolderOpen, Undo2, Gauge, Ruler, FileText, Play, Server, User, Shuffle, Grid3x3 } from "lucide-react";
 import * as T from "./WifiTest";
+import { CF, PUBLIC_SERVERS, isWeb, svKey, KEEP, onMyServers, myServers, setMyServers, type Sv } from "./speedServers";
+export { CF, PUBLIC_SERVERS, svKey };
 import * as N from "./WifiNear";
 import { S } from "../lib/live";
 import * as C from "./nc";
@@ -20,23 +22,6 @@ import { desktopNet } from "./DesktopNet";
 
 const P = { bg: "#1e1e1e", panel: "#252526", line: "#334155" };
 const inp = "nc2-in h-8 rounded px-2.5 text-xs mono", btn = "nc2-btn inline-flex items-center gap-1.5 h-8 px-3 rounded text-xs font-medium", go = "h-8 px-4 rounded text-white text-xs font-medium bg-emerald-600 hover:bg-emerald-500 inline-flex items-center gap-1.5 disabled:opacity-50";
-const KEEP = "netconfig.wifi";
-// The speed test servers (owner, 7 Dec 2026: "autodetect", and Change server lists every server you can test to).
-// An https:// server is a web speed test (Cloudflare's, or your own server/speedtest-worker.js) and works in a browser
-// too; the others are iperf3 servers (desktop app). Public iperf3 servers from github.com/R0GGER/public-iperf3-servers:
-// each listens on a few ports, so when one port is busy with someone else's test the next one is tried.
-export const CF = "https://speed.cloudflare.com";
-export type Sv = { name: string; place: string; host: string; port?: string; ports?: [number, number]; mine?: boolean };
-export const PUBLIC_SERVERS: Sv[] = [
-  { name: "Cloudflare", place: "Nearest city, found by itself", host: CF },
-  ...([["Leaseweb", "Singapore", "speedtest.sin1.sg.leaseweb.net", 5201, 5210], ["OVHcloud", "Singapore", "sgp.proof.ovh.net", 5201, 5210],
-    ["Leaseweb", "Hong Kong", "speedtest.hkg12.hk.leaseweb.net", 5201, 5210], ["FDCservers", "Hong Kong", "lg-hkg.fdcservers.net", 5201, 5202],
-    ["Leaseweb", "Tokyo, Japan", "speedtest.tyo11.jp.leaseweb.net", 5201, 5210], ["MyRepublic", "Indonesia", "speedtest.tangerang2.myrepublic.net.id", 9205, 9240],
-    ["Realtel", "Delhi, India", "sp2.realtel.in", 5201, 5203], ["Leaseweb", "Sydney, Australia", "speedtest.syd12.au.leaseweb.net", 5201, 5210],
-    ["OVHcloud", "Sydney, Australia", "syd.proof.ovh.net", 5201, 5210], ["Leaseweb", "Amsterdam, Netherlands", "speedtest.ams1.nl.leaseweb.net", 5201, 5210],
-    ["Online.net", "Paris, France", "iperf.online.net", 5200, 5209]] as const).map(([name, place, host, a, b]) => ({ name, place, host, port: String(a), ports: [a, b] as [number, number] }))];
-const isWeb = (host) => /^https:\/\//i.test(String(host || ""));
-export const svKey = (x: Sv) => isWeb(x.host) ? x.host.toLowerCase() : `${x.host}:${x.port || 5201}`;
 // sv: the server chosen ("auto" finds one by itself); mine: the servers you added; streams: "multi" or "single".
 // Someone who typed an iperf3 server before this list keeps it, as one of theirs, chosen.
 const kept = () => { let v: any = {}; try { v = JSON.parse(localStorage.getItem(KEEP) || "{}") || {}; } catch (e) {} const k = { seconds: "5", hist: [], mine: [], sv: "auto", streams: "multi", ...v };
@@ -55,14 +40,14 @@ async function saveBlob(filename, data, setNote) {
   catch (e) { setNote(`${filename} wasn't saved.`); }
 }
 const SCAN_CMDS = [["Windows", "netsh wlan show networks mode=bssid"], ["Linux", "nmcli -t -f SSID,BSSID,CHAN,FREQ,SIGNAL,SECURITY dev wifi list"], ["macOS", "system_profiler SPAirPortDataType -json"]];
-const LOCATION = "Windows lists WiFi networks only when Location is on: Settings › Privacy & security › Location › Location services, and Let desktop apps access your location. Then scan again.";
+const LOCATION = "Windows lists Wi-Fi networks only when Location is on: Settings › Privacy & security › Location › Location services, and Let desktop apps access your location. Then scan again.";
 
-// Reads the WiFi once: from the desktop app, or null in a browser (the views then ask for pasted text).
+// Reads the Wi-Fi once: from the desktop app, or null in a browser (the views then ask for pasted text).
 async function readWifi(): Promise<{ aps: W.Ap[]; err?: string; connected?: string }> {
   const A = wifiApi(); if (!A) return { aps: [], err: "browser" };
-  const r = await A.scan(); if (!r || !r.ok) return { aps: [], err: (r && r.message) || "The WiFi scan didn't run." };
+  const r = await A.scan(); if (!r || !r.ok) return { aps: [], err: (r && r.message) || "The Wi-Fi scan didn't run." };
   if (W.needsLocation(r.text)) return { aps: [], err: LOCATION };
-  const aps = W.parseWifi(r.text); return aps.length ? { aps, connected: r.connected || "" } : { aps, err: r.text && /no wireless|not running|There is no wireless interface/i.test(r.text) ? "This computer has no WiFi adapter switched on." : "No WiFi networks were found. Is WiFi switched on?" };
+  const aps = W.parseWifi(r.text); return aps.length ? { aps, connected: r.connected || "" } : { aps, err: r.text && /no wireless|not running|There is no wireless interface/i.test(r.text) ? "This computer has no Wi-Fi adapter switched on." : "No Wi-Fi networks were found. Is Wi-Fi switched on?" };
 }
 const r1 = (n) => n == null ? null : Math.round(n * 10) / 10;
 // A web speed test: Cloudflare's free public one (as Wi-Fi and LAN test uses) or your own Worker. Works in a browser too.
@@ -115,22 +100,26 @@ function PasteBox({ id, cmds, onRead, setNote, label = "Read it", children = nul
 // Wi-Fi and LAN (owner, 7 Dec 2026: "Merge WIFI analyzer with the WIFI and LAN TEST"): one tool, the room test
 // (WifiTest.tsx: speed, websites, video, PDF report) first, then the analyzer's views. go: { v: view, n } from the
 // Tools page or the ribbon picks the view to show, also when the tab is already open.
-// Floor heatmap opens from Tools as its own tool (owner, 20 Dec 2026: "FloorHeat Map make this function on the tools"),
-// so openHeatmap, when given, turns the Floor heatmap view here into a button that opens that tab.
-export function WifiAnalyzer({ setNote, start = "test", go = null, cfg = {}, saveCfg = (c) => {}, openHeatmap = null as null | (() => void) }) {
+// Floor heatmap is its own tool in Tools (owner, 20 Dec 2026: "FloorHeat Map make this function on the tools").
+export function WifiAnalyzer({ setNote, start = "test", go = null, cfg = {}, saveCfg = (c) => {} }) {
   const [view, setView] = useState(start), [aps, setAps] = useState<W.Ap[] | null>(null);
-  useEffect(() => { if (go && go.v) { if (go.v === "survey" && openHeatmap) openHeatmap(); else setView(go.v); } }, [go && go.n]);
+  useEffect(() => { if (go && go.v) setView(go.v); }, [go && go.n]);
   const [hist, setHist] = useState(() => kept().hist || []);
   const addHist = (row) => setHist(h => { const n = [row, ...h].slice(0, 200); keep({ ...kept(), hist: n }); return n; });
-  const desk = !!wifiApi();
+  const desk = !!wifiApi(), testing = view === "test" || view === "speed";
+  // Clean-up (20 Dec 2026): the Floor heatmap is its own tool in Tools (no second way in here), and the Speed test is a
+  // mode of the Room test (the speed step alone, to any server, iperf3 too) instead of a view of its own.
+  const seg = (on) => on ? { background: "#37373d", color: "#fff", fontWeight: 600 } : { color: "#CBD5E1" };
   return <div className="px-6 pb-6 space-y-3 text-xs" id="ncfWifiAn">
     <div className="flex flex-wrap items-center gap-2">
       <div className="flex gap-1 rounded-lg p-0.5 border border-slate-700" role="tablist" aria-label="Wi-Fi and LAN views" style={{ background: P.panel }}>
-        {[["test", "Room test"], ["networks", "Networks around you"], ["survey", "Floor heatmap"], ["speed", "Speed test"], ["roaming", "Roaming and capture"]].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={view === k} data-wview={k} onClick={() => (k === "survey" && openHeatmap ? openHeatmap() : setView(k))} title={k === "survey" && openHeatmap ? "Opens the Floor heatmap tool in its own tab" : undefined} className="px-3 py-1.5 rounded-md" style={view === k ? { background: "#37373d", color: "#fff", fontWeight: 600 } : { color: "#CBD5E1" }}>{l}</button>)}</div>
-      <span className="flex-1" /><span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${desk ? "bg-emerald-900 text-emerald-200" : "bg-amber-950 text-amber-300"}`} id="ncfWifiMode">{desk ? "Desktop app: reads this computer's WiFi" : "Browser: paste a scan (the desktop app scans by itself)"}</span></div>
+        {[["test", "Room test"], ["networks", "Networks around you"], ["roaming", "Roaming and capture"]].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={k === "test" ? testing : view === k} data-wview={k} onClick={() => setView(k)} className="px-3 py-1.5 rounded-md" style={seg(k === "test" ? testing : view === k)}>{l}</button>)}</div>
+      {testing && <div className="flex gap-1 rounded-lg p-0.5 border border-slate-700" role="radiogroup" aria-label="Room test or speed only" style={{ background: P.panel }}>
+        <button type="button" role="radio" aria-checked={view === "test"} data-wmode="test" onClick={() => setView("test")} className="px-3 py-1.5 rounded-md" style={seg(view === "test")}>Speed, websites and video</button>
+        <button type="button" role="radio" aria-checked={view === "speed"} data-wview="speed" onClick={() => setView("speed")} className="px-3 py-1.5 rounded-md" style={seg(view === "speed")}>Speed only, any server (iperf3)</button></div>}
+      <span className="flex-1" /><span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${desk ? "bg-emerald-900 text-emerald-200" : "bg-amber-950 text-amber-300"}`} id="ncfWifiMode">{desk ? "Desktop app: reads this computer's Wi-Fi" : "Browser: paste a scan (the desktop app scans by itself)"}</span></div>
     <div style={{ display: view === "test" ? "" : "none" }} className="-mx-4 -mt-1"><T.WifiTest cfg={cfg || {}} saveCfg={saveCfg} setNote={setNote} /></div>
     <div style={{ display: view === "networks" ? "" : "none" }}><Networks aps={aps} setAps={setAps} setNote={setNote} /></div>
-    {!openHeatmap && <div style={{ display: view === "survey" ? "" : "none" }}><Survey setNote={setNote} addHist={addHist} /></div>}
     <div style={{ display: view === "roaming" ? "" : "none" }}><Roaming setNote={setNote} /></div>
     <div style={{ display: view === "speed" ? "" : "none" }}><Speed setNote={setNote} hist={hist} addHist={addHist} clear={() => { setHist([]); keep({ ...kept(), hist: [] }); }} /></div>
   </div>;
@@ -162,7 +151,7 @@ function Networks({ aps, setAps, setNote }) {
   const rows = all.filter(s => match(s.ap)), list = (aps || []).filter(match), nPicked = all.filter(s => picked.has(s.key)).length;
   const tips = useMemo(() => W.advice(aps || []), [aps]), bands = ["2.4 GHz", "5 GHz", "6 GHz"].filter(b => (aps || []).some(a => a.band === b));
   const clear = () => { setSeen({}); setPicked(new Set()); colours.current = {}; setAps(null); setAt(""); setLastScan(0); };
-  const csv = () => saveBlob(`WiFi scan ${stamp()}.csv`, new Blob([["SSID,BSSID,Vendor,Band,Channel,Security,Mode,Signal dBm,Avg dBm,Max dBm,Min dBm,Noise dBm,Last seen", ...rows.sort((x, y) => y.ap.dbm - x.ap.dbm).map(s => { const a = s.ap;
+  const csv = () => saveBlob(`Wi-Fi scan ${stamp()}.csv`, new Blob([["SSID,BSSID,Vendor,Band,Channel,Security,Mode,Signal dBm,Avg dBm,Max dBm,Min dBm,Noise dBm,Last seen", ...rows.sort((x, y) => y.ap.dbm - x.ap.dbm).map(s => { const a = s.ap;
     return [a.ssid || "[Hidden SSID]", a.bssid, W.isLocalMac(a.bssid) ? "" : makers[a.bssid] || "", a.band, a.channel, W.secLabel(a), W.modeOf(a), a.dbm, W.avgOf(s), s.max, s.min, a.noise ?? "", new Date(s.last).toISOString()].map(x => `"${String(x).replace(/"/g, '""')}"`).join(","); })].join("\r\n")], { type: "text/csv" }), setNote);
   return <div className="space-y-3">
     <div className="flex flex-wrap items-end gap-3"><div><h3 className="font-bold text-lg leading-tight">Networks around you</h3>
@@ -171,7 +160,7 @@ function Networks({ aps, setAps, setNote }) {
         <label className="flex items-center gap-1.5 text-slate-300 h-8"><input type="checkbox" id="ncfWifiAuto" checked={auto} onChange={(e) => setAuto(e.target.checked)} />Live (scan every few seconds)</label></>}
       <button type="button" id="ncfWifiPaste" aria-expanded={paste} className={btn} onClick={() => setPaste(x => !x)}><ClipboardPaste className="w-4 h-4" />Paste a scan</button>
       <button type="button" id="ncfNearClear" className={btn} disabled={!all.length} onClick={clear}><Undo2 className="w-3.5 h-3.5" />Start again</button></div>
-    {paste && <PasteBox id="ncfWifiBox" cmds={SCAN_CMDS} setNote={setNote} onRead={(t) => { const l = W.parseWifi(t); if (W.needsLocation(t)) setErr(LOCATION); else setErr(l.length ? "" : "No WiFi networks were found in that text. Paste the whole output of the command."); if (l.length) { got(l); setPaste(false); } }} />}
+    {paste && <PasteBox id="ncfWifiBox" cmds={SCAN_CMDS} setNote={setNote} onRead={(t) => { const l = W.parseWifi(t); if (W.needsLocation(t)) setErr(LOCATION); else setErr(l.length ? "" : "No Wi-Fi networks were found in that text. Paste the whole output of the command."); if (l.length) { got(l); setPaste(false); } }} />}
     {err && <p className="text-amber-300" role="alert" id="ncfWifiErr">{err}</p>}
     {all.length > 0 && <section className="rounded-xl p-3 border border-slate-700" style={{ background: P.panel }}>
       <N.SignalChart rows={all.filter(s => picked.has(s.key))} colourOf={colourOf} now={now} />
@@ -206,7 +195,7 @@ export function FloorHeatmap({ setNote }) {
   return <div className="px-6 pb-6 space-y-3 text-xs" id="ncfHeatmap">
     <div className="flex flex-wrap items-center gap-2">
       <span className="text-slate-400">Load a floor plan, then click where you stand. Each click becomes a reading, and the map colours by signal or speed.</span>
-      <span className="flex-1" /><span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${desk ? "bg-emerald-900 text-emerald-200" : "bg-amber-950 text-amber-300"}`} id="ncfHeatMode">{desk ? "Desktop app: scans the WiFi at each click" : "Browser: paste a scan at each point (the desktop app scans by itself)"}</span></div>
+      <span className="flex-1" /><span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${desk ? "bg-emerald-900 text-emerald-200" : "bg-amber-950 text-amber-300"}`} id="ncfHeatMode">{desk ? "Desktop app: scans the Wi-Fi at each click" : "Browser: paste a scan at each point (the desktop app scans by itself)"}</span></div>
     <Survey setNote={setNote} addHist={addHist} />
   </div>;
 }
@@ -238,7 +227,7 @@ function Survey({ setNote, addHist }) {
       if (tool === "wall") { if (!wallA) return setWallA(at); setPlan(pl => ({ ...pl, walls: [...pl.walls, { id: `w${Date.now().toString(36)}`, a: wallA, b: at, kind: wallKind }] })); setWallA(null); return; }
       return setNote("Choose Place access point or Draw wall first."); }
     if (!wifiApi()) { setPending(at); return; }
-    setBusy("Scanning the WiFi here…"); const r = await readWifi(); if (r.err && !r.aps.length) { setBusy(""); setNote(r.err); return; }
+    setBusy("Scanning the Wi-Fi here…"); const r = await readWifi(); if (r.err && !r.aps.length) { setBusy(""); setNote(r.err); return; }
     let sp = {}; const o = kept(); if (speed) { setBusy("Running the speed test here…"); const s = await runSpeed(o); if (s.err) setNote(s.err); else sp = s; }
     await addPoint(at, r.aps, sp); setBusy(""); };
   const setScale = () => { const [a, b] = scaleStep || [], m = parseFloat(scaleM); if (!a || !b || !(m > 0)) return setNote("Click two points on the plan, then type the distance between them in metres.");
@@ -257,8 +246,8 @@ function Survey({ setNote, addHist }) {
   // Each access point at the reading where it was strongest.
   const apMarks = useMemo(() => { const best = new Map<string, { a: W.Ap; p: W.Point }>(); for (const p of sv.points) for (const a of p.aps) { if (ssid && a.ssid !== ssid) continue; const k = a.bssid || `${a.ssid}|${a.channel}`, b = best.get(k); if (!b || a.dbm > b.a.dbm) best.set(k, { a, p }); }
     return [...best.values()].filter(x => x.a.dbm >= -60); }, [sv.points, ssid]);
-  const saveSurvey = () => saveBlob(`${sv.name || "WiFi survey"} ${stamp()}.wifisurvey.json`, new Blob([JSON.stringify({ kind: "netconfig-wifi-survey", v: 1, ...sv })], { type: "application/json" }), setNote);
-  const openSurvey = (f) => { if (!f) return; f.text().then(t => { const j = JSON.parse(t); if (!["netconfig-wifi-survey", "talio-wifi-survey"].includes(j.kind) || !j.image) throw new Error(); setSv({ name: j.name || "", image: j.image, w: j.w, h: j.h, mPerPx: j.mPerPx || null, points: j.points || [], plan: j.plan || { aps: [], walls: [] } }); setNote(`${f.name} is open: ${(j.points || []).length} readings.`); }).catch(() => setNote("That file isn't a NetConfig WiFi survey.")); };
+  const saveSurvey = () => saveBlob(`${sv.name || "Wi-Fi survey"} ${stamp()}.wifisurvey.json`, new Blob([JSON.stringify({ kind: "netconfig-wifi-survey", v: 1, ...sv })], { type: "application/json" }), setNote);
+  const openSurvey = (f) => { if (!f) return; f.text().then(t => { const j = JSON.parse(t); if (!["netconfig-wifi-survey", "talio-wifi-survey"].includes(j.kind) || !j.image) throw new Error(); setSv({ name: j.name || "", image: j.image, w: j.w, h: j.h, mPerPx: j.mPerPx || null, points: j.points || [], plan: j.plan || { aps: [], walls: [] } }); setNote(`${f.name} is open: ${(j.points || []).length} readings.`); }).catch(() => setNote("That file isn't a NetConfig Wi-Fi survey.")); };
   // The plan, the heat and the numbered points as one picture (for the PDF).
   const picture = async () => { const im = new Image(); im.src = sv.image; await im.decode(); const c = document.createElement("canvas"), k = Math.min(1, 1600 / sv.w); c.width = Math.round(sv.w * k); c.height = Math.round(sv.h * k);
     const g = c.getContext("2d")!; g.drawImage(im, 0, 0, c.width, c.height); g.imageSmoothingEnabled = true; g.drawImage(canvas.current!, 0, 0, c.width, c.height);
@@ -269,13 +258,13 @@ function Survey({ setNote, addHist }) {
   const report = async () => { if (!sv.points.length && !(mode === "plan" && plan.aps.length)) return setNote("Take some readings first."); try {
     const w: any = window; if (!(w.jspdf && w.jspdf.jsPDF)) throw new Error("the PDF maker isn't loaded"); const c = await picture(), doc = new w.jspdf.jsPDF({ unit: "mm", format: "a4", orientation: c.width > c.height ? "landscape" : "portrait" });
     const pw = doc.internal.pageSize.getWidth(), ph = doc.internal.pageSize.getHeight(), M = 12;
-    doc.setFontSize(16); doc.text(`${sv.name || "WiFi survey"}${mode === "plan" ? " (plan)" : ""}`, M, 16); doc.setFontSize(9); doc.text(mode === "plan" ? `Predicted ${METRICS.find(m => m[0] === metric)![1].toLowerCase()} · ${plan.aps.length} planned access points · ${plan.walls.length} walls · ${new Date().toLocaleString("en-GB")}` : `${METRICS.find(m => m[0] === metric)![1]}${ssid ? ` · ${ssid}` : " · all networks"} · ${sv.points.length} readings${graded ? ` · ${graded.passed} of ${graded.total} pass ${req!.name} (${graded.pct}%)` : ""} · ${new Date().toLocaleString("en-GB")}`, M, 22);
+    doc.setFontSize(16); doc.text(`${sv.name || "Wi-Fi survey"}${mode === "plan" ? " (plan)" : ""}`, M, 16); doc.setFontSize(9); doc.text(mode === "plan" ? `Predicted ${METRICS.find(m => m[0] === metric)![1].toLowerCase()} · ${plan.aps.length} planned access points · ${plan.walls.length} walls · ${new Date().toLocaleString("en-GB")}` : `${METRICS.find(m => m[0] === metric)![1]}${ssid ? ` · ${ssid}` : " · all networks"} · ${sv.points.length} readings${graded ? ` · ${graded.passed} of ${graded.total} pass ${req!.name} (${graded.pct}%)` : ""} · ${new Date().toLocaleString("en-GB")}`, M, 22);
     const iw = pw - 2 * M, ih = Math.min(ph - 40, iw * c.height / c.width); doc.addImage(c.toDataURL("image/png"), "PNG", M, 26, ih * c.width / c.height, ih);
     doc.text(`${W.LEGEND[metric][0]}  →  ${W.LEGEND[metric][1]}  (red to green)`, M, 30 + ih);
     if (mode === "plan") { doc.addPage(); doc.setFontSize(12); doc.text("Planned access points", M, 16); doc.setFontSize(8); let yy = 24;
       plan.aps.forEach((a) => { doc.text(`${a.name}   ${a.band}   channel ${a.channel}   ${a.power} dBm`, M, yy); yy += 5.5; });
       yy += 4; doc.text(`Model: indoor log-distance, n = ${W.PATH_N}, walls: ${Object.values(W.WALLS).map(([l, d]) => `${l} ${d} dB`).join(", ")} (5 GHz). Check with a walk survey after installing.`, M, yy, { maxWidth: pw - 2 * M });
-      await saveBlob(`${sv.name || "WiFi plan"} plan ${stamp()}.pdf`, doc.output("blob"), setNote); return; }
+      await saveBlob(`${sv.name || "Wi-Fi plan"} plan ${stamp()}.pdf`, doc.output("blob"), setNote); return; }
     if (graded) { doc.addPage(); doc.setFontSize(12); doc.text(`Pass / fail: ${req!.name}`, M, 16); doc.setFontSize(9);
       doc.text(`${graded.passed} of ${graded.total} points pass (${graded.pct}%). ${graded.passed === graded.total ? "PASS" : "FAIL"}`, M, 23);
       doc.setFontSize(8); doc.text(`Needs: ${[req!.signal != null && `signal ${req!.signal} dBm or better`, req!.second != null && `second access point ${req!.second} dBm`, req!.snr != null && `SNR ${req!.snr} dB`, req!.overlap != null && `at most ${req!.overlap} on the same channel`, req!.down != null && `download ${req!.down} Mbit/s`, req!.up != null && `upload ${req!.up} Mbit/s`, req!.ping != null && `ping ${req!.ping} ms or less`].filter(Boolean).join(", ")}`, M, 29, { maxWidth: pw - 2 * M });
@@ -283,8 +272,8 @@ function Survey({ setNote, addHist }) {
     doc.addPage(); doc.setFontSize(12); doc.text("Readings", M, 16); doc.setFontSize(8); let y = 24;
     sv.points.forEach((p, i) => { const best = p.aps.filter(a => !ssid || a.ssid === ssid).sort((a, b) => b.dbm - a.dbm)[0]; if (y > ph - 12) { doc.addPage(); y = 16; }
       doc.text(`${i + 1}. ${p.label || ""}   ${best ? `${best.ssid} ${best.dbm} dBm ch ${best.channel} (${best.band})` : "no signal"}${p.down != null ? `   down ${W.mbps(p.down)}` : ""}${p.up != null ? `   up ${W.mbps(p.up)}` : ""}${p.ping != null ? `   ping ${p.ping} ms` : ""}`, M, y); y += 5.5; });
-    await saveBlob(`${sv.name || "WiFi survey"} report ${stamp()}.pdf`, doc.output("blob"), setNote); } catch (e) { setNote(`The PDF couldn't be made${e && e.message ? `: ${e.message}` : "."}`); } };
-  const csv = () => saveBlob(`${sv.name || "WiFi survey"} ${stamp()}.csv`, new Blob([W.surveyCsv(sv.points)], { type: "text/csv" }), setNote);
+    await saveBlob(`${sv.name || "Wi-Fi survey"} report ${stamp()}.pdf`, doc.output("blob"), setNote); } catch (e) { setNote(`The PDF couldn't be made${e && e.message ? `: ${e.message}` : "."}`); } };
+  const csv = () => saveBlob(`${sv.name || "Wi-Fi survey"} ${stamp()}.csv`, new Blob([W.surveyCsv(sv.points)], { type: "text/csv" }), setNote);
   return <div className="flex flex-wrap gap-4 items-start" id="ncfSurvey">
     <aside className="w-[300px] shrink-0 space-y-3">
       <section className="rounded-xl p-3 border border-slate-700 space-y-2" style={{ background: P.panel }}><h3 className="font-bold text-sm">1. Floor plan</h3>
@@ -320,7 +309,7 @@ function Survey({ setNote, addHist }) {
     </aside>
     <div className="flex-1 min-w-[480px] space-y-2">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="px-3 py-1.5 rounded text-sky-100" style={{ background: "#0c2d48" }} id="ncfSurveyHint">{busy || (!sv.image ? "Load a floor plan to start." : scaleStep ? "Setting the scale: click two points." : mode === "plan" ? (tool === "ap" ? "Click where an access point goes." : tool === "wall" ? "Click both ends of a wall." : "Plan: choose Place access point or Draw wall.") : wifiApi() ? "Click where you are standing. NetConfig scans the WiFi there and adds the point." : "Click where you are standing, then paste a scan from that spot.")}</span>
+        <span className="px-3 py-1.5 rounded text-sky-100" style={{ background: "#0c2d48" }} id="ncfSurveyHint">{busy || (!sv.image ? "Load a floor plan to start." : scaleStep ? "Setting the scale: click two points." : mode === "plan" ? (tool === "ap" ? "Click where an access point goes." : tool === "wall" ? "Click both ends of a wall." : "Plan: choose Place access point or Draw wall.") : wifiApi() ? "Click where you are standing. NetConfig scans the Wi-Fi there and adds the point." : "Click where you are standing, then paste a scan from that spot.")}</span>
         <span className="flex-1" />
         <button type="button" className={btn} id="ncfSurveyUndo" disabled={!sv.points.length} onClick={() => setSv(s => ({ ...s, points: s.points.slice(0, -1) }))}><Undo2 className="w-3.5 h-3.5" />Undo last point</button>
         <input ref={svFile} type="file" accept=".json,application/json" className="hidden" id="ncfSurveyOpenFile" onChange={(e) => { openSurvey(e.target.files && e.target.files[0]); e.target.value = ""; }} />
@@ -328,7 +317,7 @@ function Survey({ setNote, addHist }) {
         <button type="button" className={btn} id="ncfSurveySave" disabled={!sv.image} onClick={saveSurvey}><Download className="w-3.5 h-3.5" />Save survey</button>
         <button type="button" className={btn} id="ncfSurveyCsv" disabled={!sv.points.length} onClick={csv}><Download className="w-3.5 h-3.5" />CSV</button>
         <button type="button" className={go} id="ncfSurveyPdf" disabled={!sv.points.length && !(mode === "plan" && plan.aps.length)} onClick={report}><FileText className="w-3.5 h-3.5" />Save report (PDF)</button></div>
-      {pending && <div id="ncfSurveyPending"><PasteBox id="ncfSurveyBox" cmds={SCAN_CMDS} setNote={setNote} label="Add this point" onRead={(t) => { const l = W.parseWifi(t); if (!l.length) return setNote(W.needsLocation(t) ? LOCATION : "No WiFi networks were found in that text."); addPoint(pending, l); setPending(null); }}>
+      {pending && <div id="ncfSurveyPending"><PasteBox id="ncfSurveyBox" cmds={SCAN_CMDS} setNote={setNote} label="Add this point" onRead={(t) => { const l = W.parseWifi(t); if (!l.length) return setNote(W.needsLocation(t) ? LOCATION : "No Wi-Fi networks were found in that text."); addPoint(pending, l); setPending(null); }}>
         <button type="button" className={btn} onClick={() => setPending(null)}>Cancel this point</button></PasteBox></div>}
       {sv.image ? <div className="relative rounded border border-slate-700 overflow-hidden select-none" style={{ background: "#F1F5F9", cursor: busy ? "progress" : "crosshair" }}>
         <div ref={box} className="relative" onClick={click} id="ncfSurveyMap" style={{ aspectRatio: `${sv.w} / ${sv.h}` }}>
@@ -349,7 +338,7 @@ function Survey({ setNote, addHist }) {
 
 // ---------- Roaming history and packet capture ----------
 // Watches the access point this computer is joined to while you walk: every roam (another access point), every drop
-// (no WiFi) and how long it took, with the signal over time. A capture saves the packets as a file for Wireshark.
+// (no Wi-Fi) and how long it took, with the signal over time. A capture saves the packets as a file for Wireshark.
 function Roaming({ setNote }) {
   const A = wifiApi(), [on, setOn] = useState(false), [samples, setSamples] = useState<W.Sample[]>([]), timer = useRef<any>(null), busy = useRef(false);
   const [capOn, setCapOn] = useState<null | { file: string; at: number }>(null), [iface, setIface] = useState(""), [monitor, setMonitor] = useState(false), [capDone, setCapDone] = useState<any>(null), [, tick] = useState(0);
@@ -368,9 +357,9 @@ function Roaming({ setNote }) {
     <section className="rounded-xl p-3 border border-slate-700 space-y-2" style={{ background: P.panel }}>
       <div className="flex flex-wrap items-center gap-2"><h3 className="font-bold text-sm">Roaming history</h3>
         {!on ? <button type="button" id="ncfRoamStart" className={go} onClick={start}><Play className="w-3.5 h-3.5" />Start watching</button> : <button type="button" id="ncfRoamStop" className={btn} onClick={stop}>Stop</button>}
-        <button type="button" className={btn} disabled={!samples.length} onClick={() => saveBlob(`WiFi roaming ${stamp()}.csv`, new Blob([W.roamCsv(samples)], { type: "text/csv" }), setNote)}><Download className="w-3.5 h-3.5" />CSV</button>
+        <button type="button" className={btn} disabled={!samples.length} onClick={() => saveBlob(`Wi-Fi roaming ${stamp()}.csv`, new Blob([W.roamCsv(samples)], { type: "text/csv" }), setNote)}><Download className="w-3.5 h-3.5" />CSV</button>
         <button type="button" className={btn} disabled={!samples.length || on} onClick={() => setSamples([])}>Clear</button>
-        <span className="text-slate-400" id="ncfRoamNow">{on ? (cur ? `Joined to ${cur.ssid}: ${apName(cur)}${cur.rate ? ` · ${cur.rate} Mbit/s` : ""}` : "No WiFi link right now") : "Walk the building with the laptop; NetConfig notes every change of access point."}</span></div>
+        <span className="text-slate-400" id="ncfRoamNow">{on ? (cur ? `Joined to ${cur.ssid}: ${apName(cur)}${cur.rate ? ` · ${cur.rate} Mbit/s` : ""}` : "No Wi-Fi link right now") : "Walk the building with the laptop; NetConfig notes every change of access point."}</span></div>
       {pts.length > 1 && <svg viewBox="0 0 600 80" className="w-full h-20 rounded" style={{ background: "#1e1e1e" }} id="ncfRoamChart" aria-label="Signal over time">
         <polyline fill="none" stroke="#38BDF8" strokeWidth="1.5" points={pts.map(x => `${(600 * (x.t - t0)) / Math.max(1, t1 - t0)},${80 - ((x.link!.dbm! + 95) / 60) * 80}`).join(" ")} />
         {ev.map((e, i) => <line key={i} x1={(600 * (e.t - t0)) / Math.max(1, t1 - t0)} x2={(600 * (e.t - t0)) / Math.max(1, t1 - t0)} y1="0" y2="80" stroke={e.kind === "roam" ? "#FBBF24" : "#EF4444"} strokeDasharray="3 2" />)}</svg>}
@@ -380,9 +369,9 @@ function Roaming({ setNote }) {
       {!ev.length && <p className="text-slate-500">No roams yet.</p>}</section>
     <section className="rounded-xl p-3 border border-slate-700 space-y-2" style={{ background: P.panel }} id="ncfCapture">
       <h3 className="font-bold text-sm">Packet capture</h3>
-      <p className="text-slate-400">Saves the packets to a .pcapng file in Downloads for Wireshark. Windows uses its own pktmon (run NetConfig as administrator). Mac and Linux use tcpdump; on a Mac, Monitor mode captures the WiFi frames themselves (beacons, probes, roaming) and leaves the network while it runs.</p>
+      <p className="text-slate-400">Saves the packets to a .pcapng file in Downloads for Wireshark. Windows uses its own pktmon (run NetConfig as administrator). Mac and Linux use tcpdump; on a Mac, Monitor mode captures the Wi-Fi frames themselves (beacons, probes, roaming) and leaves the network while it runs.</p>
       <div className="flex flex-wrap items-center gap-2"><input aria-label="Network card" className={`${inp} w-32`} value={iface} placeholder={/Mac/i.test(navigator.userAgent) ? "en0" : "wlan0"} onChange={(e) => setIface(e.target.value)} disabled={!!capOn} />
-        <label className="flex items-center gap-1 text-slate-300"><input type="checkbox" aria-label="Monitor mode" checked={monitor} disabled={!!capOn} onChange={(e) => setMonitor(e.target.checked)} />Monitor mode (WiFi frames)</label>
+        <label className="flex items-center gap-1 text-slate-300"><input type="checkbox" aria-label="Monitor mode" checked={monitor} disabled={!!capOn} onChange={(e) => setMonitor(e.target.checked)} />Monitor mode (Wi-Fi frames)</label>
         {!capOn ? <button type="button" id="ncfCapStart" className={go} onClick={capStart}><Play className="w-3.5 h-3.5" />Start capture</button>
           : <button type="button" id="ncfCapStop" className={btn} onClick={capStop}>Stop and save ({Math.round((Date.now() - capOn.at) / 1000)} s)</button>}
         {capDone && <button type="button" className={btn} onClick={() => C.show(capDone.file)}><FolderOpen className="w-3.5 h-3.5" />Show the file</button>}</div>
@@ -399,7 +388,9 @@ function Speed({ setNote, hist, addHist, clear }) {
   const list = allServers(o), chosen = o.sv === "auto" ? autoSv || PUBLIC_SERVERS[0] : list.find(x => svKey(x) === o.sv) || PUBLIC_SERVERS[0];
   const net = isWeb(chosen.host), desk = !!wifiApi(), canRun = net || desk;
   const placeOf = (x: Sv) => x.host === CF ? (me && me.colo ? `${me.colo}, the nearest to you` : "The nearest city to you") : x.place;
-  const save = (n) => { setO(n); keep({ ...kept(), ...n }); };
+  const save = (n) => { setO(n); keep({ ...kept(), ...n }); if (n.mine !== o.mine) setMyServers(n.mine); };
+  // The Room test adds and removes servers in the same list.
+  useEffect(() => onMyServers(() => setO(x => ({ ...x, mine: myServers() }))), []);
   const choose = (k) => { setErr(""); setCode(""); setPaste(false); save({ ...o, sv: k }); setOpen(false); };
   const addIt = () => { const h = add.host.trim().replace(/\/+$/, ""); if (!h || !(isWeb(h) || /^[\w.:-]+$/.test(h))) return setErr("Type the server's address, like 10.99.0.5 or https://speed.example.com.");
     const x: Sv = { name: add.name.trim() || h.replace(/^https:\/\//i, ""), place: isWeb(h) ? "Your web speed test" : "Your network", host: h, port: isWeb(h) ? "" : (add.port.replace(/\D/g, "") || "5201") };
@@ -414,7 +405,7 @@ function Speed({ setNote, hist, addHist, clear }) {
     const row = { at: new Date().toISOString(), where: "Pasted", server: `${chosen.name}, ${chosen.place}`, ssid: "", bssid: "", dbm: null, down: d ? d.bps : null, up: u ? u.bps : null, ping: null, jitter: null }; setErr(""); setLast(row); addHist(row); setPd(""); setPu(""); };
   const pick = async () => { const A = wifiApi(); if (!A || !A.pickIperf) return; const r = await A.pickIperf(); if (r && r.ok) { setCode(""); setErr(""); setNote(`iperf3 is set: ${r.path}`); } };
   const show = last || hist[0] || null;
-  const csv = () => saveBlob(`WiFi speed tests ${stamp()}.csv`, new Blob([["Time,Where,Server,Network,Access point,Signal dBm,Download Mbit/s,Upload Mbit/s,Ping ms,Jitter ms", ...hist.map(h => [h.at, h.where, h.server || "", h.ssid, h.bssid, h.dbm ?? "", h.down == null ? "" : (h.down / 1e6).toFixed(1), h.up == null ? "" : (h.up / 1e6).toFixed(1), h.ping ?? "", h.jitter ?? ""].map(x => `"${String(x).replace(/"/g, '""')}"`).join(","))].join("\r\n")], { type: "text/csv" }), setNote);
+  const csv = () => saveBlob(`Wi-Fi speed tests ${stamp()}.csv`, new Blob([["Time,Where,Server,Network,Access point,Signal dBm,Download Mbit/s,Upload Mbit/s,Ping ms,Jitter ms", ...hist.map(h => [h.at, h.where, h.server || "", h.ssid, h.bssid, h.dbm ?? "", h.down == null ? "" : (h.down / 1e6).toFixed(1), h.up == null ? "" : (h.up / 1e6).toFixed(1), h.ping ?? "", h.jitter ?? ""].map(x => `"${String(x).replace(/"/g, '""')}"`).join(","))].join("\r\n")], { type: "text/csv" }), setNote);
   const v = (bps) => bps == null ? "–" : (bps / 1e6).toFixed(bps < 1e7 ? 1 : 0), lv = (k) => live && live.step === k && live.bps != null ? v(live.bps) : null;
   const tiles = [["Download", lv("Download") ?? (show && show.down != null ? v(show.down) : "–"), "Mbit/s", "Server to this computer", "#34D399"], ["Upload", lv("Upload") ?? (show && show.up != null ? v(show.up) : "–"), "Mbit/s", "This computer to the server", "#60A5FA"],
     ["Ping", show && show.ping != null ? String(show.ping) : "–", "ms", show && show.server ? `To ${show.server}` : "", "#E2E8F0"], ["Jitter", show && show.jitter != null ? String(show.jitter) : "–", "ms", show && show.jitter != null ? (show.jitter < 30 ? "Good for calls (under 30 ms)" : "Calls may break up (30 ms or more)") : "", "#E2E8F0"]];

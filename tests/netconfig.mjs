@@ -28,7 +28,7 @@ if (await p.locator("#netConfig").count() && !/Talio|Secure Office/.test(await p
 { const top = await p.locator('#netConfig header button').evaluateAll(xs => xs.map(x => x.innerText.trim()).filter(Boolean));
   const rail = await p.locator('#ncfRail button').evaluateAll(xs => xs.map(x => x.innerText.trim()).filter(Boolean));
   const acts = await p.locator('#netConfig [aria-label="Session actions"] button').evaluateAll(xs => xs.map(x => x.innerText.trim()));
-  const wantRail = ["Home", "Sessions", "Devices", "Backups", "Tools", "Wi-Fi", "Servers", "More", "Settings", "Help", "About", "Exit"];   // About is the AboutButton
+  const wantRail = ["Home", "Sessions", "Devices", "Config backups", "Tools", "Wi-Fi", "Servers", "More", "Settings", "Help", "About", "Exit"];   // About is the AboutButton
   if (top.length === 2 && /Vault/.test(top[0]) && top[1] === "New session" && rail.join("|") === wantRail.join("|") && acts.join("|") === "Split|Broadcast|Snippets" && !(await p.locator('#netConfig [role="toolbar"]').count()))
     ok("top bar: Vault, New session; menu: " + rail.join(", ") + "; beside the tabs: " + acts.join(", ")); else bad("layout: " + top.join("|") + " / " + rail.join("|") + " / " + acts.join("|")); }
 await p.click('[data-rib="more"]'); await p.waitForTimeout(200);
@@ -106,8 +106,10 @@ await p.click('[data-rib="tools"]'); await W(); await p.click('#ncfToolbox [data
 const sub = await p.locator("#ncfSubnet").innerText();
 if (/192\.168\.10\.64\/26/.test(sub) && /192\.168\.10\.127/.test(sub) && /62/.test(sub)) ok("subnet calculator: 192.168.10.77/26 → network .64, broadcast .127, 62 hosts"); else bad("subnet: " + sub);
 if (/Guest Wi-Fi.*10\.0\.0\.0\/22/s.test(await p.locator("#ncfVlsm").innerText())) ok("VLSM puts the largest network first (Guest Wi-Fi, 600 hosts → /22)"); else bad("vlsm");
-await p.fill("#ncfMac", "00:00:0C:12:34:56"); await p.click("#ncfMacGo"); await W(1500);
-if (/cisco/i.test(await p.locator("#ncfMacOut").innerText())) ok("MAC vendor: 00:00:0C is Cisco"); else bad("mac: " + await p.locator("#ncfMacOut").innerText().catch(() => ""));
+// MAC vendor lookup is only in Find a device now (clean-up, 20 Dec 2026), not repeated in Subnet tools.
+if (await p.locator("#ncfMac").count() === 0) ok("Subnet tools no longer repeats the MAC vendor lookup"); else bad("mac lookup still in Subnet tools");
+await p.click('[data-rib="tools"]'); await W(); await p.click('#ncfToolbox [data-tool="find"]'); await W(); await p.fill("#ncfFindQ", "00:00:0C:12:34:56"); await p.click("#ncfFindGo"); await W(1500);
+if (/cisco/i.test(await p.locator("#ncfFindMaker").innerText())) ok("MAC vendor (Find a device): 00:00:0C is Cisco"); else bad("mac: " + await p.locator("#ncfFindMaker").innerText().catch(() => ""));
 await p.click('[data-rib="more"]'); await p.click('#ncfMore [data-rib="builder"]'); await W(); await p.selectOption("#ncfVendor", "ios"); await p.selectOption("#ncfTask", "vlans"); await p.click('#ncfBuilder button:has-text("Send to console")'); await W(500);
 if ((await p.evaluate(() => window.__serialSent.join(""))).includes("vlan 10\r name STAFF")) ok("Send to console types the built config into the connected switch"); else bad("send to console: " + await p.locator("#ncfNote").innerText().catch(() => ""));
 await p.click('[data-rib="more"]'); await p.click('#ncfMore [data-rib="ai"]'); await W(); await p.click("#ncfAiGo"); await W(600);

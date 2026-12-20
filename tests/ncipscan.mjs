@@ -40,7 +40,7 @@ if (!(await p.locator("#ncfIpScanFam").count())) ok("A: there is no switch to ch
 const row = (ip) => p.locator(`#ncfIpScanTable tr[data-ip="${ip}"]`).innerText().catch(() => "");
 const sum = () => p.locator("#ncfIpScanSum").innerText().catch(() => "");
 if (/^2 found · 1 new · 1 in the plan did not answer$/.test((await sum()).trim())) ok("A: summary for 10.10.0.0/24 reads '2 found · 1 new · 1 in the plan did not answer'"); else bad("summary " + await sum());
-if (/00:11:22:33:44:55\s+CIMSYS Inc\s+–\s+No\s+NEW/.test(await row("10.10.0.25"))) ok("a device that answered but is not in the plan is marked NEW, with MAC and maker"); else bad("new row: " + await row("10.10.0.25"));
+if (/00:11:22:33:44:55\s+CIMSYS Inc\s+10\s+Gi1\/0\/5\s+–\s+No\s+NEW/.test(await row("10.10.0.25"))) ok("a device that answered but is not in the plan is marked NEW, with MAC and maker"); else bad("new row: " + await row("10.10.0.25"));
 if (/Core gateway\s+Yes\s*$/.test((await row("10.10.0.1")).trim())) ok("a device in the plan shows its name from the plan and 'Yes', with no flag"); else bad("known row: " + await row("10.10.0.1"));
 if (/Front desk printer\s+Yes\s+NO ANSWER/.test(await row("10.10.0.60"))) ok("an address in the plan that did not answer is marked NO ANSWER"); else bad("quiet row: " + await row("10.10.0.60"));
 if (!(await p.locator('#ncfIpScanTable tr[data-ip="10.20.0.7"]').count())) ok("devices outside the chosen range are left out"); else bad("out-of-range device shown");
