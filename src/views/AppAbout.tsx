@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import { Info, X, HelpCircle } from "lucide-react";
 
 declare const __APP_VERSION__: string;
-const A = { name: "NetConfig", line: "Network devices, sessions and configs.",
+const A = { name: "NetConfig", line: "Network devices, sessions and configs.", suite: "Talio Enterprise Suite", founder: "Aitthiphol Kamolsatian",
   credits: [["React", "19", "MIT"], ["xterm.js (@xterm/xterm)", "6.0.0", "MIT"], ["@xterm/addon-fit", "0.11.0", "MIT"], ["jsdiff (diff)", "9.0.0", "BSD-3-Clause"], ["Lucide icons", "1.x", "ISC"],
     ["ssh2", "1.17", "MIT"], ["Electron", "45", "MIT"], ["IEEE MAC vendor list (oui-data)", "", "BSD-2-Clause"], ["iperf3 (ESnet), in the installers", "3.22", "BSD-3-Clause"], ["electron-updater", "6", "MIT"]] };
 
@@ -27,6 +27,8 @@ export function AppAbout({ onClose }: { onClose: () => void }) {
           <span className="text-4xl font-light" data-about-name>{A.name}</span></div>
         <p className="text-lg text-slate-400 mt-4 mb-1" data-about-version>{v ? `Version ${v}` : ""}</p>
         <p className="text-lg text-slate-400 m-0">{A.line}</p>
+        <p className="text-sm text-slate-400 mt-6 mb-0" data-about-suite>Part of <span className="text-slate-200 font-semibold">{A.suite}</span> · Founder: <span className="text-slate-200">{A.founder}</span></p>
+        <p className="text-xs text-slate-500 mt-1 mb-0" data-about-copyright>© {new Date().getFullYear()} {A.founder}</p>
         <button type="button" id="aboutCredits" onClick={() => setCredits(true)} className="mt-10 w-44 h-40 rounded-md border-2 border-slate-700 hover:bg-white/5 grid place-items-center content-center gap-3"><HelpCircle className="w-12 h-12 text-slate-200" strokeWidth={1.6} /><span className="text-lg">Credits</span></button>
       </> : <>
         <h2 className="text-4xl font-light m-0">Credits</h2>
