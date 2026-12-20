@@ -51,6 +51,13 @@ await p.fill("#ncfFindQ", "10.10.0.25"); await p.click("#ncfFindSwitch"); await 
 await p.fill("#ncfFindQ", "00-1B-21-00-00-01"); await p.click("#ncfFindGo"); await W(800);
 if (/Intel/.test(await p.locator("#ncfFindMaker").innerText().catch(() => "")) && /001b\.2100\.0001/.test(await p.locator("#ncfFindFmt").innerText().catch(() => ""))) ok("a MAC in any format gives its maker and its formats (Cisco 001b.2100.0001)"); else bad("find mac");
 // more tools
+// Floor heatmap is its own tool (owner, 20 Dec 2026): search finds it, and its card opens its own tab.
+await p.click('[data-rib="tools"]'); await W(300); await p.fill("#ncfToolSearch", "heatmap"); await W(200);
+{ const names = await p.locator("#ncfToolbox [data-tool]").evaluateAll(es => es.map(e => e.getAttribute("data-tool")));
+  if (names[0] === "heatmap") ok("searching heatmap finds the Floor heatmap tool"); else bad("heatmap search " + names); }
+await p.click('#ncfToolbox [data-tool="heatmap"]'); await W(300);
+if ((await p.locator('[data-tabk="heatmap"]').getAttribute("aria-selected")) === "true" && await p.locator("#ncfHeatmap #ncfSurveyImg").count()) ok("the Floor heatmap card opens its own tab, ready for a floor plan"); else bad("heatmap tab");
+await p.click('[data-rib="tools"]'); await W(300); await p.fill("#ncfToolSearch", ""); await W(100);
 await p.click('[data-rib="tools"]'); await W(300); await p.click('#ncfToolbox [data-tool="poe"]'); await W(200);
 await p.fill('[aria-label="How many: Wi-Fi 7 access point"]', "6"); await p.fill('[aria-label="How many: IP phone"]', "20"); await W(100);
 if (/400\.0 W of 370 W \(108%\): over budget/.test(await p.locator("#ncfPoeOut").innerText())) ok("PoE budget: 6 Wi-Fi 7 APs and 20 phones is 400 W, over a 370 W switch"); else bad("poe " + await p.locator("#ncfPoeOut").innerText());
