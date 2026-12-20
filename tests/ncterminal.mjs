@@ -48,7 +48,7 @@ if (await until(async () => await p.locator(`${T} [data-failbar]`).count() > 0))
 if (SHOTS) await p.screenshot({ path: `${SHOTS}/1-failed-command.png` });
 await p.click(`${T} [data-askwhy]`); await W(800);
 const ask1 = await p.evaluate(() => (window.__asks || []).at(-1) || "");
-if (await p.locator(`${T} [data-aipanel]`).count() && /ls \/no-such-folder-here/.test(ask1) && /No such file/i.test(ask1) && /Shell: bash/.test(ask1)) ok("Ask AI opens beside the terminal and sends the failed command, the terminal's text and the shell");
+if (await p.locator(`${T} [data-aipanel]`).count() && /ls \/no-such-folder-here/.test(ask1) && /No such file/i.test(ask1) && /shell bash/.test(ask1)) ok("Ask AI opens beside the terminal and sends the failed command, the terminal's text and the shell");
 else bad("ask: " + ask1.slice(0, 400));
 if (await p.locator(`${T} [data-aicmd]`).count()) ok("the answer shows the command in its own card"); else bad("no command card");
 await p.click(`${T} [data-put]`); await W(600);
@@ -97,5 +97,49 @@ await p.click(`${S2} [data-ltrestart]`);
 if (await until(async () => (await p.locator(`${S2} [data-ltstate]`).textContent()) === "Running")) ok("Restart opens the shell again"); else bad("restart");
 await p.click('#netConfig [aria-label="Close Terminal"]').catch(() => {});
 for (const s of procs.values()) s.close();
+// Ask AI in every session, with every AI (owner, 20 Dec 2026: "all AI need to suppoert all session", "mak it work all").
+// The desktop app's AI bridge is stood in for (as in ncaihelper.mjs), once for each AI; SSH and the terminal are stand-ins too.
+console.log("Ask AI in every session, with each AI");
+for (const prov of ["claude", "gemini", "openai", "ollama"]) {
+  const q = await (await b.newContext({ viewport: { width: 1500, height: 950 } })).newPage(); const w = (ms = 400) => q.waitForTimeout(ms);
+  await q.route(/cdnjs|jsdelivr|fonts\.(googleapis|gstatic)/, r => r.abort());
+  await q.addInitScript(`window.__SEED=${JSON.stringify(SEED)};window.__EDIT=true;window.__UID="uid-admin";window.__aiCalls=[];window.__writes=[];
+    (() => { const prov = ${JSON.stringify(prov)}, h = {};
+      window.netconfigDesktop = { app: "secure-office",
+        ai: { status: async () => ({ on: true, provider: prov, hasKey: prov !== "ollama", hint: "…abcd", keys: {}, ollamaUrl: "http://127.0.0.1:11434", ollamaModel: prov === "ollama" ? "qwen3:latest" : "",
+            name: { claude: "Claude", gemini: "Gemini", openai: "ChatGPT", ollama: "Ollama" }[prov], model: "m" }),
+          setKey: async () => ({ ok: true }), setProvider: async () => ({ ok: true }), ollamaModels: async () => ({ ok: true, models: ["qwen3:latest"] }), stop: async () => ({ ok: true }),
+          ask: async (pr, onText) => { window.__aiCalls.push([prov, pr]); const t = "The command isn't right for this switch. Try:\\n\`\`\`\\nshow ip interface brief\\n\`\`\`"; onText && onText(t); return { ok: true, text: t }; } },
+        term: { open: async (o, onData, onEnd) => { const id = "t" + Math.random().toString(36).slice(2, 7); h[id] = onData; setTimeout(() => onData(o.proto === "local" ? "PS C:\\\\> " : "SW1#"), 50);
+            return o.proto === "local" ? { ok: true, id, mode: "pty", shell: { name: "PowerShell 7", path: "C:\\\\pwsh.exe", cwd: "C:\\\\Users\\\\max" } } : { ok: true, id }; },
+          write: async (id, d) => { window.__writes.push(d); if (h[id]) { h[id](d.replace(/\\r/g, "\\r\\n")); if (/\\r/.test(d)) setTimeout(() => h[id](/^show foo/.test(window.__writes.join("").split("\\r").slice(-2)[0]) ? "% Invalid input detected at '^' marker.\\r\\nSW1#" : "SW1#"), 50); } },
+          resize: async () => {}, close: async () => {}, forgetHost: async () => {},
+          shells: async () => ({ shells: [{ id: "pwsh", name: "PowerShell 7", path: "C:\\\\pwsh.exe" }], home: "C:\\\\Users\\\\max", platform: "win32" }) } }; })();` + mock);
+  q.on("pageerror", e => bad(`${prov} pageerror: ` + e.message));
+  await q.goto(APP); await w(2500);
+  const name = { claude: "Claude", gemini: "Gemini", openai: "ChatGPT", ollama: "qwen3" }[prov];
+  // The terminal on this computer
+  await q.click('[data-rib="terminal"]'); await w(800);
+  await q.click('[data-localterm="Terminal"] [data-askai]'); await w(300);
+  await q.click('[data-localterm="Terminal"] [data-aichip="Explain the last output"]'); await w(600);
+  let calls = await q.evaluate(() => window.__aiCalls), head = await q.locator('[data-localterm="Terminal"] [data-aipanel]').innerText().catch(() => "");
+  if (calls.length === 1 && calls[0][0] === prov && /PowerShell 7 on Windows/.test(calls[0][1]) && head.includes(name) && await q.locator('[data-localterm="Terminal"] [data-aicmd]').count()) ok(`${name}: Ask AI in the terminal on this computer`);
+  else bad(`${prov} terminal: ${JSON.stringify(calls).slice(0, 300)} ${head.slice(0, 80)}`);
+  // An SSH session
+  await q.fill('[aria-label="Quick connect"]', "admin@10.0.0.9"); await q.keyboard.press("Enter"); await w(800);
+  await q.keyboard.type("pw\r"); await w(800);
+  const T = '[data-term="10.0.0.9"]';
+  await q.click(`${T} .xterm`); await q.keyboard.type("show foo\r"); await w(1300);
+  if (await q.locator(`${T} [data-failbar]`).count()) ok(`${name}: a command the switch refuses (% Invalid input) shows Ask AI why`); else bad(`${prov} no fail bar in SSH`);
+  await q.click(`${T} [data-askwhy]`); await w(700);
+  calls = await q.evaluate(() => window.__aiCalls); const last = (calls.at(-1) || [])[1] || "";
+  if (calls.length === 2 && calls[1][0] === prov && /SSH session to the network device 10\.0\.0\.9/.test(last) && /show foo/.test(last) && /% Invalid input/.test(last) && !/\bpw\b/.test(last.split("<terminal>")[1] || "")) ok(`${name}: Ask AI in an SSH session gets the device's answer, not the password`);
+  else bad(`${prov} ssh ask: ${last.slice(0, 500)}`);
+  await q.evaluate(() => { window.__writes.length = 0; }); await q.click(`${T} [data-put]`); await w(300);
+  const wr = await q.evaluate(() => window.__writes.join(""));
+  if (wr.endsWith("show ip interface brief") && !wr.includes("\r")) ok(`${name}: Put in terminal types the command for the device without sending Enter`); else bad(`${prov} put: ${JSON.stringify(wr)}`);
+  if (prov === "gemini" && SHOTS) await q.screenshot({ path: `${SHOTS}/5-ssh-ask-ai.png` });
+  await q.close();
+}
 await b.close();
 console.log(errors.length ? `\nFAIL — ${errors.length} problem(s)` : "\nPASS"); process.exit(errors.length ? 1 : 0);
