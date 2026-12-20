@@ -18,7 +18,8 @@ import { useEffect, useRef, useState } from "react";
 import { Gauge, Globe, Film, Play, Square, Trash2, Wifi, Cable, FileText, ChevronRight, Check, RefreshCw } from "lucide-react";
 import { desktopNet } from "./DesktopNet";
 import { saveDocAsk } from "../pdf/store";
-import { makeReport } from "./wifiReport";
+import { makeReport } from "./wifiReport"
+import { myServers, addMyServer, removeMyServer, onMyServers, moveOldServers, isWeb } from "./speedServers";
 import { S } from "../lib/live";
 import { useCol, newId, put, del, me } from "../suite/data";
 
@@ -43,7 +44,10 @@ const fmtS = (ms) => ms == null ? "-" : ms < 1000 ? `${Math.round(ms)} ms` : `${
 // Your own servers are added in the list and kept with NetConfig's settings. There is no "This app" server: in the
 // desktop app the page is read from this computer's disk, so it measured the disk, not the network (test, 6 Dec 2026).
 export const BUILTIN = [{ name: "Cloudflare speed test (public, free)", url: "https://speed.cloudflare.com" }];
-export const serversOf = (cfg) => [...BUILTIN, ...((cfg && cfg.speedServers) || [])];
+// Your servers are the web ones (https://) of the one list the Speed test uses too (speedServers.ts); an iperf3
+// server needs the Speed test, which runs iperf3.
+export const yourWebServers = () => myServers().filter(x => isWeb(x.host)).map(x => ({ name: x.name, url: x.host, sv: x }));
+export const serversOf = (cfg?) => [...BUILTIN, ...yourWebServers()];
 // Automatic: the server that answers fastest, of those that answer (3 tries each).
 export async function pickServer(list) { let best = null;
   for (const sv of list) { try { const r = await latency(source(sv.url), 3); if (!best || r.ping < best.ping) best = { ...sv, ping: r.ping }; } catch (e) {} }
@@ -232,6 +236,8 @@ export function WifiTest({ cfg, saveCfg, setNote }) {
     if (!k) { if (force) setNote("No Wi-Fi or cable connection was found on this computer."); return; }
     if (force || !picked.current) { setKind(k); setNet(n => force || !n.trim() || n === detected ? name : n); } };
   useEffect(() => { detect(); }, []);
+  const [, setSvTick] = useState(0);
+  useEffect(() => { const moved = moveOldServers(cfg); if (moved) saveCfg(moved); return onMyServers(() => setSvTick(t => t + 1)); }, []);
   const servers = serversOf(cfg), choice = servers.some(x => x.url && x.url === cfg.speedChoice) ? cfg.speedChoice : "auto", [auto, setAuto] = useState(null), [addSv, setAddSv] = useState(null);
   const chosen = choice === "auto" ? auto : servers.find(x => x.url === choice) || BUILTIN[0], src = source(chosen ? chosen.url : BUILTIN[0].url);
   const runSpeed = async (r) => { if (all.current) setTab("speed");
@@ -300,11 +306,11 @@ export function WifiTest({ cfg, saveCfg, setNote }) {
       <label className="space-y-1"><span className="block text-slate-400">Name</span><input aria-label="Server name" className="nc2-in h-8 rounded px-2.5 w-48" value={addSv.name} onChange={(e) => setAddSv({ ...addSv, name: e.target.value })} placeholder="Our Cloudflare" /></label>
       <label className="space-y-1"><span className="block text-slate-400">Address</span><input aria-label="Server address" className="nc2-in h-8 rounded px-2.5 w-80 mono" value={addSv.url} onChange={(e) => setAddSv({ ...addSv, url: e.target.value })} placeholder="https://speed.your-account.workers.dev" /></label>
       <button type="button" id="ncfWifiAddSave" className={`${btn} nc2-pri`} disabled={!/^https:\/\/[^\s/]+/.test(addSv.url.trim())} onClick={() => { const url = addSv.url.trim().replace(/\/+$/, ""), sv = { name: addSv.name.trim() || url.replace(/^https:\/\//, ""), url };
-        saveCfg({ ...cfg, speedServers: [...(cfg.speedServers || []).filter(x => x.url !== url), sv], speedChoice: url }); setAddSv(null); setAuto(null); }}>Add</button>
+        addMyServer({ name: sv.name, place: "Your web speed test", host: url, port: "" }); saveCfg({ ...cfg, speedChoice: url }); setAddSv(null); setAuto(null); }}>Add</button>
       <button type="button" className={btn} onClick={() => setAddSv(null)}>Cancel</button>
-      {(cfg.speedServers || []).length > 0 && <span className="w-full text-slate-500">Yours: {(cfg.speedServers || []).map(x => <button key={x.url} type="button" className="ml-2 text-slate-300 hover:text-red-400" title="Remove" onClick={() => saveCfg({ ...cfg, speedServers: cfg.speedServers.filter(y => y.url !== x.url), speedChoice: cfg.speedChoice === x.url ? "auto" : cfg.speedChoice })}>{x.name} ×</button>)}</span>}
+      {yourWebServers().length > 0 && <span className="w-full text-slate-500">Yours: {yourWebServers().map(x => <button key={x.url} type="button" className="ml-2 text-slate-300 hover:text-red-400" title="Remove" onClick={() => { removeMyServer(x.sv); if (cfg.speedChoice === x.url) saveCfg({ ...cfg, speedChoice: "auto" }); }}>{x.name} ×</button>)}</span>}
       <span className="w-full text-slate-500">Any server that answers /__down and /__up works: server/speedtest-worker.js deploys free on your own Cloudflare.</span></div>}
-    <p className="text-slate-500">{choice === "auto" && !auto ? "Automatic tries every server in the list and uses the one that answers fastest." : `Uses ${chosen ? chosen.name : src.server}.`} Run it on the laptop connected to the Wi-Fi, or plugged into the LAN port, that you want to check. For a test inside your own network with no internet, use the Speed test view above and choose an iperf3 server.</p>
+    <p className="text-slate-500">{choice === "auto" && !auto ? "Automatic tries every server in the list and uses the one that answers fastest." : `Uses ${chosen ? chosen.name : src.server}.`} Run it on the laptop connected to the Wi-Fi, or plugged into the LAN port, that you want to check. For a test inside your own network with no internet, choose Speed only above and an iperf3 server.</p>
     <div className="flex items-center gap-1 flex-wrap" id="ncfWifiSteps" style={{ borderBottom: `1px solid ${P.line}` }}>{([["speed", Gauge, "Speed", res.down != null], ["web", Globe, "Websites", !!res.web], ["video", Film, "Video", !!(res.video && Object.keys(res.video).length) || !!res.youtube]] as any[]).map(([k, I, l, ok], i) => {
       const run = busy && (k === "speed" ? ["Latency", "Download", "Upload", "Choosing a server"].includes(busy) : k === "web" ? busy === "Websites" : busy === "Video");
       return <span key={k} className="flex items-center gap-1">{i > 0 && <ChevronRight className="w-3.5 h-3.5 text-slate-600" />}

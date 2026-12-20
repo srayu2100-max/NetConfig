@@ -24,7 +24,6 @@ const X: Record<string, [string, string, string, string]> = {
   "Subnet calculator": ["คำนวณซับเน็ต", "ຄິດໄລ່ຊັບເນັດ", "Calculateur de sous-réseau", "子网计算器"],
   "TFTP server": ["เซิร์ฟเวอร์ TFTP", "ເຊີບເວີ TFTP", "Serveur TFTP", "TFTP 服务器"],
   "Wi-Fi analyzer": ["วิเคราะห์ Wi-Fi", "ວິເຄາະ Wi-Fi", "Analyseur Wi-Fi", "Wi-Fi 分析器"],
-  "WiFi analyzer": ["วิเคราะห์ Wi-Fi", "ວິເຄາະ Wi-Fi", "Analyseur Wi-Fi", "Wi-Fi 分析器"],
   "Speed test": ["ทดสอบความเร็ว", "ທົດສອບຄວາມໄວ", "Test de débit", "测速"],
   // The top bar and the status bar
   "Connect or search: admin@10.10.0.1, com3:9600, ping, subnet...": ["เชื่อมต่อหรือค้นหา: admin@10.10.0.1, com3:9600, ping, subnet...", "ເຊື່ອມຕໍ່ ຫຼື ຄົ້ນຫາ: admin@10.10.0.1, com3:9600, ping, subnet...", "Connecter ou chercher : admin@10.10.0.1, com3:9600, ping, subnet...", "连接或搜索：admin@10.10.0.1、com3:9600、ping、subnet..."],
@@ -58,7 +57,7 @@ const X: Record<string, [string, string, string, string]> = {
   "Handy references": ["ข้อมูลอ้างอิงที่มีประโยชน์", "ຂໍ້ມູນອ້າງອີງທີ່ມີປະໂຫຍດ", "Références utiles", "常用参考"],
   "Most used": ["ใช้บ่อยที่สุด", "ໃຊ້ຫຼາຍທີ່ສຸດ", "Les plus utilisés", "最常用"],
   "Each tool opens in its own tab.": ["แต่ละเครื่องมือเปิดในแท็บของตัวเอง", "ແຕ່ລະເຄື່ອງມືເປີດໃນແຖບຂອງມັນເອງ", "Chaque outil s'ouvre dans son propre onglet.", "每个工具在自己的标签页中打开。"],
-  "Search tools, e.g. ping, subnet, MAC, TFTP, WiFi": ["ค้นหาเครื่องมือ เช่น ping, subnet, MAC, TFTP, WiFi", "ຄົ້ນຫາເຄື່ອງມື ເຊັ່ນ ping, subnet, MAC, TFTP, WiFi", "Chercher un outil : ping, subnet, MAC, TFTP, WiFi", "搜索工具，例如 ping、subnet、MAC、TFTP、WiFi"],
+  "Search tools, e.g. ping, subnet, MAC, TFTP, Wi-Fi": ["ค้นหาเครื่องมือ เช่น ping, subnet, MAC, TFTP, WiFi", "ຄົ້ນຫາເຄື່ອງມື ເຊັ່ນ ping, subnet, MAC, TFTP, WiFi", "Chercher un outil : ping, subnet, MAC, TFTP, WiFi", "搜索工具，例如 ping、subnet、MAC、TFTP、WiFi"],
   "IP Scanner": ["สแกน IP", "ສະແກນ IP", "Scanner IP", "IP 扫描"],
   "Every device on a network: IP, MAC, maker, name, open ports, in the IP plan or not.": ["ทุกอุปกรณ์ในเครือข่าย: IP, MAC, ผู้ผลิต, ชื่อ, พอร์ตที่เปิด, อยู่ในแผน IP หรือไม่", "ທຸກອຸປະກອນໃນເຄືອຂ່າຍ: IP, MAC, ຜູ້ຜະລິດ, ຊື່, ພອດທີ່ເປີດ, ຢູ່ໃນແຜນ IP ຫຼື ບໍ່", "Chaque appareil d'un réseau : IP, MAC, fabricant, nom, ports ouverts, dans le plan IP ou non.", "网络上的每台设备：IP、MAC、厂商、名称、开放端口、是否在 IP 规划中。"],
   "Check a host": ["ตรวจสอบโฮสต์", "ກວດສອບໂຮສ", "Tester un hôte", "检查主机"],
@@ -92,7 +91,7 @@ const X: Record<string, [string, string, string, string]> = {
   "PoE budget": ["งบประมาณ PoE", "ງົບປະມານ PoE", "Budget PoE", "PoE 功率预算"],
   "Can the switch power all its phones, access points and cameras?": ["สวิตช์จ่ายไฟให้โทรศัพท์ แอคเซสพอยต์ และกล้องทั้งหมดได้ไหม?", "ສະວິດຈ່າຍໄຟໃຫ້ໂທລະສັບ, ແອັກເຊສພອຍ ແລະ ກ້ອງທັງໝົດໄດ້ບໍ່?", "Le switch peut-il alimenter tous ses téléphones, points d'accès et caméras ?", "交换机能否为所有电话、AP 和摄像头供电？"],
   "Password generator": ["สร้างรหัสผ่าน", "ສ້າງລະຫັດຜ່ານ", "Générateur de mots de passe", "密码生成器"],
-  "Strong passwords for devices and WiFi.": ["รหัสผ่านที่แข็งแรงสำหรับอุปกรณ์และ WiFi", "ລະຫັດຜ່ານທີ່ແຂງແຮງສຳລັບອຸປະກອນ ແລະ WiFi", "Mots de passe forts pour les appareils et le WiFi.", "用于设备和 WiFi 的强密码。"],
+  "Strong passwords for devices and Wi-Fi.": ["รหัสผ่านที่แข็งแรงสำหรับอุปกรณ์และ WiFi", "ລະຫັດຜ່ານທີ່ແຂງແຮງສຳລັບອຸປະກອນ ແລະ WiFi", "Mots de passe forts pour les appareils et le WiFi.", "用于设备和 WiFi 的强密码。"],
   "Common ports": ["พอร์ตที่ใช้บ่อย", "ພອດທີ່ໃຊ້ເລື້ອຍໆ", "Ports courants", "常用端口"],
   "Which port each service uses.": ["แต่ละบริการใช้พอร์ตใด", "ແຕ່ລະບໍລິການໃຊ້ພອດໃດ", "Quel port utilise chaque service.", "各服务使用的端口。"],
   "Transfer time": ["เวลาในการโอน", "ເວລາໃນການໂອນ", "Durée de transfert", "传输时间"],
@@ -123,6 +122,11 @@ const X: Record<string, [string, string, string, string]> = {
   "The box at the top": ["ช่องด้านบน", "ຊ່ອງດ້ານເທິງ", "La zone en haut", "顶部输入框"],
   "Your data": ["ข้อมูลของคุณ", "ຂໍ້ມູນຂອງທ່ານ", "Vos données", "您的数据"],
   "Everything is kept in one file on this computer. There is no account and no cloud. Settings › Your data backs it all up into one file and restores it; NetConfig also keeps a copy by itself each day.": ["ทุกอย่างเก็บไว้ในไฟล์เดียวบนคอมพิวเตอร์นี้ ไม่มีบัญชีและไม่มีคลาวด์ การตั้งค่า › ข้อมูลของคุณ สำรองทั้งหมดเป็นไฟล์เดียวและกู้คืนได้ NetConfig ยังเก็บสำเนาเองทุกวัน", "ທຸກຢ່າງເກັບໄວ້ໃນໄຟລ໌ດຽວໃນຄອມພິວເຕີນີ້. ບໍ່ມີບັນຊີ ແລະ ບໍ່ມີຄລາວ. ການຕັ້ງຄ່າ › ຂໍ້ມູນຂອງທ່ານ ສຳຮອງທັງໝົດເປັນໄຟລ໌ດຽວ ແລະ ກູ້ຄືນໄດ້; NetConfig ຍັງເກັບສຳເນົາເອງທຸກມື້", "Tout est gardé dans un seul fichier sur cet ordinateur. Pas de compte ni de cloud. Paramètres › Vos données sauvegarde tout dans un fichier et le restaure ; NetConfig garde aussi une copie chaque jour.", "所有内容都保存在这台电脑上的一个文件中。无账户，无云。设置 › 您的数据 可将全部数据备份为一个文件并恢复；NetConfig 每天也会自动保存一份副本。"],
+  "Wi-Fi and LAN": ["Wi-Fi และ LAN", "Wi-Fi ແລະ LAN", "Wi-Fi et LAN", "Wi-Fi 和有线网络"],
+  "Room-by-room speed, websites and video with PDF reports, plus the networks and channels around you.": ["ความเร็ว เว็บไซต์ และวิดีโอทีละห้อง พร้อมรายงาน PDF และเครือข่ายกับช่องสัญญาณรอบตัวคุณ", "ຄວາມໄວ, ເວັບໄຊ ແລະ ວິດີໂອ ແຕ່ລະຫ້ອງ ພ້ອມລາຍງານ PDF, ແລະ ເຄືອຂ່າຍກັບຊ່ອງສັນຍານອ້ອມຕົວທ່ານ", "Débit, sites web et vidéo pièce par pièce avec rapports PDF, plus les réseaux et canaux autour de vous.", "逐个房间测试速度、网站和视频并生成 PDF 报告，还有你周围的网络和信道。"],
+  "Speed, websites and video": ["ความเร็ว เว็บไซต์ และวิดีโอ", "ຄວາມໄວ, ເວັບໄຊ ແລະ ວິດີໂອ", "Débit, sites web et vidéo", "速度、网站和视频"],
+  "Speed only, any server (iperf3)": ["เฉพาะความเร็ว เซิร์ฟเวอร์ใดก็ได้ (iperf3)", "ສະເພາະຄວາມໄວ, ເຊີບເວີໃດກໍໄດ້ (iperf3)", "Débit seul, tout serveur (iperf3)", "仅测速，任意服务器 (iperf3)"],
+  "Back up or restore…": ["สำรองหรือกู้คืน…", "ສຳຮອງ ຫຼື ກູ້ຄືນ…", "Sauvegarder ou restaurer…", "备份或恢复…"],
   "Got it": ["เข้าใจแล้ว", "ເຂົ້າໃຈແລ້ວ", "Compris", "知道了"],
 };
 const col = (i: number) => Object.fromEntries(Object.entries(X).map(([k, v]) => [k, v[i]]));

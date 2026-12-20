@@ -82,7 +82,7 @@ const open = async (desk) => {
   p.on("pageerror", e => bad("pageerror: " + e.message));
   await p.goto(APP); await p.waitForTimeout(2500);
   
-  await p.click('#netConfig [data-rib="tools"]'); await p.waitForTimeout(300); await p.click('#ncfToolbox [data-tool="wifian"]'); await p.waitForTimeout(600);
+  await p.click('#netConfig [data-rib="tools"]'); await p.waitForTimeout(300); await p.click('#ncfToolbox [data-tool="wifi"]'); await p.waitForTimeout(600); await p.click('[data-wview="networks"]'); await p.waitForTimeout(300);
   return p;
 };
 
@@ -117,11 +117,13 @@ console.log("Browser: pasted scans");
   if (/Channel 3 overlaps channels 1 and 6\. Move CafeNet-2G to 1, 6 or 11\./.test(fix) && /Lobby-Free is open, with no password\./.test(fix)) ok("What to fix: channel 3 overlaps 1 and 6; Lobby-Free has no password"); else bad("fix " + fix);
   if ((await p.locator('[data-chart="2.4 GHz"] [data-ch="6"]').getAttribute("data-n")) === "2" && (await p.locator('[data-chart="2.4 GHz"] [data-ch="3"]').getAttribute("data-n")) === "1") ok("2.4 GHz chart: two access points on channel 6, one on 3"); else bad("chart");
   await p.click('[data-band="5 GHz"]'); await W(200); if ((await p.locator("#ncfWifiTable tbody tr").count()) === 1) ok("the 5 GHz filter leaves one"); else bad("filter"); await p.click('[data-band="All"]');
-  await p.click("#ncfWifiCsv"); await W(400); if ((await p.evaluate(() => window.__saves || [])).some(n => /^WiFi scan .*\.csv$/.test(n))) ok("Save as CSV"); else bad("csv");
+  await p.click("#ncfWifiCsv"); await W(400); if ((await p.evaluate(() => window.__saves || [])).some(n => /^Wi-Fi scan .*\.csv$/.test(n))) ok("Save as CSV"); else bad("csv");
 
   console.log("\nFloor heatmap, its own tool");
-  await p.click('[data-wview="survey"]'); await W(300);
-  if ((await p.locator('[data-tabk="heatmap"]').getAttribute("aria-selected")) === "true" && await p.locator("#ncfHeatmap").isVisible()) ok("Floor heatmap in the Wi-Fi tool opens the Floor heatmap tool in its own tab"); else bad("heatmap tab");
+  // The Wi-Fi tool has no Floor heatmap view any more (clean-up, 20 Dec 2026): it is one tool, opened from Tools.
+  if (await p.locator('[data-wview="survey"]').count() === 0) ok("the Wi-Fi tool has no second way into the Floor heatmap"); else bad("survey view still there");
+  await p.click('#netConfig [data-rib="tools"]'); await W(300); await p.click('#ncfToolbox [data-tool="heatmap"]'); await W(300);
+  if ((await p.locator('[data-tabk="heatmap"]').getAttribute("aria-selected")) === "true" && await p.locator("#ncfHeatmap").isVisible()) ok("Tools › Floor heatmap opens in its own tab"); else bad("heatmap tab");
   await p.setInputFiles("#ncfSurveyImg", { name: "floor3.svg", mimeType: "image/svg+xml", buffer: SVG }); await W(800);
   if (await p.locator("#ncfSurveyMap").isVisible()) ok("a floor plan image loads"); else bad("no map");
   // scale: two points 400 px apart are 20 m
@@ -169,6 +171,8 @@ console.log("Browser: pasted scans");
   await p.click('[data-smode="survey"]'); await p.click('[data-tabk="wifi"]'); await W(200);
 
   console.log("\nSpeed test, over the internet with nothing to type");
+  await p.click('[data-wview="test"]'); await W(200);
+  if ((await p.locator('#ncfWifiAn [role="tablist"] [data-wview]').allInnerTexts()).join(",") === "Room test,Networks around you,Roaming and capture") ok("the Wi-Fi tool has three views; Speed test is a mode of the Room test"); else bad("views " + await p.locator('#ncfWifiAn [role="tablist"] [data-wview]').allInnerTexts());
   await p.click('[data-wview="speed"]'); await W(600);
   const head = (await p.locator("#ncfSpeedMe").innerText()) + " | " + (await p.locator("#ncfSpeedSv").innerText());
   if (/103\.240\.243\.57/.test(head) && /Cloudflare\s*Automatic/i.test(head) && /BKK, the nearest to you/.test(head) && /Change server/.test(head)) ok(`the server is found by itself, with this computer's IP: ${head.replace(/\s+/g, " ")}`); else bad("head " + head);
@@ -205,7 +209,7 @@ console.log("\nDesktop app: its own scan and iperf3");
   const row = await p.locator("#ncfSpeedHist tbody tr").first().innerText();
   if (/Talio-Guest\s+a4:6c:2a:10:01:a2\s+-51 dBm/.test(row)) ok("the test names the network and access point this computer is on"); else bad("row " + row);
   if (JSON.stringify(await p.evaluate(() => window.__speed)) === '{"host":"10.99.0.5","port":5201,"seconds":5,"streams":4}') ok("it asks the app for 10.99.0.5, port 5201, 5 seconds, 4 connections at once"); else bad("asked " + JSON.stringify(await p.evaluate(() => window.__speed)));
-  await p.click('[data-wview="survey"]'); await p.setInputFiles("#ncfSurveyImg", { name: "floor3.svg", mimeType: "image/svg+xml", buffer: SVG }); await W(600); await p.check("#ncfSurveySpeed");
+  await p.click('#netConfig [data-rib="tools"]'); await W(300); await p.click('#ncfToolbox [data-tool="heatmap"]'); await W(300); await p.setInputFiles("#ncfSurveyImg", { name: "floor3.svg", mimeType: "image/svg+xml", buffer: SVG }); await W(600); await p.check("#ncfSurveySpeed");
   const box = await p.locator("#ncfSurveyMap").boundingBox(); await p.mouse.click(box.x + 200, box.y + 100); await W(1200);
   const li = await p.locator("#ncfSurveyList [data-point]").first().innerText().catch(() => "");
   if (/-51 dBm · 412 Mbit\/s/.test(li.replace(/\s+/g, " "))) ok("a click on the plan scans there and runs the speed test, with no paste"); else bad("desk point " + li);

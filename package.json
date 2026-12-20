@@ -3,7 +3,7 @@
   "productName": "NetConfig",
   "version": "1.0.0",
   "description": "NetConfig: network devices, SSH/Telnet/console sessions, configs and network tools, as a desktop app for Windows, Mac and Linux",
-  "author": "MAX-Aitthiphol",
+  "author": "Aitthiphol Kamolsatian (Talio Enterprise Suite)",
   "license": "MIT",
   "private": true,
   "main": "electron/main.js",
@@ -55,6 +55,7 @@
   "build": {
     "appId": "app.netconfig.desktop",
     "productName": "NetConfig",
+    "copyright": "Copyright © 2026 Aitthiphol Kamolsatian. Part of Talio Enterprise Suite.",
     "directories": {
       "output": "release",
       "buildResources": "build"
