@@ -105,6 +105,10 @@ if (/\/ip dhcp-server network add address=10\.10\.0\.0\/24 gateway=10\.10\.0\.1/
 await p.click('[data-rib="tools"]'); await W(); await p.click('#ncfToolbox [data-tool="subnet"]'); await W(); await p.fill("#ncfCidr", "192.168.10.77 255.255.255.192"); await W();
 const sub = await p.locator("#ncfSubnet").innerText();
 if (/192\.168\.10\.64\/26/.test(sub) && /192\.168\.10\.127/.test(sub) && /62/.test(sub)) ok("subnet calculator: 192.168.10.77/26 → network .64, broadcast .127, 62 hosts"); else bad("subnet: " + sub);
+if (/Class C \(192\.0\.0\.0 to 223\.255\.255\.255, default mask \/24 255\.255\.255\.0\)/.test(sub) && /Private \(RFC 1918\)/.test(sub) && /Class C/.test(await p.locator("#ncfTools .nct-stat").nth(3).innerText())) ok("subnet calculator shows the IP class: 192.168.10.77 is Class C, private"); else bad("class: " + sub);
+for (const [ip, cls, kind] of [["10.1.2.3/8", "Class A", "Private"], ["172.20.0.1/16", "Class B", "Private"], ["8.8.8.8/24", "Class A", "Public"], ["150.1.1.1/16", "Class B", "Public"], ["224.0.0.5/32", "Class D", "Multicast"], ["240.0.0.1/8", "Class E", "Reserved"], ["100.64.1.1/10", "Class A", "CGNAT"]]) {
+  await p.fill("#ncfCidr", ip); await W(); const t = await p.locator("#ncfSubnet").innerText();
+  if (t.includes(cls) && t.includes(kind)) ok(`${ip} is ${cls}, ${kind}`); else bad(`class ${ip}: ${t}`); }
 // VLSM planner is its own tool and tab (owner, 20 Dec 2026: "VLSM Planner need to separate"), no longer under the calculator.
 if (await p.locator("#ncfVlsm").count() === 0 && /Subnet calculator/.test(await p.locator('[data-toolhead="subnet"]').innerText())) ok("the Subnet calculator tab holds only the calculator"); else bad("vlsm still in the subnet tab");
 await p.click('[data-rib="tools"]'); await W(); await p.click('#ncfToolbox [data-tool="vlsm"]'); await W();

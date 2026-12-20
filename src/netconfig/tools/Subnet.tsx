@@ -43,6 +43,8 @@ export function subnet6(t: string) {
 // An IPv4 address written the IPv6 ways.
 export function v4as6(ip: string) { const n = v4num(ip); if (n == null) return null; const hi = (n >> 16n).toString(16), lo = (n & 0xffffn).toString(16);
   return { mapped: `::ffff:${ip}`, mappedHex: `::ffff:${hi}:${lo}`, sixToFour: `2002:${hi.padStart(4, "0")}:${lo.padStart(4, "0")}::/48`, nat64: `64:ff9b::${ip}` }; }
+// "Class C (192.0.0.0 to 223.255.255.255, default mask /24 255.255.255.0)"
+const clsText = (s) => `Class ${s.cls} (${s.classRange}${s.classMask ? `, default mask /${s.classMask} ${C.maskOf(s.classMask)}` : ""})`;
 const big = (n: bigint) => n.toLocaleString("en-US");
 const pow = (p: number) => `2^${128 - p}`;
 
@@ -54,7 +56,7 @@ export function Tools({  }) {
   useEffect(() => { const take = () => { if (SUBNET.v) { setC(SUBNET.v); SUBNET.v = null; } }; take(); window.addEventListener("nc:subnet", take); return () => window.removeEventListener("nc:subnet", take); }, []);
   const [c, setC] = useState(SUBNET.v || "10.10.0.25/24"), six = String(c).includes(":") ? subnet6(c) : null, s = six ? null : C.subnet(c), as6 = s ? v4as6(String(c).trim().split(/[\s/]/)[0]) : null;
   const card = { background: P.panel, border: `1px solid #2a2e34` }, PC = "#A78BFA", cp = (v) => navigator.clipboard && navigator.clipboard.writeText(String(v));
-  const rows = s ? [["Network", s.cidr], ["Mask", s.mask], ["Wildcard", s.wildcard], ["First host", s.first], ["Last host", s.last], ["Broadcast", s.prefix === 31 ? "none (/31 point-to-point link, RFC 3021)" : s.prefix === 32 ? "none (/32 is one address)" : s.broadcast], ["Usable hosts", s.hosts.toLocaleString()], ["Type", s.kind]] : [];
+  const rows = s ? [["Network", s.cidr], ["Mask", s.mask], ["Wildcard", s.wildcard], ["First host", s.first], ["Last host", s.last], ["Broadcast", s.prefix === 31 ? "none (/31 point-to-point link, RFC 3021)" : s.prefix === 32 ? "none (/32 is one address)" : s.broadcast], ["Usable hosts", s.hosts.toLocaleString()], ["IP class", clsText(s)], ["Type", s.kind]] : [];
   const table6 = (rs, id) => <table className="w-full" id={id}><tbody>{rs.map(([k, v]) => <tr key={k}><th className="font-normal" style={{ color: "#9aa3ad", width: 160 }}>{k}</th><td className="font-mono text-slate-100 break-all">{v}</td>
     <td className="w-8 text-right"><button type="button" aria-label={`Copy ${k}`} title="Copy" onClick={() => cp(v)} className="text-slate-500 hover:text-white"><Copy className="w-3.5 h-3.5" /></button></td></tr>)}</tbody></table>;
   const stat = (l, v, sub, col = "#fff") => <div className="nct-stat"><div className="text-[12px]" style={{ color: "#8a919b" }}>{l}</div><div className="text-[22px] font-bold mt-0.5 truncate" style={{ color: col }}>{v}</div><div className="text-[12px] truncate" style={{ color: "#8a919b" }}>{sub}</div></div>;
@@ -63,7 +65,7 @@ export function Tools({  }) {
       <label className="flex flex-col gap-1.5 text-[12px]" style={{ color: "#9aa3ad" }}>An IPv4 or IPv6 address with a /prefix (or an IPv4 mask)
         <span className="flex items-center gap-2.5 h-11 px-3 rounded-[10px] border focus-within:border-[#a78bfa]" style={{ background: "#0f1113", borderColor: "#343a41" }}><Calculator className="w-4 h-4 text-slate-500" />
           <input id="ncfCidr" className="flex-1 min-w-0 bg-transparent border-0 p-0 mono text-[14px] text-slate-100" style={{ outline: "none" }} value={c} onChange={(e) => setC(e.target.value)} placeholder="10.10.0.25/24, 10.10.0.25 255.255.255.0 or 2001:db8::1/64" /></span></label>
-      {s ? <><div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(170px,1fr))" }}>{stat("Usable hosts", s.hosts.toLocaleString(), s.hosts > 0 ? `${s.first} to ${s.last}` : "no host addresses", PC)}{stat("Network", s.cidr, `mask ${s.mask}`)}{stat("Broadcast", s.prefix >= 31 ? "none" : s.broadcast, `wildcard ${s.wildcard}`)}{stat("Type", s.kind, `/${s.prefix}`)}</div>
+      {s ? <><div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(170px,1fr))" }}>{stat("Usable hosts", s.hosts.toLocaleString(), s.hosts > 0 ? `${s.first} to ${s.last}` : "no host addresses", PC)}{stat("Network", s.cidr, `mask ${s.mask}`)}{stat("Broadcast", s.prefix >= 31 ? "none" : s.broadcast, `wildcard ${s.wildcard}`)}{stat("Class and type", `Class ${s.cls} · ${s.kind.split(" (")[0]}`, [(s.kind.match(/\((.*)\)/) || [])[1], s.classMask ? `class default /${s.classMask}` : "no class mask"].filter(Boolean).join(", "))}</div>
         <table className="w-full" id="ncfSubnet"><tbody>{rows.map(([k, v]) => <tr key={k}><th className="font-normal" style={{ color: "#9aa3ad", width: 160 }}>{k}</th><td className="font-mono text-slate-100">{v}</td>
           <td className="w-8 text-right"><button type="button" aria-label={`Copy ${k}`} title="Copy" onClick={() => cp(v)} className="text-slate-500 hover:text-white"><Copy className="w-3.5 h-3.5" /></button></td></tr>)}</tbody></table>
         {as6 && <><h3 className="m-0 pt-1 text-[13px] font-semibold" style={{ color: "#9aa3ad" }}>This IPv4 address in IPv6</h3>{table6([["IPv4-mapped", as6.mapped], ["IPv4-mapped (hex)", as6.mappedHex], ["6to4 prefix", as6.sixToFour], ["NAT64 (64:ff9b::/96)", as6.nat64]], "ncfSubnet46")}</>}</>

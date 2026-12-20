@@ -15,13 +15,22 @@ export function parseCidr(s) {
   const m = String(s || "").trim().match(/^(\d+\.\d+\.\d+\.\d+)\s*(?:\/\s*(\d{1,2})|\s+(\d+\.\d+\.\d+\.\d+))?$/); if (!m) return null;
   const ip = ipInt(m[1]); if (ip == null) return null; const p = m[2] != null ? +m[2] : m[3] ? prefixOf(m[3]) : 24; if (p == null || p < 0 || p > 32) return null; return { ip, prefix: p };
 }
+// The classful class of an address, by its first octet (owner, 20 Dec 2026: "subnet calculator, IP Class is missing").
+// Classes are history since CIDR (1993), but exams and older gear still use them and their default masks.
+export function ipClass(ip) {
+  const o = ip >>> 24;
+  return o < 128 ? { cls: "A", classRange: "0.0.0.0 to 127.255.255.255", classMask: 8 } : o < 192 ? { cls: "B", classRange: "128.0.0.0 to 191.255.255.255", classMask: 16 }
+    : o < 224 ? { cls: "C", classRange: "192.0.0.0 to 223.255.255.255", classMask: 24 } : o < 240 ? { cls: "D", classRange: "224.0.0.0 to 239.255.255.255 (multicast)", classMask: null }
+    : { cls: "E", classRange: "240.0.0.0 to 255.255.255.255 (reserved)", classMask: null };
+}
 export function subnet(s) {
   const c = parseCidr(s); if (!c) return null;
   const net = (c.ip & mask(c.prefix)) >>> 0, size = 2 ** (32 - c.prefix), bc = (net + size - 1) >>> 0;
   const hosts = c.prefix >= 31 ? size : size - 2, first = c.prefix >= 31 ? net : net + 1, last = c.prefix >= 31 ? bc : bc - 1;
-  const o = net >>> 24, priv = o === 10 || (o === 172 && ((net >>> 16) & 255) >= 16 && ((net >>> 16) & 255) <= 31) || (o === 192 && ((net >>> 16) & 255) === 168);
-  return { address: intIp(c.ip), prefix: c.prefix, network: intIp(net), broadcast: intIp(bc), mask: maskOf(c.prefix), wildcard: intIp((~mask(c.prefix)) >>> 0), first: intIp(first), last: intIp(last), hosts, size,
-    kind: priv ? "Private (RFC 1918)" : o === 127 ? "Loopback" : o === 169 && ((net >>> 16) & 255) === 254 ? "Link-local" : o >= 224 && o < 240 ? "Multicast" : "Public", cidr: `${intIp(net)}/${c.prefix}`, netInt: net, bcInt: bc };
+  const o = net >>> 24, o2 = (net >>> 16) & 255, priv = o === 10 || (o === 172 && o2 >= 16 && o2 <= 31) || (o === 192 && o2 === 168);
+  return { ...ipClass(c.ip),  address: intIp(c.ip), prefix: c.prefix, network: intIp(net), broadcast: intIp(bc), mask: maskOf(c.prefix), wildcard: intIp((~mask(c.prefix)) >>> 0), first: intIp(first), last: intIp(last), hosts, size,
+    kind: priv ? "Private (RFC 1918)" : o === 127 ? "Loopback" : o === 169 && o2 === 254 ? "Link-local" : o === 100 && o2 >= 64 && o2 <= 127 ? "Shared (CGNAT, RFC 6598)" : o === 0 ? "This network (reserved)"
+      : o >= 224 && o < 240 ? "Multicast" : o >= 240 ? (c.ip >>> 0) === 0xFFFFFFFF ? "Broadcast" : "Reserved" : "Public", cidr: `${intIp(net)}/${c.prefix}`, netInt: net, bcInt: bc };
 }
 export const contains = (cidr, ip) => { const s = subnet(cidr), n = ipInt(ip); return !!(s && n != null && n >= s.netInt && n <= s.bcInt); };
 // VLSM: the largest networks first, each on its own boundary.
