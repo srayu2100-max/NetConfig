@@ -128,6 +128,9 @@ const X: Record<string, [string, string, string, string]> = {
   "Speed only, any server (iperf3)": ["เฉพาะความเร็ว เซิร์ฟเวอร์ใดก็ได้ (iperf3)", "ສະເພາະຄວາມໄວ, ເຊີບເວີໃດກໍໄດ້ (iperf3)", "Débit seul, tout serveur (iperf3)", "仅测速，任意服务器 (iperf3)"],
   "Back up or restore…": ["สำรองหรือกู้คืน…", "ສຳຮອງ ຫຼື ກູ້ຄືນ…", "Sauvegarder ou restaurer…", "备份或恢复…"],
   "Got it": ["เข้าใจแล้ว", "ເຂົ້າໃຈແລ້ວ", "Compris", "知道了"],
+  // Settings › AI Config: Gemini and ChatGPT
+  "Ask Gemini": ["ถาม Gemini", "ຖາມ Gemini", "Demander à Gemini", "询问 Gemini"],
+  "Ask ChatGPT": ["ถาม ChatGPT", "ຖາມ ChatGPT", "Demander à ChatGPT", "询问 ChatGPT"],
 };
 const col = (i: number) => Object.fromEntries(Object.entries(X).map(([k, v]) => [k, v[i]]));
 export const EXTRA: Record<string, Record<string, string>> = { th: col(0), la: col(1), fr: col(2), zh: col(3) };

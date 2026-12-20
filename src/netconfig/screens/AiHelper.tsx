@@ -3,12 +3,12 @@
 // is missing", so the AI is back). Three numbered steps on the left (your device, the job in plain words, the details
 // you know) and, on the right, the answer laid out as steps: each step's commands in their own box with Copy and Send
 // to console, a tick to mark it done, how to check it worked and how to undo it. Under the answer, paste an error or
-// ask a question and the AI answers with the earlier answer in mind. The AI is Claude with the person's own API key,
-// or a free local model in Ollama (Settings › AI Config, lib/ai.ts); with neither, the commands NetConfig's own
-// builder knows are shown instead.
+// ask a question and the AI answers with the earlier answer in mind. The AI is Claude, Google Gemini or ChatGPT with
+// the person's own API key, or a free local model in Ollama (Settings › AI Config, lib/ai.ts); with none, the commands
+// NetConfig's own builder knows are shown instead.
 import { useState } from "react";
 import { S } from "../../lib/live";
-import { AI, aiReady, aiWhyNot, aiAvailable, aiName, askAi, stopAi, setAiKey, setAiProvider, listOllamaModels } from "../../lib/ai";
+import { AI, aiReady, aiWhyNot, aiAvailable, aiName, aiLocal, askAi, stopAi, setAiKey, setAiProvider, listOllamaModels, providerName, type AiProvider } from "../../lib/ai";
 import * as C from "../nc";
 import { DevicePick, factsOf, ALL_DEVICES } from "./DevicePick";
 import { Sparkles, Copy, Send, Check, Rocket, Layers, Plug, Network, ShieldCheck, Save, Zap, Stethoscope, RotateCcw, ChevronDown, ChevronRight, MessageSquare, CircleAlert, Square, Settings, KeyRound } from "lucide-react";
@@ -179,7 +179,7 @@ Use the vendor's current CLI syntax. If this device is set up in a web page or a
       <div id="ncfAiOut" className="rounded-lg min-h-[16rem]" style={{ background: P.inp, border: `1px solid ${P.line}`, padding: out ? 10 : 0 }}>
         {out ? <Answer text={out} sendTo={sendTo} setNote={setNote} idp="main" />
           : busy ? <p className="p-4 text-xs" style={{ color: P.muted }}>{Who} is writing your steps…</p>
-          : none ? <div className="p-4 text-xs space-y-2" id="ncfAiNone"><p className="flex gap-2 text-amber-300"><CircleAlert className="w-4 h-4 shrink-0" />NetConfig has no commands for this job on this device yet.</p><p style={{ color: P.muted }}>Choose your device from the list (Cisco, Aruba, MikroTik, FortiGate, Juniper and others have commands), open More › Setup guide for the steps by model, or set up AI in Settings › AI Config (your Claude API key or a free local model) so the AI writes the steps for any device.</p></div>
+          : none ? <div className="p-4 text-xs space-y-2" id="ncfAiNone"><p className="flex gap-2 text-amber-300"><CircleAlert className="w-4 h-4 shrink-0" />NetConfig has no commands for this job on this device yet.</p><p style={{ color: P.muted }}>Choose your device from the list (Cisco, Aruba, MikroTik, FortiGate, Juniper and others have commands), open More › Setup guide for the steps by model, or set up AI in Settings › AI Config (your Claude, Gemini or ChatGPT API key, or a free local model) so the AI writes the steps for any device.</p></div>
           : <ol className="p-5 space-y-3 text-[12.5px]" style={{ color: P.muted }}>
               {[["Choose your device", "Pick it from the list so the commands fit it. It also shows which cable to use and how to log in."], ["Choose the job", "Press one of the buttons, or choose from the full list."], ["Press Show me the steps", "You get each step with its commands. Copy them, or send them to the switch over the console cable, and tick each step when it's done."]].map(([t, d], i) =>
                 <li key={t} className="flex gap-3"><span className="w-6 h-6 rounded-full grid place-items-center text-[11px] font-bold shrink-0" style={{ border: `1px solid ${P.line}`, color: P.accent }}>{i + 1}</span><span><b className="block text-slate-200">{t}</b>{d}</span></li>)}</ol>}</div>
@@ -188,36 +188,67 @@ Use the vendor's current CLI syntax. If this device is set up in a web page or a
         {x.a ? <Answer text={x.a} sendTo={sendTo} setNote={setNote} idp={`f${i}`} /> : <p className="text-xs" style={{ color: P.muted }}>{Who} is reading it…</p>}</div>)}
       {out && !offline && <div className="rounded-lg p-3 space-y-2" style={card} id="ncfAiMore"><b className="text-xs">A command gave an error, or you have a question?</b>
         <textarea id="ncfAiFollow" aria-label="Error or question" className="nc2-in w-full h-16 rounded-md p-2 text-xs mono" value={follow} onChange={(e) => setFollow(e.target.value.slice(0, 3000))} placeholder="Paste what the switch printed, or ask: what does trunk mean?" />
-        <button type="button" id="ncfAiAsk" className={btn} disabled={busy || !follow.trim()} onClick={followUp}><Sparkles className="w-4 h-4" />{busy && chat.length ? "Reading…" : who === "Claude" ? "Ask Claude" : "Ask the AI"}</button></div>}
-      <p className="text-[11px]" style={{ color: P.muted }}>{ai ? (who === "Claude" ? "Claude's answer can be wrong. " : "The AI's answer can be wrong, and small local models often are. ") : ""}Read each command before you send it, and back up the configuration first.</p></div>
+        <button type="button" id="ncfAiAsk" className={btn} disabled={busy || !follow.trim()} onClick={followUp}><Sparkles className="w-4 h-4" />{busy && chat.length ? "Reading…" : aiLocal() ? "Ask the AI" : `Ask ${who}`}</button></div>}
+      <p className="text-[11px]" style={{ color: P.muted }}>{ai ? (aiLocal() ? "The AI's answer can be wrong, and small local models often are. " : `${who}'s answer can be wrong. `) : ""}Read each command before you send it, and back up the configuration first.</p></div>
   </div>;
 }
 
-// Settings › AI Config: which AI answers (owner, 20 Dec 2026: "Both, chosen in Settings"). Claude with the person's own
-// API key, kept by the desktop app (encrypted on this computer, never shown to the page again: only its last four
-// characters), or a free model in Ollama on this computer or the network. Opened as a plain page there is no AI.
+// Settings › AI Config: which AI answers (owner, 20 Dec 2026: "Both, chosen in Settings"; then "seting can have option
+// connet AI with goodle gimini, chat GPT, cloud"). Claude, Google Gemini or ChatGPT, each with the person's own API key,
+// kept by the desktop app (encrypted on this computer, never shown to the page again: only its last four characters),
+// or a free model in Ollama on this computer or the network. Gemini and ChatGPT also take a model. Opened as a plain
+// page there is no AI.
+type Keyed = "claude" | "gemini" | "openai";
+const KEY_INFO: Record<Keyed, { label: string; says: string; where: string; ph: string }> = {
+  claude: { label: "Claude, with your own API key", says: "Very accurate with network commands. Anthropic bills your key for what you ask. Needs the internet.", where: "Create a key in the Claude Console (console.anthropic.com › API keys) and paste it here.", ph: "sk-ant-…" },
+  gemini: { label: "Google Gemini, with your own API key", says: "Google bills your key for what you ask, and AI Studio keys have a free tier with limits. Needs the internet.", where: "Create a key in Google AI Studio (aistudio.google.com › Get API key) and paste it here.", ph: "AIza…" },
+  openai: { label: "ChatGPT (OpenAI), with your own API key", says: "OpenAI bills your key for what you ask. A ChatGPT Plus or Pro plan doesn't include API use. Needs the internet.", where: "Create a key on the OpenAI platform (platform.openai.com › API keys) and paste it here.", ph: "sk-…" },
+};
+function KeyBox({ prov, say }: { prov: Keyed; say: (r: { ok: boolean; message?: string }, good: string) => void }) {
+  const [k, setK] = useState(""), info = KEY_INFO[prov], st = AI.keys[prov] || { hasKey: false, hint: "" }, name = providerName(prov);
+  const save = async (v: string) => { const r = await setAiKey(v, prov); setK(""); say(r, v ? `The key is saved. AI Config now asks ${name}.` : "The key is removed."); };
+  const id = prov === "claude" ? "" : prov === "gemini" ? "Gemini" : "Openai";   // Claude's ids are the ones it always had
+  return <div className="space-y-2" id={`ncfAi${prov === "claude" ? "Claude" : id}Box`}>
+    <p className="text-slate-400">{info.where}</p>
+    <p className="text-slate-400" id={`ncfAi${id}KeyState`}>{st.hasKey ? `A key is saved (${st.hint}). It is kept encrypted on this computer only.` : "No key is saved: AI Config shows NetConfig's own commands, without AI."}</p>
+    <div className="flex gap-2"><input type="password" id={`ncfAi${id}KeyIn`} aria-label={`${name} API key`} autoComplete="off" spellCheck={false} className="nc2-in h-8 rounded px-2.5 text-xs flex-1 mono" value={k} onChange={(e) => setK(e.target.value)} placeholder={info.ph} />
+      <button type="button" className={btn} id={`ncfAi${id}KeySave`} disabled={!k.trim()} onClick={() => save(k)}><KeyRound className="w-4 h-4" />Save key</button>
+      {st.hasKey && <button type="button" className={btn} id={`ncfAi${id}KeyDel`} onClick={() => save("")}>Remove</button>}</div>
+    {prov !== "claude" && <ModelPick prov={prov} say={say} />}</div>;
+}
+// The model Gemini or ChatGPT is asked with: one of the suggested ones, or any other model id the key can use.
+function ModelPick({ prov, say }: { prov: "gemini" | "openai"; say: (r: { ok: boolean; message?: string }, good: string) => void }) {
+  const cur = prov === "gemini" ? AI.geminiModel : AI.openaiModel, list = (prov === "gemini" ? AI.geminiModels : AI.openaiModels) || [];
+  const [other, setOther] = useState(!!cur && !list.includes(cur)), [typed, setTyped] = useState(cur && !list.includes(cur) ? cur : "");
+  const id = prov === "gemini" ? "Gemini" : "Openai", field = prov === "gemini" ? "geminiModel" : "openaiModel";
+  const pick = async (m: string) => say(await setAiProvider({ provider: prov, [field]: m }), `AI Config now asks ${providerName(prov)} with ${m}.`);
+  return <div className="space-y-1.5"><label className="block space-y-1"><span className="text-slate-400">Model</span>
+    <select id={`ncfAi${id}Model`} className="nc2-in h-8 rounded px-2.5 text-xs w-full mono" value={other ? "__other" : cur} onChange={(e) => { if (e.target.value === "__other") setOther(true); else { setOther(false); pick(e.target.value); } }}>
+      {list.map((m, i) => <option key={m} value={m}>{m}{i === 0 ? " (best)" : i === list.length - 1 ? " (fastest, lowest cost)" : ""}</option>)}
+      <option value="__other">Another model (type its name)…</option></select></label>
+    {other && <div className="flex gap-2"><input id={`ncfAi${id}ModelOwn`} aria-label="Model name" className="nc2-in h-8 rounded px-2.5 text-xs flex-1 mono" value={typed} onChange={(e) => setTyped(e.target.value.slice(0, 120))} placeholder={list[0] || "model name"} />
+      <button type="button" className={btn} id={`ncfAi${id}ModelUse`} disabled={!typed.trim()} onClick={() => pick(typed.trim())}>Use</button></div>}
+    <p className="text-slate-400" id={`ncfAi${id}ModelState`}>AI Config asks {cur || list[0]}.</p></div>;
+}
 export function AiKeySettings() {
-  const [k, setK] = useState(""), [msg, setMsg] = useState(""), [, redraw] = useState(0);
+  const [msg, setMsg] = useState(""), [, redraw] = useState(0);
   const [url, setUrl] = useState(AI.ollamaUrl), [models, setModels] = useState<string[]>([]), [busy, setBusy] = useState(false);
   const say = (r: { ok: boolean; message?: string }, good: string) => { setMsg(r.ok ? good : (r.message || "That didn't work.")); redraw(n => n + 1); };
-  const saveKey = async (v: string) => { const r = await setAiKey(v); setK(""); say(r, v ? "The key is saved. AI Config now asks Claude." : "The key is removed."); };
   const find = async () => { setBusy(true); const r = await listOllamaModels(url); setBusy(false); setModels(r.ok ? r.models || [] : []); if (!r.ok) say(r, ""); else setMsg(`Ollama has ${r.models.length} model${r.models.length === 1 ? "" : "s"}. Choose one.`); };
-  const ollama = AI.provider === "ollama";
+  const prov = AI.provider;
   const opts = Array.from(new Set([...(AI.ollamaModel ? [AI.ollamaModel] : []), ...models]));
+  const choices: [AiProvider, string, string, string][] = [
+    ["claude", "ncfAiProvClaude", KEY_INFO.claude.label, KEY_INFO.claude.says],
+    ["gemini", "ncfAiProvGemini", KEY_INFO.gemini.label, KEY_INFO.gemini.says],
+    ["openai", "ncfAiProvOpenai", KEY_INFO.openai.label, KEY_INFO.openai.says],
+    ["ollama", "ncfAiProvOllama", "A free local model, with Ollama", "No cost and nothing leaves your network, but small models get commands wrong more often."]];
   return <div className="space-y-2 pt-3 border-t border-slate-700" id="ncfAiKey"><b className="text-slate-200">AI Config</b>
     {!aiAvailable() ? <p className="text-slate-400">AI needs the NetConfig desktop app.</p> : <>
       <p className="text-slate-400">AI Config asks an AI to write the steps for any switch, router or firewall, explain them, and read the errors you paste. Choose which AI:</p>
-      <div className="space-y-1.5" role="radiogroup" aria-label="Which AI">
-        <label className="flex items-start gap-2 cursor-pointer"><input type="radio" name="ncfAiProv" id="ncfAiProvClaude" checked={!ollama} onChange={async () => say(await setAiProvider({ provider: "claude" }), "AI Config now uses Claude.")} />
-          <span><b className="text-slate-200">Claude, with your own API key</b> <span className="text-slate-400">The most accurate. Anthropic bills your key for what you ask. Needs the internet.</span></span></label>
-        <label className="flex items-start gap-2 cursor-pointer"><input type="radio" name="ncfAiProv" id="ncfAiProvOllama" checked={ollama} onChange={async () => say(await setAiProvider({ provider: "ollama" }), "AI Config now uses Ollama.")} />
-          <span><b className="text-slate-200">A free local model, with Ollama</b> <span className="text-slate-400">No cost and nothing leaves your network, but small models get commands wrong more often.</span></span></label></div>
-      {!ollama ? <div className="space-y-2" id="ncfAiClaudeBox">
-        <p className="text-slate-400">Create a key in the Claude Console (console.anthropic.com › API keys) and paste it here.</p>
-        <p className="text-slate-400" id="ncfAiKeyState">{AI.hasKey ? `A key is saved (${AI.hint}). It is kept encrypted on this computer only.` : "No key is saved: AI Config shows NetConfig's own commands, without AI."}</p>
-        <div className="flex gap-2"><input type="password" id="ncfAiKeyIn" aria-label="Claude API key" autoComplete="off" spellCheck={false} className="nc2-in h-8 rounded px-2.5 text-xs flex-1 mono" value={k} onChange={(e) => setK(e.target.value)} placeholder="sk-ant-…" />
-          <button type="button" className={btn} id="ncfAiKeySave" disabled={!k.trim()} onClick={() => saveKey(k)}><KeyRound className="w-4 h-4" />Save key</button>
-          {AI.hasKey && <button type="button" className={btn} id="ncfAiKeyDel" onClick={() => saveKey("")}>Remove</button>}</div></div>
+      <div className="space-y-1.5" role="radiogroup" aria-label="Which AI">{choices.map(([p, id, label, says]) =>
+        <label key={p} className="flex items-start gap-2 cursor-pointer"><input type="radio" name="ncfAiProv" id={id} checked={prov === p} onChange={async () => say(await setAiProvider({ provider: p }), `AI Config now uses ${p === "ollama" ? "Ollama" : providerName(p)}.`)} />
+          <span><b className="text-slate-200">{label}</b> <span className="text-slate-400">{says}</span>{p !== "ollama" && AI.keys[p] && AI.keys[p].hasKey && <span className="text-emerald-300"> Key saved.</span>}</span></label>)}</div>
+      {prov !== "ollama" ? <KeyBox key={prov} prov={prov} say={say} />
       : <div className="space-y-2" id="ncfAiOllamaBox">
         <p className="text-slate-400">Install Ollama from ollama.com, then a model, for example <code className="mono">ollama pull qwen3</code>. Larger models give better commands.</p>
         <div className="flex gap-2"><input id="ncfAiOllamaUrl" aria-label="Ollama address" className="nc2-in h-8 rounded px-2.5 text-xs flex-1 mono" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="http://127.0.0.1:11434" />
