@@ -65,10 +65,15 @@ await p.click('[data-rib="tools"]'); await W(300); await p.fill("#ncfToolSearch"
 await p.click('[data-rib="tools"]'); await W(300); await p.click('#ncfToolbox [data-tool="poe"]'); await W(200);
 await p.fill('[aria-label="How many: Wi-Fi 7 access point"]', "6"); await p.fill('[aria-label="How many: IP phone"]', "20"); await W(100);
 if (/400\.0 W of 370 W \(108%\): over budget/.test(await p.locator("#ncfPoeOut").innerText())) ok("PoE budget: 6 Wi-Fi 7 APs and 20 phones is 400 W, over a 370 W switch"); else bad("poe " + await p.locator("#ncfPoeOut").innerText());
-if (/About 3\.0 minutes/.test(await p.locator("#ncfXfer").innerText())) ok("transfer time: 2 GB at 100 Mbit/s is about 3 minutes"); else bad("xfer " + await p.locator("#ncfXfer").innerText());
+if (await p.locator('[data-toolhead="poe"]').isVisible() && !(await p.locator("#ncfXfer").isVisible()) && !(await p.locator("#ncfPorts").isVisible())) ok("PoE budget is its own tab, without transfer time or the ports list"); else bad("poe tab not alone");
+await p.click('[data-rib="tools"]'); await W(300); await p.click('#ncfToolbox [data-tool="transfer"]'); await W(200);
+if (await p.locator('[data-toolhead="transfer"]').isVisible() && /About 3\.0 minutes/.test(await p.locator("#ncfXfer").innerText())) ok("Transfer time is its own tab: 2 GB at 100 Mbit/s is about 3 minutes"); else bad("xfer " + await p.locator("#ncfXfer").innerText().catch(() => ""));
+await p.click('[data-rib="tools"]'); await W(300); await p.click('#ncfToolbox [data-tool="password"]'); await W(200);
+if (await p.locator('[data-toolhead="password"]').isVisible() && await p.locator("#ncfPw").isVisible()) ok("the Password generator card opens its own tab, with a password ready"); else bad("password tab");
 await p.click("#ncfPwGo"); const pw = await p.locator("#ncfPw").innerText(); if (pw.length === 20 && /[A-Z]/.test(pw) && /[a-z]/.test(pw) && /\d/.test(pw)) ok("makes a 20-character password"); else bad("pw " + pw);
 if (await p.locator("#ncfMacFmt").count() === 0) ok("MAC formats are not repeated in the references (they are in Find a device)"); else bad("mac fmt still in references");
-await p.fill('#ncfMoreTools [aria-label="Find a port"]', "radius"); if ((await p.locator("#ncfPorts tr").count()) === 3) ok("the ports list finds RADIUS (1645, 1812, 1813)"); else bad("ports");
+await p.click('[data-rib="tools"]'); await W(300); await p.click('#ncfToolbox [data-tool="ports"]'); await W(200);
+await p.fill('#ncfPortsTool [aria-label="Find a port"]', "radius"); if (await p.locator('[data-toolhead="ports"]').isVisible() && (await p.locator("#ncfPorts tr").count()) === 3) ok("Common ports is its own tab and finds RADIUS (1645, 1812, 1813)"); else bad("ports");
 await p.keyboard.press("Escape"); await p.click('#ncfModal button:has-text("Close")').catch(() => {}); await W(200);
 // builder tasks
 await p.click('[data-rib="more"]'); await p.click('#ncfMore [data-rib="builder"]'); await W(300);

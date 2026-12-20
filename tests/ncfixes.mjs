@@ -18,7 +18,7 @@ await box("ping 10.99.0.1");
 if (await p.locator("#ncfCheck").isVisible() && /10\.99\.0\.1/.test(await p.locator("#ncfCheck").innerText() + await p.locator('#ncfCheck [aria-label="Target"]').inputValue())) ok("ping 10.99.0.1 in the box opens Check a host with that target");
 else bad("ping: " + (await p.locator("#ncfCheck").innerText().catch(() => "no Check a host")).slice(0, 200));
 await box("subnet 192.168.1.130/26");
-if (/192\.168\.1\.128\/26/.test(await p.locator("#ncfSubnet").innerText().catch(() => ""))) ok("subnet 192.168.1.130/26 opens Subnet tools with it worked out"); else bad("subnet: " + await p.locator("#ncfSubnet").innerText().catch(() => "none"));
+if (/192\.168\.1\.128\/26/.test(await p.locator("#ncfSubnet").innerText().catch(() => ""))) ok("subnet 192.168.1.130/26 opens the Subnet calculator with it worked out"); else bad("subnet: " + await p.locator("#ncfSubnet").innerText().catch(() => "none"));
 await box("10.0.0.1/31");
 if (/none \(\/31/.test(await p.locator("#ncfSubnet").innerText())) ok("a bare 10.0.0.1/31 opens the calculator, and a /31 has no broadcast address"); else bad("/31: " + await p.locator("#ncfSubnet").innerText());
 const before = (await p.locator("[data-term]").count());
