@@ -23,6 +23,7 @@ import { myServers, addMyServer, removeMyServer, onMyServers, moveOldServers, is
 import { S } from "../../lib/live";
 import { useCol, newId, put, del, me } from "../../suite/data";
 import { P, btn } from "../theme";
+import { streamRun, STREAM_DEFAULT, watchMs, qLabel, qColor, streamGrade } from "./streamTest";
 
 export const WIFITESTS = "netconfig/d/wifitests";
 const SITES = ["https://www.google.com/", "https://www.facebook.com/", "https://www.amazon.com/", "https://www.chatgpt.com/", "https://www.wikipedia.org/"];
@@ -159,64 +160,6 @@ export const grade = (v) => !v || v.err || v.pending ? "" : smooth(v) ? "good" :
 export const bestQuality = (video) => { let best = null; for (const [k] of VIDEO) if (video && smooth(video[k])) best = k; return best; };
 const QLABEL = { "720p": "HD 720p", "1080p": "Full HD 1080p", "2160p": "4K 2160p" };
 
-// ---------- the video: a real YouTube video (owner, 20 Dec 2026: "Video Test test from real video from you tube") ----------
-// The Video step plays a real YouTube video in YouTube's own player and watches what YouTube does on this connection:
-// how long it takes to start, every stop to load, and the quality YouTube picks as it goes (it picks from the speed it
-// gets, so the quality it settles on is what this Wi-Fi can carry). The player is laid out 3840 x 2160 and shown scaled
-// down: YouTube never offers more than the player's size, so a small player would stop at 480p however fast the Wi-Fi.
-// It talks to the player with YouTube's postMessage commands (the ones its iframe API script sends), so no script from
-// YouTube runs inside this app's page; the player stays in its own frame.
-export const YT_DEFAULT = "https://www.youtube.com/watch?v=LXb3EKWsInQ";   // "Costa Rica in 4K 60fps HDR": 4K, embeddable
-const YT_HOST = "https://www.youtube-nocookie.com", YT_W = 3840, YT_H = 2160;
-const ytPlay = () => ((window as any).__NCF_YT_PLAY || 30) * 1000;   // seconds of video to watch (tests make it short)
-export const ytId = (s) => { const t = String(s || "").trim(), m = t.match(/(?:youtu\.be\/|[?&]v=|\/embed\/|\/shorts\/|\/live\/)([\w-]{11})(?![\w-])/) || t.match(/^([\w-]{11})$/); return m ? m[1] : null; };
-const YTQ = { tiny: 144, small: 240, medium: 360, large: 480, hd720: 720, hd1080: 1080, hd1440: 1440, hd2160: 2160, highres: 4320 };
-export const ytLabel = (q) => !q || !YTQ[q] ? "-" : q === "hd2160" ? "4K 2160p" : q === "hd1440" ? "2K 1440p" : q === "hd1080" ? "Full HD 1080p" : q === "hd720" ? "HD 720p" : `${YTQ[q]}p`;
-const YTCOL = { tiny: "#7F1D1D", small: "#B91C1C", medium: "#EA580C", large: "#F59E0B", hd720: "#A3E635", hd1080: "#22C55E", hd1440: "#14B8A6", hd2160: "#0EA5E9", highres: "#6366F1" };
-const YT_ERR = { 2: "the video link isn't right", 5: "this player can't play the video", 100: "the video was removed or is private", 101: "its owner doesn't allow it to play in other apps", 150: "its owner doesn't allow it to play in other apps", 153: "YouTube didn't accept this app's address" };
-// From what the player did: time to start, stops after the start, and the quality held longest and the highest held
-// 2 s or more. Performance rate as for the clip below: the time watched over the time it took, waiting included.
-export function ytSummary(r) { const qs = Object.entries(r.q || {}) as [string, number][];
-  const main = qs.length ? qs.sort((a, b) => b[1] - a[1])[0][0] : null, top = qs.filter(([, ms]) => ms >= 2000).map(([q]) => q).sort((a, b) => YTQ[b] - YTQ[a])[0] || main;
-  const rate = r.initial == null || !r.played ? 0 : Math.round(r.played / (r.played + r.initial + r.buffering) * 10000) / 100;
-  return { ...r, main, top, rate }; }
-export const ytGrade = (y) => !y || y.err || y.initial == null ? "bad" : y.buffering === 0 && y.initial < 5000 ? "good" : y.buffering < 2000 ? "some" : "bad";
-// Plays the video in a new player inside host and resolves with what happened. onTick(live) every quarter second.
-export function ytRun(host: HTMLElement, id: string, stop, onTick): Promise<any> {
-  host.innerHTML = ""; const f = document.createElement("iframe");
-  f.src = `${YT_HOST}/embed/${id}?enablejsapi=1&autoplay=1&mute=1&controls=1&playsinline=1&rel=0&iv_load_policy=3&origin=${encodeURIComponent(location.origin)}`;
-  f.width = String(YT_W); f.height = String(YT_H); f.title = "YouTube video"; f.id = "ncfYtFrame";
-  f.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen"; f.referrerPolicy = "strict-origin-when-cross-origin";
-  f.style.cssText = `border:0;position:absolute;left:0;top:0;transform-origin:0 0;transform:scale(${host.clientWidth / YT_W || 1 / 6})`;
-  host.appendChild(f);
-  const t0 = now(), info: any = {}, r: any = { id, title: "", initial: null, buffering: 0, stalls: 0, played: 0, q: {}, timeline: [] };
-  let err = null, ready = false, last = t0, prev = null, prevQ = null, kick = 0;
-  const send = (m) => { try { f.contentWindow.postMessage(JSON.stringify({ ...m, id: 1, channel: "widget" }), YT_HOST); } catch (e) {} };
-  const cmd = (func, args = []) => send({ event: "command", func, args });
-  const onMsg = (e) => { if (e.source !== f.contentWindow || e.origin !== YT_HOST) return; let d; try { d = typeof e.data === "string" ? JSON.parse(e.data) : e.data; } catch (x) { return; } if (!d || !d.event) return;
-    if (d.event === "onReady") { ready = true; for (const ev of ["onStateChange", "onPlaybackQualityChange", "onError"]) cmd("addEventListener", [ev]); cmd("mute"); cmd("playVideo"); }
-    else if ((d.event === "infoDelivery" || d.event === "initialDelivery") && d.info) { Object.assign(info, d.info); const ec = d.info.videoData && d.info.videoData.errorCode; if (ec && r.initial == null) err = ec === "auth" ? "YouTube asked to sign in before it would play the video" : `YouTube couldn't play the video (${ec})`; }
-    else if (d.event === "onStateChange") info.playerState = d.info;
-    else if (d.event === "onPlaybackQualityChange") info.playbackQuality = d.info;
-    else if (d.event === "onError") err = `YouTube couldn't play the video: ${YT_ERR[d.info] || `error ${d.info}`}`; };
-  addEventListener("message", onMsg);
-  f.addEventListener("load", () => send({ event: "listening" }));
-  return new Promise((done) => { const iv = setInterval(() => { const t = now(), dt = t - last; last = t; const st = info.playerState, q = info.playbackQuality && YTQ[info.playbackQuality] ? info.playbackQuality : null;
-      if (!ready) send({ event: "listening" });   // as YouTube's own script does, until the player answers
-      if (info.videoData && info.videoData.title) r.title = info.videoData.title;
-      if (r.initial == null && st === 1) r.initial = t - t0;
-      if (r.initial != null) { if (st === 1) { r.played += dt; if (q) r.q[q] = (r.q[q] || 0) + dt; } else if (st === 3) { r.buffering += dt; if (prev !== 3) r.stalls++; } }
-      // not playing yet (or paused by the page losing focus): ask again every 2 s
-      if (ready && st !== 1 && st !== 3 && t - kick > 2000) { kick = t; cmd("playVideo"); }
-      if (st !== prev || q !== prevQ) r.timeline.push([Math.round(t - t0), st, q]); prev = st; prevQ = q;
-      const why = err ? "err" : stop.current ? "stopped" : r.played >= ytPlay() ? "done" : r.initial == null && t - t0 > 20000 ? "nostart" : t - t0 > ytPlay() + 60000 ? "slow" : "";
-      onTick({ ...r, state: st, quality: q, elapsed: t - t0, ready });
-      if (!why) return;
-      clearInterval(iv); removeEventListener("message", onMsg); cmd("pauseVideo");
-      if (why === "nostart") err = ready ? "The video didn't start within 20 s." : "YouTube didn't answer (is youtube.com blocked on this network?).";
-      done(ytSummary({ ...r, err, stopped: why === "stopped", unfinished: why === "slow", watch: Math.round(ytPlay() / 1000) })); }, 250); });
-}
-
 // ---------- the gauge ----------
 function Dial({ value, label, busy }) {
   // 0 to 1000 Mbit/s on a log scale, as speed-test gauges do (a few Mbit/s still moves the needle).
@@ -235,9 +178,7 @@ export function WifiTest({ cfg, saveCfg, setNote }) {
   const rows = (useCol(WIFITESTS) || []).slice().sort((a, b) => String(b.at).localeCompare(String(a.at)));
   const [tab, setTab] = useState("speed"), [busy, setBusy] = useState(""), [live, setLive] = useState({ v: null, label: "Download" });
   const [kind, setKind] = useState("wifi"), [res, setRes] = useState<any>({}), [place, setPlace] = useState(""), [net, setNet] = useState(""), [sites, setSites] = useState(SITES.join("\n")), stop = useRef(false), all = useRef(false);
-  const [liveV, setLiveV] = useState(null), [ytLive, setYtLive] = useState(null), [ytUrl, setYtUrl] = useState(cfg.ytVideo || YT_DEFAULT), ytHost = useRef<HTMLDivElement>(null);
-  // The YouTube player is laid out at 3840 x 2160 and scaled to the box it is shown in.
-  useEffect(() => { const h = ytHost.current; if (!h || typeof ResizeObserver === "undefined") return; const ro = new ResizeObserver(() => { const f = h.querySelector("iframe"); if (f && h.clientWidth) f.style.transform = `scale(${h.clientWidth / YT_W})`; }); ro.observe(h); return () => ro.disconnect(); }, []);
+  const [liveV, setLiveV] = useState(null), [stLive, setStLive] = useState(null), [stUrl, setStUrl] = useState(cfg.streamUrl || STREAM_DEFAULT), stVideo = useRef<HTMLVideoElement>(null);
   const [detected, setDetected] = useState(""), [done, setDone] = useState(false), picked = useRef(false);
   // The connection this computer uses now (desktop app): the Wi-Fi it is on, or else a cable (LAN) adapter with an
   // address. Fills in Connection and the name, unless something else was chosen or typed.
@@ -269,11 +210,12 @@ export function WifiTest({ cfg, saveCfg, setNote }) {
       try { await fetch(u, { mode: "no-cors", cache: "no-store" }); r.web.push({ url: u, ms: now() - t }); } catch (e) { r.web.push({ url: u, ms: null, why: now() - t < 50 ? "blocked by this page" : "no answer" }); }
       setRes({ ...r }); } return r; };
   // The video test: one download, every quality worked out from it as it arrives (live), then the player replays it.
-  // First the real YouTube video, then the download that works out each quality.
-  const runVideo = async (r) => { if (all.current) setTab("video"); r.video = {}; r.youtube = null; setBusy("Video"); setLiveV(null); setRes({ ...r });
-    setYtLive({ state: null, played: 0, stalls: 0, ready: false });
-    try { if (!ytHost.current) throw new Error("The video player isn't on the page."); r.youtube = await ytRun(ytHost.current, ytId(ytUrl) || ytId(YT_DEFAULT), stop, (x) => setYtLive(x)); } catch (e) { r.youtube = { err: (e && e.message) || "The YouTube video didn't play." }; }
-    setYtLive(null); setRes({ ...r }); if (stop.current) return r;
+  // First the real streaming video, then the download that works out each quality.
+  const runVideo = async (r) => { if (all.current) setTab("video"); r.video = {}; r.stream = null; setBusy("Video"); setLiveV(null); setRes({ ...r });
+    setStLive({ initial: null, played: 0, stalls: 0, waiting: true, est: null, ahead: 0 });
+    const u = /^https?:\/\/\S+$/.test(stUrl.trim()) ? stUrl.trim() : STREAM_DEFAULT;
+    try { if (!stVideo.current) throw new Error("The video player isn't on the page."); r.stream = await streamRun(stVideo.current, u, stop, (x) => setStLive(x), r.down ?? null); } catch (e) { r.stream = { err: (e && e.message) || "The video didn't play." }; }
+    setStLive(null); setRes({ ...r }); if (stop.current) return r;
     const show = (got, done) => { const v: any = {}, top = (VIDEO[VIDEO.length - 1][1] * 1e6 / 8) * CLIP, x = done && !stop.current ? extend(got, top) : { samples: got, est: null }, samples = x.samples;
       for (const [k, rate] of VIDEO) { v[k] = videoOf(samples, rate, done); if (x.est != null && (rate * 1e6 / 8) * CLIP > got[got.length - 1][1]) v[k].est = x.est; } r.video = v;
       // live: the quality a video app would pick from the last second's speed, and whether it would be waiting
@@ -288,10 +230,10 @@ export function WifiTest({ cfg, saveCfg, setNote }) {
       else r.server = chosen ? chosen.name : BUILTIN[0].name; if (which === "all" || which === "speed") r = await runSpeed(r); if ((which === "all" || which === "web") && !stop.current) r = await runSites(r); if ((which === "all" || which === "video") && !stop.current) r = await runVideo(r); }
     catch (e) { r.err = (e && e.message) || "The test stopped."; }
     setRes({ ...r }); setBusy(""); setLive({ v: r.down ?? null, label: "Download" }); if (!r.err && !stop.current) setDone(true); all.current = false; };
-  const save = async (quiet = false) => { if (!res.down && !res.web && !res.video && !res.youtube) { setNote("Run a test first."); return null; }
+  const save = async (quiet = false) => { if (!res.down && !res.web && !res.video && !res.stream) { setNote("Run a test first."); return null; }
     const rec = { hotel: S.adminScope ?? 0, kind, place: place.trim(), network: net.trim(), at: new Date().toISOString(), by: me(), server: res.server || (chosen ? chosen.name : BUILTIN[0].name),
       down: res.down ?? null, up: res.up ?? null, ping: res.ping ?? null, jitter: res.jitter ?? null, bloat: res.bloat || null, downPing: res.downPing ?? null, upPing: res.upPing ?? null, web: res.web || null, video: res.video ? Object.fromEntries(Object.entries(res.video).map(([k, v]: any) => [k, v && !v.err ? { rate: v.rate, initial: v.initial, buffering: v.buffering, data: v.data } : v])) : null,
-      youtube: res.youtube ? (({ id, title, initial, buffering, stalls, played, rate, top, main, err }) => ({ id, title, initial, buffering, stalls, played, rate, top, main, err: err || null }))(res.youtube) : null }; await put(WIFITESTS, newId(), rec, `NetConfig ${kind === "lan" ? "LAN" : "Wi-Fi"} test ${place || ""}`.trim()); setDone(false); if (!quiet) setNote("The result is saved in the history below."); return rec; };
+      stream: res.stream ? (({ title, url, initial, buffering, stalls, played, rate, top, main, mbps, data, err }) => ({ title, url, initial, buffering, stalls, played, rate, top, main, mbps: mbps ?? null, data, err: err || null }))(res.stream) : null }; await put(WIFITESTS, newId(), rec, `NetConfig ${kind === "lan" ? "LAN" : "Wi-Fi"} test ${place || ""}`.trim()); setDone(false); if (!quiet) setNote("The result is saved in the history below."); return rec; };
   // The reports (wifiReport.ts): the summary, or a page for each place (or only the chosen one), saved in My Documents.
   const places: string[] = [...new Set<string>(rows.map(r => String((r.place || "Not named")).trim() || "Not named"))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
   const [rp, setRp] = useState("summary");
@@ -328,7 +270,7 @@ export function WifiTest({ cfg, saveCfg, setNote }) {
       {yourWebServers().length > 0 && <span className="w-full text-slate-500">Yours: {yourWebServers().map(x => <button key={x.url} type="button" className="ml-2 text-slate-300 hover:text-red-400" title="Remove" onClick={() => { removeMyServer(x.sv); if (cfg.speedChoice === x.url) saveCfg({ ...cfg, speedChoice: "auto" }); }}>{x.name} ×</button>)}</span>}
       <span className="w-full text-slate-500">Any server that answers /__down and /__up works: server/speedtest-worker.js deploys free on your own Cloudflare.</span></div>}
     <p className="text-slate-500">{choice === "auto" && !auto ? "Automatic tries every server in the list and uses the one that answers fastest." : `Uses ${chosen ? chosen.name : src.server}.`} Run it on the laptop connected to the Wi-Fi, or plugged into the LAN port, that you want to check. For a test inside your own network with no internet, choose Speed only above and an iperf3 server.</p>
-    <div className="flex items-center gap-1 flex-wrap" id="ncfWifiSteps" style={{ borderBottom: `1px solid ${P.line}` }}>{([["speed", Gauge, "Speed", res.down != null], ["web", Globe, "Websites", !!res.web], ["video", Film, "Video", !!(res.video && Object.keys(res.video).length) || !!res.youtube]] as any[]).map(([k, I, l, ok], i) => {
+    <div className="flex items-center gap-1 flex-wrap" id="ncfWifiSteps" style={{ borderBottom: `1px solid ${P.line}` }}>{([["speed", Gauge, "Speed", res.down != null], ["web", Globe, "Websites", !!res.web], ["video", Film, "Video", !!(res.video && Object.keys(res.video).length) || !!res.stream]] as any[]).map(([k, I, l, ok], i) => {
       const run = busy && (k === "speed" ? ["Latency", "Download", "Upload", "Choosing a server"].includes(busy) : k === "web" ? busy === "Websites" : busy === "Video");
       return <span key={k} className="flex items-center gap-1">{i > 0 && <ChevronRight className="w-3.5 h-3.5 text-slate-600" />}
         <button type="button" data-wt={k} data-step={ok ? "done" : run ? "running" : "waiting"} onClick={() => setTab(k)} className="flex items-center gap-2 px-3 py-1.5 rounded-t text-xs" style={tab === k ? { background: P.panel, border: `1px solid ${P.line}`, borderBottom: "none", color: "#4ADE80", fontWeight: 600 } : { color: "#94A3B8" }}>
@@ -356,64 +298,67 @@ export function WifiTest({ cfg, saveCfg, setNote }) {
           {!res.web && <tr><td colSpan={3} className={`${cell} text-slate-500`}>Not tested yet.</td></tr>}</tbody></table>
         <button type="button" data-wrun="web" disabled={!!busy} onClick={() => go("web")} className={btn}><Play className="w-3.5 h-3.5" />Test websites only</button>
         <p className="text-slate-500">Under 1 s is good, 1 to 3 s is slow, over 3 s is poor. PR (performance rate) starts at 100% and loses 10 points for each second. A browser page may not be allowed to reach every site; the desktop app can.</p></div></div>}
-    {(() => { const best = bestQuality(res.video), running = busy === "Video", y = res.youtube, yl = ytLive, onTab = tab === "video";
+    {(() => { const best = bestQuality(res.video), running = busy === "Video", y = res.stream, yl = stLive, onTab = tab === "video";
       const verdict = (v) => !v ? "-" : v.err ? v.err : v.pending ? "Testing…" : grade(v) === "good" ? "Plays smoothly" : grade(v) === "some" ? "Stops to load now and then" : v.initial == null ? "Can't start" : "Stops to load a lot";
-      const ST = { "-1": "Starting…", 0: "Ended", 1: "Playing", 2: "Paused", 3: "Buffering…", 5: "Loading…" }, gc = (g) => g === "good" ? "text-emerald-400" : g === "some" ? "text-amber-300" : "text-red-400";
-      const qs = y && y.q ? (Object.entries(y.q) as [string, number][]).sort((a, b) => (YTQ[a[0]] || 0) - (YTQ[b[0]] || 0)) : [], qAll = qs.reduce((a, [, ms]) => a + ms, 0);
-      const badge = yl ? (yl.state === 1 ? ytLabel(yl.quality) : ST[yl.state] || (yl.ready ? "Starting…" : "Opening YouTube…")) : "";
+      const gc = (g) => g === "good" ? "text-emerald-400" : g === "some" ? "text-amber-300" : "text-red-400";
+      const qs = y && y.q ? (Object.entries(y.q) as [string, number][]).sort((a, b) => +a[0] - +b[0]) : [], qAll = qs.reduce((a, [, ms]) => a + ms, 0);
+      const badge = yl ? (yl.initial == null ? "Loading…" : yl.waiting ? "Buffering…" : qLabel(yl.quality)) : "";
       // Always on the page (off to the side on the other steps), so the video keeps playing while Test everything
       // or a click moves to another step.
       return <div className="space-y-3" id="ncfVideoTab" aria-hidden={!onTab} inert={!onTab} style={onTab ? undefined : { position: "absolute", left: -20000, top: 0, width: 1100 }}>
       <div className="flex flex-wrap gap-4 items-start">
         <div className="space-y-2 flex-1 min-w-[300px] max-w-[640px]">
           <div className="relative w-full aspect-video overflow-hidden rounded-lg border border-slate-700 bg-black">
-            <div ref={ytHost} id="ncfYt" className="absolute inset-0 overflow-hidden" />
-            {!yl && !y && <div className="absolute inset-0 flex items-center justify-center text-slate-400 text-center px-6 pointer-events-none">Run the test: a real YouTube video plays here, and the test watches how it plays on this connection.</div>}
-            {yl && <div className="absolute left-2 top-2 px-2 py-1 rounded bg-black/70 text-white font-semibold pointer-events-none" id="ncfYtBadge">{badge}</div>}</div>
-          <label className="flex flex-wrap items-center gap-2"><span className="text-slate-400">YouTube video</span>
-            <input aria-label="YouTube video" id="ncfYtUrl" className="nc2-in h-8 rounded px-2.5 flex-1 min-w-[260px] mono" value={ytUrl} disabled={!!busy} onChange={(e) => setYtUrl(e.target.value)}
-              onBlur={() => saveCfg({ ...cfg, ytVideo: ytUrl.trim() || YT_DEFAULT })} placeholder={YT_DEFAULT} />
-            {ytUrl.trim() !== YT_DEFAULT && <button type="button" className={btn} disabled={!!busy} onClick={() => { setYtUrl(YT_DEFAULT); saveCfg({ ...cfg, ytVideo: YT_DEFAULT }); }}>Use the 4K video</button>}</label>
-          {!ytId(ytUrl) && <p className="text-amber-300">Paste a YouTube video link (youtube.com/watch?v=… or youtu.be/…); until then the test uses the 4K video.</p>}</div>
+            <video ref={stVideo} id="ncfStVideo" className="absolute inset-0 w-full h-full" muted playsInline />
+            {!yl && !y && <div className="absolute inset-0 flex items-center justify-center text-slate-400 text-center px-6 pointer-events-none">Run the test: a real video streams here, and the test watches how it plays on this connection.</div>}
+            {yl && <div className="absolute left-2 top-2 px-2 py-1 rounded bg-black/70 text-white font-semibold pointer-events-none" id="ncfStBadge">{badge}</div>}</div>
+          <label className="flex flex-wrap items-center gap-2"><span className="text-slate-400">Video stream</span>
+            <input aria-label="Video stream" id="ncfStUrl" className="nc2-in h-8 rounded px-2.5 flex-1 min-w-[260px] mono" value={stUrl} disabled={!!busy} onChange={(e) => setStUrl(e.target.value)}
+              onBlur={() => saveCfg({ ...cfg, streamUrl: stUrl.trim() || STREAM_DEFAULT })} placeholder={STREAM_DEFAULT} />
+            {stUrl.trim() !== STREAM_DEFAULT && <button type="button" className={btn} disabled={!!busy} onClick={() => { setStUrl(STREAM_DEFAULT); saveCfg({ ...cfg, streamUrl: STREAM_DEFAULT }); }}>Use the 4K test stream</button>}</label>
+          {!/^https?:\/\/\S+$/.test(stUrl.trim()) && <p className="text-amber-300">Type a DASH stream address (ending in .mpd); until then the test uses the 4K test stream.</p>}</div>
         <div className="space-y-2 min-w-[240px]" id="ncfVideoBest">
-          {running && yl ? <><div className="text-slate-400">Live, from YouTube's player</div><div className="text-2xl font-bold text-white" data-live-q>{badge}</div>
-              <div className="text-slate-400">{(yl.played / 1000).toFixed(1)} of {Math.round(ytPlay() / 1000)} s watched · {yl.stalls ? `stopped to load ${yl.stalls} time${yl.stalls > 1 ? "s" : ""}` : "no stops yet"}</div>
-              <div className="text-slate-500">YouTube picks the quality from the speed it gets, as it would for anyone watching here.</div></>
+          {running && yl ? <><div className="text-slate-400">Live, streaming the video</div><div className="text-2xl font-bold text-white" data-live-q>{badge}</div>
+              <div className="text-slate-400">{(yl.played / 1000).toFixed(1)} of {Math.round(watchMs() / 1000)} s watched · {yl.stalls ? `stopped to load ${yl.stalls} time${yl.stalls > 1 ? "s" : ""}` : "no stops yet"}</div>
+              {yl.est != null && <div className="text-slate-400">{f1(yl.est)} Mbit/s arriving · {f1(yl.ahead)} s loaded ahead</div>}
+              <div className="text-slate-500">Before each 4-second piece, the player picks the best quality this speed can carry, as YouTube and Netflix do.</div></>
           : running && liveV ? <><div className="text-slate-400">Live, each quality's bitrate</div><div className="text-2xl font-bold text-white" data-live-q>{liveV.q === "360p" ? "Below HD" : QLABEL[liveV.q]}</div><div className="text-slate-400">{f1(liveV.mbps)} Mbit/s arriving now · {(liveV.t / 1000).toFixed(1)} s</div>
               <div className="text-slate-500">A video app would pick this quality now.</div></>
-          : y && !running ? y.err ? <><div className="text-slate-400">YouTube video</div><div className="text-lg font-bold text-red-400" data-yt-err>{y.err}</div>
+          : y && !running ? y.err ? <><div className="text-slate-400">Streaming video</div><div className="text-lg font-bold text-red-400" data-st-err>{y.err}</div>
               <div className="text-slate-500">The table below still gives each quality, worked out from a download.</div></>
-            : <><div className="text-slate-400">YouTube played it at</div><div className={`text-2xl font-bold ${gc(ytGrade(y))}`} data-yt-top>{ytLabel(y.top)}</div>
-              <div className={gc(ytGrade(y))} data-yt-verdict>{ytGrade(y) === "good" ? "Played smoothly" : ytGrade(y) === "some" ? "Stopped to load now and then" : "Stopped to load a lot"}{y.main && y.main !== y.top ? `, ${ytLabel(y.main)} most of the time` : ""}</div>
+            : <><div className="text-slate-400">The video streamed at</div><div className={`text-2xl font-bold ${gc(streamGrade(y))}`} data-st-top>{qLabel(y.top)}</div>
+              <div className={gc(streamGrade(y))} data-st-verdict>{streamGrade(y) === "good" ? "Played smoothly" : streamGrade(y) === "some" ? "Stopped to load now and then" : "Stopped to load a lot"}{y.main && y.main !== y.top ? `, ${qLabel(y.main)} most of the time` : ""}</div>
               {!!best && <div className="text-slate-500">Best quality that plays smoothly, from the download: {QLABEL[best]}</div>}</>
-          : <div className="text-slate-500">Run the test: a real YouTube video plays, then each quality is checked from a download.</div>}</div></div>
-      {y && !y.err && !running && <div className="space-y-1.5" id="ncfYtResult">
+          : <div className="text-slate-500">Run the test: a real video streams, then each quality is checked from a download.</div>}</div></div>
+      {y && !y.err && !running && <div className="space-y-1.5" id="ncfStResult">
         <table className="w-full max-w-[880px]"><tbody>
-          {[["Video", y.title ? <a href={`https://www.youtube.com/watch?v=${y.id}`} target="_blank" rel="noreferrer" className="text-sky-300 hover:underline">{y.title}</a> : y.id],
-            ["Quality YouTube played", `${ytLabel(y.top)}${y.main && y.main !== y.top ? ` (most of the time ${ytLabel(y.main)})` : ""}`],
+          {[["Video", y.title],
+            ["Quality it streamed at", `${qLabel(y.top)}${y.main && y.main !== y.top ? ` (most of the time ${qLabel(y.main)})` : ""}`],
             ["Time to start", y.initial == null ? "-" : `${(y.initial / 1000).toFixed(2)} s`],
             ["Stops to load", y.stalls ? `${y.stalls} (${(y.buffering / 1000).toFixed(2)} s in all)` : "None"],
             ["Performance rate", `${y.rate.toFixed(2)} %`],
-            ["Watched", `${(y.played / 1000).toFixed(1)} s of the video${y.stopped ? " (stopped)" : y.unfinished ? ` (it took too long; the test gives up ${Math.round(ytPlay() / 1000) + 60} s in)` : ""}`]].map(([l, v]: any) =>
-            <tr key={l}><td className={`${cell} text-slate-400 w-48`}>{l}</td><td className={`${cell} ${l === "Performance rate" ? `font-semibold ${gc(ytGrade(y))}` : ""}`} data-yt={l}>{v}</td></tr>)}</tbody></table>
-        {qAll > 0 && <div className="space-y-1 max-w-[880px]"><div className="flex h-3 rounded overflow-hidden" id="ncfYtBar" title="The quality YouTube played, as a share of the time watched">{qs.map(([q, ms]) => <span key={q} style={{ width: `${(ms / qAll) * 100}%`, background: YTCOL[q] }} />)}</div>
-          <div className="flex flex-wrap gap-3 text-slate-400">{qs.map(([q, ms]) => <span key={q} className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm" style={{ background: YTCOL[q] }} />{ytLabel(q)} {Math.round((ms / qAll) * 100)} %</span>)}</div></div>}</div>}
+            ["Speed while streaming", y.mbps == null ? "-" : `${f1(y.mbps)} Mbit/s`],
+            ["Data used", `${(y.data / 1048576).toFixed(1)} MB`],
+            ["Watched", `${(y.played / 1000).toFixed(1)} s of the video${y.stopped ? " (stopped)" : y.unfinished ? ` (it took too long; the test gives up ${Math.round(watchMs() / 1000) + 60} s in)` : ""}`]].map(([l, v]: any) =>
+            <tr key={l}><td className={`${cell} text-slate-400 w-48`}>{l}</td><td className={`${cell} ${l === "Performance rate" ? `font-semibold ${gc(streamGrade(y))}` : ""}`} data-st={l}>{v}</td></tr>)}</tbody></table>
+        {qAll > 0 && <div className="space-y-1 max-w-[880px]"><div className="flex h-3 rounded overflow-hidden" id="ncfStBar" title="The quality played, as a share of the time watched">{qs.map(([q, ms]) => <span key={q} style={{ width: `${(ms / qAll) * 100}%`, background: qColor(q) }} />)}</div>
+          <div className="flex flex-wrap gap-3 text-slate-400">{qs.map(([q, ms]) => <span key={q} className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm" style={{ background: qColor(q) }} />{qLabel(q)} {Math.round((ms / qAll) * 100)} %</span>)}</div></div>}</div>}
       <table className="w-full" id="ncfWifiVideo"><thead><tr className="text-slate-400"><th className={cell}>Each quality, from a download ({CLIP}-second clip)</th>{VIDEO.map(([k, r]) => <th key={k} className={cell}>{QLABEL[k]} <span className="text-slate-500 font-normal">({r} Mbit/s)</span></th>)}</tr></thead>
       <tbody>{[["Video quality", (v) => verdict(v)], ["Performance rate", (v) => v.err ? v.err : v.pending ? "…" : `${v.rate.toFixed(2)} %`], ["Initial loading", (v) => v.initial == null ? v.pending ? "…" : "-" : `${(v.initial / 1000).toFixed(2)} s`], ["Buffering total time", (v) => v.buffering == null ? v.pending ? "…" : "didn't finish" : v.buffering ? `${(v.buffering / 1000).toFixed(2)} s` : "-"], ["Data used", (v) => v.data == null ? "-" : `${(v.data / 1048576).toFixed(2)} MB`]].map(([l, fn]: any) =>
         <tr key={l}><td className={`${cell} text-slate-400`}>{l}</td>{VIDEO.map(([k]) => { const v = res.video && res.video[k]; return <td key={k} className={`${cell} ${(l === "Performance rate" || l === "Video quality") && v && grade(v) ? grade(v) === "good" ? "text-emerald-400" : grade(v) === "some" ? "text-amber-300" : "text-red-400" : ""} ${l === "Video quality" ? "font-semibold" : ""}`} data-vv={`${k}-${l}`}>{v ? fn(v) : "-"}</td>; })}</tr>)}</tbody></table>
       {!running && res.video && VIDEO.some(([k]) => res.video[k] && res.video[k].est != null) && <p className="text-amber-300" id="ncfVideoEst">{VIDEO.filter(([k]) => res.video[k] && res.video[k].est != null).map(([k]) => QLABEL[k]).join(", ")}: the test stops at 25 s, before all 10 seconds had arrived, so the rest is worked out from the speed at the end ({f1(VIDEO.map(([k]) => res.video[k] && res.video[k].est).find(e => e != null))} Mbit/s).</p>}
       <button type="button" data-wrun="video" disabled={!!busy} onClick={() => go("video")} className={btn}><Play className="w-3.5 h-3.5" />Test video only</button>
-      <p className="text-slate-500">First a real YouTube video plays for {Math.round(ytPlay() / 1000)} s in YouTube's own player (muted), and the test notes the time to start, every stop to load and the quality YouTube picks; YouTube picks it from the speed it gets, so it is what people watching here will see. Then one download, two streams at once as a video app uses, until 4K's 10 seconds have arrived (25 s at most), works out each quality in the table. Plays smoothly: it starts within 5 s and never stops to load. Performance rate: the time watched over the time it took, waiting included.</p></div>; })()}
+      <p className="text-slate-500">First a real video streams for {Math.round(watchMs() / 1000)} s (muted) the way YouTube and Netflix stream: in 4-second pieces, and before each piece the player picks the best quality the speed so far can carry, from 180p up to 4K. The test notes the time to start, every stop to load and the quality played. Then one download, two streams at once, until 4K's 10 seconds have arrived (25 s at most), works out each quality in the table. Plays smoothly: it starts within 5 s and never stops to load. Performance rate: the time watched over the time it took, waiting included.</p></div>; })()}
     <div className="space-y-2 pt-2" style={{ borderTop: `1px solid ${P.line}` }}>
       <div className="flex items-center justify-between"><b className="text-slate-100">History</b><span className="flex flex-wrap gap-2"><select aria-label="Report" id="ncfWifiRp" className="nc2-in h-8 rounded px-2" value={rp} onChange={(e) => setRp(e.target.value)}>
           <option value="summary">Summary report</option><option value="places">Report for each room and place</option>{places.map(x => <option key={x} value={`p:${x}`}>Report for {x} only</option>)}</select>
         <button type="button" id="ncfWifiReport" className={`${btn} nc2-pri`} onClick={() => report()} disabled={!rows.length}><FileText className="w-3.5 h-3.5" />Export report (PDF)</button></span></div>
-      <div className="overflow-x-auto"><table className="w-full" id="ncfWifiHistory"><thead><tr className="text-slate-400">{["When", "Type", "Place", "Network", "Down", "Up", "Latency", "720p", "1080p", "4K", "YouTube", ""].map(h => <th key={h} className={cell}>{h}</th>)}</tr></thead>
+      <div className="overflow-x-auto"><table className="w-full" id="ncfWifiHistory"><thead><tr className="text-slate-400">{["When", "Type", "Place", "Network", "Down", "Up", "Latency", "720p", "1080p", "4K", "Streaming", ""].map(h => <th key={h} className={cell}>{h}</th>)}</tr></thead>
         <tbody>{!rows.length && <tr><td colSpan={12} className={`${cell} text-slate-500`}>No saved results yet. Run a test in each room, then Save result.</td></tr>}
           {rows.map(r => <tr key={r.id}><td className={cell}>{new Date(r.at).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" })}</td><td className={cell}>{(r.kind || "wifi") === "lan" ? "LAN" : "Wi-Fi"}</td><td className={cell}>{r.place || "-"}</td><td className={cell}>{r.network || "-"}</td>
             <td className={cell}>{f1(r.down)}</td><td className={cell}>{f1(r.up)}</td><td className={cell}>{r.ping != null ? `${f1(r.ping)} ms` : "-"}</td>
             {VIDEO.map(([k]) => <td key={k} className={cell}>{r.video && r.video[k] && r.video[k].rate != null ? `${r.video[k].rate}%` : "-"}</td>)}
-            <td className={cell} title={r.youtube && r.youtube.title || ""}>{r.youtube ? r.youtube.err ? "didn't play" : `${ytLabel(r.youtube.top)}${r.youtube.stalls ? `, ${r.youtube.stalls} stop${r.youtube.stalls > 1 ? "s" : ""}` : ""}` : "-"}</td>
+            <td className={cell} title={r.stream && r.stream.title || ""}>{r.stream ? r.stream.err ? "didn't play" : `${qLabel(r.stream.top)}${r.stream.stalls ? `, ${r.stream.stalls} stop${r.stream.stalls > 1 ? "s" : ""}` : ""}` : "-"}</td>
             <td className={cell}><button type="button" aria-label="Delete this result" onClick={() => del(WIFITESTS, r.id, "NetConfig Wi-Fi test")} className="text-slate-500 hover:text-red-400"><Trash2 className="w-3.5 h-3.5" /></button></td></tr>)}</tbody></table></div></div>
   </div>;
 }

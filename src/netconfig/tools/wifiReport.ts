@@ -1,12 +1,13 @@
 // The Wi-Fi and LAN test reports (owner, 6 Dec 2026: "Full report of WiFi test and analysis with graphs", "have
 // summary report, report each room each location, make sure that WiFi and LAN testing have the function support").
-// - Summary: the grade, Wi-Fi and LAN averages, a speed graph for every place, the findings with what to do, and
-//   every test.
+// - Summary: the grade, Wi-Fi and LAN averages, a speed graph for every place, speed, websites and video by place, the
+//   findings with what to do, and every test.
 // - Place report: one page for each room or location (or only the one chosen): its Wi-Fi and its LAN results side by
 //   side, the websites (Time, PR), the video table (performance rate, initial loading, buffering, data used) and
 //   what was found there.
 // The findings come from fixed rules (analyse below), so every report checks the same things.
-import { pr, ytLabel } from "./WifiTest";
+import { pr } from "./WifiTest";
+import { qLabel } from "./streamTest";
 
 export const TARGET = { down: 25, up: 10, ping: 50, video: "1080p", rate: 90 };
 const VQ = ["720p", "1080p", "2160p"];
@@ -37,6 +38,8 @@ export function analyse(p) {
     if (r.up != null && r.up < TARGET.up) out.push(["Check", `${k} upload is low (${f1(r.up)} of ${TARGET.up} Mbit/s); video calls will struggle.`, "Check the upload limit set for this network."]);
     if (r.ping != null && r.ping > TARGET.ping) out.push(["Check", `${k} latency is high (${f1(r.ping)} ms${r.jitter != null ? `, jitter ${f1(r.jitter)} ms` : ""}).`, "Look for a crowded channel or a busy uplink."]);
     const v = r.video && r.video[TARGET.video]; if (v && v.rate != null && v.rate < TARGET.rate) out.push(["Check", `${k}: ${TARGET.video} video is not smooth (${Number(v.rate).toFixed(2)} %).`, "Guests will see buffering on HD video here."]);
+    const y = r.stream; if (y && y.err) out.push(["Check", `${k}: the streaming video didn't play (${y.err})`, "Check that video sites aren't blocked by the content filter."]);
+    else if (y && y.stalls) out.push(["Check", `${k}: the streaming video stopped to load ${y.stalls} time${y.stalls === 1 ? "" : "s"} (${(y.buffering / 1000).toFixed(1)} s).`, "Guests will see buffering on video here; check the signal and the uplink."]);
     const slow = (r.web || []).filter(x => x.ms != null && x.ms > 3000); if (slow.length) out.push(["Check", `${k}: ${slow.length} website${slow.length === 1 ? "" : "s"} took over 3 s.`, "Check DNS and the content filter."]); }
   if (!out.length && (w || l)) out.push(["Good", "Everything tested here meets the targets.", "Nothing; keep this result to compare with the next test."]);
   if (!w) out.push(["Info", "No Wi-Fi test here yet.", "Run the test on a phone or laptop on the guest Wi-Fi."]);
@@ -103,6 +106,22 @@ export function makeReport(rows, { mode = "summary", only = "", hotel = "", by =
     c.need(80, T); c.h2("Places at a glance");
     c.table(["Place", "Wi-Fi down", "LAN down", `Wi-Fi ${TARGET.video}`, "Result"], places.map(p => [p.place.slice(0, 26), f1(p.wifi && p.wifi.down), f1(p.lan && p.lan.down), p.wifi && p.wifi.video && p.wifi.video[TARGET.video] && p.wifi.video[TARGET.video].rate != null ? `${Number(p.wifi.video[TARGET.video].rate).toFixed(2)} %` : "-",
       ((p.wifi && !passes(p.wifi)) || (p.lan && !passes(p.lan))) ? "Fails" : "Passes"]), [c.L, c.L + 170, c.L + 250, c.L + 330, c.L + 420], T);
+    // Every test's results, not only the speed (owner, 20 Dec 2026: "summary report need to have all test, speed and
+    // Web, video test result"): the latest Wi-Fi and LAN test of each place.
+    const latest = places.flatMap(p => [...(p.wifi ? [[`${p.place.slice(0, 20)} · Wi-Fi`, p.wifi]] : []), ...(p.lan ? [[`${p.place.slice(0, 20)} · LAN`, p.lan]] : [])]) as [string, any][];
+    c.need(80, T); c.h2("Speed by place");
+    c.table(["Place", "Download", "Upload", "Latency", "Jitter", "Bufferbloat"], latest.map(([k, r]) => [k, `${f1(r.down)} Mbit/s`, r.up != null ? `${f1(r.up)} Mbit/s` : "-", r.ping != null ? `${f1(r.ping)} ms` : "-", r.jitter != null ? `${f1(r.jitter)} ms` : "-", r.bloat ? `Grade ${r.bloat}` : "-"]), [c.L, c.L + 150, c.L + 225, c.L + 300, c.L + 360, c.L + 420], T);
+    const webbed = latest.filter(([, r]) => r.web && r.web.length);
+    c.need(80, T); c.h2("Websites by place");
+    if (!webbed.length) c.note("No website test was saved yet.");
+    else c.table(["Place", "Sites", "Average time", "Average PR", "Slowest"], webbed.map(([k, r]) => { const ok = r.web.filter(w => w.ms != null), slow = ok.slice().sort((a, b) => b.ms - a.ms)[0];
+      return [k, `${ok.length} of ${r.web.length}`, ok.length ? `${(avg(ok.map(w => w.ms)) / 1000).toFixed(2)} s` : "-", ok.length ? `${avg(ok.map(w => pr(w.ms))).toFixed(2)} %` : "-", slow ? `${String(slow.url).replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "").slice(0, 22)} ${(slow.ms / 1000).toFixed(2)} s` : "-"]; }), [c.L, c.L + 150, c.L + 210, c.L + 290, c.L + 365], T);
+    const vids = latest.filter(([, r]) => r.video || r.stream);
+    c.need(80, T); c.h2("Video by place");
+    if (!vids.length) c.note("No video test was saved yet.");
+    else { c.table(["Place", "720p", "1080p", "4K", "Streamed at", "Stops", "Start"], vids.map(([k, r]) => { const y = r.stream, vr = (q) => r.video && r.video[q] && r.video[q].rate != null ? `${Number(r.video[q].rate).toFixed(1)} %` : "-";
+        return [k, vr("720p"), vr("1080p"), vr("2160p"), y ? y.err ? "didn't play" : qLabel(y.top) : "-", y && !y.err ? (y.stalls ? `${y.stalls} (${(y.buffering / 1000).toFixed(1)} s)` : "None") : "-", y && !y.err && y.initial != null ? `${(y.initial / 1000).toFixed(2)} s` : "-"]; }), [c.L, c.L + 150, c.L + 200, c.L + 250, c.L + 300, c.L + 380, c.L + 440], T);
+      c.note("720p, 1080p and 4K: performance rate of each quality, worked out from a download. Streamed at: the quality a real video streamed at (the highest held 2 s or more), with its stops to load and its time to start."); }
     c.need(60, T); c.h2("Findings and what to do");
     for (const p of places) for (const f of analyse(p).filter(f => f[0] === "Urgent" || f[0] === "Check")) c.finding([f[0], `${p.place}: ${f[1]}`, f[2]], T);
     if (!places.some(p => analyse(p).some(f => f[0] === "Urgent" || f[0] === "Check"))) c.finding(["Good", "Every place meets the targets.", "Nothing; keep this report to compare with the next one."], T);
@@ -123,9 +142,9 @@ export function makeReport(rows, { mode = "summary", only = "", hotel = "", by =
         const wr = webRows(r), vr = videoRows(r);
         if (wr.length) { c.need(40 + wr.length * 13, T); c.h2(`${k}: websites`); c.table(["Browsed URLs", "Time", "PR"], wr, [c.L, c.L + 300, c.L + 380], T); }
         if (vr.length) { c.need(100, T); c.h2(`${k}: video streaming`); c.table(["", ...VQ], vr, [c.L, c.L + 170, c.L + 260, c.L + 350], T); }
-        const y = r.youtube; if (y) { c.need(90, T); c.h2(`${k}: a real YouTube video`);
-          c.table(["", "Result"], y.err ? [["Video", String(y.title || y.id || "-").slice(0, 60)], ["Result", String(y.err).slice(0, 70)]] : [["Video", String(y.title || y.id || "-").slice(0, 60)], ["Quality YouTube played", `${ytLabel(y.top)}${y.main && y.main !== y.top ? ` (mostly ${ytLabel(y.main)})` : ""}`],
-            ["Time to start", y.initial == null ? "-" : `${(y.initial / 1000).toFixed(2)} s`], ["Stops to load", y.stalls ? `${y.stalls} (${(y.buffering / 1000).toFixed(2)} s)` : "None"], ["Performance rate", y.rate == null ? "-" : `${Number(y.rate).toFixed(2)} %`]], [c.L, c.L + 170], T); } }
+        const y = r.stream; if (y) { c.need(110, T); c.h2(`${k}: streaming a real video`);
+          c.table(["", "Result"], y.err ? [["Video", String(y.title || "-").slice(0, 60)], ["Result", String(y.err).slice(0, 70)]] : [["Video", String(y.title || "-").slice(0, 60)], ["Quality it streamed at", `${qLabel(y.top)}${y.main && y.main !== y.top ? ` (mostly ${qLabel(y.main)})` : ""}`],
+            ["Time to start", y.initial == null ? "-" : `${(y.initial / 1000).toFixed(2)} s`], ["Stops to load", y.stalls ? `${y.stalls} (${(y.buffering / 1000).toFixed(2)} s)` : "None"], ["Performance rate", y.rate == null ? "-" : `${Number(y.rate).toFixed(2)} %`], ["Speed while streaming", y.mbps == null ? "-" : `${f1(y.mbps)} Mbit/s`]], [c.L, c.L + 170], T); } }
       c.need(60, T); c.h2("Findings and what to do"); for (const f of analyse(p)) c.finding(f, T);
       if (p.all.length > 2) { c.need(60, T); c.h2("Earlier tests here"); c.table(["When", "Type", "Down", "Up", "Latency"], p.all.slice(0, 20).map(r => [when(r.at), kindOf(r) === "lan" ? "LAN" : "Wi-Fi", f1(r.down), f1(r.up), f1(r.ping)]), [c.L, c.L + 110, c.L + 170, c.L + 230, c.L + 290], T); }
       c.cert(`${p.place}${hotel ? `, ${hotel}` : ""}`, [["Wi-Fi", p.wifi ? `${f1(p.wifi.down)} down / ${f1(p.wifi.up)} up Mbit/s, ${f1(p.wifi.ping)} ms` : "not tested"], ["LAN cable", p.lan ? `${f1(p.lan.down)} down / ${f1(p.lan.up)} up Mbit/s, ${f1(p.lan.ping)} ms` : "not tested"],
