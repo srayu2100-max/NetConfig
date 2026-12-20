@@ -1,0 +1,32 @@
+// The Saved sessions list on the left can be resized by dragging its right edge (owner, 20 Dec 2026: "save session make the bar can adjust").
+// The width is kept after a reload, double-click gives the usual width back, the arrow keys move it, and dragging far left hides it.
+import { chromium } from "playwright"; import { APP } from "./_serve.mjs"; import fs from "fs"; import { SEED } from "./seed.mjs";
+const DIR = import.meta.dirname;
+const errors = [], ok = (m) => console.log("  ✓ " + m), bad = (m) => { errors.push(m); console.log("  ✗ " + m); };
+const b = await chromium.launch({ executablePath: process.env.CHROME });
+const p = await (await b.newContext({ viewport: { width: 1600, height: 900 } })).newPage();
+await p.route(/cdnjs|jsdelivr|fonts\.(googleapis|gstatic)/, r => r.abort());
+await p.addInitScript(`window.__SEED=${JSON.stringify(SEED)};window.__EDIT=true;window.__UID="uid-admin";` + fs.readFileSync(`${DIR}/mock.js`, "utf8"));
+p.on("pageerror", e => bad("pageerror: " + e.message));
+const W = (ms = 300) => p.waitForTimeout(ms);
+const width = () => p.evaluate(() => { const e = document.querySelector("#ncfSide"); return e ? Math.round(e.getBoundingClientRect().width) : 0; });
+const drag = async (dx) => { const g = await p.locator("#ncfSideGrip").boundingBox(), x = g.x + g.width / 2, y = g.y + 200;
+  await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(x + dx / 2, y, { steps: 4 }); await p.mouse.move(x + dx, y, { steps: 4 }); await p.mouse.up(); await W(200); };
+await p.goto(APP); await W(2500);
+const w0 = await width();
+if (w0 === 256) ok("the list starts at its usual width (256 px)"); else bad("start width " + w0);
+await drag(120); const w1 = await width();
+if (Math.abs(w1 - 376) <= 2) ok(`dragging the edge 120 px right makes it ${w1} px wide`); else bad("drag right " + w1);
+await drag(1000); if (await width() === 560) ok("it stops at 560 px"); else bad("max " + await width());
+await drag(-200); const w2 = await width();
+await p.reload(); await W(2500);
+if (await width() === w2) ok(`the width (${w2} px) is kept after a reload`); else bad(`reload ${await width()} vs ${w2}`);
+await p.dblclick("#ncfSideGrip"); await W(200); if (await width() === 256) ok("double-click on the edge gives the usual width back"); else bad("dblclick " + await width());
+await p.focus("#ncfSideGrip"); await p.keyboard.press("ArrowRight"); await p.keyboard.press("ArrowRight"); await W(100);
+if (await width() === 288) ok("the arrow keys move the edge 16 px at a time"); else bad("keys " + await width());
+await drag(-90); if (await width() === 198) ok("dragging left narrows it"); else bad("narrow " + await width());
+await drag(-30); if (await width() === 180) ok("it stops at 180 px"); else bad("min " + await width());
+await drag(-200); if (!(await p.locator("#ncfSide").count())) ok("dragging far past the edge hides the list"); else bad("not hidden");
+await p.click('#netConfig [data-rib="sessions"]'); await W(300);
+if (await width() === 180) ok("Sessions in the menu brings it back at the width it had"); else bad("back " + await width());
+await b.close(); console.log(errors.length ? `\nFAIL ncfside (${errors.length})` : "\nPASS ncfside"); process.exit(errors.length ? 1 : 0);
