@@ -69,13 +69,15 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
     setAuto: (on) => ipcRenderer.invoke("app:updateAuto", !!on),
     onUpdate: (f) => { const h = (_e, s) => { try { f(s); } catch (e) {} }; ipcRenderer.on("app:update", h); return () => ipcRenderer.removeListener("app:update", h); },
   },
-  // AI Config (ai.js): status() answers { on, provider, hint, hasKey, model, ollamaUrl, ollamaModel }; setKey(key or "")
-  // stores or removes the Claude API key; setProvider({ provider: "claude" | "ollama", ollamaUrl, ollamaModel });
+  // AI Config (ai.js): status() answers { on, provider, name, hint, hasKey, keys, model, ollamaUrl, ollamaModel, geminiModel,
+  // openaiModel, geminiModels, openaiModels }; setKey(key or "", provider) stores or removes the API key of "claude" (the
+  // default), "gemini" or "openai"; setProvider({ provider: "claude" | "gemini" | "openai" | "ollama", ollamaUrl,
+  // ollamaModel, geminiModel, openaiModel });
   // ollamaModels(url) answers { ok, models } or { ok: false, message };
   // ask(prompt, onText(textSoFar)) answers { ok, text } or { ok: false, code, message }; stop() ends the answer.
   ai: {
     status: () => ipcRenderer.invoke("ai:status"),
-    setKey: (k) => ipcRenderer.invoke("ai:setKey", String(k || "")),
+    setKey: (k, provider) => ipcRenderer.invoke("ai:setKey", String(k || ""), provider ? String(provider) : "claude"),
     setProvider: (o) => ipcRenderer.invoke("ai:setProvider", o || {}),
     ollamaModels: (url) => ipcRenderer.invoke("ai:ollamaModels", String(url || "")),
     ask: async (prompt, onText) => {
