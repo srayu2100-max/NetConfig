@@ -10,9 +10,10 @@
 // The desktop app reads the Wi-Fi and runs iperf3 (electron/nettools.js › netconfigDesktop.net.wifi). A web
 // page cannot, so in a browser each view takes the pasted output of the same command instead.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Wifi as WifiIcon, Radar, ClipboardPaste, Download, Upload, FolderOpen, Undo2, Gauge, Ruler, FileText, Play, Server, User, Shuffle, Grid3x3 } from "lucide-react";
+import { Wifi as WifiIcon, Radar, ClipboardPaste, Download, Upload, FolderOpen, Undo2, Gauge, Ruler, FileText, Play, Server, User, Shuffle, Grid3x3, Search, X, RefreshCw } from "lucide-react";
 import * as T from "./WifiTest";
-import { CF, PUBLIC_SERVERS, isWeb, svKey, KEEP, onMyServers, myServers, setMyServers, type Sv } from "./speedServers";
+import { CF, PUBLIC_SERVERS, isWeb, svKey, KEEP, onMyServers, myServers, setMyServers, type Sv, REGIONS, flag, svMatch, pingOf, canPing } from "./speedServers";
+import { Marked, usePings, pingColor, pingText } from "./ServerPicker";
 export { CF, PUBLIC_SERVERS, svKey };
 import * as N from "./WifiNear";
 import { S } from "../../lib/live";
@@ -384,8 +385,17 @@ function Speed({ setNote, hist, addHist, clear }) {
   const [pd, setPd] = useState(""), [pu, setPu] = useState(""), [live, setLive] = useState<{ step: string; bps?: number } | null>(null), stop = useRef({ current: false }).current;
   const [me, setMe] = useState<{ ip?: string; isp?: string; colo?: string } | null>(null), [autoSv, setAutoSv] = useState<Sv | null>(null), [open, setOpen] = useState(false), [add, setAdd] = useState<{ name: string; host: string; port: string } | null>(null);
   useEffect(() => { let on = true; whoAmI().then(r => on && setMe(r)); return () => { on = false; }; }, []);
+  // Change server (owner, 20 Dec 2026: servers "around the world", and a list "can typing searching"): a search box,
+  // a continent to show, Web only, and the order (the nearest by ping, or by place). Each server is pinged once when the list opens.
+  const [fq, setFq] = useState(""), [reg, setReg] = useState("all"), [webOnly, setWebOnly] = useState(false), [byPing, setByPing] = useState(true);
   const list = allServers(o), chosen = o.sv === "auto" ? autoSv || PUBLIC_SERVERS[0] : list.find(x => svKey(x) === o.sv) || PUBLIC_SERVERS[0];
-  const net = isWeb(chosen.host), desk = !!wifiApi(), canRun = net || desk;
+  const net = isWeb(chosen.host), desk = !!wifiApi(), canRun = net || desk, pings = usePings(list);
+  useEffect(() => { if (open) pings.start(); }, [open]);
+  const msOf = (x: Sv) => { const p = pingOf(x); return p == null ? 1e9 : p; };
+  const nearKeys = new Set(list.filter(x => pingOf(x) != null && !x.mine).sort((a, b) => msOf(a) - msOf(b)).slice(0, 5).map(svKey));
+  const shownSv = list.filter(x => (!webOnly || isWeb(x.host)) && (reg === "all" || (reg === "near" ? nearKeys.has(svKey(x)) : reg === "mine" ? x.mine : x.region === reg)) && svMatch(x, fq))
+    .sort((a, b) => byPing ? msOf(a) - msOf(b) : (a.region || "~").localeCompare(b.region || "~") || a.place.localeCompare(b.place));
+  const regCount = (r) => list.filter(x => x.region === r && (!webOnly || isWeb(x.host)) && svMatch(x, fq)).length;
   const placeOf = (x: Sv) => x.host === CF ? (me && me.colo ? `${me.colo}, the nearest to you` : "The nearest city to you") : x.place;
   const save = (n) => { setO(n); keep({ ...kept(), ...n }); if (n.mine !== o.mine) setMyServers(n.mine); };
   // The Room test adds and removes servers in the same list.
@@ -425,14 +435,26 @@ function Speed({ setNote, hist, addHist, clear }) {
         <label className="text-center"><span className="text-slate-400 block mb-1">Length</span><select id="ncfSpeedSecs" className="nc2-in h-8 rounded px-2 text-xs w-44" value={o.seconds} disabled={!!busy} onChange={(e) => save({ ...o, seconds: e.target.value })}>{["3", "5", "10", "20"].map(s => <option key={s} value={s}>{s} seconds each way</option>)}</select></label></div>
       {!net && <div className="flex justify-center"><button type="button" id="ncfSpeedPaste" aria-expanded={paste || !desk} className={btn} onClick={() => setPaste(x => !x)}><ClipboardPaste className="w-4 h-4" />Paste an iperf3 result</button></div>}
       {open && <div className="rounded-lg border border-slate-700 overflow-hidden" style={{ background: P.bg }} id="ncfSpeedList">
-        <div className="px-3 py-2 text-slate-400 flex items-center gap-2"><b className="text-slate-200 flex-1">Choose a server</b>{!desk && <span>iperf3 servers need the desktop app.</span>}</div>
-        <div className="max-h-72 overflow-auto"><table className="w-full"><tbody>
-          {[{ key: "auto", name: "Automatic", place: "The fastest that answers, found by itself", kind: "", x: null }, ...list.map(x => ({ key: svKey(x), name: x.name, place: placeOf(x), kind: isWeb(x.host) ? "Web" : "iperf3", x }))].map(r =>
+        <div className="px-3 py-2 text-slate-400 flex items-center gap-2"><b className="text-slate-200 flex-1">Choose a server</b>{!desk && <span>iperf3 servers need the desktop app.</span>}<span>{list.length} servers</span></div>
+        <div className="px-3 pb-2 space-y-2"><div className="nc2-in h-8 rounded px-2 flex items-center gap-1.5"><Search className="w-3.5 h-3.5 text-slate-500" />
+          <input id="ncfSpeedFind" aria-label="Find a server" autoFocus className="bg-transparent outline-none flex-1 text-xs text-slate-200 placeholder:text-slate-500" style={{ border: "none", boxShadow: "none", outline: "none", padding: 0, height: "100%" }} value={fq} placeholder="Type a city, country, continent or company…" onChange={(e) => setFq(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter" && shownSv[0]) choose(svKey(shownSv[0])); if (e.key === "Escape") setFq(""); }} />
+          {fq && <button type="button" aria-label="Clear the search" className="text-slate-500 hover:text-slate-200" onClick={() => setFq("")}><X className="w-3.5 h-3.5" /></button>}</div>
+          <div className="flex flex-wrap gap-1.5" id="ncfSpeedRegions">{[["all", "All"], ["near", "Near me"], ...REGIONS.map(r => [r, r]), ...(o.mine.length ? [["mine", "Yours"]] : [])].map(([k, l]) =>
+            <button key={k} type="button" data-reg={k} aria-pressed={reg === k} onClick={() => setReg(k)} style={{ border: `1px solid ${reg === k ? "#059669" : "#475569"}` }} className={`px-2.5 py-0.5 rounded-full border text-xs ${reg === k ? "bg-emerald-800 border-emerald-600 text-white" : "border-slate-600 text-slate-400 hover:text-slate-200"}`}>{l}{REGIONS.includes(k) ? <span className="opacity-70"> · {regCount(k)}</span> : null}</button>)}
+            <span className="flex-1" /><button type="button" id="ncfSpeedWebOnly" aria-pressed={webOnly} onClick={() => setWebOnly(x => !x)} style={{ border: `1px solid ${webOnly ? "#0284C7" : "#475569"}` }} className={`px-2.5 py-0.5 rounded-full border text-xs ${webOnly ? "bg-sky-900 border-sky-600 text-white" : "border-slate-600 text-slate-400"}`}>Web only</button>
+            <button type="button" id="ncfSpeedSort" style={{ border: "1px solid #475569" }} onClick={() => setByPing(x => !x)} className="px-2.5 py-0.5 rounded-full border border-slate-600 text-xs text-slate-400 hover:text-slate-200">Sort: {byPing ? "fastest ping" : "place"}</button></div></div>
+        <div className="max-h-72 overflow-auto border-t border-slate-800"><table className="w-full"><tbody>
+          {[...(fq || reg !== "all" ? [] : [{ key: "auto", name: "Automatic", place: "The fastest that answers, found by itself", kind: "", x: null }]), ...shownSv.map(x => ({ key: svKey(x), name: x.name, place: placeOf(x), kind: isWeb(x.host) ? "Web" : "iperf3", x }))].map(r =>
             <tr key={r.key} data-sv={r.key} onClick={() => choose(r.key)} className={`cursor-pointer border-t border-slate-800 hover:bg-slate-800 ${o.sv === r.key ? "bg-emerald-900/30" : ""}`}>
-              <td className="px-3 py-1.5 w-5">{o.sv === r.key ? "●" : "○"}</td><td className="py-1.5 font-semibold text-slate-100">{r.name}</td><td className="py-1.5 text-slate-400">{r.place}</td>
+              <td className="px-3 py-1.5 w-5">{o.sv === r.key ? "●" : "○"}</td><td className="py-1.5 w-6">{r.x ? flag(r.x.cc) : ""}</td><td className="py-1.5 font-semibold text-slate-100"><Marked text={r.name} q={fq} /></td><td className="py-1.5 text-slate-400"><Marked text={r.place} q={fq} /></td>
+              <td className="py-1.5 pr-3 text-right tabular-nums" style={{ color: pingColor(r.x ? pingOf(r.x) : undefined) }}>{r.x ? pingText(pingOf(r.x), canPing(r.x)) : ""}</td>
               <td className="py-1.5 text-slate-500">{r.kind}{r.kind === "iperf3" && !desk ? " (desktop app)" : ""}</td>
-              <td className="px-3 py-1.5 text-right">{r.x && r.x.mine && <button type="button" className="text-slate-500 hover:text-red-400" onClick={(e) => { e.stopPropagation(); remove(r.x); }}>Remove</button>}</td></tr>)}</tbody></table></div>
-        {!add ? <div className="px-3 py-2 border-t border-slate-800"><button type="button" id="ncfSpeedAddOpen" className={btn} onClick={() => setAdd({ name: "", host: "", port: "5201" })}>+ Add a server</button></div>
+              <td className="px-3 py-1.5 text-right">{r.x && r.x.mine && <button type="button" className="text-slate-500 hover:text-red-400" onClick={(e) => { e.stopPropagation(); remove(r.x); }}>Remove</button>}</td></tr>)}
+          {!shownSv.length && <tr><td colSpan={7} className="px-3 py-3 text-slate-500">No server matches{fq ? ` “${fq}”` : ""}. Try a country, a city or a continent.</td></tr>}</tbody></table></div>
+        {!add ? <div className="px-3 py-2 border-t border-slate-800 flex flex-wrap items-center gap-2"><button type="button" id="ncfSpeedAddOpen" className={btn} onClick={() => setAdd({ name: "", host: "", port: "5201" })}>+ Add a server</button>
+          <button type="button" id="ncfSpeedRePing" className={btn} onClick={() => pings.start(true)}><RefreshCw className="w-3.5 h-3.5" />Ping all again</button>
+          <span className="text-slate-500">Pings are measured once when the list opens{desk ? "" : "; iperf3 servers are pinged by the desktop app"}. Public servers from LibreSpeed and iperf3serverlist.net.</span></div>
         : <div className="flex flex-wrap items-end gap-2 p-3 border-t border-slate-800" id="ncfSpeedAdd">
           <label className="block space-y-1"><span className="text-slate-400 block">Name</span><input aria-label="Server name" className="nc2-in h-8 rounded px-2.5 text-xs w-44" value={add.name} placeholder="Hotel server room" onChange={(e) => setAdd({ ...add, name: e.target.value })} /></label>
           <label className="block space-y-1"><span className="text-slate-400 block">Address</span><input id="ncfSpeedHost" aria-label="Server address" className={`${inp} w-64`} value={add.host} placeholder="10.99.0.5 or https://speed.example.com" onChange={(e) => setAdd({ ...add, host: e.target.value.trim() })} /></label>
