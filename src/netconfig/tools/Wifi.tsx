@@ -78,14 +78,6 @@ async function runSpeed(o, onLive?, stop?, given?: Sv): Promise<{ down?: number 
     return { down: d ? d.bps : null, up: u ? u.bps : null, ping: ps.avg, jitter: ps.jitter, server: name }; }
   return { err: `${name} is busy with someone else's test. Choose another server, or try again in a minute.` };
 }
-// Who and where this computer is on the internet: the provider and public IP (desktop app), or the IP and the
-// Cloudflare city it reaches (a browser, from Cloudflare's trace page).
-async function whoAmI(): Promise<{ ip?: string; isp?: string; colo?: string } | null> {
-  const A = wifiApi(); if (A && A.whoami) { try { const r = await A.whoami(); if (r && r.ok) return r; } catch (e) {} }
-  try { const t = await (await fetch(`${CF}/cdn-cgi/trace`, { cache: "no-store" })).text(), g = (k) => (t.match(new RegExp(`^${k}=(.*)$`, "m")) || [])[1] || "";
-    return g("ip") ? { ip: g("ip"), isp: "", colo: g("colo") } : null; } catch (e) { return null; }
-}
-
 // The paste box used when there is no desktop app.
 function PasteBox({ id, cmds, onRead, setNote, label = "Read it", children = null }) {
   const [t, setT] = useState("");
@@ -104,24 +96,19 @@ function PasteBox({ id, cmds, onRead, setNote, label = "Read it", children = nul
 export function WifiAnalyzer({ setNote, start = "test", go = null, cfg = {}, saveCfg = (c) => {} }) {
   const [view, setView] = useState(start), [aps, setAps] = useState<W.Ap[] | null>(null);
   useEffect(() => { if (go && go.v) setView(go.v); }, [go && go.n]);
-  const [hist, setHist] = useState(() => kept().hist || []);
-  const addHist = (row) => setHist(h => { const n = [row, ...h].slice(0, 200); keep({ ...kept(), hist: n }); return n; });
   const desk = !!wifiApi(), testing = view === "test" || view === "speed";
-  // Clean-up (20 Dec 2026): the Floor heatmap is its own tool in Tools (no second way in here), and the Speed test is a
-  // mode of the Room test (the speed step alone, to any server, iperf3 too) instead of a view of its own.
+  // Clean-up (20 Dec 2026): the Floor heatmap is its own tool in Tools (no second way in here). The Speed only mode is
+  // gone too (owner, 20 Dec 2026: "I don't want to see overlap"): the Room test's server list has the iperf3 servers, so
+  // one test covers both; an old link to the "speed" view opens the Room test.
   const seg = (on) => on ? { background: "#37373d", color: "#fff", fontWeight: 600 } : { color: "#CBD5E1" };
   return <div className="px-6 pb-6 space-y-3 text-xs" id="ncfWifiAn">
     <div className="flex flex-wrap items-center gap-2">
       <div className="flex gap-1 rounded-lg p-0.5 border border-slate-700" role="tablist" aria-label="Wi-Fi and LAN views" style={{ background: P.panel }}>
         {[["test", "Room test"], ["networks", "Networks around you"], ["roaming", "Roaming and capture"]].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={k === "test" ? testing : view === k} data-wview={k} onClick={() => setView(k)} className="px-3 py-1.5 rounded-md" style={seg(k === "test" ? testing : view === k)}>{l}</button>)}</div>
-      {testing && <div className="flex gap-1 rounded-lg p-0.5 border border-slate-700" role="radiogroup" aria-label="Room test or speed only" style={{ background: P.panel }}>
-        <button type="button" role="radio" aria-checked={view === "test"} data-wmode="test" onClick={() => setView("test")} className="px-3 py-1.5 rounded-md" style={seg(view === "test")}>Speed, websites and video</button>
-        <button type="button" role="radio" aria-checked={view === "speed"} data-wview="speed" onClick={() => setView("speed")} className="px-3 py-1.5 rounded-md" style={seg(view === "speed")}>Speed only, any server (iperf3)</button></div>}
       <span className="flex-1" /><span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${desk ? "bg-emerald-900 text-emerald-200" : "bg-amber-950 text-amber-300"}`} id="ncfWifiMode">{desk ? "Desktop app: reads this computer's Wi-Fi" : "Browser: paste a scan (the desktop app scans by itself)"}</span></div>
-    <div style={{ display: view === "test" ? "" : "none" }} className="-mx-4 -mt-1"><T.WifiTest cfg={cfg || {}} saveCfg={saveCfg} setNote={setNote} /></div>
+    <div style={{ display: testing ? "" : "none" }} className="-mx-4 -mt-1"><T.WifiTest cfg={cfg || {}} saveCfg={saveCfg} setNote={setNote} /></div>
     <div style={{ display: view === "networks" ? "" : "none" }}><Networks aps={aps} setAps={setAps} setNote={setNote} /></div>
     <div style={{ display: view === "roaming" ? "" : "none" }}><Roaming setNote={setNote} /></div>
-    <div style={{ display: view === "speed" ? "" : "none" }}><Speed setNote={setNote} hist={hist} addHist={addHist} clear={() => { setHist([]); keep({ ...kept(), hist: [] }); }} /></div>
   </div>;
 }
 
@@ -376,105 +363,5 @@ function Roaming({ setNote }) {
           : <button type="button" id="ncfCapStop" className={btn} onClick={capStop}>Stop and save ({Math.round((Date.now() - capOn.at) / 1000)} s)</button>}
         {capDone && <button type="button" className={btn} onClick={() => C.show(capDone.file)}><FolderOpen className="w-3.5 h-3.5" />Show the file</button>}</div>
       {capDone && <p className="text-emerald-300" id="ncfCapDone">Saved {capDone.file}{capDone.size ? ` (${Math.round(capDone.size / 1024)} KB)` : ""}, {capDone.seconds} s.</p>}</section>
-  </div>;
-}
-
-// ---------- Speed test ----------
-function Speed({ setNote, hist, addHist, clear }) {
-  const [o, setO] = useState(() => { const k = kept(); return { sv: k.sv, mine: k.mine, seconds: k.seconds, streams: k.streams }; }), [busy, setBusy] = useState(""), [last, setLast] = useState(null), [err, setErr] = useState(""), [code, setCode] = useState(""), [paste, setPaste] = useState(false);
-  const [pd, setPd] = useState(""), [pu, setPu] = useState(""), [live, setLive] = useState<{ step: string; bps?: number } | null>(null), stop = useRef({ current: false }).current;
-  const [me, setMe] = useState<{ ip?: string; isp?: string; colo?: string } | null>(null), [autoSv, setAutoSv] = useState<Sv | null>(null), [open, setOpen] = useState(false), [add, setAdd] = useState<{ name: string; host: string; port: string } | null>(null);
-  useEffect(() => { let on = true; whoAmI().then(r => on && setMe(r)); return () => { on = false; }; }, []);
-  // Change server (owner, 20 Dec 2026: servers "around the world", and a list "can typing searching"): a search box,
-  // a continent to show, Web only, and the order (the nearest by ping, or by place). Each server is pinged once when the list opens.
-  const [fq, setFq] = useState(""), [reg, setReg] = useState("all"), [webOnly, setWebOnly] = useState(false), [byPing, setByPing] = useState(true);
-  const list = allServers(o), chosen = o.sv === "auto" ? autoSv || PUBLIC_SERVERS[0] : list.find(x => svKey(x) === o.sv) || PUBLIC_SERVERS[0];
-  const net = isWeb(chosen.host), desk = !!wifiApi(), canRun = net || desk, pings = usePings(list);
-  useEffect(() => { if (open) pings.start(); }, [open]);
-  const msOf = (x: Sv) => { const p = pingOf(x); return p == null ? 1e9 : p; };
-  const nearKeys = new Set(list.filter(x => pingOf(x) != null && !x.mine).sort((a, b) => msOf(a) - msOf(b)).slice(0, 5).map(svKey));
-  const shownSv = list.filter(x => (!webOnly || isWeb(x.host)) && (reg === "all" || (reg === "near" ? nearKeys.has(svKey(x)) : reg === "mine" ? x.mine : x.region === reg)) && svMatch(x, fq))
-    .sort((a, b) => byPing ? msOf(a) - msOf(b) : (a.region || "~").localeCompare(b.region || "~") || a.place.localeCompare(b.place));
-  const regCount = (r) => list.filter(x => x.region === r && (!webOnly || isWeb(x.host)) && svMatch(x, fq)).length;
-  const placeOf = (x: Sv) => x.host === CF ? (me && me.colo ? `${me.colo}, the nearest to you` : "The nearest city to you") : x.place;
-  const save = (n) => { setO(n); keep({ ...kept(), ...n }); if (n.mine !== o.mine) setMyServers(n.mine); };
-  // The Room test adds and removes servers in the same list.
-  useEffect(() => onMyServers(() => setO(x => ({ ...x, mine: myServers() }))), []);
-  const choose = (k) => { setErr(""); setCode(""); setPaste(false); save({ ...o, sv: k }); setOpen(false); };
-  const addIt = () => { const h = add.host.trim().replace(/\/+$/, ""); if (!h || !(isWeb(h) || /^[\w.:-]+$/.test(h))) return setErr("Type the server's address, like 10.99.0.5 or https://speed.example.com.");
-    const x: Sv = { name: add.name.trim() || h.replace(/^https:\/\//i, ""), place: isWeb(h) ? "Your web speed test" : "Your network", host: h, port: isWeb(h) ? "" : (add.port.replace(/\D/g, "") || "5201") };
-    save({ ...o, mine: [...o.mine.filter(y => svKey(y) !== svKey(x)), x], sv: svKey(x) }); setAdd(null); setErr(""); setOpen(false); };
-  const remove = (x: Sv) => save({ ...o, mine: o.mine.filter(y => svKey(y) !== svKey(x)), sv: o.sv === svKey(x) ? "auto" : o.sv });
-  const run = async () => { if (busy) { stop.current = true; return; } stop.current = false; setBusy(o.sv === "auto" ? "Finding a server" : "Ping"); setErr(""); setCode("");
-    let sv = chosen; if (o.sv === "auto") { sv = await autoServer(o); setAutoSv(sv); }
-    const r = await runSpeed(o, (step, bps) => { setBusy(step); setLive({ step, bps }); }, stop, sv); setBusy(""); setLive(null); if (r.err) { setErr(r.err === "browser" ? "A web page can't run iperf3. Use the desktop app, or Paste a result." : r.err); setCode(r.code || ""); return; }
-    let ssid = "", bssid = "", dbm = null; const w = await readWifi(); if (w.aps.length && w.connected) { const m = w.aps.filter(a => a.ssid === w.connected).sort((a, b) => b.dbm - a.dbm)[0]; if (m) { ssid = m.ssid; bssid = m.bssid; dbm = m.dbm; } }
-    const row = { at: new Date().toISOString(), where: "Here", ssid, bssid, dbm, ...r, server: sv.host === CF && me && me.colo ? `Cloudflare, ${me.colo}` : r.server }; setLast(row); addHist(row); };
-  const readPasted = () => { const d = W.parseIperf(pd), u = W.parseIperf(pu); if (!d && !u) return setErr("No iperf3 result was found in that text."); if ((d && d.err) || (u && u.err)) return setErr(`iperf3: ${(d && d.err) || (u && u.err)}`);
-    const row = { at: new Date().toISOString(), where: "Pasted", server: `${chosen.name}, ${chosen.place}`, ssid: "", bssid: "", dbm: null, down: d ? d.bps : null, up: u ? u.bps : null, ping: null, jitter: null }; setErr(""); setLast(row); addHist(row); setPd(""); setPu(""); };
-  const pick = async () => { const A = wifiApi(); if (!A || !A.pickIperf) return; const r = await A.pickIperf(); if (r && r.ok) { setCode(""); setErr(""); setNote(`iperf3 is set: ${r.path}`); } };
-  const show = last || hist[0] || null;
-  const csv = () => saveBlob(`Wi-Fi speed tests ${stamp()}.csv`, new Blob([["Time,Where,Server,Network,Access point,Signal dBm,Download Mbit/s,Upload Mbit/s,Ping ms,Jitter ms", ...hist.map(h => [h.at, h.where, h.server || "", h.ssid, h.bssid, h.dbm ?? "", h.down == null ? "" : (h.down / 1e6).toFixed(1), h.up == null ? "" : (h.up / 1e6).toFixed(1), h.ping ?? "", h.jitter ?? ""].map(x => `"${String(x).replace(/"/g, '""')}"`).join(","))].join("\r\n")], { type: "text/csv" }), setNote);
-  const v = (bps) => bps == null ? "–" : (bps / 1e6).toFixed(bps < 1e7 ? 1 : 0), lv = (k) => live && live.step === k && live.bps != null ? v(live.bps) : null;
-  const tiles = [["Download", lv("Download") ?? (show && show.down != null ? v(show.down) : "–"), "Mbit/s", "Server to this computer", "#34D399"], ["Upload", lv("Upload") ?? (show && show.up != null ? v(show.up) : "–"), "Mbit/s", "This computer to the server", "#60A5FA"],
-    ["Ping", show && show.ping != null ? String(show.ping) : "–", "ms", show && show.server ? `To ${show.server}` : "", "#E2E8F0"], ["Jitter", show && show.jitter != null ? String(show.jitter) : "–", "ms", show && show.jitter != null ? (show.jitter < 30 ? "Good for calls (under 30 ms)" : "Calls may break up (30 ms or more)") : "", "#E2E8F0"]];
-  const ring = "w-11 h-11 rounded-full border border-slate-600 flex items-center justify-center text-slate-300 shrink-0";
-  const conn = (k, l) => <button type="button" role="radio" aria-checked={o.streams === k} data-conn={k} disabled={!!busy} onClick={() => save({ ...o, streams: k })} className={`text-sm ${o.streams === k ? "text-sky-400 font-semibold" : "text-slate-400 hover:text-slate-200"}`}>{l}</button>;
-  return <div className="space-y-3" id="ncfSpeed">
-    <section className="rounded-xl p-5 border border-slate-700 space-y-5" style={{ background: P.panel }}>
-      <div className="flex flex-wrap items-center justify-center gap-x-10 gap-y-4">
-        <div className="flex items-center gap-3" id="ncfSpeedMe"><div className="text-right"><div className="text-base font-semibold text-slate-100">{me ? me.isp || "Your internet" : "Finding your internet…"}</div><div className="mono text-slate-400">{me && me.ip ? me.ip : "–"}</div></div><span className={ring}><User className="w-5 h-5" /></span></div>
-        <div className="flex items-center gap-3" id="ncfSpeedSv"><span className={ring}><Server className="w-5 h-5" /></span><div>
-          <div className="text-base font-semibold text-slate-100">{chosen.name}{o.sv === "auto" && <span className="ml-2 text-[10px] uppercase tracking-wider text-emerald-400 font-semibold align-middle">Automatic</span>}</div>
-          <div className="text-slate-400">{placeOf(chosen)}{!net && " · iperf3"}</div>
-          <button type="button" id="ncfSpeedChange" aria-expanded={open} disabled={!!busy} className="text-sky-400 hover:underline" onClick={() => { setOpen(x => !x); setAdd(null); }}>Change server</button></div></div></div>
-      <div className="flex flex-wrap items-center justify-center gap-x-10 gap-y-3">
-        <div className="text-center"><div className="text-slate-400 mb-1">Connections</div><div className="flex items-center gap-3" role="radiogroup" aria-label="Connections" id="ncfSpeedConn">{conn("multi", "Multi")}<span className={ring} style={{ width: 34, height: 34 }}><Shuffle className="w-4 h-4" /></span>{conn("single", "Single")}</div></div>
-        {canRun && <button type="button" id="ncfSpeedRun" onClick={run} className={`w-28 h-28 rounded-full border-4 text-white font-bold tracking-wide flex flex-col items-center justify-center gap-1 ${busy ? "border-red-500 bg-red-600/20 hover:bg-red-600/30" : "border-emerald-500 bg-emerald-600/20 hover:bg-emerald-600/30"}`}>
-          {busy ? <><span className="text-sm">STOP</span><span className="text-[10px] font-normal text-slate-300">{busy}…</span></> : <><Play className="w-6 h-6" /><span className="text-sm">GO</span></>}</button>}
-        <label className="text-center"><span className="text-slate-400 block mb-1">Length</span><select id="ncfSpeedSecs" className="nc2-in h-8 rounded px-2 text-xs w-44" value={o.seconds} disabled={!!busy} onChange={(e) => save({ ...o, seconds: e.target.value })}>{["3", "5", "10", "20"].map(s => <option key={s} value={s}>{s} seconds each way</option>)}</select></label></div>
-      {!net && <div className="flex justify-center"><button type="button" id="ncfSpeedPaste" aria-expanded={paste || !desk} className={btn} onClick={() => setPaste(x => !x)}><ClipboardPaste className="w-4 h-4" />Paste an iperf3 result</button></div>}
-      {open && <div className="rounded-lg border border-slate-700 overflow-hidden" style={{ background: P.bg }} id="ncfSpeedList">
-        <div className="px-3 py-2 text-slate-400 flex items-center gap-2"><b className="text-slate-200 flex-1">Choose a server</b>{!desk && <span>iperf3 servers need the desktop app.</span>}<span>{list.length} servers</span></div>
-        <div className="px-3 pb-2 space-y-2"><div className="nc2-in h-8 rounded px-2 flex items-center gap-1.5"><Search className="w-3.5 h-3.5 text-slate-500" />
-          <input id="ncfSpeedFind" aria-label="Find a server" autoFocus className="bg-transparent outline-none flex-1 text-xs text-slate-200 placeholder:text-slate-500" style={{ border: "none", boxShadow: "none", outline: "none", padding: 0, height: "100%" }} value={fq} placeholder="Type a city, country, continent or company…" onChange={(e) => setFq(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Enter" && shownSv[0]) choose(svKey(shownSv[0])); if (e.key === "Escape") setFq(""); }} />
-          {fq && <button type="button" aria-label="Clear the search" className="text-slate-500 hover:text-slate-200" onClick={() => setFq("")}><X className="w-3.5 h-3.5" /></button>}</div>
-          <div className="flex flex-wrap gap-1.5" id="ncfSpeedRegions">{[["all", "All"], ["near", "Near me"], ...REGIONS.map(r => [r, r]), ...(o.mine.length ? [["mine", "Yours"]] : [])].map(([k, l]) =>
-            <button key={k} type="button" data-reg={k} aria-pressed={reg === k} onClick={() => setReg(k)} style={{ border: `1px solid ${reg === k ? "#059669" : "#475569"}` }} className={`px-2.5 py-0.5 rounded-full border text-xs ${reg === k ? "bg-emerald-800 border-emerald-600 text-white" : "border-slate-600 text-slate-400 hover:text-slate-200"}`}>{l}{REGIONS.includes(k) ? <span className="opacity-70"> · {regCount(k)}</span> : null}</button>)}
-            <span className="flex-1" /><button type="button" id="ncfSpeedWebOnly" aria-pressed={webOnly} onClick={() => setWebOnly(x => !x)} style={{ border: `1px solid ${webOnly ? "#0284C7" : "#475569"}` }} className={`px-2.5 py-0.5 rounded-full border text-xs ${webOnly ? "bg-sky-900 border-sky-600 text-white" : "border-slate-600 text-slate-400"}`}>Web only</button>
-            <button type="button" id="ncfSpeedSort" style={{ border: "1px solid #475569" }} onClick={() => setByPing(x => !x)} className="px-2.5 py-0.5 rounded-full border border-slate-600 text-xs text-slate-400 hover:text-slate-200">Sort: {byPing ? "fastest ping" : "place"}</button></div></div>
-        <div className="max-h-72 overflow-auto border-t border-slate-800"><table className="w-full"><tbody>
-          {[...(fq || reg !== "all" ? [] : [{ key: "auto", name: "Automatic", place: "The fastest that answers, found by itself", kind: "", x: null }]), ...shownSv.map(x => ({ key: svKey(x), name: x.name, place: placeOf(x), kind: isWeb(x.host) ? "Web" : "iperf3", x }))].map(r =>
-            <tr key={r.key} data-sv={r.key} onClick={() => choose(r.key)} className={`cursor-pointer border-t border-slate-800 hover:bg-slate-800 ${o.sv === r.key ? "bg-emerald-900/30" : ""}`}>
-              <td className="px-3 py-1.5 w-5">{o.sv === r.key ? "●" : "○"}</td><td className="py-1.5 w-6">{r.x ? flag(r.x.cc) : ""}</td><td className="py-1.5 font-semibold text-slate-100"><Marked text={r.name} q={fq} /></td><td className="py-1.5 text-slate-400"><Marked text={r.place} q={fq} /></td>
-              <td className="py-1.5 pr-3 text-right tabular-nums" style={{ color: pingColor(r.x ? pingOf(r.x) : undefined) }}>{r.x ? pingText(pingOf(r.x), canPing(r.x)) : ""}</td>
-              <td className="py-1.5 text-slate-500">{r.kind}{r.kind === "iperf3" && !desk ? " (desktop app)" : ""}</td>
-              <td className="px-3 py-1.5 text-right">{r.x && r.x.mine && <button type="button" className="text-slate-500 hover:text-red-400" onClick={(e) => { e.stopPropagation(); remove(r.x); }}>Remove</button>}</td></tr>)}
-          {!shownSv.length && <tr><td colSpan={7} className="px-3 py-3 text-slate-500">No server matches{fq ? ` “${fq}”` : ""}. Try a country, a city or a continent.</td></tr>}</tbody></table></div>
-        {!add ? <div className="px-3 py-2 border-t border-slate-800 flex flex-wrap items-center gap-2"><button type="button" id="ncfSpeedAddOpen" className={btn} onClick={() => setAdd({ name: "", host: "", port: "5201" })}>+ Add a server</button>
-          <button type="button" id="ncfSpeedRePing" className={btn} onClick={() => pings.start(true)}><RefreshCw className="w-3.5 h-3.5" />Ping all again</button>
-          <span className="text-slate-500">Pings are measured once when the list opens{desk ? "" : "; iperf3 servers are pinged by the desktop app"}. Public servers from LibreSpeed and iperf3serverlist.net.</span></div>
-        : <div className="flex flex-wrap items-end gap-2 p-3 border-t border-slate-800" id="ncfSpeedAdd">
-          <label className="block space-y-1"><span className="text-slate-400 block">Name</span><input aria-label="Server name" className="nc2-in h-8 rounded px-2.5 text-xs w-44" value={add.name} placeholder="Hotel server room" onChange={(e) => setAdd({ ...add, name: e.target.value })} /></label>
-          <label className="block space-y-1"><span className="text-slate-400 block">Address</span><input id="ncfSpeedHost" aria-label="Server address" className={`${inp} w-64`} value={add.host} placeholder="10.99.0.5 or https://speed.example.com" onChange={(e) => setAdd({ ...add, host: e.target.value.trim() })} /></label>
-          {!isWeb(add.host) && <label className="block space-y-1"><span className="text-slate-400 block">Port</span><input id="ncfSpeedPort" aria-label="Server port" className={`${inp} w-20`} value={add.port} onChange={(e) => setAdd({ ...add, port: e.target.value.replace(/\D/g, "") })} /></label>}
-          <button type="button" id="ncfSpeedAddSave" className={go} disabled={!add.host.trim()} onClick={addIt}>Add</button><button type="button" className={btn} onClick={() => { setAdd(null); setErr(""); }}>Cancel</button>
-          <p className="w-full text-slate-500">A computer on your network: start iperf3 (free, open source) there once with <span className="mono text-slate-300">iperf3 -s</span> and type its address. Your own web speed test (server/speedtest-worker.js): type its https:// address.</p></div>}</div>}</section>
-    {err && <div className="text-amber-300 space-y-1.5" role="alert" id="ncfSpeedErr"><p>{err}</p>{code === "noiperf" && <div className="flex flex-wrap gap-2"><button type="button" className={btn} id="ncfSpeedPick" onClick={pick}><FolderOpen className="w-3.5 h-3.5" />Choose iperf3 on this computer</button>
-      <a className="underline self-center text-sky-300" href="https://iperf.fr/iperf-download.php" target="_blank" rel="noreferrer">Get iperf3 (free)</a></div>}</div>}
-    {!net && (paste || !desk) && <div className="rounded border border-slate-700 p-2 space-y-2" style={{ background: P.bg }} id="ncfSpeedBox">
-      <p className="text-slate-400">Run these on your computer, then paste what each printed:</p>
-      <div className="flex flex-wrap gap-2">{[["Download", `iperf3 -c ${chosen.host} -p ${chosen.port || 5201} -t ${o.seconds}${o.streams === "single" ? "" : " -P 4"} -R`], ["Upload", `iperf3 -c ${chosen.host} -p ${chosen.port || 5201} -t ${o.seconds}${o.streams === "single" ? "" : " -P 4"}`]].map(([l, c]) => <button key={l} type="button" className="px-2 h-6 rounded bg-slate-700 mono text-[11px]" title="Copy" onClick={() => { navigator.clipboard && navigator.clipboard.writeText(c); setNote(`Copied: ${c}`); }}>{l}: {c}</button>)}</div>
-      <div className="grid md:grid-cols-2 gap-2"><textarea aria-label="Download result" id="ncfSpeedDown" className="nc2-in h-24 rounded p-2 mono text-[11px]" placeholder="Download (-R) result" value={pd} onChange={(e) => setPd(e.target.value)} /><textarea aria-label="Upload result" id="ncfSpeedUp" className="nc2-in h-24 rounded p-2 mono text-[11px]" placeholder="Upload result" value={pu} onChange={(e) => setPu(e.target.value)} /></div>
-      <button type="button" className={btn} id="ncfSpeedRead" disabled={!pd.trim() && !pu.trim()} onClick={readPasted}>Read it</button></div>}
-    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3" id="ncfSpeedTiles">{tiles.map(([l, v, u, s, c]) => <div key={l} className="rounded-xl p-4 border border-slate-700" style={{ background: P.panel }} data-tile={l}>
-      <div className="text-slate-400 text-[11px] font-semibold uppercase tracking-wider">{l}</div><div className="flex items-baseline gap-1.5 mt-1"><span className="text-4xl font-bold" style={{ color: c }}>{v}</span><span className="text-slate-400">{u}</span></div><div className="text-slate-500 mt-1">{s}</div></div>)}</div>
-    <section className="rounded-xl border border-slate-700 overflow-hidden"><div className="flex items-center gap-2 px-3 py-2" style={{ background: P.panel }}><h3 className="font-bold text-sm flex-1 flex items-center gap-1.5"><Gauge className="w-4 h-4" />History</h3>
-      <button type="button" className={btn} onClick={clear} disabled={!hist.length}>Clear</button><button type="button" className={btn} id="ncfSpeedCsv" disabled={!hist.length} onClick={csv}><Download className="w-3.5 h-3.5" />Save as CSV</button></div>
-      {hist.length ? <div className="overflow-auto max-h-80"><table className="w-full text-[11px]" id="ncfSpeedHist"><thead><tr>{["Time", "Where", "Server", "Network", "Access point", "Signal", "Download", "Upload", "Ping", "Jitter"].map(h => <th key={h} className="text-slate-400 font-semibold">{h}</th>)}</tr></thead>
-        <tbody>{hist.map((h, i) => <tr key={i} className="mono"><td>{new Date(h.at).toLocaleTimeString("en-GB")}</td><td className="font-sans">{h.where}</td><td className="font-sans">{h.server || ""}</td><td className="font-sans">{h.ssid}</td><td>{h.bssid}</td><td>{h.dbm != null ? `${h.dbm} dBm` : ""}</td>
-          <td style={{ color: h.down == null ? undefined : h.down >= 1e8 ? "#34D399" : h.down >= 4e7 ? "#F59E0B" : "#F87171" }}>{W.mbps(h.down)}</td><td>{W.mbps(h.up)}</td><td>{h.ping != null ? `${h.ping} ms` : ""}</td><td>{h.jitter != null ? `${h.jitter} ms` : ""}</td></tr>)}</tbody></table></div>
-        : <p className="p-3 text-slate-500">No tests yet. Readings taken on the Floor heatmap with a speed test also appear here, named by the place.</p>}</section>
   </div>;
 }
