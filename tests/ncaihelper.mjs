@@ -85,11 +85,14 @@ console.log("\nSettings › AI Config in the desktop app");
   await p.route(/cdnjs|jsdelivr|fonts\.(googleapis|gstatic)/, r => r.abort());
   // A stand-in for the desktop app's AI bridge (electron/ai.js is checked by scripts/test-ai.cjs).
   await p.addInitScript(`window.__SEED=${JSON.stringify(SEED)};window.__EDIT=true;window.__UID="uid-admin";
-    (() => { const st = { on: false, provider: "claude", hint: "", hasKey: false, model: "claude-opus-5-5", ollamaUrl: "http://127.0.0.1:11434", ollamaModel: "" }; window.__aiCalls = [];
-      const S = () => ({ ...st, on: st.provider === "ollama" ? !!st.ollamaModel : st.hasKey, model: st.provider === "ollama" ? st.ollamaModel : "claude-opus-5-5" });
+    (() => { const st = { provider: "claude", ollamaUrl: "http://127.0.0.1:11434", ollamaModel: "", geminiModel: "gemini-4-carbon", openaiModel: "gpt-6.3-astra",
+        geminiModels: ["gemini-4-carbon", "gemini-4-neon", "gemini-helium"], openaiModels: ["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6-luna"], keys: { claude: "", gemini: "", openai: "" } }; window.__aiCalls = [];
+      const S = () => { const k = st.keys[st.provider] || "", keys = Object.fromEntries(Object.entries(st.keys).map(([p, v]) => [p, { hasKey: !!v, hint: v ? "…" + v.slice(-4) : "" }]));
+        return { ...st, keys, hasKey: !!k, hint: k ? "…" + k.slice(-4) : "", on: st.provider === "ollama" ? !!st.ollamaModel : !!k, name: { claude: "Claude", gemini: "Gemini", openai: "ChatGPT", ollama: "Ollama" }[st.provider],
+          model: { claude: "claude-opus-5-5", gemini: st.geminiModel, openai: st.openaiModel, ollama: st.ollamaModel }[st.provider] }; };
       window.netconfigDesktop = { ai: {
         status: async () => S(),
-        setKey: async (k) => { window.__aiCalls.push(["key", k]); st.hasKey = !!k; st.hint = k ? "…" + k.slice(-4) : ""; return { ok: true, ...S() }; },
+        setKey: async (k, p) => { window.__aiCalls.push(["key", k, p]); st.keys[p || "claude"] = k; return { ok: true, ...S() }; },
         setProvider: async (o) => { window.__aiCalls.push(["prov", o]); Object.assign(st, Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined))); return { ok: true, ...S() }; },
         ollamaModels: async () => ({ ok: true, models: ["qwen3:latest", "llama3.1:8b"] }),
         ask: async (q, onText) => { window.__aiCalls.push(["ask", st.provider]); const t = "## Step 1: Name it\\n\`\`\`\\nhostname SW1\\n\`\`\`"; onText && onText(t); return { ok: true, text: t }; },
@@ -97,13 +100,31 @@ console.log("\nSettings › AI Config in the desktop app");
   p.on("pageerror", e => bad("pageerror: " + e.message));
   await p.goto(APP); await W(2500);
   await p.click('[data-rib="more"]'); await p.click('#ncfMore [data-rib="ai"]'); await W(400);
-  if (/Add your Claude API key in Settings › AI Config, or choose a free local model/.test(await p.locator("#ncfAiKeyHint").innerText().catch(() => "")) && await p.locator("#ncfAiOpenSettings").count()) ok("with no AI set up, AI Config says how to set it up, with a button to Settings"); else bad("key hint");
+  if (/Add your Claude API key in Settings › AI Config, or choose Gemini, ChatGPT or a free local model/.test(await p.locator("#ncfAiKeyHint").innerText().catch(() => "")) && await p.locator("#ncfAiOpenSettings").count()) ok("with no AI set up, AI Config says how to set it up, with a button to Settings"); else bad("key hint");
   await p.click("#ncfAiOpenSettings"); await W(400);
   { const t = await p.locator("#ncfAiKey").innerText().catch(() => "");
-    if (/Claude, with your own API key/.test(t) && /A free local model, with Ollama/.test(t) && await p.isChecked("#ncfAiProvClaude") && /No key is saved/.test(t)) ok("Open Settings shows AI Config: Claude or a free local model, Claude chosen, no key saved"); else bad("settings: " + t.slice(0, 200)); }
+    if (/Claude, with your own API key/.test(t) && /Google Gemini, with your own API key/.test(t) && /ChatGPT \(OpenAI\), with your own API key/.test(t) && /A free local model, with Ollama/.test(t) && await p.isChecked("#ncfAiProvClaude") && /No key is saved/.test(t)) ok("Open Settings shows AI Config: Claude, Gemini, ChatGPT or a free local model, Claude chosen, no key saved"); else bad("settings: " + t.slice(0, 300)); }
   await p.fill("#ncfAiKeyIn", "sk-ant-api03-abcdefghijklmnopqrstuvwxyz1234"); await p.click("#ncfAiKeySave"); await W(300);
   if (/A key is saved \(…1234\)/.test(await p.locator("#ncfAiKeyState").innerText()) && await p.inputValue("#ncfAiKeyIn") === "") ok("Save key keeps it in the app, empties the box, and shows only its last 4 characters"); else bad("save key");
   await p.screenshot({ path: "/tmp/ncai-settings-claude.png" });
+  await p.check("#ncfAiProvGemini"); await W(300);
+  if (/No key is saved/.test(await p.locator("#ncfAiGeminiKeyState").innerText()) && /aistudio\.google\.com/.test(await p.locator("#ncfAiGeminiBox").innerText())) ok("choosing Gemini asks for a Gemini key, with where to get one"); else bad("gemini box");
+  await p.fill("#ncfAiGeminiKeyIn", "AIzaSyabcdefghijklmnopqrstuvwxyz12345678"); await p.click("#ncfAiGeminiKeySave"); await W(300);
+  await p.selectOption("#ncfAiGeminiModel", "gemini-4-neon"); await W(300);
+  { const calls = await p.evaluate(() => window.__aiCalls);
+    if (calls.some(c => c[0] === "key" && c[2] === "gemini" && /^AIza/.test(c[1])) && calls.some(c => c[0] === "prov" && c[1].geminiModel === "gemini-4-neon") && /A key is saved \(…5678\)/.test(await p.locator("#ncfAiGeminiKeyState").innerText()) && /asks gemini-4-neon/.test(await p.locator("#ncfAiGeminiModelState").innerText()))
+      ok("the Gemini key is saved as Gemini's, and the model chosen"); else bad("gemini key/model " + JSON.stringify(calls)); }
+  await p.selectOption("#ncfAiGeminiModel", "__other"); await p.fill("#ncfAiGeminiModelOwn", "gemini-4-hydrogen"); await p.click("#ncfAiGeminiModelUse"); await W(300);
+  if (/asks gemini-4-hydrogen/.test(await p.locator("#ncfAiGeminiModelState").innerText())) ok("another Gemini model can be typed by name"); else bad("gemini own model");
+  await p.screenshot({ path: "/tmp/ncai-settings-gemini.png" });
+  await p.keyboard.press("Escape"); await W(200);
+  await p.click('[data-rib="more"]'); await p.click('#ncfMore [data-rib="ai"]'); await W(400); await p.click("#ncfAiGo"); await W(400);
+  { const calls = await p.evaluate(() => window.__aiCalls), t = await p.locator("#ncfAi").innerText();
+    if (calls.some(c => c[0] === "ask" && c[1] === "gemini") && /Ask Gemini/.test(t) && /Gemini's answer can be wrong/.test(t)) ok("AI Config then asks Gemini, and says so"); else bad("ask gemini " + JSON.stringify(calls)); }
+  await p.keyboard.press("Escape"); await W(200); await p.click('[data-rib="settings"]'); await W(400);
+  await p.check("#ncfAiProvOpenai"); await W(300);
+  if (/platform\.openai\.com/.test(await p.locator("#ncfAiOpenaiBox").innerText()) && /No key is saved/.test(await p.locator("#ncfAiOpenaiKeyState").innerText()) && await p.inputValue("#ncfAiOpenaiModel") === "gpt-6.3-astra") ok("choosing ChatGPT asks for an OpenAI key, with OpenAI's flagship model chosen"); else bad("openai box");
+  await p.screenshot({ path: "/tmp/ncai-settings-openai.png" });
   await p.check("#ncfAiProvOllama"); await W(300); await p.click("#ncfAiOllamaFind"); await W(300);
   await p.selectOption("#ncfAiOllamaModel", "qwen3:latest"); await W(300);
   if (/AI Config asks qwen3:latest at http:\/\/127\.0\.0\.1:11434/.test(await p.locator("#ncfAiOllamaState").innerText())) ok("choosing Ollama, Find models and a model sets AI Config to that model"); else bad("ollama setting");
