@@ -168,6 +168,18 @@ if (!(await p.locator('[data-rib="x"], [data-rib="tftp"], [data-rib="tunnel"]').
 await p.keyboard.press("Escape"); await W();
 if (!/MobaXterm|UNREGISTERED/i.test(await p.locator("#netConfig").innerText())) ok("branded NetConfig: no other product's name on screen"); else bad("branding");
 if (process.env.SHOTS) { await p.click('[data-tabk="s:' + (await p.evaluate(() => [...window.__store.entries()].find(([k, v]) => /netconfig\/d\/sessions/.test(k) && v.name === "Core console")[0].split("/").pop())) + '"]'); await W(400); await p.screenshot({ path: `${process.env.SHOTS}/netconfig.png` }); }
+console.log("\nVault reset (forgot the master password)");
+await p.click('[data-rib="vaultbar"]'); await W();
+if (await p.locator('#ncfVault button:has-text("Lock")').count()) { await p.click('#ncfVault button:has-text("Lock")'); await W(); }
+if (!(await p.locator("#ncfResetOpen").count()) ) bad("no reset link on the locked vault"); else {
+  await p.click("#ncfResetOpen"); await W();
+  if (/can't be recovered/.test(await p.locator("#ncfReset").innerText()) && await p.locator("#ncfResetGo").isDisabled()) ok("Reset warns the passwords can't be recovered and waits for DELETE to be typed"); else bad("reset warning");
+  await p.fill("#ncfResetWord", "delete"); await p.click("#ncfResetGo"); await W(500);
+  const gone = await p.evaluate(() => ![...window.__store.keys()].some(k => k.endsWith("/ncvault")));
+  if (gone && await p.locator("#ncfCreate").count() && /Vault: set up/.test(await p.locator('[data-rib="vaultbar"]').innerText())) ok("Delete the vault removes it and offers a new one"); else bad("reset: gone=" + gone);
+  await p.fill("#ncfPass", "a brand new master"); await p.fill("#ncfPass2", "a brand new master"); await p.click("#ncfCreate"); await W(3000);
+  if (/Vault unlocked/.test(await p.locator('[data-rib="vaultbar"]').innerText()) && !(await p.locator('#ncfCreds td').count())) ok("a new, empty vault is made with the new master password"); else bad("recreate");
+}
 await p.evaluate(() => { window.__closed = false; window.close = () => { window.__closed = true; }; });
 await p.click("#ncfBack"); await W();
 if (await p.evaluate(() => window.__closed)) ok("Exit closes the NetConfig window"); else bad("exit");

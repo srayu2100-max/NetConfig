@@ -187,3 +187,5 @@ export async function vaultCreate(pass) { if (String(pass).length < 10) throw ne
 export async function vaultUnlock(v, pass) { const key = await keyFrom(pass, un64(v.salt)); try { if ((await open(key, v.check)) !== "talio-netconfig") throw 0; } catch (e) { throw new Error("That master password isn't right."); } return key; }
 export async function vaultPut(key, v, id, item) { const box = await seal(key, item.secret); const items = { ...(v.items || {}), [id]: { label: item.label, user: item.user, kind: item.kind || "password", ...box } }; const nv = { ...v, items }; await (await vaultDoc()).set(nv); return nv; }
 export async function vaultDel(v, id) { const items = { ...(v.items || {}) }; delete items[id]; const nv = { ...v, items }; await (await vaultDoc()).set(nv); return nv; }
+// Forgot the master password: the only way back is to delete the vault (its passwords can't be decrypted without it) and make a new one.
+export async function vaultReset() { await (await vaultDoc()).delete(); }
