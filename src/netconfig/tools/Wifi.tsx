@@ -15,13 +15,12 @@ import * as T from "./WifiTest";
 import { CF, PUBLIC_SERVERS, isWeb, svKey, KEEP, onMyServers, myServers, setMyServers, type Sv } from "./speedServers";
 export { CF, PUBLIC_SERVERS, svKey };
 import * as N from "./WifiNear";
-import { S } from "../lib/live";
-import * as C from "./nc";
+import { S } from "../../lib/live";
+import * as C from "../nc";
 import * as W from "./wifiscan";
 import { desktopNet } from "./DesktopNet";
+import { P, inp, btn, go } from "../theme";
 
-const P = { bg: "#1e1e1e", panel: "#252526", line: "#334155" };
-const inp = "nc2-in h-8 rounded px-2.5 text-xs mono", btn = "nc2-btn inline-flex items-center gap-1.5 h-8 px-3 rounded text-xs font-medium", go = "h-8 px-4 rounded text-white text-xs font-medium bg-emerald-600 hover:bg-emerald-500 inline-flex items-center gap-1.5 disabled:opacity-50";
 // sv: the server chosen ("auto" finds one by itself); mine: the servers you added; streams: "multi" or "single".
 // Someone who typed an iperf3 server before this list keeps it, as one of theirs, chosen.
 const kept = () => { let v: any = {}; try { v = JSON.parse(localStorage.getItem(KEEP) || "{}") || {}; } catch (e) {} const k = { seconds: "5", hist: [], mine: [], sv: "auto", streams: "multi", ...v };
@@ -360,7 +359,7 @@ function Roaming({ setNote }) {
         <button type="button" className={btn} disabled={!samples.length} onClick={() => saveBlob(`Wi-Fi roaming ${stamp()}.csv`, new Blob([W.roamCsv(samples)], { type: "text/csv" }), setNote)}><Download className="w-3.5 h-3.5" />CSV</button>
         <button type="button" className={btn} disabled={!samples.length || on} onClick={() => setSamples([])}>Clear</button>
         <span className="text-slate-400" id="ncfRoamNow">{on ? (cur ? `Joined to ${cur.ssid}: ${apName(cur)}${cur.rate ? ` · ${cur.rate} Mbit/s` : ""}` : "No Wi-Fi link right now") : "Walk the building with the laptop; NetConfig notes every change of access point."}</span></div>
-      {pts.length > 1 && <svg viewBox="0 0 600 80" className="w-full h-20 rounded" style={{ background: "#1e1e1e" }} id="ncfRoamChart" aria-label="Signal over time">
+      {pts.length > 1 && <svg viewBox="0 0 600 80" className="w-full h-20 rounded" style={{ background: P.bg }} id="ncfRoamChart" aria-label="Signal over time">
         <polyline fill="none" stroke="#38BDF8" strokeWidth="1.5" points={pts.map(x => `${(600 * (x.t - t0)) / Math.max(1, t1 - t0)},${80 - ((x.link!.dbm! + 95) / 60) * 80}`).join(" ")} />
         {ev.map((e, i) => <line key={i} x1={(600 * (e.t - t0)) / Math.max(1, t1 - t0)} x2={(600 * (e.t - t0)) / Math.max(1, t1 - t0)} y1="0" y2="80" stroke={e.kind === "roam" ? "#FBBF24" : "#EF4444"} strokeDasharray="3 2" />)}</svg>}
       <p className="text-slate-400">{samples.length} readings · {ev.filter(e => e.kind === "roam").length} roams · {ev.filter(e => e.kind === "drop").length} drops{ev.length ? ` · longest gap ${(Math.max(...ev.map(e => e.gapMs)) / 1000).toFixed(1)} s` : ""}</p>

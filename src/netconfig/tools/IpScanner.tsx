@@ -3,14 +3,13 @@
 // pasted result of one command run on the owner's computer (arp -a or nmap). The result is checked against the IP
 // plan: NEW = answered but not in the plan; NO ANSWER = in the plan but not seen in this scan.
 import { useMemo, useState } from "react";
-import { S } from "../lib/live";
-import * as C from "./nc";
-import { parseScan, scanCmds, kindOf } from "./Tools2";
+import { S } from "../../lib/live";
+import * as C from "../nc";
+import { parseScan, scanCmds, kindOf } from "./References";
 import { Radar, Download, ClipboardPaste, Plus, Copy } from "lucide-react";
 import { desktopNet, LanScan } from "./DesktopNet";
+import { P, inp, btn } from "../theme";
 
-const P = { bg: "#1e1e1e", panel: "#252526" };
-const inp = "nc2-in h-8 rounded px-2.5 text-xs mono", btn = "nc2-btn inline-flex items-center gap-1.5 h-8 px-3 rounded text-xs font-medium";
 const IP = /\b((?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3})\b/;
 const ipNum = (ip) => String(ip || "").split(".").reduce((n, x) => n * 256 + (+x || 0), 0);
 

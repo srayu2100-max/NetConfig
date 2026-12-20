@@ -3,11 +3,11 @@
 // so Back up all data includes them.
 import { useState } from "react";
 import { Save, FolderOpen, Trash2 } from "lucide-react";
+import { btn, inpText as inp } from "../theme";
 
 export const WS_KEY = "netconfig.workspaces";
 export const loadWs = (): any[] => { try { const v = JSON.parse(localStorage.getItem(WS_KEY) || "[]"); return Array.isArray(v) ? v : []; } catch (e) { return []; } };
 const saveWs = (v) => { try { localStorage.setItem(WS_KEY, JSON.stringify(v)); } catch (e) {} };
-const btn = "nc2-btn inline-flex items-center gap-1.5 h-8 px-3 rounded text-xs font-medium", inp = "nc2-in h-8 rounded px-2.5 text-xs";
 
 // tabs: the open tabs ({k, t, c}); keepable(k): whether a tab can be opened again (quick-connect tabs can't).
 export function Workspaces({ tabs, cur, split, keepable, onOpen, setNote }) {

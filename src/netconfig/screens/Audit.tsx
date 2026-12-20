@@ -3,10 +3,9 @@
 // (electron/audit.js) and says whether any entry was changed or removed. Export saves a CSV for an auditor.
 import { useEffect, useState } from "react";
 import { ShieldCheck, ShieldAlert, Download, FolderOpen, RefreshCw } from "lucide-react";
-import { desktop } from "../lib/desktop";
+import { desktop } from "../../lib/desktop";
+import { P, btn, inp } from "../theme";
 
-const P = { bg: "#1e1e1e", panel: "#252526", line: "#334155" };
-const btn = "nc2-btn inline-flex items-center gap-1.5 h-8 px-3 rounded text-xs font-medium", inp = "nc2-in h-8 rounded px-2.5 text-xs mono";
 const KC = { connect: "text-emerald-400", disconnect: "text-slate-400", command: "text-slate-200", send: "text-amber-300", transfer: "text-sky-300", change: "text-fuchsia-300" };
 
 export function AuditLog({ setNote }) {

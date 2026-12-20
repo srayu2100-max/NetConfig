@@ -4,8 +4,8 @@
 import { useEffect, useRef, useState } from "react";
 import RFB from "@novnc/novnc";
 import { Plug, Unplug, Maximize2, Keyboard, Clipboard } from "lucide-react";
-import { desktop } from "../lib/desktop";
-import * as C from "./nc";
+import { desktop } from "../../lib/desktop";
+import * as C from "../nc";
 
 // A WebSocket-like channel over the desktop app's IPC, which noVNC accepts in place of a WebSocket.
 class IpcChannel {

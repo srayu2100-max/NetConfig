@@ -126,7 +126,13 @@ node scripts/test-services.cjs    # DHCP, DNS, SNTP (as administrator / root: po
 ## Layout
 
 - `src/` — the screens (React). `src/netconfig/` is NetConfig itself; `src/lib/store.ts` keeps the records on this
-  computer; `src/lib/files.ts` saves files with the computer's own Save dialog.
+  computer; `src/lib/files.ts` saves files with the computer's own Save dialog. Inside `src/netconfig/`:
+  - `NetConfig.tsx` — the window: menu, tabs, the box at the top and the status bar. `shared.tsx` holds what several
+    screens use (records, sessions, the pop-up window), and `theme.ts` the colours and the button and box styles.
+  - `screens/` — one file per screen: a session tab, Devices, Config backups, Config builder, Vault, Settings and Help,
+    the session window, AI Config, Run on many, the Setup guide and the others.
+  - `tools/` — one file per tool in Tools: the Tools page (`Hub.tsx`), IP Scanner, Subnet tools, IP plan, Tunneling,
+    the servers, the references, and Wi-Fi and LAN with the Floor heatmap.
 - `electron/` — the desktop app: the window, the data file and its backups (`main.js`), what the screens may use
   (`preload.js`), SSH and Telnet (`terminal.js`), tunnels (`tunnels.js`), the SFTP browser (`sftp.js`), the network tools (`nettools.js`) and automatic updates (`updater.js`).
 - `build/` — the app icon (`icon.svg`, drawn into `icon.png`) and the Mac signing entitlements.

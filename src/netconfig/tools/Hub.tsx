@@ -6,12 +6,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { Search, Radar, Copy, Activity, SearchCheck, Calculator, HardDriveDownload, Table2, Gauge, ScrollText, Wifi, Split, PlugZap, Route, Network, KeyRound,
   ListOrdered, Clock, Globe, Timer, Grid3x3, ScanSearch, Map as MapIcon, Server, BookOpen, LayoutGrid, Sparkles, ArrowRight, ArrowLeft, Play } from "lucide-react";
-import * as C from "./nc";
-import { parseScan, scanCmds } from "./Tools2";
+import * as C from "../nc";
+import { parseScan, scanCmds } from "./References";
 import { desktopNet, RealTool } from "./DesktopNet";
+import { P as T, inp, btn } from "../theme";
 
-const P = { bg: "#121417", panel: "#1a1d21", line: "#2c3036" };
-const inp = "nc2-in h-8 rounded px-2.5 text-xs mono", btn = "nc2-btn inline-flex items-center gap-1.5 h-8 px-3 rounded text-xs font-medium";
+const P = { ...T, panel: T.card };
 
 // [data-tool, name, what it does, group, rank, tag, search words]
 export const TOOLS: [string, string, string, string, number, string, string][] = [
