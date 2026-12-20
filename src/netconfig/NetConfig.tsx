@@ -121,7 +121,7 @@ export function NetConfig() {
     subnet: ["subnet"], vlsm: ["vlsm"], password: ["password"], poe: ["poe"], transfer: ["transfer"], ports: ["ports"],
     refs: ["poe"], // a workspace saved before the split reopens its Handy references tab as PoE budget
     heatmap: ["heatmap"],
-    wifi: ["wifi", "Wi-Fi and LAN", "Room-by-room speed, websites and video with PDF reports, plus the networks and channels around you.", Wifi],
+    wifi: ["wifi", "Wi-Fi and LAN", "Speed, websites and video at each location with PDF reports, plus the networks and channels around you.", Wifi],
     servers: ["tftp", desktopNet() ? "Servers on this computer" : "TFTP server", desktopNet() ? "TFTP, Syslog, DHCP, SNTP and DNS, started and stopped from here." : "Firmware upgrades and config backups for switches and phones.", Server] };
   // Wi-Fi and LAN is one tool: the room test card opens its Room test, the analyzer card its Networks.
   const openTool = (k) => { if (k === "wifi" || k === "wifian") setWifiGo(g => ({ v: k === "wifi" ? "test" : "networks", n: g.n + 1 }));

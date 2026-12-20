@@ -21,7 +21,7 @@ export const TOOLS: [string, string, string, string, number, string, string][] =
   ["subnet", "Subnet calculator", "Network, mask, wildcard, first and last host, broadcast, hosts.", "plan", 4, "", "ip calculator cidr mask wildcard"],
   ["tftp", "TFTP server", "Firmware upgrades and config backups for switches and phones.", "serve", 5, "Desktop", "firmware upgrade backup tftpd64 ftp"],
   ["ipam", "IP plan", "Your VLANs and subnets, with every planned address.", "plan", 7, "", "ipam vlan subnet addresses"],
-  ["wifi", "Wi-Fi and LAN", "Room-by-room speed, websites and video with PDF reports, plus the networks and channels around you.", "wifi", 8, "New", "speed test wifi wi-fi lan bandwidth latency jitter video website report room wireless wlan ssid bssid channel analyzer netspot iperf roaming"],
+  ["wifi", "Wi-Fi and LAN", "Speed, websites and video at each location with PDF reports, plus the networks and channels around you.", "wifi", 8, "New", "speed test wifi wi-fi lan bandwidth latency jitter video website report room wireless wlan ssid bssid channel analyzer netspot iperf roaming"],
   ["syslog", "Syslog server", "Collects the log messages switches and firewalls send.", "serve", 9, "Desktop", "logs syslog"],
   ["heatmap", "Floor heatmap", "Load a floor plan and walk it: a map of Wi-Fi signal and speed, with planned access points and a PDF report.", "wifi", 8.5, "New", "wifi wireless heatmap heat map floor plan survey walk coverage signal dead spot netspot ekahau access point ap planning"],
   ["vlsm", "VLSM planner", "Splits one network into right-sized subnets, each with its gateway.", "plan", 11, "", "vlsm subnetting split"],
