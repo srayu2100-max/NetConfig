@@ -121,7 +121,7 @@ if (/^Open \d{2}:\d{2}:\d{2}$/.test(await p.locator("#ncfClock").innerText()) &&
 await p.fill("#ncfQuick", "netops@10.99.0.20:2222"); await p.press("#ncfQuick", "Enter"); await W(700);
 if (/ssh netops@10\.99\.0\.20 -p 2222/.test(await p.locator('[data-term="10.99.0.20"] .xterm-rows').innerText().catch(() => ""))) ok("Quick connect netops@10.99.0.20:2222 opens a tab with ssh netops@10.99.0.20 -p 2222"); else bad("quick connect");
 await p.click('[data-rib="tools"]'); await W(); await p.click('#ncfToolbox [data-tool="tftp"]'); await W(); await p.fill("#ncfTftpIp", "10.99.0.5");
-const [fw] = await Promise.all([p.waitForEvent("filechooser"), p.click('#ncfModal label:has-text("Add Firmware File")')]); await fw.setFiles({ name: "cat9k_iosxe.17.12.04.SPA.bin", mimeType: "application/octet-stream", buffer: Buffer.alloc(2048) }); await W(600);
+const [fw] = await Promise.all([p.waitForEvent("filechooser"), p.click('#ncfServers label:has-text("Add Firmware File")')]); await fw.setFiles({ name: "cat9k_iosxe.17.12.04.SPA.bin", mimeType: "application/octet-stream", buffer: Buffer.alloc(2048) }); await W(600);
 if (await p.locator('#ncfFirmware td:has-text("cat9k_iosxe.17.12.04.SPA.bin")').count() && /Cisco Catalyst 9000/.test(await p.locator("#ncfFirmware").innerText())) ok("TFTP/FTP: Add Firmware File lists it with the switch model"); else bad("firmware");
 await p.click("#ncfUpGo"); await W();
 if (/copy tftp:\/\/10\.99\.0\.5\/cat9k_iosxe\.17\.12\.04\.SPA\.bin flash:/.test(await p.locator("#ncfUpOut").innerText())) ok("…and Generate Upgrade Script uses your TFTP server and that file"); else bad("upgrade: " + await p.locator("#ncfUpOut").innerText());

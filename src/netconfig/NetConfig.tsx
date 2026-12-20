@@ -27,11 +27,11 @@ import { totp } from "./totp";
 import { VncView } from "./Vnc";
 import * as Zmodem from "zmodem.js";
 import { check, customRules, drift } from "./compliance";
-import { ShieldCheck, RefreshCw, Layers, LayoutGrid, ScreenShare, Cable, ArrowRight, TriangleAlert, CircleCheck } from "lucide-react";
+import { ShieldCheck, RefreshCw, Layers, LayoutGrid, ScreenShare, Cable, ArrowRight, TriangleAlert, CircleCheck, Zap } from "lucide-react";
 import { Bulk } from "./Bulk";
 import { Guide } from "./Guide";
 import { MoreTools } from "./Tools2";
-import { ToolsHub, CheckHost, FindDevice, TOOLS, presetCheck } from "./Hub";
+import { ToolsHub, CheckHost, FindDevice, TOOLS, presetCheck, ToolHeader, ToolTile, TICON, toolColor, TOOL_CSS } from "./Hub";
 import { WifiAnalyzer, FloorHeatmap } from "./Wifi";
 import { IpScanner } from "./IpScanner";
 import { desktopNet, Tftpd } from "./DesktopNet";
@@ -160,12 +160,22 @@ export function NetConfig() {
   // A tool card on the Tools page: its own tab, or the servers' window.
   const TAB = { ipscan: "IP Scanner", check: "Check a host", find: "Find a device", wifian: "Wi-Fi and LAN", wifi: "Wi-Fi and LAN", heatmap: "Floor heatmap", tunnel: "Tunneling", subnet: "Subnet tools", vlsm: "Subnet tools", ipam: "IP plan", poe: "Handy references", password: "Handy references", ports: "Handy references", transfer: "Handy references" };
   const KEY = { wifian: "wifi", vlsm: "subnet", poe: "refs", password: "refs", ports: "refs", transfer: "refs" };
+  // The header of each tool's tab: [tool for its icon and colour, title, what it does, icon]; empty parts come from Tools.
+  const HEAD: Record<string, any[]> = { ipscan: ["ipscan"], check: ["check"], find: ["find"], tunnel: ["tunnel"], ipam: ["ipam"],
+    subnet: ["subnet", "Subnet tools", "Subnet calculator, VLSM planner and MAC vendor lookup."],
+    refs: ["poe", "Handy references", "PoE budget, transfer time, strong passwords, MAC formats and common ports.", BookOpen],
+    heatmap: ["heatmap"],
+    wifi: ["wifi", "Wi-Fi and LAN", "Networks around you, room-by-room tests with PDF reports, and a floor heatmap.", Wifi],
+    servers: ["tftp", desktopNet() ? "Servers on this computer" : "TFTP server", desktopNet() ? "TFTP, Syslog, DHCP, SNTP and DNS, started and stopped from here." : "Firmware upgrades and config backups for switches and phones.", Server] };
   // Wi-Fi and LAN is one tool: the room test card opens its Room test, the analyzer card its Networks.
   const openTool = (k) => { if (k === "wifi" || k === "wifian") setWifiGo(g => ({ v: k === "wifi" ? "test" : "networks", n: g.n + 1 }));
-    if (TAB[k]) return openTab(KEY[k] || k, TAB[k], k === "wifi" || k === "wifian" ? Wifi : k === "heatmap" ? Grid3x3 : Calculator, "#F87171");
-    if (k === "tftp") { setSvc("tftp"); return setModal("tftp"); }
+    const hk = HEAD[KEY[k] || k] ? HEAD[KEY[k] || k][0] : k;
+    if (TAB[k]) return openTab(KEY[k] || k, TAB[k], TICON[hk] || Calculator, toolColor(hk));
+    if (k === "tftp") { setSvc("tftp"); return openServers("tftp"); }
     if (!desktopNet()) return setNote("The Syslog, DHCP, DNS and SNTP servers run in the NetConfig desktop app, from that computer.");
-    setSvc(k); setModal("tftp"); };
+    setSvc(k); openServers(k); };
+  // TFTP and the other servers were a pop-up window; since the tools redesign (owner, 20 Dec 2026) they are a tab like every tool.
+  const openServers = (k) => { setSvc(k); openTab("servers", desktopNet() ? "Servers" : "TFTP server", Server, toolColor("tftp")); };
     const MORE = [["builder", "Config builder", Wrench, "#A78BFA", () => openTab("builder", "Config builder", Wrench, "#A78BFA")], ["ai", "AI Config", Sparkles, "#22D3EE", () => setModal("ai")],
       ["guide", "Setup guide", BookOpen, "#22D3EE", () => openTab("guide", "Setup guide", BookOpen, "#22D3EE")], ["vault", "Vault", KeyRound, "#A78BFA", () => openTab("vault", "Vault", KeyRound, "#A78BFA")],
       ["bulk", "Run on many", Layers, "#FBBF24", () => openTab("bulk", "Run on many", Layers, "#FBBF24")],
@@ -180,7 +190,7 @@ export function NetConfig() {
   const RAIL = [["home", "Home", House, () => setCur("home"), cur === "home"], ["sessions", "Sessions", TerminalSquare, () => setSide(x => !x), side],
     ["devices", "Devices", HardDrive, () => openTab("devices", "Devices", HardDrive, P.muted), cur === "devices"], ["backups", "Backups", History, () => openTab("backups", "Backups", History, P.muted), cur === "backups"],
     ["tools", "Tools", Toolbox, () => openTab("tools", "Tools", Toolbox, P.muted), cur === "tools"], ["wifian", "Wi-Fi", Wifi, () => openTool("wifi"), cur === "wifian" || cur === "wifi"],
-    ["servers", "Servers", Server, () => { setSvc("tftp"); setModal("tftp"); }, modal === "tftp"], ["-", "gap"],
+    ["servers", "Servers", Server, () => openServers("tftp"), cur === "servers"], ["-", "gap"],
     ["more", "More", MoreHorizontal, () => setMore(m => !m), more], ["settings", "Settings", Settings, () => setModal("settings"), modal === "settings"], ["help", "Help", CircleHelp, () => setModal("help"), modal === "help"]];
   // The box at the top: an address connects (Quick connect); anything else finds a place, a tool or a saved session (Ctrl+K).
   const quickRef = useRef<HTMLInputElement>(null), [qi, setQi] = useState(0);
@@ -196,13 +206,15 @@ export function NetConfig() {
   // Workspaces: icons can't be saved, so a reopened tab takes its icon from the toolbar, More or Tools entry with the same key.
   const keepable = (k) => k.startsWith("s:") ? sessions.some(s => s.id === k.slice(2)) : true;
   const iconOf = (k) => { if (k === "home") return House; if (k.startsWith("s:")) { const s = sessOf(k.slice(2)); return PROTO[(s && s.proto) || "ssh"][1]; }
-    const e = [...TB, ...MORE].find(x => x[0] === k); return e ? e[2] : (k === "wifi" || k === "wifian") ? Wifi : k === "heatmap" ? Grid3x3 : k === "tools" ? Toolbox : Calculator; };
+    const e = [...TB, ...MORE].find(x => x[0] === k); return e ? e[2] : (k === "wifi" || k === "wifian") ? Wifi : k === "tools" ? Toolbox : k === "servers" ? Server : HEAD[k] ? (HEAD[k][3] || TICON[HEAD[k][0]] || Calculator) : Calculator; };
   const openWs = (w, conn) => { const have = new Set(tabs.map(t => t.k)), add = w.tabs.filter(t => !have.has(t.k) && keepable(t.k)).map(t => ({ ...t, I: iconOf(t.k) }));
     setTabs(ts => [...ts, ...add]); if (w.cur && keepable(w.cur)) setCur(w.cur); setSplit(w.split && keepable(w.split) && w.split !== w.cur ? w.split : null); setModal(null);
     const gone = w.tabs.length - w.tabs.filter(t => keepable(t.k)).length;
     if (conn) setTimeout(() => { for (const t of w.tabs) if (t.k.startsWith("s:")) { const c = consoles.current[t.k]; if (c && !c.live() && c.connect) c.connect(); } }, 700);
     setNote(`Workspace "${w.name}" is open.${gone ? ` ${gone} tab${gone === 1 ? " was" : "s were"} for a session that no longer exists.` : ""}`); };
+  const hk = (k) => k === "wifian" ? "wifi" : k;
   const tabView = (t) => <>
+    {HEAD[hk(t.k)] && <><style>{TOOL_CSS}</style><ToolHeader k={HEAD[hk(t.k)][0]} title={HEAD[hk(t.k)][1]} desc={HEAD[hk(t.k)][2]} I={HEAD[hk(t.k)][3]} onBack={() => openTab("tools", "Tools", Toolbox, P.muted)} /></>}
     {t.k === "home" && <Welcome sessions={sessions} devices={devices} configs={configs} vault={vault} cfg={cfg} launch={launch} openTool={openTool} openTab={openTab}
       onSerial={() => setEdit({ kind: "session", v: { proto: "serial", baud: cfg.baud, name: "Console cable", hotel: S.adminScope ?? 0, port: null } })} onNew={newSession} onImport={() => setModal("import")} />}
     {t.k.startsWith("s:") && sessOf(t.k.slice(2)) && sessOf(t.k.slice(2)).proto === "vnc" && <VncView s={sessOf(t.k.slice(2))} vault={vault} vkey={vkey} setNote={setNote} />}
@@ -212,8 +224,8 @@ export function NetConfig() {
     {t.k === "tools" && <ToolsHub open={openTool} />}
     {t.k === "check" && <CheckHost sendTo={sendTo} live={live} />}
     {t.k === "find" && <FindDevice live={live} setNote={setNote} addScan={addScan} ips={ips} devices={devices} />}
-    {t.k === "tunnel" && <div className="p-4"><Tunnel setNote={setNote} vault={vault} vkey={vkey} /></div>}
-    {t.k === "refs" && <div className="p-4"><MoreTools setNote={setNote} /></div>}
+    {t.k === "tunnel" && <div className="px-6 pb-6"><Tunnel setNote={setNote} vault={vault} vkey={vkey} /></div>}
+    {t.k === "refs" && <div className="px-6 pb-6"><MoreTools setNote={setNote} /></div>}
     {t.k === "ipscan" && <IpScanner live={live} setNote={setNote} addScan={addScan} prefixes={prefixes} ips={ips} />}
     {t.k === "backups" && <Backups devices={devices} configs={configs} setNote={setNote} live={live} sendTo={sendTo} />}
     {t.k === "builder" && <Builder vlans={vlans} prefixes={prefixes} sendTo={sendTo} setNote={setNote} devices={devices || []} />}
@@ -222,6 +234,7 @@ export function NetConfig() {
     {t.k === "subnet" && <Tools />}
     {(t.k === "wifi" || t.k === "wifian") && <WifiAnalyzer setNote={setNote} cfg={cfg} saveCfg={saveCfg} go={wifiGo} start={wifiGo.v} openHeatmap={() => openTool("heatmap")} />}
     {t.k === "heatmap" && <FloorHeatmap setNote={setNote} />}
+    {t.k === "servers" && <div className="px-6 pb-6 space-y-4 text-xs text-slate-300" id="ncfServers"><Tftp key={svc} firmware={firmware} cfg={cfg} saveCfg={saveCfg} setNote={setNote} sendTo={sendTo} svc={svc} /></div>}
     {t.k === "audit" && <AuditLog setNote={setNote} />}
     {t.k === "bulk" && <Bulk live={live} setNote={setNote} />}
     {t.k === "vault" && <Vault vault={vault} setVault={setVault} vkey={vkey} setVkey={setVkey} setNote={setNote} />}</>;
@@ -330,7 +343,6 @@ export function NetConfig() {
       <span className="ml-auto">Saved on this computer only · no account</span><span className="mono" id="ncfClock" title={`NetConfig has been open since ${new Date(opened.current).toLocaleTimeString("en-GB")}`}>Open {upTxt}</span>
     </footer>
     {modal === "ai" && <Modal title="AI Config: step-by-step switch and router setup" I={Sparkles} c="#22D3EE" wide onClose={() => { setModal(null); setAiPreset(""); }}><AiHelper key={aiPreset} preset={aiPreset} sendTo={sendTo} setNote={setNote} devices={devices || []} openSettings={() => { setModal("settings"); setAiPreset(""); }} /></Modal>}
-    {modal === "tftp" && <Modal title={desktopNet() ? "Servers on this computer" : "TFTP/FTP Firmware Library for Switch Upgrades"} I={Server} c="#FBBF24" wide onClose={() => setModal(null)}><Tftp firmware={firmware} cfg={cfg} saveCfg={saveCfg} setNote={setNote} sendTo={sendTo} svc={svc} /></Modal>}
     {modal === "settings" && <Modal title="NetConfig Settings" I={Settings} c="#3B82F6" onClose={() => setModal(null)} narrow><SettingsBox cfg={cfg} saveCfg={saveCfg} /></Modal>}
     {modal === "workspaces" && <Modal title="Workspaces" I={LayoutGrid} c="#60A5FA" onClose={() => setModal(null)}><Workspaces tabs={tabs} cur={cur} split={split} keepable={keepable} onOpen={openWs} setNote={setNote} /></Modal>}
     {modal === "import" && <Modal title="Import sessions from PuTTY, MobaXterm, SecureCRT or CSV" I={FileInput} c="#94A3B8" onClose={() => setModal(null)}><ImportSessions hotel={S.adminScope ?? 0} existing={sessions} sessCol={COL.sessions} setNote={setNote} onDone={() => setModal(null)} /></Modal>}
@@ -356,21 +368,27 @@ function Welcome({ sessions, devices, configs, vault, cfg, launch, openTool, ope
   const last = (id) => configs.filter(c => c.device === id).sort((a, b) => String(b.at).localeCompare(String(a.at)))[0];
   const stale = devices.filter(d => { const l = last(d.id); return !l || (Date.now() - new Date(l.at).getTime()) > 7 * 864e5; }).length;
   const recent = [...sessions].sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""))).slice(0, 6);
-  const card = "text-left rounded-xl p-5 flex flex-col gap-2.5 border hover:border-[#4a5058] transition-colors";
+  const card = "nct-card text-left rounded-2xl p-5 flex flex-col gap-2.5 border";
   const looks = [stale ? [false, <>{stale} device{stale === 1 ? " has" : "s have"} no config backup this week. <button type="button" className="underline text-[#7cc4ff]" onClick={() => openTab("backups", "Backups", History, P.muted)}>Back them up</button></>] : devices.length ? [true, "Every device has a config backup this week."] : null,
     !vault ? [false, <>Passwords are not protected yet. <button type="button" className="underline text-[#7cc4ff]" onClick={() => openTab("vault", "Vault", KeyRound, P.muted)}>Set a master password</button></>] : [true, `${Object.keys(vault.items || {}).length} passwords in the encrypted Vault.`],
     [true, "Everything you save stays on this computer. No account, no cloud."]].filter(Boolean) as any[];
-  return <div className="min-h-full p-8 lg:px-10" style={{ background: P.bg }} id="ncfHome">
+  return <div className="min-h-full p-8 lg:px-10" style={{ background: P.bg }} id="ncfHome"><style>{TOOL_CSS}</style>
     <div className="max-w-[1180px] flex flex-col gap-7">
       <div><h1 className="m-0 text-[26px] font-bold text-white">What do you want to do?</h1><p className="mt-1.5 text-[14px]" style={{ color: P.muted }}>Pick one to start.</p></div>
       <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(240px,1fr))" }}>
-        <button type="button" data-home="serial" onClick={onSerial} className={card} style={{ background: P.panel, borderColor: P.line }}><Cable className="w-7 h-7" style={{ color: P.accent }} /><strong className="text-[16px] text-white">Plug in a console cable</strong>
+        <button type="button" data-home="serial" onClick={onSerial} className={card} style={{ background: P.panel, borderColor: P.line, ["--c40" as any]: "#4ade8066" }}><ToolTile k="" I={Cable} c="#4ade80" size={48} /><strong className="text-[16px] text-white">Plug in a console cable</strong>
           <span className="text-[13px] leading-relaxed" style={{ color: P.muted }}>For a new or reset switch. {desktopTerm() ? `It opens at ${cfg.baud} baud.` : "Needs Chrome or Edge on a computer."}</span><span className="mt-auto text-[13px] font-semibold flex items-center gap-1" style={{ color: "#5fd897" }}>Open the console <ArrowRight className="w-3.5 h-3.5" /></span></button>
-        <button type="button" data-home="new" onClick={onNew} className={card} style={{ background: P.panel, borderColor: P.line }}><TerminalSquare className="w-7 h-7 text-[#7cc4ff]" /><strong className="text-[16px] text-white">Connect over the network</strong>
+        <button type="button" data-home="new" onClick={onNew} className={card} style={{ background: P.panel, borderColor: P.line, ["--c40" as any]: "#7cc4ff66" }}><ToolTile k="" I={TerminalSquare} c="#7cc4ff" size={48} /><strong className="text-[16px] text-white">Connect over the network</strong>
           <span className="text-[13px] leading-relaxed" style={{ color: P.muted }}>SSH or Telnet to a device that already has an IP address.</span><span className="mt-auto text-[13px] font-semibold flex items-center gap-1 text-[#7cc4ff]">New session <ArrowRight className="w-3.5 h-3.5" /></span></button>
-        <button type="button" data-home="import" onClick={onImport} className={card} style={{ background: P.panel, borderColor: P.line }}><FileInput className="w-7 h-7 text-[#c7a6ff]" /><strong className="text-[16px] text-white">Bring your sessions</strong>
+        <button type="button" data-home="import" onClick={onImport} className={card} style={{ background: P.panel, borderColor: P.line, ["--c40" as any]: "#c7a6ff66" }}><ToolTile k="" I={FileInput} c="#c7a6ff" size={48} /><strong className="text-[16px] text-white">Bring your sessions</strong>
           <span className="text-[13px] leading-relaxed" style={{ color: P.muted }}>Import from PuTTY, MobaXterm, SecureCRT or a CSV file.</span><span className="mt-auto text-[13px] font-semibold flex items-center gap-1 text-[#c7a6ff]">Import sessions <ArrowRight className="w-3.5 h-3.5" /></span></button>
       </div>
+      {/* Quick tools (owner, 20 Dec 2026: Home "look messy"): six icon cards in a row, in their Tools colours, under the start cards. */}
+      <section aria-label="Quick tools"><div className="flex items-center justify-between mb-2.5"><h2 className="m-0 flex items-center gap-2 text-[12px] font-semibold uppercase tracking-[.08em]" style={{ color: "#9aa3ad" }}><Zap className="w-3.5 h-3.5 text-amber-400" />Quick tools</h2>
+        <button type="button" data-home="tools" onClick={() => openTab("tools", "Tools", Toolbox, P.muted)} className="text-[12.5px] font-semibold inline-flex items-center gap-1" style={{ color: "#5fd897" }}>All {TOOLS.length} tools <ArrowRight className="w-3.5 h-3.5" /></button></div>
+        <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fill,minmax(150px,1fr))" }}>{[["check", "Ping", "Is it up?"], ["ipscan", "IP scanner", "Who is on the LAN"], ["subnet", "Subnet calculator", "Masks and ranges"], ["tftp", "TFTP server", "Firmware and backups"], ["wifian", "Wi-Fi analyzer", "Channels and signal"], ["wifi", "Speed test", "Wi-Fi and LAN speed"]].map(([k, l, d]) =>
+          <button key={k} type="button" data-quick={k} onClick={() => openTool(k)} className="nct-card text-left rounded-[14px] border p-3.5 flex flex-col items-start gap-1" style={{ background: P.panel, borderColor: "#2a2e34", ["--c" as any]: toolColor(k), ["--c40" as any]: toolColor(k) + "66" }}>
+            <span className="mb-1.5"><ToolTile k={k} /></span><span className="font-semibold text-[13.5px] text-slate-50">{l}</span><span className="text-[12px]" style={{ color: "#8a919b" }}>{d}</span></button>)}</div></section>
       <div className="flex flex-wrap gap-5 items-start">
         <section className="rounded-xl border flex-[2_1_480px] min-w-0" style={{ background: P.panel, borderColor: P.line }} aria-label="Recent sessions">
           <h2 className="m-0 px-5 py-3.5 text-[15px] font-semibold text-white">Sessions</h2>
@@ -382,9 +400,6 @@ function Welcome({ sessions, devices, configs, vault, cfg, launch, openTool, ope
         <div className="flex-[1_1_280px] min-w-0 flex flex-col gap-5">
           <section className="rounded-xl border p-5 flex flex-col gap-3" style={{ background: P.panel, borderColor: P.line }} aria-label="Needs a look"><h2 className="m-0 text-[15px] font-semibold text-white">Needs a look</h2>
             {looks.map(([ok, t], i) => <div key={i} className="flex gap-2.5 text-[13px] leading-relaxed">{ok ? <CircleCheck className="w-4 h-4 shrink-0 mt-0.5 text-emerald-400" /> : <TriangleAlert className="w-4 h-4 shrink-0 mt-0.5 text-amber-400" />}<span style={{ color: ok ? P.muted : P.text }}>{t}</span></div>)}</section>
-          <section className="rounded-xl border p-5 flex flex-col gap-3" style={{ background: P.panel, borderColor: P.line }} aria-label="Quick tools"><h2 className="m-0 text-[15px] font-semibold text-white">Quick tools</h2>
-            <div className="flex flex-wrap gap-2">{[["check", "Ping"], ["ipscan", "IP scanner"], ["subnet", "Subnet calculator"], ["tftp", "TFTP server"], ["wifian", "Wi-Fi analyzer"], ["wifi", "Speed test"]].map(([k, l]) =>
-              <button key={k} type="button" data-quick={k} onClick={() => openTool(k)} className="nc2-btn h-9 px-3 rounded-lg text-[13px]">{l}</button>)}</div></section>
         </div>
       </div>
     </div></div>;
@@ -917,7 +932,7 @@ function Ipam({ vlans, prefixes, ips, setEdit }) {
   const used = (p) => IP.filter(i => C.contains(p.cidr, i.ip)), [free, setFree] = useState({});
   const starter = async () => { const plan = [[10, "Staff", "10.10.0.0/24"], [20, "Guest Wi-Fi", "10.20.0.0/22"], [30, "POS", "10.30.0.0/24"], [40, "PMS", "10.40.0.0/24"], [50, "Voice", "10.50.0.0/24"], [60, "IPTV", "10.60.0.0/23"], [70, "CCTV", "10.70.0.0/24"], [80, "Building / IoT", "10.80.0.0/24"], [99, "Management", "10.99.0.0/24"]];
     for (const [vid, name, cidr] of plan) { if (V.some(v => v.vid === vid)) continue; const id = newId(); await put(COL.vlans, id, { hotel: +h, vid, name }, `NetConfig VLAN ${vid}`); const s = C.subnet(cidr); await put(COL.prefixes, newId(), { hotel: +h, cidr: s.cidr, vlan: vid, name, gateway: s.first }, `NetConfig ${s.cidr}`); } };
-  return <div className="p-4 space-y-4" id="ncfIpam"><div className="flex flex-wrap items-center gap-2"><h2 className="font-bold">IP plan</h2>
+  return <div className="px-6 pb-6 space-y-4" id="ncfIpam"><div className="flex flex-wrap items-center gap-2">
     <button type="button" className={btn} onClick={() => setEdit({ kind: "vlan", v: { hotel: +h } })}><Plus className="w-4 h-4" />VLAN</button><button type="button" className={btn} onClick={() => setEdit({ kind: "prefix", v: { hotel: +h } })}><Plus className="w-4 h-4" />Subnet</button>
     <button type="button" className={btn} onClick={() => setEdit({ kind: "ip", v: { hotel: +h } })}><Plus className="w-4 h-4" />IP address</button>
     {!V.length && <button type="button" id="ncfStarter" className={btn} onClick={starter}>Start from a standard plan</button>}</div>
@@ -1044,16 +1059,23 @@ function Tools({  }) {
   useEffect(() => { const take = () => { if (SUBNET.v) { setC(SUBNET.v); SUBNET.v = null; } }; take(); window.addEventListener("nc:subnet", take); return () => window.removeEventListener("nc:subnet", take); }, []);
   const [c, setC] = useState(SUBNET.v || "10.10.0.25/24"), s = C.subnet(c), [base, setBase] = useState("10.0.0.0/16"), [needs, setNeeds] = useState("Guest Wi-Fi 600\nStaff 120\nIPTV 300\nPOS 30\nManagement 20"), [mac, setMac] = useState(""), [mv, setMv] = useState(null);
   const plan = C.vlsm(base, needs.split("\n").map(l => { const m = l.trim().match(/^(.*?)\s+(\d+)$/); return m ? { name: m[1], hosts: +m[2] } : null; }).filter(Boolean));
-  const card = { background: P.panel, border: `1px solid ${P.line}` };
-  return <div className="p-4 grid gap-4 lg:grid-cols-3 text-xs" id="ncfTools">
-    <section className="rounded-xl p-3 space-y-2" style={card}><h2 className="font-bold text-sm">Subnet calculator</h2><input id="ncfCidr" className={inp} value={c} onChange={(e) => setC(e.target.value)} placeholder="10.10.0.25/24 or 10.10.0.25 255.255.255.0" />
-      {s ? <table className="w-full" id="ncfSubnet"><tbody>{[["Network", s.cidr], ["Mask", s.mask], ["Wildcard", s.wildcard], ["First host", s.first], ["Last host", s.last], ["Broadcast", s.prefix === 31 ? "none (/31 point-to-point link, RFC 3021)" : s.prefix === 32 ? "none (/32 is one address)" : s.broadcast], ["Usable hosts", s.hosts.toLocaleString()], ["Type", s.kind]].map(([k, v]) => <tr key={k}><th className="font-semibold">{k}</th><td className="font-mono">{v}</td></tr>)}</tbody></table> : <p style={{ color: "#DC2626" }}>Type an address with /prefix or a mask.</p>}</section>
-    <section className="rounded-xl p-3 space-y-2" style={card}><h2 className="font-bold text-sm">VLSM planner</h2><input aria-label="Network to split" className={inp} value={base} onChange={(e) => setBase(e.target.value)} />
+  const card = { background: P.panel, border: `1px solid #2a2e34` }, PC = "#A78BFA", cp = (v) => navigator.clipboard && navigator.clipboard.writeText(String(v));
+  const rows = s ? [["Network", s.cidr], ["Mask", s.mask], ["Wildcard", s.wildcard], ["First host", s.first], ["Last host", s.last], ["Broadcast", s.prefix === 31 ? "none (/31 point-to-point link, RFC 3021)" : s.prefix === 32 ? "none (/32 is one address)" : s.broadcast], ["Usable hosts", s.hosts.toLocaleString()], ["Type", s.kind]] : [];
+  const stat = (l, v, sub, col = "#fff") => <div className="nct-stat"><div className="text-[12px]" style={{ color: "#8a919b" }}>{l}</div><div className="text-[22px] font-bold mt-0.5 truncate" style={{ color: col }}>{v}</div><div className="text-[12px] truncate" style={{ color: "#8a919b" }}>{sub}</div></div>;
+  return <div className="px-6 pb-6 grid gap-4 lg:grid-cols-2 text-[13px]" id="ncfTools">
+    <section className="lg:col-span-2 rounded-[14px] p-4 space-y-3" style={card}><h2 className="m-0 font-semibold text-[15px] text-white flex items-center gap-2"><ToolTile k="subnet" size={28} />Subnet calculator</h2>
+      <label className="flex flex-col gap-1.5 text-[12px]" style={{ color: "#9aa3ad" }}>An IP address with a /prefix or a mask
+        <span className="flex items-center gap-2.5 h-11 px-3 rounded-[10px] border focus-within:border-[#a78bfa]" style={{ background: "#0f1113", borderColor: "#343a41" }}><Calculator className="w-4 h-4 text-slate-500" />
+          <input id="ncfCidr" className="flex-1 min-w-0 bg-transparent border-0 p-0 mono text-[14px] text-slate-100" style={{ outline: "none" }} value={c} onChange={(e) => setC(e.target.value)} placeholder="10.10.0.25/24 or 10.10.0.25 255.255.255.0" /></span></label>
+      {s ? <><div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(170px,1fr))" }}>{stat("Usable hosts", s.hosts.toLocaleString(), s.hosts > 0 ? `${s.first} to ${s.last}` : "no host addresses", PC)}{stat("Network", s.cidr, `mask ${s.mask}`)}{stat("Broadcast", s.prefix >= 31 ? "none" : s.broadcast, `wildcard ${s.wildcard}`)}{stat("Type", s.kind, `/${s.prefix}`)}</div>
+        <table className="w-full" id="ncfSubnet"><tbody>{rows.map(([k, v]) => <tr key={k}><th className="font-normal" style={{ color: "#9aa3ad", width: 160 }}>{k}</th><td className="font-mono text-slate-100">{v}</td>
+          <td className="w-8 text-right"><button type="button" aria-label={`Copy ${k}`} title="Copy" onClick={() => cp(v)} className="text-slate-500 hover:text-white"><Copy className="w-3.5 h-3.5" /></button></td></tr>)}</tbody></table></> : <p style={{ color: "#F87171" }}>Type an address with /prefix or a mask.</p>}</section>
+    <section className="rounded-[14px] p-4 space-y-2" style={card}><h2 className="m-0 font-semibold text-[15px] text-white flex items-center gap-2"><ToolTile k="vlsm" size={28} />VLSM planner</h2><input aria-label="Network to split" className={inp} value={base} onChange={(e) => setBase(e.target.value)} />
       <textarea aria-label="Networks and hosts" className="nc2-in w-full h-24 rounded-md p-2 font-mono" value={needs} onChange={(e) => setNeeds(e.target.value)} />
       {plan.err && <p style={{ color: "#DC2626" }}>{plan.err}</p>}
       {plan.out && <table className="w-full" id="ncfVlsm"><thead><tr><th>Network</th><th>Hosts</th><th>Subnet</th><th>Gateway</th></tr></thead><tbody>{plan.out.map(x => <tr key={x.name}><td>{x.name}</td><td>{x.hosts} / {x.hosts > 0 ? (x.size - 2) : ""}</td><td className="font-mono">{x.cidr}</td><td className="font-mono">{x.first}</td></tr>)}</tbody></table>}
       {plan.out && !plan.err && <p style={{ color: P.muted }}>Uses {plan.used.toLocaleString()} of {plan.total.toLocaleString()} addresses.</p>}</section>
-    <section className="rounded-xl p-3 space-y-2" style={card}><h2 className="font-bold text-sm">MAC vendor lookup</h2><div className="flex gap-2"><input id="ncfMac" className={inp} value={mac} onChange={(e) => setMac(e.target.value)} placeholder="00:1A:2B:3C:4D:5E" onKeyDown={(e) => { if (e.key === "Enter") C.macVendor(mac).then(setMv).catch(x => setMv({ err: x.message })); }} />
+    <section className="rounded-[14px] p-4 space-y-2" style={card}><h2 className="m-0 font-semibold text-[15px] text-white flex items-center gap-2"><ToolTile k="find" size={28} />MAC vendor lookup</h2><div className="flex gap-2"><input id="ncfMac" className={inp} value={mac} onChange={(e) => setMac(e.target.value)} placeholder="00:1A:2B:3C:4D:5E" onKeyDown={(e) => { if (e.key === "Enter") C.macVendor(mac).then(setMv).catch(x => setMv({ err: x.message })); }} />
       <button type="button" className={btn} id="ncfMacGo" onClick={() => C.macVendor(mac).then(setMv).catch(x => setMv({ err: x.message }))}>Look up</button></div>
       {mv && <p id="ncfMacOut" style={{ color: mv.err ? "#DC2626" : P.text }}>{mv.err || <><b>{mv.vendor}</b> <span style={{ color: P.muted }}>({mv.prefix})</span></>}</p>}
       <p style={{ color: P.muted }}>From the IEEE registry (via the BSD-licensed oui-data list).</p></section>

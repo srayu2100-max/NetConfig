@@ -58,10 +58,10 @@ export function IpScanner({ live, setNote, addScan, prefixes, ips }) {
   const save = async () => { const data = new Blob([csv()], { type: "text/csv" }), filename = `IP scan ${cidr ? cidr.replace("/", "-") + " " : ""}${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.csv`;
     try { if (S.downloads) await S.downloads.save({ filename, data }); else { const a = document.createElement("a"); a.href = URL.createObjectURL(data); a.download = filename; a.click(); } setNote(`${filename} is in your downloads.`); } catch (e) {} };
   const cmds = [["Windows, macOS or Linux", "arp -a"], ["nmap", `nmap -sn ${cidr || "192.168.1.0/24"}`]];
-  return <div className="p-4 space-y-3 text-xs" id="ncfIpScan">
-    <div className="flex flex-wrap items-center gap-2"><h2 className="font-bold text-sm">IP Scanner</h2>
-      <button type="button" id="ncfIpScanGo" disabled={!!busy} onClick={fromSwitch} className="h-8 px-4 rounded text-white font-medium bg-emerald-600 hover:bg-emerald-500 inline-flex items-center gap-1.5 disabled:opacity-60"><Radar className="w-4 h-4" />Scan from switch</button>
-      <button type="button" id="ncfIpScanPaste" aria-expanded={paste} onClick={() => setPaste(x => !x)} className={btn}><ClipboardPaste className="w-4 h-4" />Paste a scan</button></div>
+  return <div className="px-6 pb-6 space-y-3 text-[13px]" id="ncfIpScan">
+    <div className="flex flex-wrap items-center gap-2">
+      <button type="button" id="ncfIpScanGo" disabled={!!busy} onClick={fromSwitch} className="nct-go h-10 px-5 rounded-[10px] inline-flex items-center gap-2 text-[14px] disabled:opacity-60" style={{ "--c": "#60A5FA" } as any}><Radar className="w-4 h-4" />Scan from switch</button>
+      <button type="button" id="ncfIpScanPaste" aria-expanded={paste} onClick={() => setPaste(x => !x)} className={`${btn} h-10 px-4 rounded-[10px] text-[13px]`}><ClipboardPaste className="w-4 h-4" />Paste a scan</button></div>
     <div className="flex flex-wrap items-end gap-2">
       <label className="block space-y-1"><span className="text-slate-400 block">Show (a subnet of the IP plan)</span><select id="ncfIpScanRange" className={`${inp} w-64`} value={cidr} onChange={(e) => setRange(e.target.value)}><option value="">Everything found</option>{PF.map(p => <option key={p.id || p.cidr} value={p.cidr}>{p.cidr}{p.name ? `  ${p.name}` : ""}</option>)}</select></label></div>
     {!PF.length && <p className="text-slate-500">The IP plan has no subnets yet, so the scan shows everything found.</p>}
@@ -73,6 +73,8 @@ export function IpScanner({ live, setNote, addScan, prefixes, ips }) {
       <button type="button" id="ncfIpScanRead" className={btn} disabled={!txt.trim() || !!busy} onClick={() => read(txt, "a pasted scan")}>Read it</button></div>}
     {busy && <p className="text-amber-300" role="status">{busy}</p>}
     {rows && <div className="space-y-2">
+      <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(160px,1fr))" }} id="ncfIpScanStats">{[["Devices found", up.length, "#60A5FA", `from ${from}`], ["New", fresh.length, fresh.length ? "#34D399" : "#fff", "not in the IP plan yet"], ["Did not answer", quiet.length, quiet.length ? "#FBBF24" : "#fff", "in the plan, not seen"], ["Makers", new Set(up.map(r => r.vendor).filter(Boolean)).size, "#fff", "from the MAC addresses"]].map(([l, v, c, sub]: any) =>
+        <div key={l} className="nct-stat"><div className="text-[12px]" style={{ color: "#8a919b" }}>{l}</div><div className="text-[24px] font-bold" style={{ color: c }}>{v}</div><div className="text-[12px] truncate" style={{ color: "#8a919b" }}>{sub}</div></div>)}</div>
       <div className="flex flex-wrap items-center gap-2"><b className="text-slate-200" id="ncfIpScanSum">{up.length} found · {fresh.length} new · {quiet.length} in the plan did not answer</b><span className="text-slate-500">from {from}{cidr ? `, range ${cidr}` : ""}</span><span className="flex-1" />
         <button type="button" id="ncfIpScanAdd" className={btn} disabled={!fresh.length} onClick={add}><Plus className="w-3.5 h-3.5" />Add new ones to the IP plan</button>
         <button type="button" id="ncfIpScanCsv" className={btn} disabled={!rows.length} onClick={save}><Download className="w-3.5 h-3.5" />Save as CSV</button></div>
