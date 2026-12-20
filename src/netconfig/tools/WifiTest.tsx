@@ -26,7 +26,14 @@ import { P, btn } from "../theme";
 import { streamRun, STREAM_DEFAULT, watchMs, qLabel, qColor, streamGrade } from "./streamTest";
 
 export const WIFITESTS = "netconfig/d/wifitests";
-const SITES = ["https://www.google.com/", "https://www.facebook.com/", "https://www.amazon.com/", "https://www.chatgpt.com/", "https://www.wikipedia.org/"];
+// Ten websites hosted in ten countries (owner, 20 Dec 2026: "make test web 10 web different server location in different
+// country"), near to far from Laos, so the times show how far away the connection still answers quickly. Each line is
+// the address, then where it is. Big sites can also answer from a nearby copy (a CDN), so a far one may still be fast.
+export const SITES = [["https://www.bcel.com.la/", "Laos"], ["https://www.sanook.com/", "Thailand"], ["https://www.straitstimes.com/", "Singapore"], ["https://www.baidu.com/", "China"],
+  ["https://www.yahoo.co.jp/", "Japan"], ["https://www.abc.net.au/", "Australia"], ["https://www.spiegel.de/", "Germany"], ["https://www.bbc.co.uk/", "United Kingdom"],
+  ["https://www.craigslist.org/", "United States"], ["https://www.uol.com.br/", "Brazil"]];
+// "https://… Country" on each line: the address and, if given, where it is.
+export const siteList = (text: string) => String(text || "").split(/\n+/).map(l => l.trim().match(/^(https?:\/\/\S+)\s*(.*)$/)).filter(Boolean).map(m => ({ url: m[1], where: m[2].trim() })).slice(0, 10);
 // Bitrates a streaming service asks for (Mbit/s): 720p, 1080p, 4K.
 export const VIDEO = [["720p", 5], ["1080p", 8], ["2160p", 25]] as const;
 const CLIP = 10, START = 2;   // a 10-second clip; playing starts once 2 seconds are loaded
@@ -177,7 +184,7 @@ function Dial({ value, label, busy }) {
 export function WifiTest({ cfg, saveCfg, setNote }) {
   const rows = (useCol(WIFITESTS) || []).slice().sort((a, b) => String(b.at).localeCompare(String(a.at)));
   const [tab, setTab] = useState("speed"), [busy, setBusy] = useState(""), [live, setLive] = useState({ v: null, label: "Download" });
-  const [kind, setKind] = useState("wifi"), [res, setRes] = useState<any>({}), [place, setPlace] = useState(""), [net, setNet] = useState(""), [sites, setSites] = useState(SITES.join("\n")), stop = useRef(false), all = useRef(false);
+  const [kind, setKind] = useState("wifi"), [res, setRes] = useState<any>({}), [place, setPlace] = useState(""), [net, setNet] = useState(""), [sites, setSites] = useState(SITES.map(([u, w]) => `${u} ${w}`).join("\n")), stop = useRef(false), all = useRef(false);
   const [liveV, setLiveV] = useState(null), [stLive, setStLive] = useState(null), [stUrl, setStUrl] = useState(cfg.streamUrl || STREAM_DEFAULT), stVideo = useRef<HTMLVideoElement>(null);
   const [detected, setDetected] = useState(""), [done, setDone] = useState(false), picked = useRef(false);
   // The connection this computer uses now (desktop app): the Wi-Fi it is on, or else a cable (LAN) adapter with an
@@ -206,8 +213,8 @@ export function WifiTest({ cfg, saveCfg, setNote }) {
     const worst = Math.max(r.downPing ?? -1, r.upPing ?? -1); r.bloat = worst >= 0 && r.ping != null ? bloatGrade(Math.max(0, worst - r.ping)) : "";
     setRes({ ...r }); return r; };
   const runSites = async (r) => { if (all.current) setTab("web"); setBusy("Websites"); r.web = [];
-    for (const u of sites.split(/\s+/).filter(x => /^https?:\/\//.test(x)).slice(0, 10)) { if (stop.current) break; const t = now();
-      try { await fetch(u, { mode: "no-cors", cache: "no-store" }); r.web.push({ url: u, ms: now() - t }); } catch (e) { r.web.push({ url: u, ms: null, why: now() - t < 50 ? "blocked by this page" : "no answer" }); }
+    for (const { url: u, where } of siteList(sites)) { if (stop.current) break; const t = now();
+      try { await fetch(u, { mode: "no-cors", cache: "no-store" }); r.web.push({ url: u, where, ms: now() - t }); } catch (e) { r.web.push({ url: u, where, ms: null, why: now() - t < 50 ? "blocked by this page" : "no answer" }); }
       setRes({ ...r }); } return r; };
   // The video test: one download, every quality worked out from it as it arrives (live), then the player replays it.
   // First the real streaming video, then the download that works out each quality.
@@ -292,10 +299,10 @@ export function WifiTest({ cfg, saveCfg, setNote }) {
         {res.upErr && <p className="col-span-2 text-amber-400">{res.upErr}</p>}
         <button type="button" data-wrun="speed" disabled={!!busy} onClick={() => go("speed")} className={`${btn} col-span-2 justify-center`}><Play className="w-3.5 h-3.5" />Test speed only</button></div></div>}
     {tab === "web" && <div className="grid gap-4 md:grid-cols-2">
-      <label className="space-y-1"><span className="block text-slate-400">Websites to load (one per line)</span><textarea aria-label="Websites" rows={6} className="w-full nc2-in rounded px-2.5 py-1.5 mono" value={sites} onChange={(e) => setSites(e.target.value)} /></label>
-      <div className="space-y-2"><table className="w-full" id="ncfWifiWeb"><thead><tr className="text-slate-400"><th className={cell}>Website</th><th className={cell}>Time</th><th className={cell} title="Performance rate: 100% less 10 points for each second">PR</th></tr></thead>
-        <tbody>{(res.web || []).map(w => <tr key={w.url}><td className={`${cell} mono`}>{w.url}</td><td className={`${cell} ${w.ms == null ? "text-amber-400" : w.ms < 1000 ? "text-emerald-400" : w.ms < 3000 ? "text-amber-300" : "text-red-400"}`}>{w.ms == null ? w.why : `${(w.ms / 1000).toFixed(2)} s`}</td><td className={`${cell} font-semibold`} data-pr={w.url}>{w.ms == null ? "-" : `${pr(w.ms).toFixed(2)} %`}</td></tr>)}
-          {!res.web && <tr><td colSpan={3} className={`${cell} text-slate-500`}>Not tested yet.</td></tr>}</tbody></table>
+      <label className="space-y-1"><span className="block text-slate-400">Websites to load, up to 10 (one per line: the address, then the country)</span><textarea aria-label="Websites" rows={10} className="w-full nc2-in rounded px-2.5 py-1.5 mono" value={sites} onChange={(e) => setSites(e.target.value)} /></label>
+      <div className="space-y-2"><table className="w-full" id="ncfWifiWeb"><thead><tr className="text-slate-400"><th className={cell}>Website</th><th className={cell}>Country</th><th className={cell}>Time</th><th className={cell} title="Performance rate: 100% less 10 points for each second">PR</th></tr></thead>
+        <tbody>{(res.web || []).map(w => <tr key={w.url}><td className={`${cell} mono`}>{w.url.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")}</td><td className={cell} data-where={w.url}>{w.where || "-"}</td><td className={`${cell} ${w.ms == null ? "text-amber-400" : w.ms < 1000 ? "text-emerald-400" : w.ms < 3000 ? "text-amber-300" : "text-red-400"}`}>{w.ms == null ? w.why : `${(w.ms / 1000).toFixed(2)} s`}</td><td className={`${cell} font-semibold`} data-pr={w.url}>{w.ms == null ? "-" : `${pr(w.ms).toFixed(2)} %`}</td></tr>)}
+          {!res.web && <tr><td colSpan={4} className={`${cell} text-slate-500`}>Not tested yet.</td></tr>}</tbody></table>
         <button type="button" data-wrun="web" disabled={!!busy} onClick={() => go("web")} className={btn}><Play className="w-3.5 h-3.5" />Test websites only</button>
         <p className="text-slate-500">Under 1 s is good, 1 to 3 s is slow, over 3 s is poor. PR (performance rate) starts at 100% and loses 10 points for each second. A browser page may not be allowed to reach every site; the desktop app can.</p></div></div>}
     {(() => { const best = bestQuality(res.video), running = busy === "Video", y = res.stream, yl = stLive, onTab = tab === "video";

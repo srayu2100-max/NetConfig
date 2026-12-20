@@ -17,7 +17,7 @@ const origin = `http://127.0.0.1:${srv.address().port}`;
 const errors = [], ok = (m) => console.log("  ✓ " + m), bad = (m) => { errors.push(m); console.log("  ✗ " + m); };
 const b = await chromium.launch({ executablePath: CHROME });
 const p = await (await b.newContext({ permissions: ["clipboard-read", "clipboard-write"], viewport: { width: 1500, height: 950 } })).newPage();
-await p.route(/cdnjs|jsdelivr|fonts\.(googleapis|gstatic)|google\.com|facebook|amazon|chatgpt|wikipedia|cloudflare\.com/, r => r.abort());
+await p.route(/cdnjs|jsdelivr|fonts\.(googleapis|gstatic)|google\.com|facebook|amazon|chatgpt|wikipedia|cloudflare\.com|bcel\.com\.la|sanook|straitstimes|baidu|yahoo\.co\.jp|abc\.net\.au|spiegel|bbc\.co\.uk|craigslist|uol\.com\.br/, r => r.abort());
 await p.addInitScript(`window.__SEED=${JSON.stringify(SEED)};window.__EDIT=true;window.__UID="uid-admin";localStorage.setItem("talio.netconfig.settings", JSON.stringify({ speedServers: [{ name: "Local test server", url: "${origin}/srv" }], speedChoice: "${origin}/srv", streamUrl: "${origin}/tests/fixtures/dash/stream.mpd" }));` + fs.readFileSync(`${DIR}/mock.js`, "utf8"));
 p.on("pageerror", e => bad("pageerror: " + e.message));
 // The Video step streams a real video (owner, 20 Dec 2026: YouTube's player stayed black in the app, "can we find
@@ -55,7 +55,8 @@ const stv = (k) => p.locator(`[data-st="${k}"]`).innerText();
 if (/^\d\.\d\d s$/.test(await stv("Time to start")) && await stv("Stops to load") === "None" && /^\d+\.\d\d %$/.test(await stv("Performance rate")) && /Mbit\/s$/.test(await stv("Speed while streaming")) && /MB$/.test(await stv("Data used")) && /HD 720p 100 %/.test(st))
   ok(`streaming: started in ${await stv("Time to start")}, no stops, ${await stv("Performance rate")}, ${await stv("Data used")}, with the share of time at each quality`); else bad("stream result: " + st);
 await p.click('[data-wt="web"]'); await p.click('[data-wrun="web"]'); await p.waitForSelector("#ncfWifiAll", { timeout: 60000 }); await W(300);
-if ((await p.locator("#ncfWifiWeb tbody tr").count()) === 5) ok("websites: each of the 5 sites gets a time or says why not"); else bad("web: " + await p.locator("#ncfWifiWeb").innerText());
+const wheres = await p.locator("#ncfWifiWeb [data-where]").allInnerTexts();
+if ((await p.locator("#ncfWifiWeb tbody tr").count()) === 10 && new Set(wheres).size === 10 && wheres[0] === "Laos" && wheres.includes("Brazil")) ok(`websites: 10 sites in 10 countries (${wheres.join(", ")}), each gets a time or says why not`); else bad("web: " + await p.locator("#ncfWifiWeb").innerText());
 if ((await p.locator('#ncfWifiSteps [data-step="done"]').count()) === 3) ok("each step is ticked when done"); else bad("ticks");
 if (await p.locator("#ncfWifiDone").isVisible()) ok("when a test ends, a bar offers Save and make the report (PDF)"); else bad("no done bar");
 console.log("Save and report");

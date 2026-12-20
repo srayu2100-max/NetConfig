@@ -81,7 +81,7 @@ function ctx(doc, meta, info: any = {}) {
     doc.setTextColor(0); c.y = y0 + h + 10; };
   return c;
 }
-const webRows = (r) => (r && r.web || []).map(w => [String(w.url).slice(0, 44), w.ms == null ? (w.why || "-") : `${(w.ms / 1000).toFixed(2)} s`, w.ms == null ? "-" : `${pr(w.ms).toFixed(2)} %`]);
+const webRows = (r) => (r && r.web || []).map(w => [String(w.url).replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "").slice(0, 34), String(w.where || "-").slice(0, 16), w.ms == null ? (w.why || "-") : `${(w.ms / 1000).toFixed(2)} s`, w.ms == null ? "-" : `${pr(w.ms).toFixed(2)} %`]);
 const videoRows = (r) => !r || !r.video ? [] : ([["Performance rate", (v) => v.rate == null ? "-" : `${Number(v.rate).toFixed(2)} %`], ["Initial loading", (v) => v.initial == null ? "-" : `${(v.initial / 1000).toFixed(2)} s`],
   ["Buffering total time", (v) => v.buffering == null ? "-" : v.buffering ? `${(v.buffering / 1000).toFixed(2)} s` : "-"], ["Data used", (v) => v.data == null ? "-" : `${(v.data / 1048576).toFixed(2)} MB`]] as any).map(([l, fn]) => [l, ...VQ.map(k => r.video[k] && !r.video[k].err ? fn(r.video[k]) : "-")]);
 
@@ -115,7 +115,7 @@ export function makeReport(rows, { mode = "summary", only = "", hotel = "", by =
     c.need(80, T); c.h2("Websites by place");
     if (!webbed.length) c.note("No website test was saved yet.");
     else c.table(["Place", "Sites", "Average time", "Average PR", "Slowest"], webbed.map(([k, r]) => { const ok = r.web.filter(w => w.ms != null), slow = ok.slice().sort((a, b) => b.ms - a.ms)[0];
-      return [k, `${ok.length} of ${r.web.length}`, ok.length ? `${(avg(ok.map(w => w.ms)) / 1000).toFixed(2)} s` : "-", ok.length ? `${avg(ok.map(w => pr(w.ms))).toFixed(2)} %` : "-", slow ? `${String(slow.url).replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "").slice(0, 22)} ${(slow.ms / 1000).toFixed(2)} s` : "-"]; }), [c.L, c.L + 150, c.L + 210, c.L + 290, c.L + 365], T);
+      return [k, `${ok.length} of ${r.web.length}`, ok.length ? `${(avg(ok.map(w => w.ms)) / 1000).toFixed(2)} s` : "-", ok.length ? `${avg(ok.map(w => pr(w.ms))).toFixed(2)} %` : "-", slow ? `${slow.where || String(slow.url).replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "").slice(0, 22)} ${(slow.ms / 1000).toFixed(2)} s` : "-"]; }), [c.L, c.L + 150, c.L + 210, c.L + 290, c.L + 365], T);
     const vids = latest.filter(([, r]) => r.video || r.stream);
     c.need(80, T); c.h2("Video by place");
     if (!vids.length) c.note("No video test was saved yet.");
@@ -140,7 +140,7 @@ export function makeReport(rows, { mode = "summary", only = "", hotel = "", by =
       c.bars([...(p.wifi ? [["Wi-Fi download", p.wifi.down, TEAL], ["Wi-Fi upload", p.wifi.up, AMBER]] : []), ...(p.lan ? [["LAN download", p.lan.down, TEAL], ["LAN upload", p.lan.up, AMBER]] : [])], max, TARGET.down, "Mbit/s", T);
       for (const [k, r] of [["Wi-Fi", p.wifi], ["LAN", p.lan]] as any) { if (!r) continue;
         const wr = webRows(r), vr = videoRows(r);
-        if (wr.length) { c.need(40 + wr.length * 13, T); c.h2(`${k}: websites`); c.table(["Browsed URLs", "Time", "PR"], wr, [c.L, c.L + 300, c.L + 380], T); }
+        if (wr.length) { c.need(40 + wr.length * 13, T); c.h2(`${k}: websites`); c.table(["Browsed URLs", "Country", "Time", "PR"], wr, [c.L, c.L + 220, c.L + 330, c.L + 400], T); }
         if (vr.length) { c.need(100, T); c.h2(`${k}: video streaming`); c.table(["", ...VQ], vr, [c.L, c.L + 170, c.L + 260, c.L + 350], T); }
         const y = r.stream; if (y) { c.need(110, T); c.h2(`${k}: streaming a real video`);
           c.table(["", "Result"], y.err ? [["Video", String(y.title || "-").slice(0, 60)], ["Result", String(y.err).slice(0, 70)]] : [["Video", String(y.title || "-").slice(0, 60)], ["Quality it streamed at", `${qLabel(y.top)}${y.main && y.main !== y.top ? ` (mostly ${qLabel(y.main)})` : ""}`],
