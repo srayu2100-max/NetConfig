@@ -5,7 +5,7 @@
 // the WiFi analyzer (Wifi.tsx). Every card keeps its data-tool name, so a tool is found the same way it always was.
 import { useEffect, useMemo, useState } from "react";
 import { Search, Radar, Copy, Activity, SearchCheck, Calculator, HardDriveDownload, Table2, Gauge, ScrollText, Wifi, Split, PlugZap, Route, Network, KeyRound,
-  ListOrdered, Clock, Globe, Timer, ScanSearch, Map as MapIcon, Server, BookOpen, LayoutGrid, Sparkles, ArrowRight, ArrowLeft, Play } from "lucide-react";
+  ListOrdered, Clock, Globe, Timer, Grid3x3, ScanSearch, Map as MapIcon, Server, BookOpen, LayoutGrid, Sparkles, ArrowRight, ArrowLeft, Play } from "lucide-react";
 import * as C from "./nc";
 import { parseScan, SCAN, Scanner } from "./Tools2";
 import { desktopNet, RealTool } from "./DesktopNet";
@@ -23,7 +23,8 @@ export const TOOLS: [string, string, string, string, number, string, string][] =
   ["ipam", "IP plan", "Your VLANs and subnets, with every planned address.", "plan", 7, "", "ipam vlan subnet addresses"],
   ["wifi", "Wi-Fi and LAN test", "Download, upload, latency and jitter, websites and video, room by room, with PDF reports.", "test", 8, "New", "speed test wifi lan bandwidth latency jitter video website report room"],
   ["syslog", "Syslog server", "Collects the log messages switches and firewalls send.", "serve", 9, "Desktop", "logs syslog"],
-  ["wifian", "WiFi analyzer", "Networks and channels, a floor heatmap from a walk survey, and a speed test at each point.", "find", 10, "New", "wireless wlan ssid bssid channel heatmap survey netspot speed iperf"],
+  ["heatmap", "Floor heatmap", "Load a floor plan and walk it: a map of WiFi signal and speed, with planned access points and a PDF report.", "test", 8.5, "New", "wifi wireless heatmap heat map floor plan survey walk coverage signal dead spot netspot ekahau access point ap planning"],
+  ["wifian", "WiFi analyzer", "Networks and channels around you, roaming, and a speed test.", "find", 10, "New", "wireless wlan ssid bssid channel netspot speed iperf"],
   ["vlsm", "VLSM planner", "Splits one network into right-sized subnets, each with its gateway.", "plan", 11, "", "vlsm subnetting split"],
   ["poe", "PoE budget", "Can the switch power all its phones, access points and cameras?", "ref", 12, "", "poe power watts budget"],
   ["tunnel", "Tunneling", "SSH port forwarding, to reach a device behind another.", "test", 13, "", "ssh tunnel port forward socks jump"],
@@ -37,7 +38,7 @@ export const TOOLS: [string, string, string, string, number, string, string][] =
 export const TOP = ["ipscan", "check", "find", "subnet", "tftp", "ipam"];
 // Tools redesign (owner, 20 Dec 2026: "make the icon, make more attractive"): every tool has an icon, and its tile takes
 // the colour of its group, so the colour says what kind of tool it is.
-export const TICON: Record<string, any> = { ipscan: Radar, check: Activity, find: SearchCheck, subnet: Calculator, tftp: HardDriveDownload, ipam: Table2, wifi: Gauge,
+export const TICON: Record<string, any> = { ipscan: Radar, check: Activity, find: SearchCheck, subnet: Calculator, tftp: HardDriveDownload, ipam: Table2, wifi: Gauge, heatmap: Grid3x3,
   syslog: ScrollText, wifian: Wifi, vlsm: Split, poe: PlugZap, tunnel: Route, dhcp: Network, password: KeyRound, ports: ListOrdered, sntp: Clock, dns: Globe, transfer: Timer };
 // [key, name, what the group is for, colour, icon, short name for its filter chip]
 export const GROUPS: [string, string, string, string, any, string][] = [["find", "Find devices", "Who is on the network, and where", "#60A5FA", ScanSearch, "Find devices"],

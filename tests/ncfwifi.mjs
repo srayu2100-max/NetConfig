@@ -119,8 +119,9 @@ console.log("Browser: pasted scans");
   await p.click('[data-band="5 GHz"]'); await W(200); if ((await p.locator("#ncfWifiTable tbody tr").count()) === 1) ok("the 5 GHz filter leaves one"); else bad("filter"); await p.click('[data-band="All"]');
   await p.click("#ncfWifiCsv"); await W(400); if ((await p.evaluate(() => window.__saves || [])).some(n => /^WiFi scan .*\.csv$/.test(n))) ok("Save as CSV"); else bad("csv");
 
-  console.log("\nFloor heatmap");
+  console.log("\nFloor heatmap, its own tool");
   await p.click('[data-wview="survey"]'); await W(300);
+  if ((await p.locator('[data-tabk="heatmap"]').getAttribute("aria-selected")) === "true" && await p.locator("#ncfHeatmap").isVisible()) ok("Floor heatmap in the Wi-Fi tool opens the Floor heatmap tool in its own tab"); else bad("heatmap tab");
   await p.setInputFiles("#ncfSurveyImg", { name: "floor3.svg", mimeType: "image/svg+xml", buffer: SVG }); await W(800);
   if (await p.locator("#ncfSurveyMap").isVisible()) ok("a floor plan image loads"); else bad("no map");
   // scale: two points 400 px apart are 20 m
@@ -165,7 +166,7 @@ console.log("Browser: pasted scans");
   if (ph.near[3] && ph.near[1] > ph.near[0] && ph.behind[0] > ph.behind[1]) ok("the predicted map is green near the access point and red behind the concrete wall"); else bad("plan heat " + JSON.stringify(ph));
   await p.click("#ncfSurveyPdf"); await W(2000);
   if ((await p.evaluate(() => window.__saves || [])).some(n => / plan .*\.pdf$/.test(n))) ok("the plan is saved as a PDF report"); else bad("plan pdf");
-  await p.click('[data-smode="survey"]');
+  await p.click('[data-smode="survey"]'); await p.click('[data-tabk="wifi"]'); await W(200);
 
   console.log("\nSpeed test, over the internet with nothing to type");
   await p.click('[data-wview="speed"]'); await W(600);
@@ -208,6 +209,7 @@ console.log("\nDesktop app: its own scan and iperf3");
   const box = await p.locator("#ncfSurveyMap").boundingBox(); await p.mouse.click(box.x + 200, box.y + 100); await W(1200);
   const li = await p.locator("#ncfSurveyList [data-point]").first().innerText().catch(() => "");
   if (/-51 dBm · 412 Mbit\/s/.test(li.replace(/\s+/g, " "))) ok("a click on the plan scans there and runs the speed test, with no paste"); else bad("desk point " + li);
+  await p.click('[data-tabk="wifi"]'); await W(200);
   console.log("\nRoaming history and capture");
   await p.evaluate(() => { window.__links = [["aa:aa:aa:aa:aa:01", 36, -58], ["aa:aa:aa:aa:aa:01", 36, -74], null, ["aa:aa:aa:aa:aa:02", 149, -55], ["aa:aa:aa:aa:aa:02", 149, -56]]; window.__li = 0; });
   await p.click('[data-wview="roaming"]'); await W(200); await p.click("#ncfRoamStart"); await W(9500); await p.click("#ncfRoamStop");

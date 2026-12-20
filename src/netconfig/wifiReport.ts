@@ -6,7 +6,7 @@
 //   side, the websites (Time, PR), the video table (performance rate, initial loading, buffering, data used) and
 //   what was found there.
 // The findings come from fixed rules (analyse below), so every report checks the same things.
-import { pr } from "./WifiTest";
+import { pr, ytLabel } from "./WifiTest";
 
 export const TARGET = { down: 25, up: 10, ping: 50, video: "1080p", rate: 90 };
 const VQ = ["720p", "1080p", "2160p"];
@@ -122,7 +122,10 @@ export function makeReport(rows, { mode = "summary", only = "", hotel = "", by =
       for (const [k, r] of [["Wi-Fi", p.wifi], ["LAN", p.lan]] as any) { if (!r) continue;
         const wr = webRows(r), vr = videoRows(r);
         if (wr.length) { c.need(40 + wr.length * 13, T); c.h2(`${k}: websites`); c.table(["Browsed URLs", "Time", "PR"], wr, [c.L, c.L + 300, c.L + 380], T); }
-        if (vr.length) { c.need(100, T); c.h2(`${k}: video streaming`); c.table(["", ...VQ], vr, [c.L, c.L + 170, c.L + 260, c.L + 350], T); } }
+        if (vr.length) { c.need(100, T); c.h2(`${k}: video streaming`); c.table(["", ...VQ], vr, [c.L, c.L + 170, c.L + 260, c.L + 350], T); }
+        const y = r.youtube; if (y) { c.need(90, T); c.h2(`${k}: a real YouTube video`);
+          c.table(["", "Result"], y.err ? [["Video", String(y.title || y.id || "-").slice(0, 60)], ["Result", String(y.err).slice(0, 70)]] : [["Video", String(y.title || y.id || "-").slice(0, 60)], ["Quality YouTube played", `${ytLabel(y.top)}${y.main && y.main !== y.top ? ` (mostly ${ytLabel(y.main)})` : ""}`],
+            ["Time to start", y.initial == null ? "-" : `${(y.initial / 1000).toFixed(2)} s`], ["Stops to load", y.stalls ? `${y.stalls} (${(y.buffering / 1000).toFixed(2)} s)` : "None"], ["Performance rate", y.rate == null ? "-" : `${Number(y.rate).toFixed(2)} %`]], [c.L, c.L + 170], T); } }
       c.need(60, T); c.h2("Findings and what to do"); for (const f of analyse(p)) c.finding(f, T);
       if (p.all.length > 2) { c.need(60, T); c.h2("Earlier tests here"); c.table(["When", "Type", "Down", "Up", "Latency"], p.all.slice(0, 20).map(r => [when(r.at), kindOf(r) === "lan" ? "LAN" : "Wi-Fi", f1(r.down), f1(r.up), f1(r.ping)]), [c.L, c.L + 110, c.L + 170, c.L + 230, c.L + 290], T); }
       c.cert(`${p.place}${hotel ? `, ${hotel}` : ""}`, [["Wi-Fi", p.wifi ? `${f1(p.wifi.down)} down / ${f1(p.wifi.up)} up Mbit/s, ${f1(p.wifi.ping)} ms` : "not tested"], ["LAN cable", p.lan ? `${f1(p.lan.down)} down / ${f1(p.lan.up)} up Mbit/s, ${f1(p.lan.ping)} ms` : "not tested"],

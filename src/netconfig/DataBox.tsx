@@ -71,7 +71,7 @@ export function DataAndUpdates() {
     {info && info.version && <div className="space-y-2 pt-3 border-t border-slate-700" id="ncfUpdates"><b className="text-slate-200">Updates</b>
       <p className="text-slate-400">NetConfig version {info.version}. {info.store ? "" : upd}</p>
       {info.store ? <p className="text-slate-400" id="ncfUpdStore">This copy came from the Microsoft Store, which installs new versions by itself.</p> : <>
-      <label className="flex items-center gap-2"><input type="checkbox" id="ncfUpdAuto" checked={info.auto !== false} onChange={(e) => { const on = e.target.checked; setInfo((x) => ({ ...x, auto: on })); d.about.setAuto(on); }} /><span>Check for updates by itself and install them when NetConfig restarts</span></label>
+      <label className="flex items-center gap-2"><input type="checkbox" id="ncfUpdAuto" checked={info.auto !== false} onChange={(e) => { const on = e.target.checked; setInfo((x) => ({ ...x, auto: on })); d.about.setAuto(on); }} /><span>Update by itself: look for a new version every 10 minutes, and restart into it when no session is running</span></label>
       <button type="button" className={btn} id="ncfUpdCheck" onClick={() => d.about.checkUpdates()}><RefreshCw className="w-4 h-4" />Check for updates now</button></>}</div>}
   </div>;
 }

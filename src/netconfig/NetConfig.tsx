@@ -32,7 +32,7 @@ import { Bulk } from "./Bulk";
 import { Guide } from "./Guide";
 import { MoreTools } from "./Tools2";
 import { ToolsHub, CheckHost, FindDevice, TOOLS, presetCheck, ToolHeader, ToolTile, TICON, toolColor, TOOL_CSS } from "./Hub";
-import { WifiAnalyzer } from "./Wifi";
+import { WifiAnalyzer, FloorHeatmap } from "./Wifi";
 import { IpScanner } from "./IpScanner";
 import { desktopNet, Tftpd } from "./DesktopNet";
 import { DevicePick } from "./DevicePick";
@@ -40,7 +40,7 @@ import { AiHelper } from "./AiHelper";
 import { DataAndUpdates, backupAll, restoreAll, canRestore } from "./DataBox";
 import { BroadcastBar, Snippets, ButtonBar, ImportSessions, highlight, stamper, findInTerm, pasteRisk } from "./Workbench";
 import { TerminalSquare, Usb, Server, Folder, FolderOpen, Plus, Search, X, Copy, Send, Bot, Calculator, Wrench, KeyRound, Lock, LockOpen, History, Globe, Trash2, Upload, Plug, Unplug, ListTree, HardDrive,
-  Sparkles, Monitor, Toolbox, Radio, ListChecks, FileInput, FolderTree, Columns2, Network, ShieldHalf, Settings, CircleHelp, Power, Star, ChevronDown, ChevronRight, FileOutput, Cpu, House, Pencil, Download, BookOpen, MoreHorizontal, Wifi, DatabaseBackup, ArchiveRestore } from "lucide-react";
+  Sparkles, Monitor, Toolbox, Radio, ListChecks, FileInput, FolderTree, Columns2, Network, ShieldHalf, Settings, CircleHelp, Power, Star, ChevronDown, ChevronRight, FileOutput, Cpu, House, Pencil, Download, BookOpen, MoreHorizontal, Wifi, DatabaseBackup, ArchiveRestore, Grid3x3 } from "lucide-react";
 
 export const openNetConfig = () => { S.netconfig = true; S.secureOffice = false; S.hub = false; bump(); };
 // Exit closes the NetConfig window (the desktop app then quits).
@@ -82,6 +82,9 @@ function getConsole(_name, _baud, setNote) { setNote("Plug in the console cable,
 // Open in my terminal app: ssh://, telnet://, sftp:// and ftp:// links open the program this computer uses for them.
 const urlOf = (s) => s.proto === "rdp" ? null : `${s.proto}://${s.user && s.proto !== "telnet" ? `${encodeURIComponent(s.user)}@` : ""}${s.host}${s.port && +s.port !== PORT[s.proto] ? `:${s.port}` : ""}`;
 const SET = "netconfig.settings";
+// The Saved sessions list can be made wider or narrower by dragging its right edge (owner, 20 Dec 2026). The width is kept.
+const SIDE_KEY = "netconfig.sideWidth", SIDE_MIN = 180, SIDE_MAX = 560, SIDE_DEF = 256;
+const sideWidth = () => { try { const n = Number(localStorage.getItem(SIDE_KEY)); return n >= SIDE_MIN && n <= SIDE_MAX ? n : SIDE_DEF; } catch (e) { return SIDE_DEF; } };
 const settings = () => { try { return { fontSize: 13, baud: 9600, tftp: "", root: "C:\\TFTP-Root", ...JSON.parse(localStorage.getItem(SET) || "{}") }; } catch (e) { return { fontSize: 13, baud: 9600, tftp: "", root: "C:\\TFTP-Root" }; } };
 const clock = () => { const d = new Date(); return `${d.toLocaleDateString("en-GB")} ${d.toLocaleTimeString("en-GB")}.${Math.floor(d.getMilliseconds() / 100)}`; };
 
@@ -89,7 +92,7 @@ export function NetConfig() {
   const sessions = useCol(COL.sessions), devices = useCol(COL.devices), vlans = useCol(COL.vlans), prefixes = useCol(COL.prefixes), ips = useCol(COL.ips), configs = useCol(COL.configs), firmware = useCol(COL.firmware);
   // Opened from a NetCraft device's "How to set up" (S.ncGuide): start on the Setup guide for its model.
   const [tabs, setTabs] = useState(() => [{ k: "home", t: "Home", I: House, c: "#60A5FA" }, ...(S.ncGuide ? [{ k: "guide", t: "Setup guide", I: BookOpen, c: "#22D3EE" }] : [])]), [cur, setCur] = useState(() => S.ncGuide ? "guide" : "home"), [q, setQ] = useState(""), [qc, setQc] = useState(""), [shut, setShut] = useState<any>({}), [note, setNote] = useState(""), [edit, setEdit] = useState(null);
-  const [vault, setVault] = useState(undefined), [vkey, setVkey] = useState(null), [modal, setModal] = useState(null), [aiPreset, setAiPreset] = useState(""), [side, setSide] = useState(true), [split, setSplit] = useState(null), [multi, setMulti] = useState(false), [now, setNow] = useState(clock()), [cfg, setCfg] = useState(settings);
+  const [vault, setVault] = useState(undefined), [vkey, setVkey] = useState(null), [modal, setModal] = useState(null), [aiPreset, setAiPreset] = useState(""), [side, setSide] = useState(true), [sideW, setSideW] = useState(sideWidth), [split, setSplit] = useState(null), [multi, setMulti] = useState(false), [now, setNow] = useState(clock()), [cfg, setCfg] = useState(settings);
   useEffect(() => { C.vaultLoad().then(v => setVault(v || null)).catch(() => setVault(null)); }, []);
   useEffect(() => { const t = setInterval(() => setNow(clock()), 1000); return () => clearInterval(t); }, []);
   // Time open (owner, 17 Nov 2026): starts at 00:00:00 when NetConfig opens and stops when it's closed.
@@ -155,12 +158,13 @@ export function NetConfig() {
     ["backups", "Backups", History, "#A78BFA", () => openTab("backups", "Backups", History, "#A78BFA")], ["builder", "Builder", Wrench, "#A78BFA", () => openTab("builder", "Config builder", Wrench, "#A78BFA")],
     ["ai", "Setup helper", Sparkles, "#22D3EE", () => setModal("ai")], ["tools", "Tools", Toolbox, "#F87171", () => openTab("tools", "Tools", Toolbox, "#F87171")]];
   // A tool card on the Tools page: its own tab, or the servers' window.
-  const TAB = { ipscan: "IP Scanner", check: "Check a host", find: "Find a device", wifian: "Wi-Fi and LAN", wifi: "Wi-Fi and LAN", tunnel: "Tunneling", subnet: "Subnet tools", vlsm: "Subnet tools", ipam: "IP plan", poe: "Handy references", password: "Handy references", ports: "Handy references", transfer: "Handy references" };
+  const TAB = { ipscan: "IP Scanner", check: "Check a host", find: "Find a device", wifian: "Wi-Fi and LAN", wifi: "Wi-Fi and LAN", heatmap: "Floor heatmap", tunnel: "Tunneling", subnet: "Subnet tools", vlsm: "Subnet tools", ipam: "IP plan", poe: "Handy references", password: "Handy references", ports: "Handy references", transfer: "Handy references" };
   const KEY = { wifian: "wifi", vlsm: "subnet", poe: "refs", password: "refs", ports: "refs", transfer: "refs" };
   // The header of each tool's tab: [tool for its icon and colour, title, what it does, icon]; empty parts come from Tools.
   const HEAD: Record<string, any[]> = { ipscan: ["ipscan"], check: ["check"], find: ["find"], tunnel: ["tunnel"], ipam: ["ipam"],
     subnet: ["subnet", "Subnet tools", "Subnet calculator, VLSM planner and MAC vendor lookup."],
     refs: ["poe", "Handy references", "PoE budget, transfer time, strong passwords, MAC formats and common ports.", BookOpen],
+    heatmap: ["heatmap"],
     wifi: ["wifi", "Wi-Fi and LAN", "Networks around you, room-by-room tests with PDF reports, and a floor heatmap.", Wifi],
     servers: ["tftp", desktopNet() ? "Servers on this computer" : "TFTP server", desktopNet() ? "TFTP, Syslog, DHCP, SNTP and DNS, started and stopped from here." : "Firmware upgrades and config backups for switches and phones.", Server] };
   // Wi-Fi and LAN is one tool: the room test card opens its Room test, the analyzer card its Networks.
@@ -228,7 +232,8 @@ export function NetConfig() {
     {t.k === "guide" && <Guide start={S.ncGuide} vlans={vlans} prefixes={prefixes} sendTo={sendTo} setNote={setNote} onConsole={(name, baud) => setEdit({ kind: "session", v: { proto: "serial", baud, name, hotel: S.adminScope ?? 0, port: null } })}
       onAsk={(m) => { setAiPreset(m); setModal("ai"); }} onDownloadConsole={(name, baud) => getConsole(name, baud, setNote)} />}
     {t.k === "subnet" && <Tools />}
-    {(t.k === "wifi" || t.k === "wifian") && <WifiAnalyzer setNote={setNote} cfg={cfg} saveCfg={saveCfg} go={wifiGo} start={wifiGo.v} />}
+    {(t.k === "wifi" || t.k === "wifian") && <WifiAnalyzer setNote={setNote} cfg={cfg} saveCfg={saveCfg} go={wifiGo} start={wifiGo.v} openHeatmap={() => openTool("heatmap")} />}
+    {t.k === "heatmap" && <FloorHeatmap setNote={setNote} />}
     {t.k === "servers" && <div className="px-6 pb-6 space-y-4 text-xs text-slate-300" id="ncfServers"><Tftp key={svc} firmware={firmware} cfg={cfg} saveCfg={saveCfg} setNote={setNote} sendTo={sendTo} svc={svc} /></div>}
     {t.k === "audit" && <AuditLog setNote={setNote} />}
     {t.k === "bulk" && <Bulk live={live} setNote={setNote} />}
@@ -277,7 +282,7 @@ export function NetConfig() {
         <AboutButton app="netcfg" className="nc2-nav !h-auto !gap-1 !font-normal !text-[11px] [&>svg]:!w-5 [&>svg]:!h-5 !flex-col items-center w-16 !px-0 py-2 rounded-lg text-[#A4ABB5]" />
         <button type="button" id="ncfBack" data-rib="exit" onClick={closeNetConfig} className="nc2-nav flex flex-col items-center gap-1 w-16 py-2 rounded-lg text-[11px] text-red-300"><Power className="w-5 h-5" />Exit</button>
       </nav>
-      {side && <aside className="w-64 shrink-0 flex flex-col min-h-0" style={{ background: P.panel, borderRight: `1px solid ${P.line}` }} aria-label="Sessions">
+      {side && <aside className="shrink-0 flex flex-col min-h-0 relative" id="ncfSide" style={{ width: sideW, background: P.panel, borderRight: `1px solid ${P.line}` }} aria-label="Sessions">
         <div className="p-3 flex items-center gap-2 text-[13px]" style={{ borderBottom: `1px solid ${P.line}` }}>
           <div className="relative flex-1"><Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-500" /><input id="ncfFilter" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter sessions" aria-label="Search sessions" className="w-full rounded-lg pl-8 pr-2 h-8 text-[13px] nc2-in" /></div>
           <button type="button" title="New Session" aria-label="New session" onClick={() => setEdit({ kind: "session", v: { proto: "ssh", port: 22, baud: cfg.baud, hotel: S.adminScope ?? 0 } })} className="nc2-btn h-8 w-8 grid place-items-center rounded-lg"><Plus className="w-4 h-4" /></button></div>
@@ -295,6 +300,19 @@ export function NetConfig() {
                       <button type="button" aria-label={`Edit ${s.name}`} onClick={() => setEdit({ kind: "session", v: s })} className="opacity-0 group-hover:opacity-100 focus:opacity-100 px-1 text-slate-400 hover:text-white"><Pencil className="w-3 h-3" /></button></div>; })}</div>}</div>; })}</div>)}
             </div>}</div>
         </div>
+        {/* Drag to resize; drag far left to hide (Sessions in the menu brings it back); double-click for the usual width; arrows on the keyboard. */}
+        <div role="separator" id="ncfSideGrip" aria-orientation="vertical" aria-label="Resize the sessions list" aria-valuenow={sideW} aria-valuemin={SIDE_MIN} aria-valuemax={SIDE_MAX} tabIndex={0}
+          title="Drag to resize. Double-click for the usual width."
+          className="absolute top-0 bottom-0 -right-[3px] w-[6px] z-10 cursor-col-resize hover:bg-[#2fb36d]/60 focus-visible:bg-[#2fb36d]/60"
+          onDoubleClick={() => { setSideW(SIDE_DEF); try { localStorage.setItem(SIDE_KEY, String(SIDE_DEF)); } catch (e) {} }}
+          onKeyDown={(e) => { const d = e.key === "ArrowLeft" ? -16 : e.key === "ArrowRight" ? 16 : 0; if (!d) return; e.preventDefault();
+            const w = Math.min(SIDE_MAX, Math.max(SIDE_MIN, sideW + d)); setSideW(w); try { localStorage.setItem(SIDE_KEY, String(w)); } catch (x) {} }}
+          onPointerDown={(e) => { if (e.button !== 0) return; e.preventDefault(); const g = e.currentTarget, x0 = e.clientX, w0 = sideW; let w = w0, hide = false;
+            g.setPointerCapture(e.pointerId); document.body.style.cursor = "col-resize";
+            const move = (ev) => { const raw = w0 + ev.clientX - x0; hide = raw < SIDE_MIN - 60; w = Math.min(SIDE_MAX, Math.max(SIDE_MIN, raw)); setSideW(w); };
+            const up = () => { g.removeEventListener("pointermove", move); g.removeEventListener("pointerup", up); g.removeEventListener("pointercancel", up); document.body.style.cursor = "";
+              if (hide) { setSide(false); setSideW(w0); w = w0; } try { localStorage.setItem(SIDE_KEY, String(w)); } catch (x) {} };
+            g.addEventListener("pointermove", move); g.addEventListener("pointerup", up); g.addEventListener("pointercancel", up); }} />
       </aside>}
       <main className="flex-1 min-w-0 flex flex-col min-h-0 relative" style={{ background: P.bg }}>
         <div className="shrink-0 flex items-center overflow-x-auto h-10 px-2 gap-1 text-[13px]" role="tablist" style={{ background: P.panel, borderBottom: `1px solid ${P.line}` }}>

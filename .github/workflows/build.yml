@@ -3,7 +3,7 @@
 #     are inside it). Its installers are kept under the run's "Artifacts" when the account has room for them.
 #   - Each merge (push) into main makes a new release by itself: the last release's number plus one (v1.0.0, then
 #     v1.0.1, v1.0.2…), or the version in package.json when that is higher (set it to 1.1.0 for a bigger step).
-#     Installed copies of NetConfig find it within the hour and update themselves (electron/updater.js).
+#     Installed copies of NetConfig find it within about 10 minutes and update themselves (electron/updater.js).
 #     Changes to .md files only, or a commit message with [no release], make no release.
 #   - Run it by hand with a release name such as v1.0.0 (Actions › Build installers › Run workflow), or push a tag
 #     such as v1.0.0: the installers are put on a GitHub Release of that name. A name with a dash (v1.0.0-test) makes

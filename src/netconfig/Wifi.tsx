@@ -10,7 +10,7 @@
 // The desktop app reads the WiFi and runs iperf3 (electron/nettools.js › netconfigDesktop.net.wifi). A web
 // page cannot, so in a browser each view takes the pasted output of the same command instead.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Wifi as WifiIcon, Radar, ClipboardPaste, Download, Upload, FolderOpen, Undo2, Gauge, Ruler, FileText, Play, Server, User, Shuffle } from "lucide-react";
+import { Wifi as WifiIcon, Radar, ClipboardPaste, Download, Upload, FolderOpen, Undo2, Gauge, Ruler, FileText, Play, Server, User, Shuffle, Grid3x3 } from "lucide-react";
 import * as T from "./WifiTest";
 import * as N from "./WifiNear";
 import { S } from "../lib/live";
@@ -115,20 +115,22 @@ function PasteBox({ id, cmds, onRead, setNote, label = "Read it", children = nul
 // Wi-Fi and LAN (owner, 7 Dec 2026: "Merge WIFI analyzer with the WIFI and LAN TEST"): one tool, the room test
 // (WifiTest.tsx: speed, websites, video, PDF report) first, then the analyzer's views. go: { v: view, n } from the
 // Tools page or the ribbon picks the view to show, also when the tab is already open.
-export function WifiAnalyzer({ setNote, start = "test", go = null, cfg = {}, saveCfg = (c) => {} }) {
+// Floor heatmap opens from Tools as its own tool (owner, 20 Dec 2026: "FloorHeat Map make this function on the tools"),
+// so openHeatmap, when given, turns the Floor heatmap view here into a button that opens that tab.
+export function WifiAnalyzer({ setNote, start = "test", go = null, cfg = {}, saveCfg = (c) => {}, openHeatmap = null as null | (() => void) }) {
   const [view, setView] = useState(start), [aps, setAps] = useState<W.Ap[] | null>(null);
-  useEffect(() => { if (go && go.v) setView(go.v); }, [go && go.n]);
+  useEffect(() => { if (go && go.v) { if (go.v === "survey" && openHeatmap) openHeatmap(); else setView(go.v); } }, [go && go.n]);
   const [hist, setHist] = useState(() => kept().hist || []);
   const addHist = (row) => setHist(h => { const n = [row, ...h].slice(0, 200); keep({ ...kept(), hist: n }); return n; });
   const desk = !!wifiApi();
   return <div className="px-6 pb-6 space-y-3 text-xs" id="ncfWifiAn">
     <div className="flex flex-wrap items-center gap-2">
       <div className="flex gap-1 rounded-lg p-0.5 border border-slate-700" role="tablist" aria-label="Wi-Fi and LAN views" style={{ background: P.panel }}>
-        {[["test", "Room test"], ["networks", "Networks around you"], ["survey", "Floor heatmap"], ["speed", "Speed test"], ["roaming", "Roaming and capture"]].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={view === k} data-wview={k} onClick={() => setView(k)} className="px-3 py-1.5 rounded-md" style={view === k ? { background: "#37373d", color: "#fff", fontWeight: 600 } : { color: "#CBD5E1" }}>{l}</button>)}</div>
+        {[["test", "Room test"], ["networks", "Networks around you"], ["survey", "Floor heatmap"], ["speed", "Speed test"], ["roaming", "Roaming and capture"]].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={view === k} data-wview={k} onClick={() => (k === "survey" && openHeatmap ? openHeatmap() : setView(k))} title={k === "survey" && openHeatmap ? "Opens the Floor heatmap tool in its own tab" : undefined} className="px-3 py-1.5 rounded-md" style={view === k ? { background: "#37373d", color: "#fff", fontWeight: 600 } : { color: "#CBD5E1" }}>{l}</button>)}</div>
       <span className="flex-1" /><span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${desk ? "bg-emerald-900 text-emerald-200" : "bg-amber-950 text-amber-300"}`} id="ncfWifiMode">{desk ? "Desktop app: reads this computer's WiFi" : "Browser: paste a scan (the desktop app scans by itself)"}</span></div>
     <div style={{ display: view === "test" ? "" : "none" }} className="-mx-4 -mt-1"><T.WifiTest cfg={cfg || {}} saveCfg={saveCfg} setNote={setNote} /></div>
     <div style={{ display: view === "networks" ? "" : "none" }}><Networks aps={aps} setAps={setAps} setNote={setNote} /></div>
-    <div style={{ display: view === "survey" ? "" : "none" }}><Survey setNote={setNote} addHist={addHist} /></div>
+    {!openHeatmap && <div style={{ display: view === "survey" ? "" : "none" }}><Survey setNote={setNote} addHist={addHist} /></div>}
     <div style={{ display: view === "roaming" ? "" : "none" }}><Roaming setNote={setNote} /></div>
     <div style={{ display: view === "speed" ? "" : "none" }}><Speed setNote={setNote} hist={hist} addHist={addHist} clear={() => { setHist([]); keep({ ...kept(), hist: [] }); }} /></div>
   </div>;
@@ -196,6 +198,18 @@ function Networks({ aps, setAps, setNote }) {
 }
 
 // ---------- Floor heatmap ----------
+// Its own tool tab: the same walk survey and access-point planning. A speed test taken at a point is kept in the
+// Wi-Fi speed test's history too, as it was when the heatmap was a view of the Wi-Fi tool.
+export function FloorHeatmap({ setNote }) {
+  const addHist = (row) => { const o = kept(); keep({ ...o, hist: [row, ...(o.hist || [])].slice(0, 200) }); };
+  const desk = !!wifiApi();
+  return <div className="px-6 pb-6 space-y-3 text-xs" id="ncfHeatmap">
+    <div className="flex flex-wrap items-center gap-2">
+      <span className="text-slate-400">Load a floor plan, then click where you stand. Each click becomes a reading, and the map colours by signal or speed.</span>
+      <span className="flex-1" /><span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${desk ? "bg-emerald-900 text-emerald-200" : "bg-amber-950 text-amber-300"}`} id="ncfHeatMode">{desk ? "Desktop app: scans the WiFi at each click" : "Browser: paste a scan at each point (the desktop app scans by itself)"}</span></div>
+    <Survey setNote={setNote} addHist={addHist} />
+  </div>;
+}
 type Survey = { name: string; image: string; w: number; h: number; mPerPx: number | null; points: W.Point[]; plan?: { aps: W.PlanAp[]; walls: W.Wall[] } };
 const METRICS: [W.Metric, string][] = [["signal", "Signal"], ["second", "Second AP"], ["snr", "SNR"], ["fast", "5/6 GHz"], ["down", "Download"], ["up", "Upload"], ["ping", "Ping"], ["jitter", "Jitter"], ["overlap", "Overlap"], ["count", "Access points heard"], ["pass", "Pass / fail"]];
 const PLAN_METRICS: W.Metric[] = ["signal", "second", "overlap", "count", "pass"];
