@@ -1,0 +1,93 @@
+// The NetConfig licence on screen (lib/license.ts): the window that asks for the licensee when NetConfig is first
+// opened and starts the 39-day free trial, the same window when the trial has ended (then only a Talio Enterprise
+// licence key opens NetConfig), the trial chip in the top bar, and Settings › Licence.
+import { useEffect, useState } from "react";
+import { BadgeCheck, KeyRound, Clock } from "lucide-react";
+import { licenseState, startTrial, activate, removeKey, onLicense, TRIAL_DAYS, ISSUER, type LicenseState } from "../../lib/license";
+import { desktop } from "../../lib/desktop";
+import { P, btn, pri, inpText } from "../theme";
+
+const fmt = (t: number) => new Date(t).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+
+export function useLicense(): LicenseState | null {
+  const [st, setSt] = useState<LicenseState | null>(null);
+  useEffect(() => { let on = true; const f = () => licenseState().then(s => { if (on) setSt(s); }); f(); const off = onLicense(f);
+    const t = setInterval(f, 3600000); return () => { on = false; off(); clearInterval(t); }; }, []);
+  return st;
+}
+
+// Asks for the licensee and a key. "new": the trial can start. "ended": only a key goes on. "ask": opened from the chip.
+function LicenseForm({ mode, st, onDone }: { mode: "new" | "ended" | "ask"; st: LicenseState | null; onDone?: () => void }) {
+  const [name, setName] = useState((st && "licensee" in st && st.licensee) || ""), [key, setKey] = useState(""), [err, setErr] = useState(""), [busy, setBusy] = useState(false);
+  const go = async () => { setErr(""); if (!name.trim()) return setErr("Type the licensee: your name or your company's."); if (!key.trim()) return setErr("Paste the licence key from Talio Enterprise.");
+    setBusy(true); try { await activate(name, key); onDone && onDone(); } catch (e: any) { setErr(e.message || String(e)); } setBusy(false); };
+  const trial = async () => { setErr(""); if (!name.trim()) return setErr("Type the licensee: your name or your company's."); await startTrial(name); onDone && onDone(); };
+  return <div className="space-y-3">
+    <label className="block space-y-1"><span className="text-slate-400 text-xs">Licensee (person or company)</span>
+      <input id="ncLicName" className={`${inpText} w-full`} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Acme Hotels Co., Ltd." autoComplete="organization" /></label>
+    <label className="block space-y-1"><span className="text-slate-400 text-xs">Licence key from {ISSUER}{mode === "new" ? " (if you have one)" : ""}</span>
+      <textarea id="ncLicKey" className={`${inpText} w-full mono h-20 text-[11px]`} value={key} onChange={(e) => setKey(e.target.value)} placeholder="NCL1.…" spellCheck={false} /></label>
+    {err && <p id="ncLicErr" role="alert" className="text-xs text-red-400">{err}</p>}
+    <div className="flex flex-wrap gap-2 pt-1">
+      <button type="button" id="ncLicActivate" disabled={busy} onClick={go} className={mode === "new" ? btn : pri}><KeyRound className="w-3.5 h-3.5" />Activate licence</button>
+      {mode === "new" && <button type="button" id="ncLicTrial" onClick={trial} className={pri}><Clock className="w-3.5 h-3.5" />Start {TRIAL_DAYS}-day free trial</button>}
+      {mode === "ended" && desktop() && desktop().close && <button type="button" id="ncLicExit" onClick={() => desktop().close()} className={btn}>Exit</button>}
+    </div></div>;
+}
+
+const Shell = ({ id, children }) => <div className="shell fixed inset-0 z-[95] grid place-items-center bg-black/70 p-4" role="dialog" aria-modal="true" aria-labelledby={id + "T"} id={id}>
+  {/* The licence window sits outside #netConfig on the first start, so it brings the boxes' and buttons' look. */}
+  <style>{`#${id} input,#${id} textarea{background:${P.inp};border:1px solid ${P.line};color:${P.text};border-radius:6px;padding:8px 10px;outline:none}#${id} input:focus,#${id} textarea:focus{border-color:${P.accent}}
+    #${id} .nc2-btn{border:1px solid #33383f;background:#22262b;color:#E6E8EB}#${id} .nc2-btn:hover{background:#2a2f35}#${id} .nc2-pri{background:${P.accent};border-color:${P.accent};color:#08140d}#${id} .nc2-pri:hover{background:#3cc47c}`}</style>
+  <div className="w-full max-w-lg rounded-2xl p-7 text-slate-100 shadow-2xl" style={{ background: P.panel, border: `1px solid ${P.line}`, fontFamily: "Inter, system-ui, sans-serif" }}>{children}</div></div>;
+
+// Over the whole app: on the first start (asks for the licensee, starts the trial) and once the trial has ended.
+export function LicenseGate({ st }: { st: LicenseState | null }) {
+  if (!st || (st.kind !== "new" && st.kind !== "ended")) return null;
+  const ended = st.kind === "ended";
+  return <Shell id="ncLicGate">
+    <div className="flex items-center gap-3 mb-4"><span className="w-10 h-10 rounded-xl grid place-items-center text-xl font-bold" style={{ background: P.accent, color: "#08140d" }} aria-hidden="true">N</span>
+      <div><h2 id="ncLicGateT" className="text-xl font-semibold m-0">{ended ? "Your free trial has ended" : "Welcome to NetConfig"}</h2><p className="text-xs text-slate-400 m-0">Part of {ISSUER} Suite</p></div></div>
+    <p className="text-sm text-slate-300 mb-4">{ended
+      ? <>The {TRIAL_DAYS}-day trial ended on {fmt((st as any).ended)}. To keep using NetConfig, type the licensee and the licence key from {ISSUER}. Your sessions, devices and backups are all still here.</>
+      : <>NetConfig is free for {TRIAL_DAYS} days. Tell us who it is licensed to, then start the trial, or activate the licence key you got from {ISSUER}.</>}</p>
+    {ended && (st as any).reason && <p className="text-xs text-amber-300 mb-3">{(st as any).reason}</p>}
+    <LicenseForm mode={ended ? "ended" : "new"} st={st} />
+  </Shell>;
+}
+
+// The top bar: days left in the trial; opens the licence window.
+export function LicenseChip({ st }: { st: LicenseState | null }) {
+  const [open, setOpen] = useState(false);
+  if (!st || st.kind !== "trial") return null;
+  return <><button type="button" id="ncLicChip" onClick={() => setOpen(true)} title={`Free trial ends ${fmt(st.ends)}`} className="nc2-btn inline-flex items-center gap-1.5 h-9 px-3 rounded-lg text-[13px]" style={{ color: st.daysLeft <= 7 ? "#FBBF24" : P.text }}>
+    <Clock className="w-3.5 h-3.5" />Trial: {st.daysLeft} {st.daysLeft === 1 ? "day" : "days"} left</button>
+    {open && <Shell id="ncLicAsk"><div className="flex items-start justify-between mb-3"><h2 id="ncLicAskT" className="text-xl font-semibold m-0">Activate NetConfig</h2>
+      <button type="button" aria-label="Close" onClick={() => setOpen(false)} className="text-slate-400 hover:text-white text-lg leading-none">×</button></div>
+      <p className="text-sm text-slate-300 mb-4">{st.daysLeft} {st.daysLeft === 1 ? "day" : "days"} of the free trial left (until {fmt(st.ends)}). Type the licensee and paste the key from {ISSUER}.</p>
+      <LicenseForm mode="ask" st={st} onDone={() => setOpen(false)} /></Shell>}</>;
+}
+
+// Settings › Licence: who it is licensed to, the edition and seats, or the trial days left; take the key off.
+export function LicenseSettings() {
+  const st = useLicense(), [sure, setSure] = useState(false);
+  if (!st) return null;
+  return <div className="rounded p-3 border border-slate-700 space-y-2" id="ncLicSettings"><h4 className="font-semibold text-slate-200">Licence</h4>
+    {st.kind === "licensed" ? <>
+      <p className="flex items-center gap-1.5 text-emerald-300"><BadgeCheck className="w-4 h-4" />Licensed to <b id="ncLicTo">{st.info.licensee}</b></p>
+      <p className="text-slate-400">{st.info.edition || "Enterprise"} licence from {st.info.issuer || ISSUER}{st.info.seats ? ` · ${st.info.seats} ${st.info.seats === 1 ? "seat" : "seats"}` : ""}{st.info.email ? ` · ${st.info.email}` : ""}{st.info.expires ? ` · until ${st.info.expires}` : " · no end date"}</p>
+      {st.until && <p className="text-slate-500 text-xs" id="ncLicOnline">Activated online on this computer. Checked again by itself; works offline until {fmt(st.until)}.</p>}
+      {!sure ? <button type="button" id="ncLicRemove" className={btn} onClick={() => setSure(true)}>Remove the key from this computer (frees its seat)</button>
+        : <p className="text-amber-300">NetConfig will ask for a key again. <button type="button" id="ncLicRemoveYes" className={btn} onClick={() => { removeKey(); setSure(false); }}>Remove</button> <button type="button" className={btn} onClick={() => setSure(false)}>Keep</button></p>}
+    </> : st.kind === "trial" ? <><p className="text-slate-300">Free trial{st.licensee ? ` for ${st.licensee}` : ""}: {st.daysLeft} {st.daysLeft === 1 ? "day" : "days"} left, until {fmt(st.ends)}.</p><LicenseForm mode="ask" st={st} /></>
+      : <p className="text-slate-400">No licence.</p>}
+  </div>;
+}
+
+// About: one line, "Licensed to …" or the trial days left.
+export function licenseLine(st: LicenseState | null) {
+  if (!st) return "";
+  if (st.kind === "licensed") return `Licensed to ${st.info.licensee} · ${st.info.edition || "Enterprise"} licence from ${st.info.issuer || ISSUER}`;
+  if (st.kind === "trial") return `Free trial: ${st.daysLeft} ${st.daysLeft === 1 ? "day" : "days"} left`;
+  return "Not licensed";
+}

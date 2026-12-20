@@ -63,6 +63,16 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
     restore: () => ipcRenderer.invoke("store:restore"),
     openBackups: () => ipcRenderer.invoke("store:openBackups"),
   },
+  // The licence (license.js): status() answers { kind: "new" | "trial" | "ended" | "licensed", ... }; trial(licensee)
+  // starts the 39-day trial; activate(licensee, key) answers { ok, state } or { ok: false, message }; remove() takes
+  // the key off this computer (and frees its seat); onChange(f) is called when a renewal changed it.
+  license: {
+    status: () => ipcRenderer.invoke("license:status"),
+    trial: (name) => ipcRenderer.invoke("license:trial", String(name || "")),
+    activate: (name, key) => ipcRenderer.invoke("license:activate", String(name || ""), String(key || "")),
+    remove: () => ipcRenderer.invoke("license:remove"),
+    onChange: (f) => { const h = () => { try { f(); } catch (e) {} }; ipcRenderer.on("license:changed", h); return () => ipcRenderer.removeListener("license:changed", h); },
+  },
   about: {
     info: () => ipcRenderer.invoke("app:info"),
     checkUpdates: () => ipcRenderer.invoke("app:updateCheck"),
