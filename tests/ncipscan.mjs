@@ -24,7 +24,7 @@ await p.evaluate(() => { const s = window.__store, now = new Date().toISOString(
 // An IP plan to check against: the hotel plan, with one known device that will answer and one that will not.
 await p.click('[data-rib="tools"]'); await W(300); await p.click('#ncfToolbox [data-tool="ipam"]'); await W(400); await p.click("#ncfStarter"); await W(1500);
 await p.click('[data-rib="tools"]'); await W(300); await p.click('#ncfToolbox [data-tool="ipscan"]'); await W(500);
-if (await p.locator("#ncfIpScan").count() && /IP Scanner/.test(await p.locator("#ncfIpScan h2").innerText())) ok("Tools › IP Scanner opens it in a tab"); else bad("no IP Scanner tab");
+if (await p.locator("#ncfIpScan").count() && /IP Scanner/.test(await p.locator("[data-toolhead=ipscan] h2").innerText())) ok("Tools › IP Scanner opens it in a tab"); else bad("no IP Scanner tab");
 const ranges = await p.locator("#ncfIpScanRange option").allInnerTexts();
 if (/Everything found/.test(ranges[0]) && ranges.some(r => /10\.10\.0\.0\/24\s+Staff/.test(r)) && ranges.length === 10) ok("Range lists the subnets of the IP plan (9) and Everything found"); else bad("ranges " + ranges.join(" | "));
 // A: with no cable it says so; then from the switch.

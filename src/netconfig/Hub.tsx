@@ -4,7 +4,8 @@
 // Port check on one target), Find a device (maker, switch port and VLAN of a MAC or IP, plus the whole switch table) and
 // the WiFi analyzer (Wifi.tsx). Every card keeps its data-tool name, so a tool is found the same way it always was.
 import { useEffect, useMemo, useState } from "react";
-import { Search, Radar, Copy } from "lucide-react";
+import { Search, Radar, Copy, Activity, SearchCheck, Calculator, HardDriveDownload, Table2, Gauge, ScrollText, Wifi, Split, PlugZap, Route, Network, KeyRound,
+  ListOrdered, Clock, Globe, Timer, ScanSearch, Map as MapIcon, Server, BookOpen, LayoutGrid, Sparkles, ArrowRight, ArrowLeft, Play } from "lucide-react";
 import * as C from "./nc";
 import { parseScan, SCAN, Scanner } from "./Tools2";
 import { desktopNet, RealTool } from "./DesktopNet";
@@ -34,34 +35,89 @@ export const TOOLS: [string, string, string, string, number, string, string][] =
   ["transfer", "Transfer time", "How long a file takes at a given speed.", "ref", 19, "", "transfer time speed file size"],
 ];
 export const TOP = ["ipscan", "check", "find", "subnet", "tftp", "ipam"];
-const GROUPS = [["find", "Find devices", "Who is on the network, and where", "#60A5FA"], ["test", "Test a connection", "Is it up, and how do we get there", "#34D399"], ["plan", "Plan addresses", "Subnets and the IP plan", "#A78BFA"],
-  ["serve", "Servers on this computer", "Start and stop from here", "#FBBF24"], ["ref", "Handy references", "Quick sums and look-ups", "#F87171"]];
-const TAG = { Merged: "bg-emerald-950 text-emerald-300", New: "bg-blue-950 text-blue-200", Desktop: "bg-amber-950 text-amber-300" };
+// Tools redesign (owner, 20 Dec 2026: "make the icon, make more attractive"): every tool has an icon, and its tile takes
+// the colour of its group, so the colour says what kind of tool it is.
+export const TICON: Record<string, any> = { ipscan: Radar, check: Activity, find: SearchCheck, subnet: Calculator, tftp: HardDriveDownload, ipam: Table2, wifi: Gauge,
+  syslog: ScrollText, wifian: Wifi, vlsm: Split, poe: PlugZap, tunnel: Route, dhcp: Network, password: KeyRound, ports: ListOrdered, sntp: Clock, dns: Globe, transfer: Timer };
+// [key, name, what the group is for, colour, icon, short name for its filter chip]
+export const GROUPS: [string, string, string, string, any, string][] = [["find", "Find devices", "Who is on the network, and where", "#60A5FA", ScanSearch, "Find devices"],
+  ["test", "Test a connection", "Is it up, and how do we get there", "#34D399", Activity, "Test a connection"], ["plan", "Plan addresses", "Subnets and the IP plan", "#A78BFA", MapIcon, "Plan addresses"],
+  ["serve", "Servers on this computer", "Start and stop from here", "#FBBF24", Server, "Servers"], ["ref", "Handy references", "Quick sums and look-ups", "#F87171", BookOpen, "References"]];
+export const groupOf = (k) => { const t = TOOLS.find(x => x[0] === k); return GROUPS.find(g => g[0] === (t ? t[3] : "")) || GROUPS[0]; };
+export const toolColor = (k) => groupOf(k)[3];
+const a = (c, x) => c + Math.round(x * 255).toString(16).padStart(2, "0");
+const vars = (c) => ({ "--c": c, "--c10": a(c, .10), "--c15": a(c, .15), "--c25": a(c, .25), "--c40": a(c, .4) }) as any;
+
+// The look shared by the Tools page, Home's quick tools and every tool's own tab.
+export const TOOL_CSS = `
+#netConfig .nct-tile{display:grid;place-items:center;flex:none;color:var(--c);background:linear-gradient(145deg,var(--c25),var(--c10));border:1px solid var(--c25)}
+#netConfig .nct-card{transition:transform .15s,border-color .15s,box-shadow .15s,background .15s}
+#netConfig .nct-card:hover,#netConfig .nct-card:focus-visible{border-color:var(--c40);transform:translateY(-2px);box-shadow:0 10px 30px -12px var(--c40)}
+#netConfig .nct-card .nct-open{opacity:0;transition:opacity .15s}#netConfig .nct-card:hover .nct-open,#netConfig .nct-card:focus-visible .nct-open{opacity:1}
+#netConfig .nct-card .nct-arr{color:#5b626b;transition:color .15s}#netConfig .nct-card:hover .nct-arr{color:var(--c)}
+#netConfig .nct-chip{transition:background .15s,border-color .15s}#netConfig .nct-chip:hover{border-color:var(--c40)}
+#netConfig .nct-chip[aria-pressed=true]{background:var(--c15);border-color:var(--c40);color:#fff}
+#netConfig .nct-big::before{content:"";position:absolute;inset:0 0 auto 0;height:3px;background:var(--c);opacity:.7}
+#netConfig .nct-body .nct-panel{background:#1a1d21;border:1px solid #2a2e34;border-radius:14px}
+#netConfig .nct-go{background:var(--c);color:#06140d;font-weight:650}#netConfig .nct-go:hover{filter:brightness(1.1)}
+#netConfig .nct-stat{background:#1a1d21;border:1px solid #2a2e34;border-radius:14px;padding:12px 16px}
+`;
+
+const Badge = ({ tag }) => tag === "New" ? <span className="px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-blue-950 text-blue-200">New</span>
+  : tag === "Desktop" && !desktopNet() ? <span className="px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-amber-950 text-amber-300 whitespace-nowrap">Desktop app</span> : null;
+export const ToolTile = ({ k, size = 40, I = null, c = null }) => { const Icon = I || TICON[k] || Calculator, col = c || toolColor(k);
+  return <span className="nct-tile" aria-hidden="true" style={{ ...vars(col), width: size, height: size, borderRadius: Math.round(size * .28) }}><Icon style={{ width: size * .5, height: size * .5 }} strokeWidth={1.9} /></span>; };
+
+// The header at the top of every tool's tab: its icon, name, what it does, and the way back to Tools.
+export function ToolHeader({ k, title = "", desc = "", I = null, onBack = null, right = null }) {
+  const t = TOOLS.find(x => x[0] === k), g = groupOf(k), c = g[3], GI = g[4];
+  return <div className="flex flex-wrap items-center gap-4 px-6 pt-5 pb-4" data-toolhead={k} style={vars(c)}>
+    <span style={{ filter: `drop-shadow(0 8px 18px ${a(c, .3)})` }}><ToolTile k={k} size={56} I={I} /></span>
+    <div className="flex-1 min-w-[220px]">
+      <div className="flex items-center gap-1.5 text-[12px]" style={{ color: "#8a919b" }}>{onBack ? <button type="button" onClick={onBack} className="inline-flex items-center gap-1 hover:text-white"><ArrowLeft className="w-3.5 h-3.5" />Tools</button> : <span>Tools</span>}<span>/</span>
+        <span className="inline-flex items-center gap-1" style={{ color: c }}><GI className="w-3 h-3" />{g[1]}</span></div>
+      <h2 className="m-0 text-[22px] font-bold text-white flex items-center gap-2.5">{title || (t && t[1])}{t && <Badge tag={t[5]} />}</h2>
+      <p className="m-0 mt-0.5 text-[13px]" style={{ color: "#9aa3ad" }}>{desc || (t && t[2])}</p></div>{right}</div>;
+}
 
 export function ToolsHub({ open }) {
   const [q, setQ] = useState(""), [g, setG] = useState("all");
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const hit = (t) => words.every(w => `${t[1]} ${t[2]} ${t[6]}`.toLowerCase().includes(w));
   const shown = TOOLS.filter(hit).filter(t => g === "all" || t[3] === g);
-  // Calmer cards (redesign, 6 Dec 2026): the name and one line; no rank numbers or "Merged"/"New" labels.
-  const card = (t, big = false) => <button key={t[0]} type="button" data-tool={t[0]} onClick={() => open(t[0])} className={`text-left rounded-xl border border-[#2c3036] hover:border-[#4a5058] ${big ? "p-4" : "p-3.5"} space-y-1 min-h-[76px]`} style={{ background: P.panel }}>
-    <div className="flex items-center gap-2"><span className={`font-semibold flex-1 text-slate-50 ${big ? "text-[15px]" : "text-[14px]"}`}>{t[1]}</span>{t[5] === "Desktop" && !desktopNet() && <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-950 text-amber-300">Desktop app</span>}</div>
-    <div className="text-[12.5px] leading-snug" style={{ color: "#A4ABB5" }}>{t[2]}</div></button>;
-  return <div className="flex flex-wrap min-h-full text-[13px]" id="ncfToolbox" style={{ background: P.bg }}>
-    <aside className="w-56 shrink-0 p-3 space-y-0.5" style={{ background: "#16191c", borderRight: `1px solid ${P.line}` }} aria-label="Tool groups">
-      <div className="text-[10.5px] uppercase tracking-wider text-slate-400 font-semibold px-2 pb-1.5">Groups</div>
-      {[["all", "All tools", "", "#94A3B8"], ...GROUPS].map(([k, l, , c]) => <button key={k} type="button" data-group={k} aria-pressed={g === k} onClick={() => setG(k)} className="w-full flex items-center gap-2.5 h-10 px-2.5 rounded-lg text-left hover:bg-[#1f2328]" style={{ background: g === k ? "#1f2a24" : undefined, color: g === k ? "#fff" : "#C9CED4" }}>
-<span className="flex-1">{l}</span><span className="text-slate-400">{TOOLS.filter(t => k === "all" || t[3] === k).length}</span></button>)}
-      </aside>
-    <div className="flex-1 min-w-0 p-6 space-y-6 max-w-[1240px]">
-      <div className="flex flex-wrap items-center gap-3"><h2 className="text-[24px] font-bold text-white">Tools</h2>
-        <label className="flex-1 min-w-[260px] flex items-center gap-2 h-10 px-3 rounded-[10px] border border-[#33383f] focus-within:border-[#2fb36d]" style={{ background: "#0f1113" }}><Search className="w-4 h-4 text-slate-400" />
-          <input id="ncfToolSearch" aria-label="Search tools" autoFocus className="flex-1 bg-transparent text-slate-100" style={{ outline: "none" }} placeholder="Search tools, e.g. ping, subnet, MAC, TFTP, WiFi" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && shown[0]) open(shown[0][0]); }} /></label></div>
-      {g === "all" && !words.length && <section><h3 className="font-semibold text-[15px] text-white">Most used</h3><p className="mb-2.5" style={{ color: "#A4ABB5" }}>Each tool opens in its own tab.</p>
-        <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fill,minmax(250px,1fr))" }} id="ncfTopTools">{TOP.map(k => card(TOOLS.find(t => t[0] === k), true))}</div></section>}
-      {GROUPS.filter(([k]) => g === "all" || g === k).map(([k, l, d, c]) => { const list = shown.filter(t => t[3] === k).sort((a, b) => a[4] - b[4]); if (!list.length) return null;
-        return <section key={k} data-groupsec={k}><div className="flex items-baseline gap-2.5 mb-2.5"><h3 className="font-semibold text-[15px] text-white">{l}</h3><span style={{ color: "#A4ABB5" }}>{d}</span></div>
-          <div className="grid gap-2.5" style={{ gridTemplateColumns: "repeat(auto-fill,minmax(220px,1fr))" }}>{list.map(t => card(t))}</div></section>; })}
+  const front = g === "all" && !words.length;
+  // "/" puts the cursor in the search box, as on many sites.
+  useEffect(() => { const k = (e) => { const el = document.activeElement as HTMLElement; if (e.key !== "/" || (el && /INPUT|TEXTAREA|SELECT/.test(el.tagName)) || !document.getElementById("ncfToolbox")) return;
+    e.preventDefault(); const s = document.getElementById("ncfToolSearch"); s && s.focus(); }; document.addEventListener("keydown", k); return () => document.removeEventListener("keydown", k); }, []);
+  // A big card for the six most used; a row card everywhere else. Every card keeps its data-tool name.
+  const big = (t) => <button key={t[0]} type="button" data-tool={t[0]} onClick={() => open(t[0])} className="nct-card nct-big relative overflow-hidden text-left rounded-2xl border border-[#2c3036] p-4 flex flex-col gap-1.5 min-h-[170px]" style={{ ...vars(toolColor(t[0])), background: "linear-gradient(180deg,#1d2126,#191c20)" }}>
+    <div className="flex items-start justify-between gap-1.5 mb-1.5"><ToolTile k={t[0]} size={50} /><Badge tag={t[5]} /></div>
+    <span className="font-semibold text-[15px] text-white">{t[1]}</span><span className="text-[12.5px] leading-snug" style={{ color: "#9aa3ad" }}>{t[2]}</span>
+    <span className="nct-open mt-auto pt-1 inline-flex items-center gap-1 text-[12px] font-semibold" style={{ color: "var(--c)" }}>Open <ArrowRight className="w-3.5 h-3.5" /></span></button>;
+  const row = (t) => <button key={t[0]} type="button" data-tool={t[0]} onClick={() => open(t[0])} className="nct-card text-left rounded-xl border border-[#2a2e34] px-3.5 py-3 flex items-center gap-3 min-w-0" style={{ ...vars(toolColor(t[0])), background: P.panel }}>
+    <ToolTile k={t[0]} /><span className="flex-1 min-w-0 flex flex-col gap-0.5"><span className="flex items-center gap-1.5 font-semibold text-[13.5px] text-slate-50 whitespace-nowrap">{t[1]}<Badge tag={t[5]} /></span>
+      <span className="text-[12px] leading-snug line-clamp-2" style={{ color: "#9aa3ad" }}>{t[2]}</span></span><ArrowRight className="nct-arr w-4 h-4 shrink-0" /></button>;
+  const grid = { gridTemplateColumns: "repeat(auto-fill,minmax(280px,1fr))" };
+  return <div className="min-h-full text-[13px]" id="ncfToolbox" style={{ background: `radial-gradient(900px 300px at 20% -60px,#1b3a2a55,transparent 70%),${P.bg}` }}>
+    <style>{TOOL_CSS}</style>
+    <div className="p-6 space-y-5 max-w-[1240px]">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-3"><div><h2 className="m-0 text-[26px] font-bold text-white">Tools</h2><p className="m-0 mt-0.5" style={{ color: "#9aa3ad" }}>{TOOLS.length} tools to find, test and plan your network. Each one opens in its own tab.</p></div>
+        <label className="flex-1 min-w-[260px] max-w-[560px] ml-auto flex items-center gap-2.5 h-11 px-3.5 rounded-xl border border-[#343a41] focus-within:border-[#2fb36d]" style={{ background: "#0d0f11", boxShadow: "0 0 0 4px #22c55e10" }}><Search className="w-[18px] h-[18px] text-slate-400" />
+          <input id="ncfToolSearch" aria-label="Search tools" autoFocus className="flex-1 min-w-0 bg-transparent border-0 p-0 text-slate-100 text-[14px]" style={{ outline: "none" }} placeholder="Search tools: ping, subnet, MAC, TFTP, WiFi…" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && shown[0]) open(shown[0][0]); if (e.key === "Escape") setQ(""); }} />
+          <kbd className="text-[11px] text-slate-400 border border-[#3a3f46] rounded px-1.5 font-mono">/</kbd></label></div>
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Tool groups">
+        {[["all", "All tools", "", "#E2E8F0", LayoutGrid, "All tools"], ...GROUPS].map(([k, , , c, I, short]: any) => <button key={k} type="button" data-group={k} aria-pressed={g === k} onClick={() => setG(k)} className="nct-chip h-[34px] inline-flex items-center gap-2 pl-2.5 pr-3 rounded-full border border-[#30353c] font-medium" style={{ ...vars(c), background: g === k ? undefined : "#181b1f", color: g === k ? "#fff" : "#cfd4da" }}>
+          <I className="w-[15px] h-[15px]" style={{ color: c }} />{short}<span className="text-[11px] rounded-full px-1.5" style={{ background: g === k ? "#0006" : "#24282e", color: g === k ? "#fff" : "#8a919b" }}>{TOOLS.filter(t => k === "all" || t[3] === k).length}</span></button>)}</div>
+      {words.length > 0 && shown.length > 0 && <p className="m-0" style={{ color: "#9aa3ad" }}><b className="text-white">{shown.length} tool{shown.length === 1 ? "" : "s"}</b> match "{q}". Enter opens the first one.</p>}
+      {front ? <>
+        <section><h3 className="m-0 mb-2.5 flex items-center gap-2 text-[12px] font-semibold uppercase tracking-[.08em]" style={{ color: "#9aa3ad" }}><Sparkles className="w-3.5 h-3.5 text-amber-400" />Most used</h3>
+          <div className="grid gap-3 grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6" id="ncfTopTools">{TOP.map(k => big(TOOLS.find(t => t[0] === k)))}</div></section>
+        {/* The rest, each tool once (the old page listed the six most used twice). The icon colour shows its group. */}
+        <section><h3 className="m-0 mb-2.5 flex items-center gap-2 text-[12px] font-semibold uppercase tracking-[.08em]" style={{ color: "#9aa3ad" }}><LayoutGrid className="w-3.5 h-3.5 text-amber-400" />More tools<span className="normal-case tracking-normal font-normal" style={{ color: "#6b727c" }}>· the icon colour shows its group</span></h3>
+          <div className="grid gap-3" style={grid} id="ncfRestTools">{GROUPS.flatMap(([k]) => TOOLS.filter(t => t[3] === k && !TOP.includes(t[0])).sort((x, y) => x[4] - y[4])).map(row)}</div></section></>
+      : GROUPS.filter(([k]) => g === "all" || g === k).map(([k, l, d, c, I]) => { const list = shown.filter(t => t[3] === k).sort((x, y) => x[4] - y[4]); if (!list.length) return null;
+        return <section key={k} data-groupsec={k}><div className="flex items-center gap-2.5 mb-2.5"><span className="w-7 h-7 rounded-lg grid place-items-center" style={{ background: a(c, .15), color: c }}><I className="w-4 h-4" /></span><h3 className="m-0 font-semibold text-[15px] text-white">{l}</h3><span style={{ color: "#8a919b" }}>{d}</span><span className="flex-1 h-px ml-2" style={{ background: "#262a30" }} /></div>
+          <div className="grid gap-3" style={grid}>{list.map(row)}</div></section>; })}
       {!shown.length && <p className="text-slate-400" id="ncfToolNone">No tool matches "{q}".</p>}
     </div>
   </div>;
@@ -79,12 +135,18 @@ export function CheckHost({ sendTo, live }) {
   const run = (k) => { const x = String(host || "").trim(); if (!x) return; const c = CMD[k](x);
     if (k !== "portscanner" && n) { sendTo(c); setOut({ ...out, [k]: `▸ Sent to the connected console: ${c}\n  The device answers in its session tab.` }); }
     else setOut({ ...out, [k]: `▸ A web page can't send ${k === "ping" ? "ping (ICMP)" : k === "traceroute" ? "traceroute" : "port scans"} from this computer.\n${k !== "portscanner" ? "  Connect a console cable session to run it from the switch, or run" : "  Run"} this on your computer:\n\n  ${c}${k === "ping" ? `\n  (Windows: ping -n 4 ${x})` : k === "traceroute" ? `\n  (Windows: tracert ${x})` : ""}` }); };
-  return <div className="p-4 space-y-3 text-xs" id="ncfCheck"><h2 className="font-bold text-sm">Check a host</h2>
-    <div className="flex gap-1 rounded-lg p-0.5 border border-slate-700 w-fit" role="tablist" style={{ background: P.panel }}>{[["ping", "Ping"], ["traceroute", "Traceroute"], ["portscanner", "Port check"]].map(([k, l]) => <button key={k} type="button" role="tab" data-tool={k} aria-selected={kind === k} onClick={() => setKind(k)} className="px-3 py-1.5 rounded-md" style={kind === k ? { background: "#37373d", color: "#fff", fontWeight: 600 } : { color: "#CBD5E1" }}>{l}</button>)}</div>
-    <p className="text-slate-400">The target stays the same when you switch between Ping, Traceroute and Port check.</p>
-    {desktopNet() ? <RealTool key={kind} kind={kind} host={host} setHost={setHost} autoRun={auto === kind} onAuto={() => setAuto("")} /> : <div className="space-y-3"><div className="flex gap-2"><input aria-label="Target" className="flex-1 nc2-in rounded px-3 py-1.5 mono" value={host} onChange={(e) => setHost(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") run(kind); }} />
-        <button type="button" data-run={kind} onClick={() => run(kind)} className={`px-4 py-1.5 rounded text-white font-medium ${kind === "ping" ? "bg-blue-600 hover:bg-blue-500" : kind === "traceroute" ? "bg-purple-600 hover:bg-purple-500" : "bg-emerald-600 hover:bg-emerald-500"}`}>{kind === "ping" ? "Run Ping" : kind === "traceroute" ? "Start Trace" : "Check ports"}</button></div>
-      <pre id="ncfToolOut" className={`rounded p-3 mono text-[11px] h-56 overflow-y-auto border border-slate-700 ${kind === "ping" ? "text-emerald-400" : kind === "traceroute" ? "text-blue-300" : "text-slate-300"}`} style={{ background: P.bg }}>{out[kind] || (kind === "ping" ? `Ready to ping the target... ${n ? `(it runs on the ${n === 1 ? "connected switch" : "first connected switch"})` : ""}` : kind === "traceroute" ? "Ready for traceroute..." : "Ready to check ports...")}</pre></div>}
+  const KC = { ping: ["Ping", Activity, "Run Ping", "#34D399"], traceroute: ["Traceroute", Route, "Start Trace", "#60A5FA"], portscanner: ["Port check", ListOrdered, "Check ports", "#A78BFA"] }, kc = KC[kind];
+  return <div className="px-6 pb-6 space-y-3 text-[13px]" id="ncfCheck">
+    <div className="inline-flex gap-1 rounded-xl p-1 border border-[#2a2e34]" role="tablist" style={{ background: "#181b1f" }}>{Object.entries(KC).map(([k, [l, I, , c]]: any) => <button key={k} type="button" role="tab" data-tool={k} aria-selected={kind === k} onClick={() => setKind(k)} className="h-9 px-3.5 rounded-lg inline-flex items-center gap-2 font-medium"
+      style={kind === k ? { background: a(c, .15), color: "#fff", boxShadow: `inset 0 0 0 1px ${a(c, .45)}` } : { color: "#b9bec6" }}><I className="w-4 h-4" style={{ color: kind === k ? c : undefined }} />{l}</button>)}</div>
+    <p className="m-0" style={{ color: "#8a919b" }}>The target stays the same when you switch between Ping, Traceroute and Port check.</p>
+    {desktopNet() ? <RealTool key={kind} kind={kind} host={host} setHost={setHost} autoRun={auto === kind} onAuto={() => setAuto("")} /> : <div className="space-y-3">
+      <div className="nct-panel flex flex-wrap items-end gap-3 p-4" style={{ background: P.panel, border: "1px solid #2a2e34", borderRadius: 14 }}>
+        <label className="flex-1 min-w-[240px] flex flex-col gap-1.5 text-[12px]" style={{ color: "#9aa3ad" }}>Target: an IP address or a name
+          <span className="flex items-center gap-2.5 h-11 px-3 rounded-[10px] border border-[#343a41] focus-within:border-[#2fb36d]" style={{ background: "#0f1113" }}>{(() => { const KI = kc[1]; return <KI className="w-4 h-4 text-slate-500" />; })()}
+            <input aria-label="Target" className="flex-1 min-w-0 bg-transparent border-0 p-0 mono text-[14px] text-slate-100" style={{ outline: "none" }} value={host} onChange={(e) => setHost(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") run(kind); }} /></span></label>
+        <button type="button" data-run={kind} onClick={() => run(kind)} className="nct-go h-11 px-5 rounded-[10px] inline-flex items-center gap-2 text-[14px]" style={{ ...vars(kc[3]) }}><Play className="w-4 h-4" />{kc[2]}</button></div>
+      <pre id="ncfToolOut" className="rounded-[14px] p-4 mono text-[12px] leading-relaxed h-60 overflow-y-auto border border-[#2a2e34] m-0" style={{ background: "#0f1113", color: kind === "ping" ? "#6ee7b7" : kind === "traceroute" ? "#93c5fd" : "#cbd5e1" }}>{out[kind] || (kind === "ping" ? `Ready to ping the target... ${n ? `(it runs on the ${n === 1 ? "connected switch" : "first connected switch"})` : ""}` : kind === "traceroute" ? "Ready for traceroute..." : "Ready to check ports...")}</pre></div>}
   </div>;
 }
 
@@ -104,7 +166,7 @@ export function FindDevice({ live, setNote, addScan, ips = [], devices = [] }) {
     const m2 = all.find(r => r.mac) && all.find(r => r.mac).mac, port = rows.filter(r => r.mac === (mac || m2)).map(r => r.port).find(Boolean) || "", vlan = rows.filter(r => r.mac === (mac || m2)).map(r => r.vlan).find(Boolean) || "";
     setSw({ found: !!(all.length || port), mac: mac || m2 || "", ip: ip || (all.find(r => r.ip) || {}).ip || "", port, vlan }); if (m2 && !mac) { try { setMv(await C.macVendor(m2)); } catch (e) {} } };
   const fmts = mac ? [["Colons", mac], ["Dashes (Windows)", mac.toUpperCase().replace(/:/g, "-")], ["Cisco", hex.match(/..../g).join(".")], ["Plain", hex]] : [];
-  return <div className="p-4 space-y-3 text-xs" id="ncfFind"><h2 className="font-bold text-sm">Find a device</h2>
+  return <div className="px-6 pb-6 space-y-3 text-[13px]" id="ncfFind">
     <div className="flex flex-wrap gap-2 items-end"><label className="block space-y-1 flex-1 min-w-[260px]"><span className="text-slate-400 block">MAC address or IP address</span><input id="ncfFindQ" className={`${inp} w-full`} value={q} placeholder="00:1A:2B:3C:4D:5E, 001a.2b3c.4d5e or 10.10.0.25" onChange={(e) => { setQ(e.target.value); setMv(null); setSw(null); }} onKeyDown={(e) => { if (e.key === "Enter") look(); }} /></label>
       <button type="button" id="ncfFindGo" className={btn} onClick={look}><Search className="w-3.5 h-3.5" />Look up</button>
       <label className="block space-y-1"><span className="text-slate-400 block">The connected switch is</span><select id="ncfFindFam" className={`${inp} w-64`} value={fam} onChange={(e) => setFam(e.target.value)}>{Object.keys(SCAN).map(k => <option key={k} value={k}>{C.VENDORS[k]}</option>)}</select></label>
