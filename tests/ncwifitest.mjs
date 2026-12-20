@@ -53,6 +53,8 @@ await p.click('[data-wrun="speed"]'); await p.waitForSelector("#ncfWifiAll", { t
 const sp = await p.locator("#ncfWifiSpeed").innerText();
 const num = (k) => parseFloat((sp.split(k)[1] || "").trim());
 if (num("Download") > 0 && num("Upload") > 0 && num("Latency") >= 0) ok(`download ${num("Download")}, upload ${num("Upload")} Mbit/s, latency ${num("Latency")} ms from the chosen server`); else bad("speed: " + sp);
+{ const g = await p.locator('#ncfBloat [data-wv="Bufferbloat"]').innerText().catch(() => ""), t = await p.locator("#ncfBloat").innerText().catch(() => "");
+  if (/^(A\+|A|B|C|D|F)$/.test(g) && /Download \+\d+ ms · Upload \+\d+ ms/.test(t)) ok(`bufferbloat graded ${g}, with the latency added during download and upload`); else bad("bufferbloat: " + g + " " + t); }
 console.log("Video and websites");
 await p.click('[data-wt="video"]'); await p.click('[data-wrun="video"]'); await p.waitForSelector("#ncfWifiAll", { timeout: 120000 }); await W(300);
 const v = await p.locator('[data-vv="720p-Performance rate"]').innerText(), d = await p.locator('[data-vv="2160p-Data used"]').innerText();

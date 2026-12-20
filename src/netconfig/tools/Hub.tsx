@@ -5,7 +5,7 @@
 // the WiFi analyzer (Wifi.tsx). Every card keeps its data-tool name, so a tool is found the same way it always was.
 import { useEffect, useMemo, useState } from "react";
 import { Search, Radar, Copy, Activity, SearchCheck, Calculator, HardDriveDownload, Table2, Gauge, ScrollText, Wifi, Split, PlugZap, Route, Network, KeyRound,
-  ListOrdered, Clock, Globe, Timer, Grid3x3, ScanSearch, Map as MapIcon, Server, BookOpen, LayoutGrid, Sparkles, ArrowRight, ArrowLeft, Play } from "lucide-react";
+  ListOrdered, Clock, Globe, Timer, Grid3x3, ScanSearch, Map as MapIcon, Server, BookOpen, LayoutGrid, Sparkles, ArrowRight, ArrowLeft, Play, Laptop, HeartPulse, AtSign, MailCheck, ShieldCheck, LockKeyhole } from "lucide-react";
 import * as C from "../nc";
 import { parseScan, scanCmds } from "./References";
 import { desktopNet, RealTool } from "./DesktopNet";
@@ -21,27 +21,37 @@ export const TOOLS: [string, string, string, string, number, string, string][] =
   ["subnet", "Subnet calculator", "Network, mask, wildcard, first and last host, broadcast, hosts.", "plan", 4, "", "ip calculator cidr mask wildcard"],
   ["tftp", "TFTP server", "Firmware upgrades and config backups for switches and phones.", "serve", 5, "Desktop", "firmware upgrade backup tftpd64 ftp"],
   ["ipam", "IP plan", "Your VLANs and subnets, with every planned address.", "plan", 7, "", "ipam vlan subnet addresses"],
-  ["wifi", "Wi-Fi and LAN", "Room-by-room speed, websites and video with PDF reports, plus the networks and channels around you.", "test", 8, "New", "speed test wifi wi-fi lan bandwidth latency jitter video website report room wireless wlan ssid bssid channel analyzer netspot iperf roaming"],
+  ["wifi", "Wi-Fi and LAN", "Room-by-room speed, websites and video with PDF reports, plus the networks and channels around you.", "wifi", 8, "New", "speed test wifi wi-fi lan bandwidth latency jitter video website report room wireless wlan ssid bssid channel analyzer netspot iperf roaming"],
   ["syslog", "Syslog server", "Collects the log messages switches and firewalls send.", "serve", 9, "Desktop", "logs syslog"],
-  ["heatmap", "Floor heatmap", "Load a floor plan and walk it: a map of Wi-Fi signal and speed, with planned access points and a PDF report.", "test", 8.5, "New", "wifi wireless heatmap heat map floor plan survey walk coverage signal dead spot netspot ekahau access point ap planning"],
+  ["heatmap", "Floor heatmap", "Load a floor plan and walk it: a map of Wi-Fi signal and speed, with planned access points and a PDF report.", "wifi", 8.5, "New", "wifi wireless heatmap heat map floor plan survey walk coverage signal dead spot netspot ekahau access point ap planning"],
   ["vlsm", "VLSM planner", "Splits one network into right-sized subnets, each with its gateway.", "plan", 11, "", "vlsm subnetting split"],
   ["poe", "PoE budget", "Can the switch power all its phones, access points and cameras?", "ref", 12, "", "poe power watts budget"],
   ["tunnel", "Tunneling", "SSH port forwarding, to reach a device behind another.", "test", 13, "", "ssh tunnel port forward socks jump"],
   ["dhcp", "DHCP server", "Gives addresses on a bench or a new switch with no DHCP yet.", "serve", 14, "Desktop", "dhcp addresses pool"],
-  ["password", "Password generator", "Strong passwords for devices and Wi-Fi.", "ref", 15, "", "password generator"],
+  ["password", "Password generator", "Strong passwords for devices and Wi-Fi.", "sec", 15, "", "password generator"],
   ["ports", "Common ports", "Which port each service uses.", "ref", 16, "", "ports services well known"],
   ["sntp", "SNTP server", "The time for devices that cannot reach the internet.", "serve", 17, "Desktop", "ntp sntp time clock"],
   ["dns", "DNS server", "Answers names on a network with no internet.", "serve", 18, "Desktop", "dns names"],
+  // Added after comparing NetConfig with network engineers' tool lists (owner, 20 Dec 2026: "ok add it"): NetTools.tsx.
+  ["dnslookup", "DNS lookup", "nslookup and dig, reverse lookups, MX, SPF, DKIM and DMARC checks, and who owns an IP or domain (WHOIS).", "dns", 4.5, "New", "dns nslookup dig mx ns txt spf dkim dmarc ptr reverse whois rdap asn owner domain expiry email records cname soa"],
+  ["smtp", "Mail server test", "An SMTP session line by line: TLS, login and a test email, plus a spam blacklist check of your IP.", "dns", 10.5, "New", "smtp email mail server tls starttls 25 465 587 send test blacklist dnsbl spamhaus spam bounce"],
+  ["thispc", "This computer", "IP settings, gateway, DNS servers, routes, listening ports and the ARP table (ipconfig, netstat).", "find", 6.5, "New", "ipconfig ifconfig route print ip route netstat ss listening open ports arp adapter gateway mac my ip public ip"],
+  ["monitor", "Uptime monitor", "Watches switches, servers and websites with ping, port, web or SNMP checks, and alerts you when one goes down.", "test", 6.8, "New", "monitor uptime down alert dude prtg solarwinds snmp ping watch availability"],
+  ["ssl", "Certificate check", "When an HTTPS certificate expires, who issued it, the names it covers and whether it is trusted.", "sec", 12.5, "New", "ssl tls https certificate cert expiry expire issuer chain"],
   ["transfer", "Transfer time", "How long a file takes at a given speed.", "ref", 19, "", "transfer time speed file size"],
 ];
 export const TOP = ["ipscan", "check", "find", "subnet", "tftp", "ipam"];
 // Tools redesign (owner, 20 Dec 2026: "make the icon, make more attractive"): every tool has an icon, and its tile takes
 // the colour of its group, so the colour says what kind of tool it is.
 export const TICON: Record<string, any> = { ipscan: Radar, check: Activity, find: SearchCheck, subnet: Calculator, tftp: HardDriveDownload, ipam: Table2, wifi: Gauge, heatmap: Grid3x3,
-  syslog: ScrollText, wifian: Wifi, vlsm: Split, poe: PlugZap, tunnel: Route, dhcp: Network, password: KeyRound, ports: ListOrdered, sntp: Clock, dns: Globe, transfer: Timer };
+  syslog: ScrollText, wifian: Wifi, vlsm: Split, poe: PlugZap, tunnel: Route, dhcp: Network, password: KeyRound, ports: ListOrdered, sntp: Clock, dns: Globe, transfer: Timer,
+  dnslookup: AtSign, smtp: MailCheck, thispc: Laptop, monitor: HeartPulse, ssl: LockKeyhole };
 // [key, name, what the group is for, colour, icon, short name for its filter chip]
+// Categories (owner, 20 Dec 2026: "organise the tools by category also"), like the sections of an online tools site.
 export const GROUPS: [string, string, string, string, any, string][] = [["find", "Find devices", "Who is on the network, and where", "#60A5FA", ScanSearch, "Find devices"],
-  ["test", "Test a connection", "Is it up, and how do we get there", "#34D399", Activity, "Test a connection"], ["plan", "Plan addresses", "Subnets and the IP plan", "#A78BFA", MapIcon, "Plan addresses"],
+  ["test", "Test a connection", "Is it up, and how do we get there", "#34D399", Activity, "Test & monitor"], ["wifi", "Wi-Fi", "Speed, coverage and the networks around you", "#2DD4BF", Wifi, "Wi-Fi"],
+  ["dns", "DNS and email", "Names, mail servers and mail records", "#F472B6", AtSign, "DNS & email"], ["sec", "Security", "Certificates and passwords", "#FB923C", ShieldCheck, "Security"],
+  ["plan", "Plan addresses", "Subnets and the IP plan", "#A78BFA", MapIcon, "Plan addresses"],
   ["serve", "Servers on this computer", "Start and stop from here", "#FBBF24", Server, "Servers"], ["ref", "Handy references", "Quick sums and look-ups", "#F87171", BookOpen, "References"]];
 export const groupOf = (k) => { const t = TOOLS.find(x => x[0] === k); return GROUPS.find(g => g[0] === (t ? t[3] : "")) || GROUPS[0]; };
 export const toolColor = (k) => groupOf(k)[3];
@@ -80,6 +90,10 @@ export function ToolHeader({ k, title = "", desc = "", I = null, onBack = null, 
       <p className="m-0 mt-0.5 text-[13px]" style={{ color: "#9aa3ad" }}>{desc || (t && t[2])}</p></div>{right}</div>;
 }
 
+// One category on the Tools page: its icon, name and what it is for, then its tools.
+const GroupSec = ({ k, l, d, c, I, children }) => <section data-groupsec={k}><div className="flex items-center gap-2.5 mb-2.5"><span className="w-7 h-7 rounded-lg grid place-items-center" style={{ background: a(c, .15), color: c }}><I className="w-4 h-4" /></span>
+  <h3 className="m-0 font-semibold text-[15px] text-white">{l}</h3><span style={{ color: "#8a919b" }}>{d}</span><span className="flex-1 h-px ml-2" style={{ background: "#262a30" }} /></div>
+  <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fill,minmax(280px,1fr))" }}>{children}</div></section>;
 export function ToolsHub({ open }) {
   const [q, setQ] = useState(""), [g, setG] = useState("all");
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -112,12 +126,11 @@ export function ToolsHub({ open }) {
       {front ? <>
         <section><h3 className="m-0 mb-2.5 flex items-center gap-2 text-[12px] font-semibold uppercase tracking-[.08em]" style={{ color: "#9aa3ad" }}><Sparkles className="w-3.5 h-3.5 text-amber-400" />Most used</h3>
           <div className="grid gap-3 grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6" id="ncfTopTools">{TOP.map(k => big(TOOLS.find(t => t[0] === k)))}</div></section>
-        {/* The rest, each tool once (the old page listed the six most used twice). The icon colour shows its group. */}
-        <section><h3 className="m-0 mb-2.5 flex items-center gap-2 text-[12px] font-semibold uppercase tracking-[.08em]" style={{ color: "#9aa3ad" }}><LayoutGrid className="w-3.5 h-3.5 text-amber-400" />More tools<span className="normal-case tracking-normal font-normal" style={{ color: "#6b727c" }}>· the icon colour shows its group</span></h3>
-          <div className="grid gap-3" style={grid} id="ncfRestTools">{GROUPS.flatMap(([k]) => TOOLS.filter(t => t[3] === k && !TOP.includes(t[0])).sort((x, y) => x[4] - y[4])).map(row)}</div></section></>
+        {/* The rest by category (owner, 20 Dec 2026: "organise the tools by category also"), each tool once. */}
+        <div className="space-y-5" id="ncfRestTools">{GROUPS.map(([k, l, d, c, I]) => { const list = TOOLS.filter(t => t[3] === k && !TOP.includes(t[0])).sort((x, y) => x[4] - y[4]); if (!list.length) return null;
+          return <GroupSec key={k} k={k} l={l} d={d} c={c} I={I}>{list.map(row)}</GroupSec>; })}</div></>
       : GROUPS.filter(([k]) => g === "all" || g === k).map(([k, l, d, c, I]) => { const list = shown.filter(t => t[3] === k).sort((x, y) => x[4] - y[4]); if (!list.length) return null;
-        return <section key={k} data-groupsec={k}><div className="flex items-center gap-2.5 mb-2.5"><span className="w-7 h-7 rounded-lg grid place-items-center" style={{ background: a(c, .15), color: c }}><I className="w-4 h-4" /></span><h3 className="m-0 font-semibold text-[15px] text-white">{l}</h3><span style={{ color: "#8a919b" }}>{d}</span><span className="flex-1 h-px ml-2" style={{ background: "#262a30" }} /></div>
-          <div className="grid gap-3" style={grid}>{list.map(row)}</div></section>; })}
+        return <GroupSec key={k} k={k} l={l} d={d} c={c} I={I}>{list.map(row)}</GroupSec>; })}
       {!shown.length && <p className="text-slate-400" id="ncfToolNone">No tool matches "{q}".</p>}
     </div>
   </div>;
