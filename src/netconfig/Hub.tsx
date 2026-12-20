@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Search, Radar, Copy, Activity, SearchCheck, Calculator, HardDriveDownload, Table2, Gauge, ScrollText, Wifi, Split, PlugZap, Route, Network, KeyRound,
   ListOrdered, Clock, Globe, Timer, Grid3x3, ScanSearch, Map as MapIcon, Server, BookOpen, LayoutGrid, Sparkles, ArrowRight, ArrowLeft, Play } from "lucide-react";
 import * as C from "./nc";
-import { parseScan, SCAN, Scanner } from "./Tools2";
+import { parseScan, scanCmds } from "./Tools2";
 import { desktopNet, RealTool } from "./DesktopNet";
 
 const P = { bg: "#121417", panel: "#1a1d21", line: "#2c3036" };
@@ -21,15 +21,14 @@ export const TOOLS: [string, string, string, string, number, string, string][] =
   ["subnet", "Subnet calculator", "Network, mask, wildcard, first and last host, broadcast, hosts.", "plan", 4, "", "ip calculator cidr mask wildcard"],
   ["tftp", "TFTP server", "Firmware upgrades and config backups for switches and phones.", "serve", 5, "Desktop", "firmware upgrade backup tftpd64 ftp"],
   ["ipam", "IP plan", "Your VLANs and subnets, with every planned address.", "plan", 7, "", "ipam vlan subnet addresses"],
-  ["wifi", "Wi-Fi and LAN test", "Download, upload, latency and jitter, websites and video, room by room, with PDF reports.", "test", 8, "New", "speed test wifi lan bandwidth latency jitter video website report room"],
+  ["wifi", "Wi-Fi and LAN", "Room-by-room speed, websites and video with PDF reports, plus the networks and channels around you.", "test", 8, "New", "speed test wifi wi-fi lan bandwidth latency jitter video website report room wireless wlan ssid bssid channel analyzer netspot iperf roaming"],
   ["syslog", "Syslog server", "Collects the log messages switches and firewalls send.", "serve", 9, "Desktop", "logs syslog"],
-  ["heatmap", "Floor heatmap", "Load a floor plan and walk it: a map of WiFi signal and speed, with planned access points and a PDF report.", "test", 8.5, "New", "wifi wireless heatmap heat map floor plan survey walk coverage signal dead spot netspot ekahau access point ap planning"],
-  ["wifian", "WiFi analyzer", "Networks and channels around you, roaming, and a speed test.", "find", 10, "New", "wireless wlan ssid bssid channel netspot speed iperf"],
+  ["heatmap", "Floor heatmap", "Load a floor plan and walk it: a map of Wi-Fi signal and speed, with planned access points and a PDF report.", "test", 8.5, "New", "wifi wireless heatmap heat map floor plan survey walk coverage signal dead spot netspot ekahau access point ap planning"],
   ["vlsm", "VLSM planner", "Splits one network into right-sized subnets, each with its gateway.", "plan", 11, "", "vlsm subnetting split"],
   ["poe", "PoE budget", "Can the switch power all its phones, access points and cameras?", "ref", 12, "", "poe power watts budget"],
   ["tunnel", "Tunneling", "SSH port forwarding, to reach a device behind another.", "test", 13, "", "ssh tunnel port forward socks jump"],
   ["dhcp", "DHCP server", "Gives addresses on a bench or a new switch with no DHCP yet.", "serve", 14, "Desktop", "dhcp addresses pool"],
-  ["password", "Password generator", "Strong passwords for devices and WiFi.", "ref", 15, "", "password generator"],
+  ["password", "Password generator", "Strong passwords for devices and Wi-Fi.", "ref", 15, "", "password generator"],
   ["ports", "Common ports", "Which port each service uses.", "ref", 16, "", "ports services well known"],
   ["sntp", "SNTP server", "The time for devices that cannot reach the internet.", "serve", 17, "Desktop", "ntp sntp time clock"],
   ["dns", "DNS server", "Answers names on a network with no internet.", "serve", 18, "Desktop", "dns names"],
@@ -104,7 +103,7 @@ export function ToolsHub({ open }) {
     <div className="p-6 space-y-5 max-w-[1240px]">
       <div className="flex flex-wrap items-center gap-x-6 gap-y-3"><div><h2 className="m-0 text-[26px] font-bold text-white">Tools</h2><p className="m-0 mt-0.5" style={{ color: "#9aa3ad" }}>{TOOLS.length} tools to find, test and plan your network. Each one opens in its own tab.</p></div>
         <label className="flex-1 min-w-[260px] max-w-[560px] ml-auto flex items-center gap-2.5 h-11 px-3.5 rounded-xl border border-[#343a41] focus-within:border-[#2fb36d]" style={{ background: "#0d0f11", boxShadow: "0 0 0 4px #22c55e10" }}><Search className="w-[18px] h-[18px] text-slate-400" />
-          <input id="ncfToolSearch" aria-label="Search tools" autoFocus className="flex-1 min-w-0 bg-transparent border-0 p-0 text-slate-100 text-[14px]" style={{ outline: "none" }} placeholder="Search tools: ping, subnet, MAC, TFTP, WiFi…" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && shown[0]) open(shown[0][0]); if (e.key === "Escape") setQ(""); }} />
+          <input id="ncfToolSearch" aria-label="Search tools" autoFocus className="flex-1 min-w-0 bg-transparent border-0 p-0 text-slate-100 text-[14px]" style={{ outline: "none" }} placeholder="Search tools: ping, subnet, MAC, TFTP, Wi-Fi…" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && shown[0]) open(shown[0][0]); if (e.key === "Escape") setQ(""); }} />
           <kbd className="text-[11px] text-slate-400 border border-[#3a3f46] rounded px-1.5 font-mono">/</kbd></label></div>
       <div className="flex flex-wrap gap-2" role="group" aria-label="Tool groups">
         {[["all", "All tools", "", "#E2E8F0", LayoutGrid, "All tools"], ...GROUPS].map(([k, , , c, I, short]: any) => <button key={k} type="button" data-group={k} aria-pressed={g === k} onClick={() => setG(k)} className="nct-chip h-[34px] inline-flex items-center gap-2 pl-2.5 pr-3 rounded-full border border-[#30353c] font-medium" style={{ ...vars(c), background: g === k ? undefined : "#181b1f", color: g === k ? "#fff" : "#cfd4da" }}>
@@ -152,25 +151,25 @@ export function CheckHost({ sendTo, live }) {
 }
 
 // ---------- Find a device: a MAC or IP → maker, IP plan, Devices, and the switch port and VLAN ----------
-export function FindDevice({ live, setNote, addScan, ips = [], devices = [] }) {
-  const [q, setQ] = useState(""), [mv, setMv] = useState(null), [fam, setFam] = useState("ios"), [busy, setBusy] = useState(""), [sw, setSw] = useState(null), [whole, setWhole] = useState(false);
+export function FindDevice({ live, setNote, ips = [], devices = [], openScanner = () => {} }) {
+  const [q, setQ] = useState(""), [mv, setMv] = useState(null), [busy, setBusy] = useState(""), [sw, setSw] = useState(null);
   const hex = q.toLowerCase().replace(/[^0-9a-f]/g, ""), isMac = /[:.\-]/.test(q) && hex.length === 12 || /^[0-9a-f]{12}$/i.test(q.trim()), mac = isMac ? hex.match(/../g).join(":") : "";
   const isIp = /^\d{1,3}(\.\d{1,3}){3}$/.test(q.trim()), ip = isIp ? q.trim() : "";
   const inPlan = useMemo(() => (ips || []).filter(x => (ip && x.ip === ip) || (mac && String(x.mac || "").toLowerCase().replace(/[^0-9a-f]/g, "") === hex)), [ips, ip, mac, hex]);
   const inDev = useMemo(() => (devices || []).filter(d => (ip && (d.ip === ip || d.host === ip)) || (mac && String(d.mac || "").toLowerCase().replace(/[^0-9a-f]/g, "") === hex)), [devices, ip, mac, hex]);
   const look = async () => { setSw(null); if (!mac && !ip) return setNote("Type a MAC address (any format) or an IP address."); if (mac) { try { setMv(await C.macVendor(mac)); } catch (e) { setMv({ err: e.message }); } } else setMv(null); };
   const onSwitch = async () => { const c = (live()[0] || [])[1]; if (!c) return setNote("Connect a console cable session to the switch first.");
-    const start = (c.log ? c.log() : "").length; for (const cmd of SCAN[fam]) { c.write(cmd); await new Promise(r => setTimeout(r, 700)); }
+    const before = c.log ? c.log() : "", start = before.length; for (const cmd of scanCmds(before)) { c.write(cmd); await new Promise(r => setTimeout(r, 700)); }
     for (let s = 6; s > 0; s--) { setBusy(`Reading the switch's tables… ${s}`); await new Promise(r => setTimeout(r, 1000)); }
     const rows = parseScan(c.log ? c.log().slice(start) : ""); setBusy(""); const all = rows.filter(r => (mac && r.mac === mac) || (ip && r.ip === ip));
     // the ARP line gives the MAC for an IP; the MAC table then gives the port
     const m2 = all.find(r => r.mac) && all.find(r => r.mac).mac, port = rows.filter(r => r.mac === (mac || m2)).map(r => r.port).find(Boolean) || "", vlan = rows.filter(r => r.mac === (mac || m2)).map(r => r.vlan).find(Boolean) || "";
     setSw({ found: !!(all.length || port), mac: mac || m2 || "", ip: ip || (all.find(r => r.ip) || {}).ip || "", port, vlan }); if (m2 && !mac) { try { setMv(await C.macVendor(m2)); } catch (e) {} } };
-  const fmts = mac ? [["Colons", mac], ["Dashes (Windows)", mac.toUpperCase().replace(/:/g, "-")], ["Cisco", hex.match(/..../g).join(".")], ["Plain", hex]] : [];
+  const fmts = mac ? [["Colons", mac], ["Dashes (Windows)", mac.toUpperCase().replace(/:/g, "-")], ["Cisco", hex.match(/..../g).join(".")], ["HPE Comware / Huawei", hex.match(/..../g).join("-")], ["AOS-S", `${hex.slice(0, 6)}-${hex.slice(6)}`], ["Plain", hex.toUpperCase()]] : [];
   return <div className="px-6 pb-6 space-y-3 text-[13px]" id="ncfFind">
     <div className="flex flex-wrap gap-2 items-end"><label className="block space-y-1 flex-1 min-w-[260px]"><span className="text-slate-400 block">MAC address or IP address</span><input id="ncfFindQ" className={`${inp} w-full`} value={q} placeholder="00:1A:2B:3C:4D:5E, 001a.2b3c.4d5e or 10.10.0.25" onChange={(e) => { setQ(e.target.value); setMv(null); setSw(null); }} onKeyDown={(e) => { if (e.key === "Enter") look(); }} /></label>
       <button type="button" id="ncfFindGo" className={btn} onClick={look}><Search className="w-3.5 h-3.5" />Look up</button>
-      <label className="block space-y-1"><span className="text-slate-400 block">The connected switch is</span><select id="ncfFindFam" className={`${inp} w-64`} value={fam} onChange={(e) => setFam(e.target.value)}>{Object.keys(SCAN).map(k => <option key={k} value={k}>{C.VENDORS[k]}</option>)}</select></label>
+      
       <button type="button" id="ncfFindSwitch" disabled={!!busy || (!mac && !ip)} onClick={onSwitch} className="h-8 px-4 rounded text-white font-medium bg-emerald-600 hover:bg-emerald-500 inline-flex items-center gap-1.5 disabled:opacity-50"><Radar className="w-4 h-4" />Find it on the switch</button></div>
     {busy && <p className="text-amber-300" role="status">{busy}</p>}
     {(mv || sw || inPlan.length || inDev.length) ? <div className="grid gap-3 md:grid-cols-2" id="ncfFindOut">
@@ -179,7 +178,6 @@ export function FindDevice({ live, setNote, addScan, ips = [], devices = [] }) {
       <section className="rounded-lg p-3 border border-slate-700" style={{ background: P.panel }}><h3 className="font-bold mb-1">In NetConfig</h3><div id="ncfFindRec">{inPlan.map((x, i) => <p key={`p${i}`}>IP plan: <b>{x.name || "(no name)"}</b> <span className="mono">{x.ip}</span></p>)}{inDev.map((d, i) => <p key={`d${i}`}>Devices: <b>{d.name}</b> {d.role ? `(${d.role})` : ""}</p>)}{!inPlan.length && !inDev.length && <p className="text-slate-400">Not in the IP plan or Devices.</p>}</div></section>
       {fmts.length > 0 && <section className="rounded-lg p-3 border border-slate-700" style={{ background: P.panel }}><h3 className="font-bold mb-1">MAC address formats</h3><table className="w-full" id="ncfFindFmt"><tbody>{fmts.map(([l, v]) => <tr key={l}><th className="font-normal text-slate-400">{l}</th><td className="mono">{v}</td><td><button type="button" aria-label={`Copy ${l}`} onClick={() => navigator.clipboard && navigator.clipboard.writeText(v)}><Copy className="w-3 h-3" /></button></td></tr>)}</tbody></table></section>}
     </div> : <p className="text-slate-400">Look up gives the maker and what NetConfig knows about it. Find it on the switch reads the connected switch's ARP and MAC tables over the console cable to give its port and VLAN.</p>}
-    <div className="pt-2 border-t border-slate-800"><button type="button" id="ncfFindWhole" aria-expanded={whole} className={btn} onClick={() => setWhole(x => !x)}>{whole ? "Hide the whole switch table" : "Show the whole switch table"}</button></div>
-    {whole && <Scanner live={live} setNote={setNote} addScan={addScan} onScanNet={null} />}
+    <div className="pt-2 border-t border-slate-800 flex flex-wrap items-center gap-2"><button type="button" id="ncfFindWhole" className={btn} onClick={openScanner}><Radar className="w-3.5 h-3.5" />See every device on the switch</button><span className="text-slate-500">Opens the IP Scanner, which reads the whole switch table.</span></div>
   </div>;
 }
