@@ -5,8 +5,8 @@
 import { useMemo, useState } from "react";
 import { Lock, ChevronDown, ChevronUp } from "lucide-react";
 import * as W from "./wifiscan";
+import { P } from "../theme";
 
-const P = { bg: "#1e1e1e", panel: "#252526", line: "#334155", sel: "#1d4ed8" };
 // A colour for each access point, the same for as long as the tab is open (the tick box, its line on the chart).
 export const COLOURS = ["#6366F1", "#EC4899", "#84CC16", "#0EA5E9", "#F97316", "#EAB308", "#EF4444", "#22D3EE", "#14B8A6", "#A855F7", "#F59E0B", "#D946EF", "#A3E635", "#34D399", "#5EEAD4", "#60A5FA", "#FB7185", "#C084FC"];
 export const sigCol = (d: number) => d >= -55 ? "#10B981" : d >= -67 ? "#84CC16" : d >= -75 ? "#F59E0B" : "#EF4444";

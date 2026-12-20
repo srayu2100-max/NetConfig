@@ -5,14 +5,13 @@
 // this exists (desktopNet() is null) and NetConfig keeps its own screens.
 import { useEffect, useRef, useState } from "react";
 import { Play, Square, FolderOpen, Download, Server, ScrollText, Copy } from "lucide-react";
-import { S } from "../lib/live";
-import { desktop } from "../lib/desktop";
-import * as C from "./nc";
-import { kindOf } from "./Tools2";
+import { S } from "../../lib/live";
+import { desktop } from "../../lib/desktop";
+import * as C from "../nc";
+import { kindOf } from "./References";
+import { P, inp, btn } from "../theme";
 
 export const desktopNet = () => { const d = desktop(); return d && d.net ? d.net : null; };
-const P = { bg: "#1e1e1e", panel: "#252526", line: "#334155" };
-const inp = "nc2-in h-8 rounded px-2.5 text-xs mono", btn = "nc2-btn inline-flex items-center gap-1.5 h-8 px-3 rounded text-xs font-medium";
 const ipNum = (ip) => String(ip || "").split(".").reduce((n, x) => n * 256 + (+x || 0), 0);
 const fmt = (n) => n == null ? "" : n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : n >= 1024 ? `${(n / 1024).toFixed(1)} KB` : `${n} B`;
 const hhmmss = (t) => new Date(t).toLocaleTimeString("en-GB");

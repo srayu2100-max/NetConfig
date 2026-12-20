@@ -4,11 +4,11 @@
 // store:restore); opened as a plain page (the tests) the file is downloaded and opened with the page's file picker.
 import { useEffect, useRef, useState } from "react";
 import { DatabaseBackup, ArchiveRestore, FolderOpen, RefreshCw } from "lucide-react";
-import { desktop } from "../lib/desktop";
-import { downloads } from "../lib/files";
-import { allRecords, replaceAll, holdSaving, pageSettings, putPageSettings } from "../lib/store";
+import { desktop } from "../../lib/desktop";
+import { downloads } from "../../lib/files";
+import { allRecords, replaceAll, holdSaving, pageSettings, putPageSettings } from "../../lib/store";
+import { btn } from "../theme";
 
-const btn = "nc2-btn inline-flex items-center gap-1.5 h-8 px-3 rounded text-xs font-medium";
 const KIND = "netconfig-backup";
 const day = () => new Date().toISOString().slice(0, 10);
 

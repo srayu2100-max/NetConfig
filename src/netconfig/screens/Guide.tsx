@@ -4,14 +4,13 @@
 // management address, make the hotel's VLANs, set the device ports and the uplink, save, and check. Each step says
 // in plain words what it does and why, with the commands for that model to copy or send to the console.
 import { useEffect, useMemo, useState } from "react";
-import { S } from "../lib/live";
-import * as C from "./nc";
-import { MODELS, VENDOR_NAMES, GLOSSARY } from "./models";
-import { serialAllowed } from "./console";
+import { S } from "../../lib/live";
+import * as C from "../nc";
+import { MODELS, VENDOR_NAMES, GLOSSARY } from "../models";
+import { serialAllowed } from "../console";
 import { Copy, Send, Search, Cpu, ListChecks, Usb, BookOpen, Check, Download } from "lucide-react";
+import { P, btn, inpWide as inp } from "../theme";
 
-const P = { bg: "#1e1e1e", panel: "#252526", line: "#334155", text: "#E2E8F0", muted: "#94A3B8", inp: "#1e1e1e", term: "#090d16" };
-const btn = "nc2-btn inline-flex items-center gap-1.5 h-8 px-3 rounded text-xs font-medium", inp = "nc2-in h-8 rounded px-2.5 text-xs w-full mono";
 const CHECK = {
   ios: (g) => `show vlan brief\nshow interfaces trunk\nshow ip interface brief\nping ${g}`,
   cbs: (g) => `show vlan\nshow interfaces status\nshow ip interface\nping ${g}`,

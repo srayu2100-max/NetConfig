@@ -7,14 +7,14 @@
 // or a free local model in Ollama (Settings › AI Config, lib/ai.ts); with neither, the commands NetConfig's own
 // builder knows are shown instead.
 import { useState } from "react";
-import { S } from "../lib/live";
-import { AI, aiReady, aiWhyNot, aiAvailable, aiName, askAi, stopAi, setAiKey, setAiProvider, listOllamaModels } from "../lib/ai";
-import * as C from "./nc";
+import { S } from "../../lib/live";
+import { AI, aiReady, aiWhyNot, aiAvailable, aiName, askAi, stopAi, setAiKey, setAiProvider, listOllamaModels } from "../../lib/ai";
+import * as C from "../nc";
 import { DevicePick, factsOf, ALL_DEVICES } from "./DevicePick";
 import { Sparkles, Copy, Send, Check, Rocket, Layers, Plug, Network, ShieldCheck, Save, Zap, Stethoscope, RotateCcw, ChevronDown, ChevronRight, MessageSquare, CircleAlert, Square, Settings, KeyRound } from "lucide-react";
+import { P as T, btn, inpWide as inp } from "../theme";
 
-const P = { panel: "#252526", line: "#334155", text: "#E2E8F0", muted: "#94A3B8", inp: "#1e1e1e", card: "#1f2937", accent: "#22D3EE" };
-const btn = "nc2-btn inline-flex items-center gap-1.5 h-8 px-3 rounded text-xs font-medium", inp = "nc2-in h-8 rounded px-2.5 text-xs w-full mono";
+const P = { ...T, accent: "#22D3EE" };
 
 // Every task the assistant offers, by group (owner, 28 Nov 2026: "task it have only 1 item": a full list now).
 const AI_TASKS: [string, string[]][] = [

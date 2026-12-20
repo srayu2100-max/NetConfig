@@ -17,15 +17,14 @@
 import { useEffect, useRef, useState } from "react";
 import { Gauge, Globe, Film, Play, Square, Trash2, Wifi, Cable, FileText, ChevronRight, Check, RefreshCw } from "lucide-react";
 import { desktopNet } from "./DesktopNet";
-import { saveDocAsk } from "../pdf/store";
+import { saveDocAsk } from "../../pdf/store";
 import { makeReport } from "./wifiReport"
 import { myServers, addMyServer, removeMyServer, onMyServers, moveOldServers, isWeb } from "./speedServers";
-import { S } from "../lib/live";
-import { useCol, newId, put, del, me } from "../suite/data";
+import { S } from "../../lib/live";
+import { useCol, newId, put, del, me } from "../../suite/data";
+import { P, btn } from "../theme";
 
 export const WIFITESTS = "netconfig/d/wifitests";
-const P = { bg: "#1e1e1e", panel: "#252526", line: "#334155" };
-const btn = "nc2-btn inline-flex items-center gap-1.5 h-8 px-3 rounded text-xs font-medium";
 const SITES = ["https://www.google.com/", "https://www.facebook.com/", "https://www.amazon.com/", "https://www.chatgpt.com/", "https://www.wikipedia.org/"];
 // Bitrates a streaming service asks for (Mbit/s): 720p, 1080p, 4K.
 export const VIDEO = [["720p", 5], ["1080p", 8], ["2160p", 25]] as const;

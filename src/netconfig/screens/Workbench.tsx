@@ -13,11 +13,10 @@
 // The same page runs in the web app and in the Windows and Mac desktop app, so all of this works on all three.
 import { useState } from "react";
 import { Radio, X, Send, Plus, Trash2, Pencil, Upload, ListChecks } from "lucide-react";
-import { useCol, newId, put, del } from "../suite/data";
+import { useCol, newId, put, del } from "../../suite/data";
+import { P, btnSm as btn } from "../theme";
 
 export const SNIPPETS = "netconfig/d/snippets";
-const P = { bg: "#1e1e1e", panel: "#252526", line: "#334155" };
-const btn = "nc2-btn inline-flex items-center gap-1.5 h-7 px-2.5 rounded text-[11px] font-medium";
 
 // ---------- coloured words ----------
 const ESC = /(\x1b\[[0-9;?]*[ -\/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-Z\\-_])/;
