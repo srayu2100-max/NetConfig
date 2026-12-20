@@ -30,7 +30,7 @@ await p.goto(`${origin}/dist/index.html`); await W(2500);
 
 await p.click('[data-rib="tools"]'); await W(); await p.click('#ncfToolbox [data-tool="wifi"]'); await W(500);
 if (await p.locator("#ncfWifi").isVisible() && /Wi-Fi and LAN/.test(await p.locator("[data-toolhead=wifi] h2").innerText())) ok("Tools › Wi-Fi and LAN test opens the one Wi-Fi and LAN tool, on its Room test"); else bad("no wifi tab");
-if ((await p.locator('#ncfWifiAn [role="tablist"] [data-wview]').allInnerTexts()).join(",") === "Room test,Networks around you,Roaming and capture") ok("the analyzer's views are in the same tool (Floor heatmap is its own tool, Speed only is a mode of the Room test)"); else bad("views");
+if ((await p.locator('#ncfWifiAn [role="tablist"] [data-wview]').allInnerTexts()).join(",") === "Location test,Networks around you,Roaming and capture") ok("the analyzer's views are in the same tool (Floor heatmap is its own tool, Speed only is a mode of the Room test)"); else bad("views");
 // One list of your servers (clean-up, 20 Dec 2026): the server kept in the old Room test settings moved into it.
 if (await p.evaluate(() => (JSON.parse(localStorage.getItem("netconfig.wifi") || "{}").mine || []).some(x => x.name === "Local test server"))) ok("the Room test's own server moved into the one list the Speed test uses"); else bad("server not moved");
 if ((await p.locator("#ncfWifiSteps [data-wt]").allInnerTexts()).map(x => x.replace(/\s+/g, " ").trim()).join(",") === "1 Speed,2 Websites,3 Video") ok("the tests are steps 1, 2, 3: Speed, Websites, Video"); else bad("steps " + await p.locator("#ncfWifiSteps").innerText());
