@@ -16,6 +16,9 @@ ipcRenderer.on("vnc:data", (_e, id, d) => { const h = vncs.get(id); if (h) h.onD
 ipcRenderer.on("vnc:close", (_e, id) => { const h = vncs.get(id); if (h) { vncs.delete(id); h.onClose(); } });
 ipcRenderer.on("term:end", (_e, id, info) => { const h = open.get(id); if (!h) return; open.delete(id); h.onEnd({ ...(info || {}), id }); });
 
+// The network is back (a laptop joining Wi-Fi): look for a new NetConfig version then (updater.js).
+window.addEventListener("online", () => ipcRenderer.send("app:online"));
+
 // Network tools: a job (ping, trace, port scan, LAN scan) reports lines, ports, hosts and progress, then its end.
 const nets = new Map();   // job id -> handlers
 const on = (ch, key) => ipcRenderer.on(ch, (_e, id, x) => { const h = nets.get(id); if (h && h[key]) { try { h[key](x); } catch (e) {} } if (key === "end") nets.delete(id); });
