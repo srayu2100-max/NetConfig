@@ -86,6 +86,21 @@ export async function latency(src, n = 10) {
   return { ping, jitter };
 }
 
+// Bufferbloat (owner, 20 Dec 2026, from an online tools list: "Bufferbloat Test"): the latency while the line is busy.
+// A router with big queues keeps the speed high but makes every packet wait behind the download, so video calls and
+// games lag although the speed test looks fine. Pings run beside the download and the upload; the grade is how much
+// latency the load added (the median), on the scale bufferbloat tests use: under 5 ms A+, 30 A, 60 B, 200 C, 400 D, else F.
+export function loadedPings(src, stop, busy: { current: boolean }) {
+  const xs: number[] = [];
+  const run = (async () => { await new Promise(r => setTimeout(r, 600));
+    while (busy.current && !stop.current) { const t = now(); try { const r = await fetch(src.ping(), { method: src.pingMethod, cache: "no-store" }); await r.arrayBuffer().catch(() => {}); xs.push(now() - t); } catch (e) {} await new Promise(r => setTimeout(r, 150)); } })();
+  return { done: async () => { busy.current = false; await run; const s = xs.slice().sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : null; } };
+}
+export const bloatGrade = (added: number | null) => added == null ? "" : added < 5 ? "A+" : added < 30 ? "A" : added < 60 ? "B" : added < 200 ? "C" : added < 400 ? "D" : "F";
+export const BLOAT_SAYS = { "A+": "No bufferbloat: calls and games stay smooth while the line is busy.", A: "Very little bufferbloat: calls stay smooth while someone downloads.",
+  B: "Some bufferbloat: video calls may stutter a little during big downloads.", C: "Bufferbloat: calls and games lag when the line is busy. Turn on SQM / Smart Queue (fq_codel or CAKE) on the router, set a little under the line speed.",
+  D: "Bad bufferbloat: calls break up whenever someone downloads. Turn on SQM / Smart Queue on the router.", F: "Severe bufferbloat: the line is close to unusable for calls while busy. Turn on SQM / Smart Queue on the router." };
+
 export async function upload(src, ms, onBytes, stop, streams = 2) {
   const chunk = new Uint8Array(1 << 20); for (let i = 0; i < chunk.length; i += 65536) crypto.getRandomValues(chunk.subarray(i, i + 65536));
   const body = new Blob([chunk, chunk]); const t0 = now(); let total = 0;
@@ -243,9 +258,12 @@ export function WifiTest({ cfg, saveCfg, setNote }) {
   const runSpeed = async (r) => { if (all.current) setTab("speed");
     setBusy("Latency"); setLive({ v: null, label: "Latency" }); try { Object.assign(r, await latency(src)); } catch (e) { r.err = (e && e.message) || "No answer."; return r; } setRes({ ...r });
     setBusy("Download"); setLive({ v: null, label: "Download" });
-    const d = await pull(src, 8000, 3, (b, ms) => ms > 300 && setLive({ v: mbps(b, ms), label: "Download" }), stop); r.down = mbps(d.bytes, d.ms); r.downData = d.bytes; setRes({ ...r });
-    if (src.up) { setBusy("Upload"); setLive({ v: null, label: "Upload" }); try { const u = await upload(src, 8000, (b, ms) => ms > 300 && setLive({ v: mbps(b, ms), label: "Upload" }), stop); r.up = mbps(u.bytes, u.ms); } catch (e) { r.upErr = (e && e.message) || "Upload failed."; } }
+    const lp = loadedPings(src, stop, { current: true });
+    const d = await pull(src, 8000, 3, (b, ms) => ms > 300 && setLive({ v: mbps(b, ms), label: "Download" }), stop); r.down = mbps(d.bytes, d.ms); r.downData = d.bytes; r.downPing = await lp.done(); setRes({ ...r });
+    if (src.up) { setBusy("Upload"); setLive({ v: null, label: "Upload" }); const lu = loadedPings(src, stop, { current: true });
+      try { const u = await upload(src, 8000, (b, ms) => ms > 300 && setLive({ v: mbps(b, ms), label: "Upload" }), stop); r.up = mbps(u.bytes, u.ms); } catch (e) { r.upErr = (e && e.message) || "Upload failed."; } r.upPing = r.up != null ? await lu.done() : (await lu.done(), null); }
     else r.upErr = "Upload needs your own test server (Settings › Test server).";
+    const worst = Math.max(r.downPing ?? -1, r.upPing ?? -1); r.bloat = worst >= 0 && r.ping != null ? bloatGrade(Math.max(0, worst - r.ping)) : "";
     setRes({ ...r }); return r; };
   const runSites = async (r) => { if (all.current) setTab("web"); setBusy("Websites"); r.web = [];
     for (const u of sites.split(/\s+/).filter(x => /^https?:\/\//.test(x)).slice(0, 10)) { if (stop.current) break; const t = now();
@@ -273,7 +291,7 @@ export function WifiTest({ cfg, saveCfg, setNote }) {
     setRes({ ...r }); setBusy(""); setLive({ v: r.down ?? null, label: "Download" }); if (!r.err && !stop.current) setDone(true); all.current = false; };
   const save = async (quiet = false) => { if (!res.down && !res.web && !res.video && !res.youtube) { setNote("Run a test first."); return null; }
     const rec = { hotel: S.adminScope ?? 0, kind, place: place.trim(), network: net.trim(), at: new Date().toISOString(), by: me(), server: res.server || (chosen ? chosen.name : BUILTIN[0].name),
-      down: res.down ?? null, up: res.up ?? null, ping: res.ping ?? null, jitter: res.jitter ?? null, web: res.web || null, video: res.video ? Object.fromEntries(Object.entries(res.video).map(([k, v]: any) => [k, v && !v.err ? { rate: v.rate, initial: v.initial, buffering: v.buffering, data: v.data } : v])) : null,
+      down: res.down ?? null, up: res.up ?? null, ping: res.ping ?? null, jitter: res.jitter ?? null, bloat: res.bloat || null, downPing: res.downPing ?? null, upPing: res.upPing ?? null, web: res.web || null, video: res.video ? Object.fromEntries(Object.entries(res.video).map(([k, v]: any) => [k, v && !v.err ? { rate: v.rate, initial: v.initial, buffering: v.buffering, data: v.data } : v])) : null,
       youtube: res.youtube ? (({ id, title, initial, buffering, stalls, played, rate, top, main, err }) => ({ id, title, initial, buffering, stalls, played, rate, top, main, err: err || null }))(res.youtube) : null }; await put(WIFITESTS, newId(), rec, `NetConfig ${kind === "lan" ? "LAN" : "Wi-Fi"} test ${place || ""}`.trim()); setDone(false); if (!quiet) setNote("The result is saved in the history below."); return rec; };
   // The reports (wifiReport.ts): the summary, or a page for each place (or only the chosen one), saved in My Documents.
   const places: string[] = [...new Set<string>(rows.map(r => String((r.place || "Not named")).trim() || "Not named"))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
@@ -327,6 +345,9 @@ export function WifiTest({ cfg, saveCfg, setNote }) {
       <div className="grid grid-cols-2 gap-3 min-w-[280px]" id="ncfWifiSpeed">
         {[["Download", res.down != null ? `${f1(res.down)} Mbit/s` : "-"], ["Upload", res.up != null ? `${f1(res.up)} Mbit/s` : res.upErr ? "not tested" : "-"], ["Latency", res.ping != null ? `${f1(res.ping)} ms` : "-"], ["Jitter", res.jitter != null ? `${f1(res.jitter)} ms` : "-"]].map(([k, v]) =>
           <div key={k} className="rounded p-3 border border-slate-700" style={{ background: P.bg }}><div className="text-slate-400">{k}</div><div className="text-lg font-bold text-white" data-wv={k}>{v}</div></div>)}
+        {res.bloat && (() => { const c = /^A/.test(res.bloat) ? "#34D399" : res.bloat === "B" ? "#A3E635" : res.bloat === "C" ? "#FBBF24" : "#F87171", add = (x) => x == null || res.ping == null ? "-" : `+${Math.max(0, Math.round(x - res.ping))} ms`;
+          return <div className="col-span-2 rounded p-3 border flex items-center gap-3" style={{ background: P.bg, borderColor: c + "66" }} id="ncfBloat"><span className="grid place-items-center w-12 h-12 rounded-xl text-xl font-black flex-none" style={{ background: c + "22", color: c }} data-wv="Bufferbloat">{res.bloat}</span>
+            <div className="min-w-0"><div className="font-semibold text-white">Bufferbloat: latency while busy</div><div className="text-slate-400">Download {add(res.downPing)} · Upload {add(res.upPing)} over the {f1(res.ping)} ms at rest</div><div className="text-slate-300 mt-0.5">{BLOAT_SAYS[res.bloat]}</div></div></div>; })()}
         {res.upErr && <p className="col-span-2 text-amber-400">{res.upErr}</p>}
         <button type="button" data-wrun="speed" disabled={!!busy} onClick={() => go("speed")} className={`${btn} col-span-2 justify-center`}><Play className="w-3.5 h-3.5" />Test speed only</button></div></div>}
     {tab === "web" && <div className="grid gap-4 md:grid-cols-2">

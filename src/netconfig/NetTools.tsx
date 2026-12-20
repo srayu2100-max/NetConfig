@@ -10,12 +10,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Search, Play, Square, Copy, Check, X, TriangleAlert, CircleCheck, CircleX, CircleHelp, Eye, EyeOff, RefreshCw, Plus, Trash2, Pause, BellRing, Globe, Mail, ShieldCheck, Server, Network, Laptop, Lock } from "lucide-react";
 import { look, dnsQuery, TYPES, checkSpf, checkDmarc, checkDkim, SELECTORS, whois, asnOf, blacklist, isIp, type DnsResult, type Spf, type Dmarc, type Dkim, type BlRow } from "./lookups";
 import { desktop } from "../lib/desktop";
+import { toolColor } from "./Hub";
 
 // ---------- shared look ----------
 const a = (c, x) => c + Math.round(x * 255).toString(16).padStart(2, "0");
 const vars = (c) => ({ "--c": c, "--c10": a(c, .10), "--c15": a(c, .15), "--c25": a(c, .25), "--c40": a(c, .4) }) as any;
 const G = { ok: "#34D399", warn: "#FBBF24", bad: "#F87171", off: "#8a919b", blue: "#60A5FA", violet: "#A78BFA" };
-const panel = "nct-panel p-4", sub = "text-[12px]", muted = { color: "#8a919b" };
+const panel = "nct-panel rounded-[14px] border border-[#2a2e34] bg-[#1a1d21] p-4", sub = "text-[12px]", muted = { color: "#8a919b" };
 const copy = (t) => { try { navigator.clipboard.writeText(t); } catch (e) {} };
 
 function Tabs({ value, set, items, c }) {
@@ -48,7 +49,7 @@ export const DesktopOnly = ({ what }) => <div className={`${panel} flex gap-3 it
 // ======================================================================================================================
 // DNS lookup
 // ======================================================================================================================
-const DNS_C = "#34D399";
+const DNS_C = toolColor("dnslookup");
 export function DnsTool({ setNote = (_: string) => {} }) {
   const [tab, setTab] = useState("lookup");
   return <div className="px-6 pb-6 space-y-3 text-[13px]" id="ncfDns">
@@ -152,7 +153,7 @@ function Whois() {
 // ======================================================================================================================
 // Mail server test (SMTP) and blacklist check
 // ======================================================================================================================
-const MAIL_C = "#22D3EE";
+const MAIL_C = toolColor("smtp");
 export function MailTool() {
   const [tab, setTab] = useState("smtp");
   return <div className="px-6 pb-6 space-y-3 text-[13px]" id="ncfMail">
@@ -179,8 +180,8 @@ function SmtpTest() {
         <select aria-label="Provider" className="nc2-in h-8 rounded-md px-2 text-[12px]" value="" onChange={(e) => { const p = PRESETS.find(x => x[0] === e.target.value); if (p && p[2]) setF(x => ({ ...x, host: p[2] as string, port: p[3] as number, security: "auto" })); }}>{PRESETS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
       <div className="flex gap-2"><label className={`${lbl} flex-1`} style={{ color: "#9aa3ad" }}>Server<input id="ncfSmtpHost" className={`${fld} mono`} value={f.host} onChange={set("host")} placeholder="smtp.example.com" spellCheck={false} /></label>
         <label className={`${lbl} w-24`} style={{ color: "#9aa3ad" }}>Port<input id="ncfSmtpPort" className={`${fld} mono`} value={f.port} onChange={set("port")} inputMode="numeric" /></label></div>
-      <div className="flex flex-wrap items-center gap-2"><select aria-label="Security" className={`${fld} flex-1 min-w-[150px]`} value={f.security} onChange={set("security")}><option value="auto">Security: Auto</option><option value="starttls">STARTTLS (must)</option><option value="tls">TLS from the start (SSL)</option><option value="none">None (plain)</option></select>
-        <span style={muted}>Common:</span>{[25, 465, 587, 2525].map(p => <button key={p} type="button" data-port={p} aria-pressed={+f.port === p} onClick={() => setF(x => ({ ...x, port: p }))} className="nct-chip h-8 px-2.5 rounded-md border border-[#2a2e34] mono text-[12px]" style={vars(MAIL_C)}>{p}</button>)}</div>
+      <select aria-label="Security" className={`${fld} w-full`} value={f.security} onChange={set("security")}><option value="auto">Security: Auto (TLS on 465, STARTTLS when offered)</option><option value="starttls">STARTTLS (must)</option><option value="tls">TLS from the start (SSL)</option><option value="none">None (plain)</option></select>
+      <div className="flex flex-wrap items-center gap-2"><span style={muted}>Common ports:</span>{[25, 465, 587, 2525].map(p => <button key={p} type="button" data-port={p} aria-pressed={+f.port === p} onClick={() => setF(x => ({ ...x, port: p }))} className="nct-chip h-8 px-2.5 rounded-md border border-[#2a2e34] mono text-[12px]" style={vars(MAIL_C)}>{p}</button>)}</div>
       <div className="flex gap-2"><label className={`${lbl} flex-1`} style={{ color: "#9aa3ad" }}>Username<input className={fld} value={f.user} onChange={set("user")} placeholder="optional" autoComplete="off" /></label>
         <label className={`${lbl} flex-1`} style={{ color: "#9aa3ad" }}>Password<span className="relative"><input type={show ? "text" : "password"} className={`${fld} w-full pr-9`} value={f.pass} onChange={set("pass")} autoComplete="new-password" />
           <button type="button" aria-label={show ? "Hide password" : "Show password"} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400" onClick={() => setShow(s => !s)}>{show ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}</button></span></label></div>
@@ -234,7 +235,7 @@ function Blacklist() {
 // ======================================================================================================================
 // Certificate check
 // ======================================================================================================================
-const CERT_C = "#F472B6";
+const CERT_C = toolColor("ssl");
 export function CertTool() {
   const [q, setQ] = useState(""), [busy, setBusy] = useState(false), [r, setR] = useState(null);
   if (!look()) return <div className="px-6 pb-6 text-[13px]"><DesktopOnly what="The certificate check" /></div>;
@@ -263,7 +264,7 @@ export function CertTool() {
 // ======================================================================================================================
 // This computer
 // ======================================================================================================================
-const PC_C = "#60A5FA";
+const PC_C = toolColor("thispc");
 const WELL = { 21: "FTP", 22: "SSH", 23: "Telnet", 25: "SMTP", 53: "DNS", 67: "DHCP server", 68: "DHCP client", 69: "TFTP", 80: "HTTP", 123: "NTP", 135: "Windows RPC", 137: "NetBIOS", 138: "NetBIOS", 139: "NetBIOS / SMB", 161: "SNMP", 443: "HTTPS", 445: "SMB file sharing", 514: "Syslog", 1900: "UPnP / SSDP", 3306: "MySQL", 3389: "Remote Desktop", 5353: "mDNS / Bonjour", 5355: "LLMNR", 5900: "VNC", 8080: "HTTP alt", 8443: "HTTPS alt" };
 export function ThisPc() {
   const [r, setR] = useState(null), [busy, setBusy] = useState(false), [tab, setTab] = useState("ports"), [q, setQ] = useState(""), [lo, setLo] = useState(false), [pub, setPub] = useState("");
@@ -295,7 +296,7 @@ export function ThisPc() {
 // ======================================================================================================================
 // Uptime monitor
 // ======================================================================================================================
-const MON_C = "#34D399", MON_KEY = "netconfig.monitor";
+const MON_C = toolColor("monitor"), MON_KEY = "netconfig.monitor";
 type Check = { id: string; name: string; kind: "ping" | "tcp" | "http" | "snmp"; host: string; port?: number; community?: string; every: number };
 type Hist = { at: number; ok: boolean; ms: number | null; detail: string };
 const KINDS = [["ping", "Ping"], ["tcp", "Port"], ["http", "Web page"], ["snmp", "SNMP"]];
@@ -348,6 +349,7 @@ export function Monitor({ devices = [] }: { devices?: any[] }) {
       <button type="button" id="ncfMonAdd" onClick={() => setAdding(x => !x)} className="nct-go h-9 px-4 rounded-[10px] inline-flex items-center gap-2" style={vars(MON_C)}><Plus className="w-4 h-4" />Add a check</button>
       {devices && devices.length > 0 && <button type="button" id="ncfMonDevices" onClick={fromDevices} className="nc2-btn h-9 px-3.5 rounded-[10px]">Watch all my devices (ping)</button>}
       <button type="button" id="ncfMonToggle" onClick={toggle} className="nc2-btn h-9 px-3.5 rounded-[10px] inline-flex items-center gap-1.5">{M.on ? <><Pause className="w-4 h-4" />Pause</> : <><Play className="w-4 h-4" />Resume</>}</button>
+      {M.checks.length > 0 && <button type="button" id="ncfMonNow" onClick={() => { M.checks.forEach(c => tick(c)); }} className="nc2-btn h-9 px-3.5 rounded-[10px] inline-flex items-center gap-1.5"><RefreshCw className="w-4 h-4" />Check now</button>}
       <span className="flex-1" />
       <label className="flex items-center gap-1.5" style={muted}><input type="checkbox" checked={M.alerts} onChange={(e) => { M.alerts = e.target.checked; saveM(); if (M.alerts && "Notification" in window) Notification.requestPermission().catch(() => {}); emit(); }} /><BellRing className="w-3.5 h-3.5" />Alerts</label>
       <label className="flex items-center gap-1.5" style={muted}><input type="checkbox" checked={M.sound} onChange={(e) => { M.sound = e.target.checked; saveM(); emit(); }} />Sound</label></div>
@@ -361,7 +363,7 @@ export function Monitor({ devices = [] }: { devices?: any[] }) {
       <button type="button" id="ncfMonSave" onClick={() => add()} className="nct-go h-10 px-4 rounded-[10px]" style={vars(MON_C)}>Start watching</button>
       {err && <div className="w-full" style={{ color: G.bad }}>{err}</div>}</div>}
     {!adding && err && <div style={{ color: G.bad }}>{err}</div>}
-    <div className="nct-panel overflow-x-auto"><table className="w-full text-[12.5px]" id="ncfMonTable"><thead><tr style={muted}><th></th><th>Name</th><th>Check</th><th>Last result</th><th>Response</th><th>Uptime</th><th>History</th><th></th></tr></thead>
+    <div className="nct-panel rounded-[14px] border border-[#2a2e34] bg-[#1a1d21] overflow-x-auto"><table className="w-full text-[12.5px]" id="ncfMonTable"><thead><tr style={muted}><th></th><th>Name</th><th>Check</th><th>Last result</th><th>Response</th><th>Uptime</th><th>History</th><th></th></tr></thead>
       <tbody>{M.checks.map(c => { const l = M.hist[c.id] || [], s = state(l), last = l[l.length - 1], sc = s === "up" ? G.ok : s === "down" ? G.bad : s === "flaky" ? G.warn : G.off, t = since(l);
         return <tr key={c.id} data-check={c.name}><td className="w-6"><span className={`block w-2.5 h-2.5 rounded-full ${s === "down" ? "animate-pulse" : ""}`} style={{ background: sc, boxShadow: `0 0 0 4px ${a(sc, .18)}` }} /></td>
           <td><div className="font-semibold text-slate-100">{c.name}</div><div style={muted}>{s === "up" ? "Up" : s === "down" ? "Down" : s === "flaky" ? "Missed a check" : "Checking…"}{t ? ` for ${ago(t)}` : ""}</div></td>
@@ -375,4 +377,4 @@ export function Monitor({ devices = [] }: { devices?: any[] }) {
     <p className="m-0" style={muted}>A check counts as down after two misses in a row. The monitor keeps running while NetConfig is open, even with this tab closed.</p>
   </div>;
 }
-export const _monitorTest = { M, state, uptime, tick };
+export const _monitorTest = { M, state, uptime, tick }

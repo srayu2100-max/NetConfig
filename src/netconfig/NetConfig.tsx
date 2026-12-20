@@ -34,6 +34,7 @@ import { MoreTools } from "./Tools2";
 import { ToolsHub, CheckHost, FindDevice, TOOLS, presetCheck, ToolHeader, ToolTile, TICON, toolColor, TOOL_CSS } from "./Hub";
 import { WifiAnalyzer, FloorHeatmap } from "./Wifi";
 import { IpScanner } from "./IpScanner";
+import { DnsTool, MailTool, ThisPc, Monitor as UptimeMonitor, CertTool } from "./NetTools";
 import { desktopNet, Tftpd } from "./DesktopNet";
 import { DevicePick } from "./DevicePick";
 import { AiHelper, AiKeySettings } from "./AiHelper";
@@ -152,10 +153,10 @@ export function NetConfig() {
   // The icon of a tab opened from the rail (the old toolbar list, no longer shown, only gave these; clean-up 20 Dec 2026).
   const TB = [["devices", "", HardDrive], ["backups", "", History], ["builder", "", Wrench], ["tools", "", Toolbox]];
   // A tool card on the Tools page: its own tab, or the servers' window.
-  const TAB = { ipscan: "IP Scanner", check: "Check a host", find: "Find a device", wifian: "Wi-Fi and LAN", wifi: "Wi-Fi and LAN", heatmap: "Floor heatmap", tunnel: "Tunneling", subnet: "Subnet tools", vlsm: "Subnet tools", ipam: "IP plan", poe: "Handy references", password: "Handy references", ports: "Handy references", transfer: "Handy references" };
+  const TAB = { dnslookup: "DNS lookup", smtp: "Mail server test", thispc: "This computer", monitor: "Uptime monitor", ssl: "Certificate check", ipscan: "IP Scanner", check: "Check a host", find: "Find a device", wifian: "Wi-Fi and LAN", wifi: "Wi-Fi and LAN", heatmap: "Floor heatmap", tunnel: "Tunneling", subnet: "Subnet tools", vlsm: "Subnet tools", ipam: "IP plan", poe: "Handy references", password: "Handy references", ports: "Handy references", transfer: "Handy references" };
   const KEY = { wifian: "wifi", vlsm: "subnet", poe: "refs", password: "refs", ports: "refs", transfer: "refs" };
   // The header of each tool's tab: [tool for its icon and colour, title, what it does, icon]; empty parts come from Tools.
-  const HEAD: Record<string, any[]> = { ipscan: ["ipscan"], check: ["check"], find: ["find"], tunnel: ["tunnel"], ipam: ["ipam"],
+  const HEAD: Record<string, any[]> = { dnslookup: ["dnslookup"], smtp: ["smtp"], thispc: ["thispc"], monitor: ["monitor"], ssl: ["ssl"], ipscan: ["ipscan"], check: ["check"], find: ["find"], tunnel: ["tunnel"], ipam: ["ipam"],
     subnet: ["subnet", "Subnet tools", "Subnet calculator and VLSM planner."],
     refs: ["poe", "Handy references", "PoE budget, transfer time, strong passwords and common ports.", BookOpen],
     heatmap: ["heatmap"],
@@ -218,6 +219,11 @@ export function NetConfig() {
     {t.k === "ipam" && <Ipam vlans={vlans} prefixes={prefixes} ips={ips} setEdit={setEdit} />}
     {t.k === "tools" && <ToolsHub open={openTool} />}
     {t.k === "check" && <CheckHost sendTo={sendTo} live={live} />}
+    {t.k === "dnslookup" && <DnsTool setNote={setNote} />}
+    {t.k === "smtp" && <MailTool />}
+    {t.k === "thispc" && <ThisPc />}
+    {t.k === "monitor" && <UptimeMonitor devices={devices || []} />}
+    {t.k === "ssl" && <CertTool />}
     {t.k === "find" && <FindDevice live={live} setNote={setNote} ips={ips} devices={devices} openScanner={() => openTool("ipscan")} />}
     {t.k === "tunnel" && <div className="px-6 pb-6"><Tunnel setNote={setNote} vault={vault} vkey={vkey} /></div>}
     {t.k === "refs" && <div className="px-6 pb-6"><MoreTools setNote={setNote} /></div>}
