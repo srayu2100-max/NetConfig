@@ -2,6 +2,7 @@ import { useState } from "react";
 import { LANGS, getLang, setLang } from "../../lib/i18n";
 import { AiKeySettings } from "./AiHelper";
 import { DataAndUpdates } from "./DataBox";
+import { LicenseSettings } from "./License";
 import { P, inp } from "../shared";
 
 export function SettingsBox({ cfg, saveCfg }) {
@@ -16,6 +17,7 @@ export function SettingsBox({ cfg, saveCfg }) {
     <label className="flex items-center gap-2"><input type="checkbox" id="ncfSetAuto" checked={!!cfg.autoLog} onChange={(e) => saveCfg({ ...cfg, autoLog: e.target.checked })} /><span>Save the log by itself when a session disconnects or its tab closes</span></label>
     <label className="block space-y-1"><span className="text-slate-400">Line by line paste: wait between lines (ms)</span><input type="number" min={20} max={5000} className={inp} value={cfg.pasteDelay || 200} onChange={(e) => saveCfg({ ...cfg, pasteDelay: Math.max(20, Math.min(5000, +e.target.value || 200)) })} /></label>
     <p className="text-slate-500">Kept on this computer. New terminal tabs use them.</p>
+    <LicenseSettings />
     <AiKeySettings />
     <DataAndUpdates /></div>;
 }
