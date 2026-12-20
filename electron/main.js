@@ -152,6 +152,15 @@ function register() {
   ipcMain.on("app:user", (e) => { let u = ""; try { u = os.userInfo().username; } catch (x) {} e.returnValue = u; });
 }
 
+// What is still running (connected sessions, tunnels, servers, a capture, a console cable or file transfer in the
+// page): closing NetConfig, or restarting it for an update, would stop these.
+async function busyNow(wc) {
+  let page = [];
+  if (wc && !wc.isDestroyed()) {
+    try { page = await Promise.race([wc.executeJavaScript("window.__ncBusy ? window.__ncBusy() : []"), new Promise((r) => setTimeout(() => r([]), 500))]); } catch (x) {}
+  }
+  return [...(Array.isArray(page) ? page.map(String) : []), ...terminal.busy(), ...tunnels.busy(), ...sftp.busy(), ...nettools.busy()];
+}
 let quitting = false;   // Cmd+Q / Quit: once the window may close, the app quits too (also on a Mac)
 app.on("before-quit", () => { quitting = true; });
 
@@ -170,9 +179,7 @@ function createWindow() {
   win.on("close", async (e) => {
     if (asked) return;
     e.preventDefault();   // at once: the answer below comes later
-    let page = [];
-    try { page = await Promise.race([wc.executeJavaScript("window.__ncBusy ? window.__ncBusy() : []"), new Promise((r) => setTimeout(() => r([]), 500))]); } catch (x) {}
-    const list = [...(Array.isArray(page) ? page.map(String) : []), ...terminal.busy(), ...tunnels.busy(), ...sftp.busy(), ...nettools.busy()];
+    const list = await busyNow(wc);
     if (!list.length) return done();
     const { response } = await dialog.showMessageBox(win, { type: "warning", message: "Close NetConfig?", detail: `Still running:\n• ${list.join("\n• ")}\n\nClosing NetConfig stops all of them.`, buttons: ["Keep NetConfig open", "Close NetConfig"], defaultId: 0, cancelId: 0, noLink: true });
     if (response === 1) done(); else quitting = false;
@@ -198,7 +205,11 @@ app.whenReady().then(() => {
   rdp.register(isApp);
   audit.register(isApp);
   nettools.register(isApp);
-  updater.register(isApp);
+  updater.register(isApp, async () => {
+    const list = [];
+    for (const w of BrowserWindow.getAllWindows()) list.push(...(await busyNow(w.webContents)));
+    return [...new Set(list)];
+  });
   autoCopy();
   // The app's own address is answered from the files inside the app; every other https address goes out as usual.
   protocol.handle("https", (req) => {

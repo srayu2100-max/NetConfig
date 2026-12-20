@@ -83,8 +83,9 @@ Installers are made on GitHub's free build machines (Actions › **Build install
 
 **New versions go out by themselves.** Each pull request merged into `main` makes a new GitHub Release (the last
 number plus one: v1.0.1, v1.0.2…) with the Windows, Mac, Linux and web files, in about 20 minutes. Installed copies
-look for it when they start, every hour and when the computer wakes, download it in the background and ask to
-restart (or install it when NetConfig closes). For a bigger step, set `version` in `package.json` (such as `1.1.0`)
+look for it when they start, every 10 minutes, when the computer wakes and when the network comes back, and download
+it in the background. With no session running, NetConfig then restarts into it by itself after a 30-second notice
+(Not now waits until NetConfig closes); with a session running it asks first, so nothing is cut. For a bigger step, set `version` in `package.json` (such as `1.1.0`)
 in the pull request. A change to `.md` files only, or a merge whose message has `[no release]`, makes no release.
 You can also run **Build installers** by hand with a release name such as `v1.2.0`, or push such a tag.
 
