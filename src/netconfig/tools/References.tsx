@@ -4,12 +4,11 @@
 // device found: IP, MAC, maker (IEEE registry), VLAN and port. Plus offline tools: PoE budget, transfer time,
 // password generator and common ports. (MAC address formats are in Find a device.)
 import { useMemo, useState } from "react";
-import { S } from "../lib/live";
-import * as C from "./nc";
+import { S } from "../../lib/live";
+import * as C from "../nc";
 import { Copy, Radar, Download, KeyRound } from "lucide-react";
+import { P, inpWide as inp, btn } from "../theme";
 
-const P = { bg: "#1e1e1e", panel: "#252526", line: "#334155", term: "#090d16" };
-const inp = "nc2-in h-8 rounded px-2.5 text-xs w-full mono", btn = "nc2-btn inline-flex items-center gap-1.5 h-8 px-3 rounded text-xs font-medium";
 
 // ---- scanner ----
 export const SCAN = {

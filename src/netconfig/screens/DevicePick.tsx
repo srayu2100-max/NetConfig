@@ -2,9 +2,9 @@
 // data from NetCraft"). Every model in the one catalogue NetCraft and NetConfig share, plus the hotel's own devices,
 // to search and choose from; choosing one shows how it is configured and tells Claude the same facts.
 import { useEffect, useMemo, useState } from "react";
-import * as C from "./nc";
-import { MODELS } from "./models";
-import { NET_MODELS } from "../netcraft/catalog";
+import * as C from "../nc";
+import { MODELS } from "../models";
+import { NET_MODELS } from "../../netcraft/catalog";
 import { Search, ChevronDown, ChevronUp } from "lucide-react";
 
 const famOf = new Map(MODELS.map(m => [`${m.vendor}|${m.family}`, m]));

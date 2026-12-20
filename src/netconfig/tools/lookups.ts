@@ -2,7 +2,7 @@
 // In the desktop app the questions go through this computer (electron/lookups.js), so a DNS server can be chosen and the
 // answers are the ones this network gets. In a web page they go to a public DNS-over-HTTPS service (Cloudflare or Google)
 // and to rdap.org, which answer web pages.
-import { desktop } from "../lib/desktop";
+import { desktop } from "../../lib/desktop";
 
 export const look = () => { const d = desktop(); return d && d.look ? d.look : null; };
 export const TYPES = ["A", "AAAA", "CNAME", "MX", "NS", "TXT", "SOA", "PTR", "SRV", "CAA"] as const;

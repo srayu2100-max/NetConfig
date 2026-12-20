@@ -3,10 +3,9 @@
 // (or "text to wait for => what to type" lines, like logon actions) run on every chosen session in turn.
 import { useMemo, useState } from "react";
 import { Play, Eye, Download, Square } from "lucide-react";
-import { desktop } from "../lib/desktop";
+import { desktop } from "../../lib/desktop";
+import { P, btn, pri, inpWide as inp } from "../theme";
 
-const P = { bg: "#1e1e1e", panel: "#252526", line: "#334155", muted: "#94A3B8" };
-const btn = "nc2-btn inline-flex items-center gap-1.5 h-8 px-3 rounded text-xs font-medium", pri = "nc2-btn nc2-pri inline-flex items-center gap-1.5 h-8 px-3 rounded text-xs font-medium", inp = "nc2-in h-8 rounded px-2.5 text-xs mono w-full";
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 // A device's answer that means the command failed (Cisco, Aruba, Juniper, Huawei/H3C, FortiGate, MikroTik).
 export const ERR = /(^%\s?(Invalid|Incomplete|Ambiguous|Unknown|Unrecognized|Error)|^\s*\^\s*$|Invalid input|syntax error|unknown command|Unrecognized command|command parse error|bad command name|^Error:|^error:)/im;

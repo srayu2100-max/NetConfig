@@ -6,12 +6,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { Search, Radar, Copy, Activity, SearchCheck, Calculator, HardDriveDownload, Table2, Gauge, ScrollText, Wifi, Split, PlugZap, Route, Network, KeyRound,
   ListOrdered, Clock, Globe, Timer, Grid3x3, ScanSearch, Map as MapIcon, Server, BookOpen, LayoutGrid, Sparkles, ArrowRight, ArrowLeft, Play, Laptop, HeartPulse, AtSign, MailCheck, ShieldCheck, LockKeyhole } from "lucide-react";
-import * as C from "./nc";
-import { parseScan, scanCmds } from "./Tools2";
+import * as C from "../nc";
+import { parseScan, scanCmds } from "./References";
 import { desktopNet, RealTool } from "./DesktopNet";
+import { P as T, inp, btn } from "../theme";
 
-const P = { bg: "#121417", panel: "#1a1d21", line: "#2c3036" };
-const inp = "nc2-in h-8 rounded px-2.5 text-xs mono", btn = "nc2-btn inline-flex items-center gap-1.5 h-8 px-3 rounded text-xs font-medium";
+const P = { ...T, panel: T.card };
 
 // [data-tool, name, what it does, group, rank, tag, search words]
 export const TOOLS: [string, string, string, string, number, string, string][] = [
@@ -23,7 +23,7 @@ export const TOOLS: [string, string, string, string, number, string, string][] =
   ["ipam", "IP plan", "Your VLANs and subnets, with every planned address.", "plan", 7, "", "ipam vlan subnet addresses"],
   ["wifi", "Wi-Fi and LAN", "Room-by-room speed, websites and video with PDF reports, plus the networks and channels around you.", "wifi", 8, "New", "speed test wifi wi-fi lan bandwidth latency jitter video website report room wireless wlan ssid bssid channel analyzer netspot iperf roaming"],
   ["syslog", "Syslog server", "Collects the log messages switches and firewalls send.", "serve", 9, "Desktop", "logs syslog"],
-  ["heatmap", "Floor heatmap", "Load a floor plan and walk it: a map of Wi-Fi signal and speed, with planned access points and a PDF report.", "test", 8.5, "New", "wifi wireless heatmap heat map floor plan survey walk coverage signal dead spot netspot ekahau access point ap planning"],
+  ["heatmap", "Floor heatmap", "Load a floor plan and walk it: a map of Wi-Fi signal and speed, with planned access points and a PDF report.", "wifi", 8.5, "New", "wifi wireless heatmap heat map floor plan survey walk coverage signal dead spot netspot ekahau access point ap planning"],
   ["vlsm", "VLSM planner", "Splits one network into right-sized subnets, each with its gateway.", "plan", 11, "", "vlsm subnetting split"],
   ["poe", "PoE budget", "Can the switch power all its phones, access points and cameras?", "ref", 12, "", "poe power watts budget"],
   ["tunnel", "Tunneling", "SSH port forwarding, to reach a device behind another.", "test", 13, "", "ssh tunnel port forward socks jump"],

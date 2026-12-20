@@ -9,7 +9,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Search, Play, Square, Copy, Check, X, TriangleAlert, CircleCheck, CircleX, CircleHelp, Eye, EyeOff, RefreshCw, Plus, Trash2, Pause, BellRing, Globe, Mail, ShieldCheck, Server, Network, Laptop, Lock } from "lucide-react";
 import { look, dnsQuery, TYPES, checkSpf, checkDmarc, checkDkim, SELECTORS, whois, asnOf, blacklist, isIp, type DnsResult, type Spf, type Dmarc, type Dkim, type BlRow } from "./lookups";
-import { desktop } from "../lib/desktop";
+import { desktop } from "../../lib/desktop";
 import { toolColor } from "./Hub";
 
 // ---------- shared look ----------
