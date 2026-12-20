@@ -19,7 +19,8 @@ import { Gauge, Globe, Film, Play, Square, Trash2, Wifi, Cable, FileText, Chevro
 import { desktopNet } from "./DesktopNet";
 import { saveDocAsk } from "../../pdf/store";
 import { makeReport } from "./wifiReport"
-import { myServers, addMyServer, removeMyServer, onMyServers, moveOldServers, isWeb } from "./speedServers";
+import { myServers, addMyServer, removeMyServer, onMyServers, moveOldServers, isWeb, PUBLIC_SERVERS, webPaths, pingAll, pingOf, CF } from "./speedServers";
+import ServerPicker from "./ServerPicker";
 import { S } from "../../lib/live";
 import { useCol, newId, put, del, me } from "../../suite/data";
 import { P, btn } from "../theme";
@@ -50,14 +51,18 @@ const fmtS = (ms) => ms == null ? "-" : ms < 1000 ? `${Math.round(ms)} ms` : `${
 // Cloudflare's public speed test answers the same paths as server/speedtest-worker.js (/__down and /__up) and is free.
 // Your own servers are added in the list and kept with NetConfig's settings. There is no "This app" server: in the
 // desktop app the page is read from this computer's disk, so it measured the disk, not the network (test, 6 Dec 2026).
-export const BUILTIN = [{ name: "Cloudflare speed test (public, free)", url: "https://speed.cloudflare.com" }];
+export const BUILTIN = [{ name: "Cloudflare speed test (public, free)", url: CF, sv: { ...PUBLIC_SERVERS[0], name: "Cloudflare speed test (public, free)" } }];
+// The public web speed test servers around the world (LibreSpeed's, speedServerList.ts; owner, 20 Dec 2026: "test server
+// seem to have all server around the world"). They work from a browser too.
+export const WORLD = PUBLIC_SERVERS.filter(x => x.paths).map(x => ({ name: `${x.name}, ${x.city}`, url: x.host, sv: x }));
 // Your servers are the web ones (https://) of the one list the Speed test uses too (speedServers.ts); an iperf3
 // server needs the Speed test, which runs iperf3.
 export const yourWebServers = () => myServers().filter(x => isWeb(x.host)).map(x => ({ name: x.name, url: x.host, sv: x }));
-export const serversOf = (cfg?) => [...BUILTIN, ...yourWebServers()];
-// Automatic: the server that answers fastest, of those that answer (3 tries each).
-export async function pickServer(list) { let best = null;
-  for (const sv of list) { try { const r = await latency(source(sv.url), 3); if (!best || r.ping < best.ping) best = { ...sv, ping: r.ping }; } catch (e) {} }
+export const serversOf = (cfg?) => [...BUILTIN, ...WORLD, ...yourWebServers()];
+// Automatic: the server that answers fastest, of those that answer (3 tries each, all at once; speedServers.ts pingAll).
+export async function pickServer(list) {
+  const svs = list.map(x => x.sv || { name: x.name, place: "", host: x.url }); await pingAll(svs); if (svs.some(x => pingOf(x) === undefined)) await pingAll(svs);
+  let best = null; list.forEach((x, i) => { const p = pingOf(svs[i]); if (p != null && (!best || p < best.ping)) best = { ...x, ping: p }; });
   return best; }
 
 // ---------- where the test data comes from ----------
@@ -65,12 +70,14 @@ export function source(server: string) {
   const s = String(server || "").trim().replace(/\/+$/, "");
   const self = () => { try { return location.href.split("#")[0]; } catch (e) { return ""; } };
   const bust = (u) => `${u}${u.includes("?") ? "&" : "?"}t=${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
+  const lib = webPaths(s);
   return {
     server: s,
-    down: () => s ? bust(`${s}/__down?bytes=25000000`) : bust(self()),
-    ping: () => s ? bust(`${s}/__down?bytes=0`) : bust(self()),
+    // A LibreSpeed server: garbage.php sends ckSize megabytes, empty.php answers pings and takes uploads; ?cors=true lets a page read them.
+    down: () => !s ? bust(self()) : lib ? bust(`${s}/${lib[0]}?cors=true&ckSize=25`) : bust(`${s}/__down?bytes=25000000`),
+    ping: () => !s ? bust(self()) : lib ? bust(`${s}/${lib[2]}?cors=true`) : bust(`${s}/__down?bytes=0`),
     pingMethod: s ? "GET" : "HEAD",
-    up: s ? `${s}/__up` : null,
+    up: !s ? null : lib ? `${s}/${lib[1]}?cors=true` : `${s}/__up`,
   };
 }
 
@@ -261,9 +268,8 @@ export function WifiTest({ cfg, saveCfg, setNote }) {
       <label className="space-y-1"><span className="block text-slate-400">{kind === "lan" ? "Switch and port" : "Wi-Fi name"}</span><span className="flex gap-1"><input aria-label="Network name" className="nc2-in h-8 rounded px-2.5 w-48" value={net} onChange={(e) => setNet(e.target.value)} placeholder={kind === "lan" ? "SW-FL3-1 Gi1/0/12" : desktopNet() ? "Finding the Wi-Fi…" : "Guest-WiFi"} />
         {desktopNet() && <button type="button" id="ncfWifiDetect" title="Find the connection this computer uses now (Wi-Fi or cable)" aria-label="Find the connection this computer uses now" className={`${btn} px-2`} onClick={() => detect(true)}><RefreshCw className="w-3.5 h-3.5" /></button>}</span>
         {detected && net === detected && <span className="block text-[10px] text-emerald-400" id="ncfWifiDetected">Found by itself: {kind === "lan" ? "the cable connection" : "the Wi-Fi"} this computer uses now</span>}</label>
-      <label className="space-y-1"><span className="block text-slate-400">Test server</span><select aria-label="Test server" id="ncfWifiServer" className="nc2-in h-8 rounded px-2 w-72" value={choice} disabled={!!busy}
-        onChange={(e) => { if (e.target.value === "+") { setAddSv({ name: "", url: "" }); return; } setAuto(null); saveCfg({ ...cfg, speedChoice: e.target.value }); }}>
-        <option value="auto">Automatic: the fastest that answers{auto ? ` (${auto.name})` : ""}</option>{servers.map(x => <option key={x.url || "self"} value={x.url}>{x.name}</option>)}<option value="+">Add a server…</option></select></label>
+      <div className="space-y-1"><span className="block text-slate-400">Test server</span><ServerPicker id="ncfWifiServer" rows={servers.map(x => ({ key: x.url, sv: x.sv || { name: x.name, place: "Your web speed test", host: x.url, mine: true }, label: x.url === CF ? "Cloudflare" : x.sv && x.sv.city ? x.sv.name : x.name }))} value={choice} disabled={!!busy}
+        autoText={`the fastest that answers${auto ? ` (${auto.name})` : ""}`} onPick={(k) => { setAuto(null); saveCfg({ ...cfg, speedChoice: k }); }} onAdd={() => setAddSv({ name: "", url: "" })} /></div>
       <span className="flex gap-2 ml-auto">{!busy ? <button type="button" id="ncfWifiAll" onClick={() => go("all")} className="h-8 px-4 rounded text-white font-semibold bg-emerald-600 hover:bg-emerald-500 inline-flex items-center gap-1.5"><Play className="w-3.5 h-3.5" />Test everything</button>
         : <button type="button" id="ncfWifiStop" onClick={() => { stop.current = true; }} className="h-8 px-4 rounded text-white font-semibold bg-red-600 hover:bg-red-500 inline-flex items-center gap-1.5"><Square className="w-3.5 h-3.5" />Stop ({busy})</button>}
         <button type="button" id="ncfWifiSave" className={btn} disabled={!!busy} onClick={() => save()}>Save result</button>

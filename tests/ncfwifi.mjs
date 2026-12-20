@@ -65,7 +65,7 @@ const SVG = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="800" hei
 const oui = fs.readFileSync(path.join(ROOT, "public/netconfig/oui.json"));
 const open = async (desk) => {
   const p = await (await b.newContext({ permissions: ["clipboard-read", "clipboard-write"], viewport: { width: 1600, height: 1000 } })).newPage();
-  await p.route(/cdnjs|jsdelivr|fonts\.(googleapis|gstatic)/, r => r.abort());
+  await p.route(/cdnjs|jsdelivr|fonts\.(googleapis|gstatic)|a573\.net|cesnet\.cz|e-caps\.net|fs-it\.systems|garr\.it|kamilszczepanski\.com|librespeed\.fi|rackgenius\.com|sharktech\.net|skoultsos\.eu|sox\.rs|clouvider\.net|turris\.cz/, r => r.abort());
   await p.route(/netconfig\/oui\.json$/, r => r.fulfill({ status: 200, contentType: "application/json", body: oui }));
   // Cloudflare's speed test, answered here: 200 KB each download, the trace page with the IP and the city reached.
   await p.route(/speed\.cloudflare\.com/, r => { const u = new URL(r.request().url()), h = { "access-control-allow-origin": "*" };
@@ -184,7 +184,19 @@ console.log("Browser: pasted scans");
   console.log("\nSpeed test, Change server");
   await p.click("#ncfSpeedChange"); await W(200);
   const n = await p.locator("#ncfSpeedList [data-sv]").count();
-  if (n >= 12 && /Singapore/.test(await p.locator("#ncfSpeedList").innerText())) ok(`Change server lists every server: Automatic and ${n - 1} more (Singapore, Hong Kong, Tokyo…)`); else bad("list " + n);
+  if (n >= 150 && /Singapore/.test(await p.locator("#ncfSpeedList").innerText())) ok(`Change server lists every server: Automatic and ${n - 1} more around the world`); else bad("list " + n);
+  const regs = await p.locator("#ncfSpeedRegions [data-reg]").allInnerTexts();
+  if (["Asia", "Europe", "North America", "South America", "Africa", "Oceania"].every(r => regs.some(x => x.startsWith(r)))) ok("…with a button for each continent: " + regs.join(", ")); else bad("regs " + regs);
+  await p.fill("#ncfSpeedFind", "germany"); await W(200);
+  const de = await p.locator("#ncfSpeedList [data-sv]").allInnerTexts();
+  if (de.length >= 3 && de.every(x => /Germany/.test(x))) ok(`typing "germany" shows only the ${de.length} servers in Germany`); else bad("de " + de.join(" | "));
+  await p.click("#ncfSpeedWebOnly"); await W(150);
+  const dw = await p.locator("#ncfSpeedList [data-sv]").allInnerTexts();
+  if (dw.length >= 1 && dw.length < de.length && dw.every(x => /Web/.test(x))) ok("Web only keeps the ones a browser can use"); else bad("web only " + dw.join(" | "));
+  await p.click("#ncfSpeedWebOnly"); await p.fill("#ncfSpeedFind", ""); await p.click('[data-reg="Africa"]'); await W(150);
+  const af = await p.locator("#ncfSpeedList [data-sv]").allInnerTexts();
+  if (af.length >= 5 && /Africa · \d+/.test(regs.find(x => x.startsWith("Africa")) || "")) ok(`Africa shows its ${af.length} servers`); else bad("africa " + af.length);
+  await p.click('[data-reg="all"]'); await W(100);
   await p.click("#ncfSpeedAddOpen"); await p.fill('[aria-label="Server name"]', "Server room"); await p.fill("#ncfSpeedHost", "10.99.0.5"); await p.click("#ncfSpeedAddSave"); await W(300);
   if (/Server room/.test(await p.locator("#ncfSpeedSv").innerText())) ok("a server of your own is added and chosen"); else bad("add");
   console.log("\nSpeed test, pasted");

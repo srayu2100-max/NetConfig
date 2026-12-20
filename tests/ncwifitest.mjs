@@ -17,6 +17,7 @@ const origin = `http://127.0.0.1:${srv.address().port}`;
 const errors = [], ok = (m) => console.log("  ✓ " + m), bad = (m) => { errors.push(m); console.log("  ✗ " + m); };
 const b = await chromium.launch({ executablePath: CHROME });
 const p = await (await b.newContext({ permissions: ["clipboard-read", "clipboard-write"], viewport: { width: 1500, height: 950 } })).newPage();
+await p.route(/a573\.net|cesnet\.cz|e-caps\.net|fs-it\.systems|garr\.it|kamilszczepanski\.com|librespeed\.fi|rackgenius\.com|sharktech\.net|skoultsos\.eu|sox\.rs|clouvider\.net|turris\.cz/, r => r.abort());   // the public LibreSpeed servers: not reached from the tests
 await p.route(/cdnjs|jsdelivr|fonts\.(googleapis|gstatic)|google\.com|facebook|amazon|chatgpt|wikipedia|cloudflare\.com|bcel\.com\.la|sanook|straitstimes|baidu|yahoo\.co\.jp|abc\.net\.au|spiegel|bbc\.co\.uk|craigslist|uol\.com\.br/, r => r.abort());
 await p.addInitScript(`window.__SEED=${JSON.stringify(SEED)};window.__EDIT=true;window.__UID="uid-admin";localStorage.setItem("talio.netconfig.settings", JSON.stringify({ speedServers: [{ name: "Local test server", url: "${origin}/srv" }], speedChoice: "${origin}/srv", streamUrl: "${origin}/tests/fixtures/dash/stream.mpd" }));` + fs.readFileSync(`${DIR}/mock.js`, "utf8"));
 p.on("pageerror", e => bad("pageerror: " + e.message));
@@ -33,8 +34,16 @@ if ((await p.locator('#ncfWifiAn [role="tablist"] [data-wview]').allInnerTexts()
 // One list of your servers (clean-up, 20 Dec 2026): the server kept in the old Room test settings moved into it.
 if (await p.evaluate(() => (JSON.parse(localStorage.getItem("netconfig.wifi") || "{}").mine || []).some(x => x.name === "Local test server"))) ok("the Room test's own server moved into the one list the Speed test uses"); else bad("server not moved");
 if ((await p.locator("#ncfWifiSteps [data-wt]").allInnerTexts()).map(x => x.replace(/\s+/g, " ").trim()).join(",") === "1 Speed,2 Websites,3 Video") ok("the tests are steps 1, 2, 3: Speed, Websites, Video"); else bad("steps " + await p.locator("#ncfWifiSteps").innerText());
-const opts = await p.locator("#ncfWifiServer option").allInnerTexts();
-if (/Automatic/.test(opts[0]) && !opts.some(o => /This app/.test(o)) && opts.some(o => /Cloudflare speed test/.test(o)) && opts.some(o => /Local test server/.test(o)) && /Add a server/.test(opts.at(-1))) ok("server list: Automatic, Cloudflare, your own servers, Add a server (no \"This app\": it measured the disk)"); else bad("servers: " + opts.join(" | "));
+// The Test server box can be typed in (owner, 20 Dec 2026: "all server around the world, make the dropdown can typing searching").
+await p.click('#ncfWifiServer [role="combobox"]'); await W(300);
+const opts = await p.locator("#ncfWifiServerList [data-sv]").allInnerTexts(), lt = await p.locator("#ncfWifiServerList").innerText();
+if (/Automatic/.test(opts[0]) && !opts.some(o => /This app/.test(o)) && opts.some(o => /Cloudflare\s+Nearest city/.test(o)) && opts.some(o => /Local test server/.test(o)) && /Add your own server/.test(lt)) ok("server list: Automatic, Cloudflare, your own servers, Add your own server (no \"This app\": it measured the disk)"); else bad("servers: " + opts.join(" | "));
+if (opts.length >= 25 && /EUROPE/i.test(lt) && /NORTH AMERICA/i.test(lt) && /Frankfurt, Germany/.test(lt) && /Tokyo, Japan/.test(lt)) ok(`…and ${opts.length - 1} servers around the world, by continent`); else bad("world " + opts.length);
+await p.keyboard.type("japan"); await W(200);
+const jp = await p.locator("#ncfWifiServerList [data-sv]").allInnerTexts();
+if (jp.length === 1 && /A573/.test(jp[0]) && /Tokyo, Japan/.test(jp[0]) && /1 server match/i.test(await p.locator("#ncfWifiServerList").innerText())) ok("typing \"japan\" finds the Tokyo server"); else bad("japan " + jp.join(" | "));
+await p.keyboard.press("Escape"); await W(150);
+if (!(await p.locator("#ncfWifiServerList").count()) && /Local test server/.test(await p.inputValue('#ncfWifiServer [role="combobox"]'))) ok("Esc closes it and keeps the server chosen"); else bad("esc " + await p.inputValue('#ncfWifiServer [role="combobox"]'));
 await p.click('[data-kind="lan"]'); await p.fill('[aria-label="Place"]', "Room 305"); await p.fill('[aria-label="Network name"]', "SW-FL3-1 Gi1/0/12");
 console.log("Speed");
 await p.click('[data-wrun="speed"]'); await p.waitForSelector("#ncfWifiAll", { timeout: 40000 }); await W(300);
