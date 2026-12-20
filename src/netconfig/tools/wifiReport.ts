@@ -98,39 +98,39 @@ export function makeReport(rows, { mode = "summary", only = "", hotel = "", by =
     doc.setTextColor(0); doc.setFontSize(11); doc.text(`Grade ${g.letter}: ${places.length - g.fail} of ${places.length} places meet the targets.`, c.L + 56, c.y); doc.setFont("helvetica", "normal"); doc.setFontSize(9);
     doc.text(`Wi-Fi: ${wifi.length} tests, average ${f1(avg(wifi.map(r => r.down)))} down / ${f1(avg(wifi.map(r => r.up)))} up Mbit/s, ${f1(avg(wifi.map(r => r.ping)))} ms.`, c.L + 56, c.y + 14);
     doc.text(`LAN: ${lan.length} tests, average ${f1(avg(lan.map(r => r.down)))} down / ${f1(avg(lan.map(r => r.up)))} up Mbit/s, ${f1(avg(lan.map(r => r.ping)))} ms.`, c.L + 56, c.y + 27); c.y += 50;
-    c.note(`Targets: download ${TARGET.down} Mbit/s, upload ${TARGET.up} Mbit/s, latency up to ${TARGET.ping} ms, ${TARGET.video} video ${TARGET.rate} % or better. Grade A: every place passes; B: one fails; C: two or three; D: more.`);
+    c.note(`Targets: download ${TARGET.down} Mbit/s, upload ${TARGET.up} Mbit/s, latency up to ${TARGET.ping} ms, ${TARGET.video} video ${TARGET.rate} % or better. Grade A: every location passes; B: one fails; C: two or three; D: more.`);
     const max = Math.max(100, ...rows.map(r => r.down || 0)) * 1.05;
-    c.h2("Download by place"); c.bars(places.flatMap(p => [...(p.wifi ? [[`${p.place} · Wi-Fi`, p.wifi.down, passes(p.wifi) ? TEAL : RED]] : []), ...(p.lan ? [[`${p.place} · LAN`, p.lan.down, passes(p.lan) ? TEAL : RED]] : [])]), max, TARGET.down, "Mbit/s", T);
-    c.need(60, T); c.h2("Upload by place"); c.bars(places.flatMap(p => [...(p.wifi ? [[`${p.place} · Wi-Fi`, p.wifi.up, AMBER]] : []), ...(p.lan ? [[`${p.place} · LAN`, p.lan.up, AMBER]] : [])]), Math.max(50, ...rows.map(r => r.up || 0)) * 1.05, TARGET.up, "Mbit/s", T);
-    c.need(60, T); c.h2("Latency by place"); c.bars(places.flatMap(p => [...(p.wifi ? [[`${p.place} · Wi-Fi`, p.wifi.ping, (p.wifi.ping || 0) > TARGET.ping ? RED : TEAL]] : []), ...(p.lan ? [[`${p.place} · LAN`, p.lan.ping, (p.lan.ping || 0) > TARGET.ping ? RED : TEAL]] : [])]), Math.max(100, ...rows.map(r => r.ping || 0)) * 1.05, TARGET.ping, "ms", T);
-    c.need(80, T); c.h2("Places at a glance");
-    c.table(["Place", "Wi-Fi down", "LAN down", `Wi-Fi ${TARGET.video}`, "Result"], places.map(p => [p.place.slice(0, 26), f1(p.wifi && p.wifi.down), f1(p.lan && p.lan.down), p.wifi && p.wifi.video && p.wifi.video[TARGET.video] && p.wifi.video[TARGET.video].rate != null ? `${Number(p.wifi.video[TARGET.video].rate).toFixed(2)} %` : "-",
+    c.h2("Download by location"); c.bars(places.flatMap(p => [...(p.wifi ? [[`${p.place} · Wi-Fi`, p.wifi.down, passes(p.wifi) ? TEAL : RED]] : []), ...(p.lan ? [[`${p.place} · LAN`, p.lan.down, passes(p.lan) ? TEAL : RED]] : [])]), max, TARGET.down, "Mbit/s", T);
+    c.need(60, T); c.h2("Upload by location"); c.bars(places.flatMap(p => [...(p.wifi ? [[`${p.place} · Wi-Fi`, p.wifi.up, AMBER]] : []), ...(p.lan ? [[`${p.place} · LAN`, p.lan.up, AMBER]] : [])]), Math.max(50, ...rows.map(r => r.up || 0)) * 1.05, TARGET.up, "Mbit/s", T);
+    c.need(60, T); c.h2("Latency by location"); c.bars(places.flatMap(p => [...(p.wifi ? [[`${p.place} · Wi-Fi`, p.wifi.ping, (p.wifi.ping || 0) > TARGET.ping ? RED : TEAL]] : []), ...(p.lan ? [[`${p.place} · LAN`, p.lan.ping, (p.lan.ping || 0) > TARGET.ping ? RED : TEAL]] : [])]), Math.max(100, ...rows.map(r => r.ping || 0)) * 1.05, TARGET.ping, "ms", T);
+    c.need(80, T); c.h2("Locations at a glance");
+    c.table(["Location", "Wi-Fi down", "LAN down", `Wi-Fi ${TARGET.video}`, "Result"], places.map(p => [p.place.slice(0, 26), f1(p.wifi && p.wifi.down), f1(p.lan && p.lan.down), p.wifi && p.wifi.video && p.wifi.video[TARGET.video] && p.wifi.video[TARGET.video].rate != null ? `${Number(p.wifi.video[TARGET.video].rate).toFixed(2)} %` : "-",
       ((p.wifi && !passes(p.wifi)) || (p.lan && !passes(p.lan))) ? "Fails" : "Passes"]), [c.L, c.L + 170, c.L + 250, c.L + 330, c.L + 420], T);
     // Every test's results, not only the speed (owner, 20 Dec 2026: "summary report need to have all test, speed and
     // Web, video test result"): the latest Wi-Fi and LAN test of each place.
     const latest = places.flatMap(p => [...(p.wifi ? [[`${p.place.slice(0, 20)} · Wi-Fi`, p.wifi]] : []), ...(p.lan ? [[`${p.place.slice(0, 20)} · LAN`, p.lan]] : [])]) as [string, any][];
-    c.need(80, T); c.h2("Speed by place");
-    c.table(["Place", "Download", "Upload", "Latency", "Jitter", "Bufferbloat"], latest.map(([k, r]) => [k, `${f1(r.down)} Mbit/s`, r.up != null ? `${f1(r.up)} Mbit/s` : "-", r.ping != null ? `${f1(r.ping)} ms` : "-", r.jitter != null ? `${f1(r.jitter)} ms` : "-", r.bloat ? `Grade ${r.bloat}` : "-"]), [c.L, c.L + 150, c.L + 225, c.L + 300, c.L + 360, c.L + 420], T);
+    c.need(80, T); c.h2("Speed by location");
+    c.table(["Location", "Download", "Upload", "Latency", "Jitter", "Bufferbloat"], latest.map(([k, r]) => [k, `${f1(r.down)} Mbit/s`, r.up != null ? `${f1(r.up)} Mbit/s` : "-", r.ping != null ? `${f1(r.ping)} ms` : "-", r.jitter != null ? `${f1(r.jitter)} ms` : "-", r.bloat ? `Grade ${r.bloat}` : "-"]), [c.L, c.L + 150, c.L + 225, c.L + 300, c.L + 360, c.L + 420], T);
     const webbed = latest.filter(([, r]) => r.web && r.web.length);
-    c.need(80, T); c.h2("Websites by place");
+    c.need(80, T); c.h2("Websites by location");
     if (!webbed.length) c.note("No website test was saved yet.");
-    else c.table(["Place", "Sites", "Average time", "Average PR", "Slowest"], webbed.map(([k, r]) => { const ok = r.web.filter(w => w.ms != null), slow = ok.slice().sort((a, b) => b.ms - a.ms)[0];
+    else c.table(["Location", "Sites", "Average time", "Average PR", "Slowest"], webbed.map(([k, r]) => { const ok = r.web.filter(w => w.ms != null), slow = ok.slice().sort((a, b) => b.ms - a.ms)[0];
       return [k, `${ok.length} of ${r.web.length}`, ok.length ? `${(avg(ok.map(w => w.ms)) / 1000).toFixed(2)} s` : "-", ok.length ? `${avg(ok.map(w => pr(w.ms))).toFixed(2)} %` : "-", slow ? `${slow.where || String(slow.url).replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "").slice(0, 22)} ${(slow.ms / 1000).toFixed(2)} s` : "-"]; }), [c.L, c.L + 150, c.L + 210, c.L + 290, c.L + 365], T);
     const vids = latest.filter(([, r]) => r.video || r.stream);
-    c.need(80, T); c.h2("Video by place");
+    c.need(80, T); c.h2("Video by location");
     if (!vids.length) c.note("No video test was saved yet.");
-    else { c.table(["Place", "720p", "1080p", "4K", "Streamed at", "Stops", "Start"], vids.map(([k, r]) => { const y = r.stream, vr = (q) => r.video && r.video[q] && r.video[q].rate != null ? `${Number(r.video[q].rate).toFixed(1)} %` : "-";
+    else { c.table(["Location", "720p", "1080p", "4K", "Streamed at", "Stops", "Start"], vids.map(([k, r]) => { const y = r.stream, vr = (q) => r.video && r.video[q] && r.video[q].rate != null ? `${Number(r.video[q].rate).toFixed(1)} %` : "-";
         return [k, vr("720p"), vr("1080p"), vr("2160p"), y ? y.err ? "didn't play" : qLabel(y.top) : "-", y && !y.err ? (y.stalls ? `${y.stalls} (${(y.buffering / 1000).toFixed(1)} s)` : "None") : "-", y && !y.err && y.initial != null ? `${(y.initial / 1000).toFixed(2)} s` : "-"]; }), [c.L, c.L + 150, c.L + 200, c.L + 250, c.L + 300, c.L + 380, c.L + 440], T);
       c.note("720p, 1080p and 4K: performance rate of each quality, worked out from a download. Streamed at: the quality a real video streamed at (the highest held 2 s or more), with its stops to load and its time to start."); }
     c.need(60, T); c.h2("Findings and what to do");
     for (const p of places) for (const f of analyse(p).filter(f => f[0] === "Urgent" || f[0] === "Check")) c.finding([f[0], `${p.place}: ${f[1]}`, f[2]], T);
-    if (!places.some(p => analyse(p).some(f => f[0] === "Urgent" || f[0] === "Check"))) c.finding(["Good", "Every place meets the targets.", "Nothing; keep this report to compare with the next one."], T);
+    if (!places.some(p => analyse(p).some(f => f[0] === "Urgent" || f[0] === "Check"))) c.finding(["Good", "Every location meets the targets.", "Nothing; keep this report to compare with the next one."], T);
     c.need(60, T); c.h2("Every test");
-    c.table(["When", "Type", "Place", "Network", "Down", "Up", "Latency", "Jitter", "1080p"], rows.map(r => [when(r.at), kindOf(r) === "lan" ? "LAN" : "Wi-Fi", String(r.place || "-").slice(0, 16), String(r.network || "-").slice(0, 16), f1(r.down), f1(r.up), f1(r.ping), f1(r.jitter),
+    c.table(["When", "Type", "Location", "Network", "Down", "Up", "Latency", "Jitter", "1080p"], rows.map(r => [when(r.at), kindOf(r) === "lan" ? "LAN" : "Wi-Fi", String(r.place || "-").slice(0, 16), String(r.network || "-").slice(0, 16), f1(r.down), f1(r.up), f1(r.ping), f1(r.jitter),
       r.video && r.video["1080p"] && r.video["1080p"].rate != null ? `${Number(r.video["1080p"].rate).toFixed(2)} %` : "-"]), [c.L, c.L + 70, c.L + 105, c.L + 190, c.L + 275, c.L + 315, c.L + 355, c.L + 400, c.L + 440], T);
-    c.cert(hotel || "this site", [["Places tested", places.length], ["Places that meet the targets", `${places.length - g.fail} of ${places.length}`], ["Grade", g.letter], ["Wi-Fi tests", wifi.length], ["LAN tests", lan.length]], g.fail === 0, no(rows.map(r => r.at).join()), tested(rows), T);
+    c.cert(hotel || "this site", [["Locations tested", places.length], ["Locations that meet the targets", `${places.length - g.fail} of ${places.length}`], ["Grade", g.letter], ["Wi-Fi tests", wifi.length], ["LAN tests", lan.length]], g.fail === 0, no(rows.map(r => r.at).join()), tested(rows), T);
   } else {
-    for (const p of places.filter(x => !only || x.place === only)) { const T = `Place report: ${p.place}`; c.page(T);
+    for (const p of places.filter(x => !only || x.place === only)) { const T = `Location report: ${p.place}`; c.page(T);
       c.h2("Wi-Fi and LAN side by side");
       c.table(["", "Wi-Fi", "LAN cable"], [["Tested", p.wifi ? when(p.wifi.at) : "not tested", p.lan ? when(p.lan.at) : "not tested"], ["Network / port", p.wifi && p.wifi.network || "-", p.lan && p.lan.network || "-"],
         ["Download", p.wifi ? `${f1(p.wifi.down)} Mbit/s` : "-", p.lan ? `${f1(p.lan.down)} Mbit/s` : "-"], ["Upload", p.wifi ? `${f1(p.wifi.up)} Mbit/s` : "-", p.lan ? `${f1(p.lan.up)} Mbit/s` : "-"],

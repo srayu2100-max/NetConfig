@@ -19,7 +19,8 @@ import { Gauge, Globe, Film, Play, Square, Trash2, Wifi, Cable, FileText, Chevro
 import { desktopNet } from "./DesktopNet";
 import { saveDocAsk } from "../../pdf/store";
 import { makeReport } from "./wifiReport"
-import { myServers, addMyServer, removeMyServer, onMyServers, moveOldServers, isWeb, PUBLIC_SERVERS, webPaths, pingAll, pingOf, CF } from "./speedServers";
+import { myServers, addMyServer, removeMyServer, onMyServers, moveOldServers, isWeb, PUBLIC_SERVERS, webPaths, pingAll, pingOf, CF, svKey, setChosenSv } from "./speedServers";
+import { parseIperf, pingStats } from "./wifiscan";
 import ServerPicker from "./ServerPicker";
 import { S } from "../../lib/live";
 import { useCol, newId, put, del, me } from "../../suite/data";
@@ -55,10 +56,14 @@ export const BUILTIN = [{ name: "Cloudflare speed test (public, free)", url: CF,
 // The public web speed test servers around the world (LibreSpeed's, speedServerList.ts; owner, 20 Dec 2026: "test server
 // seem to have all server around the world"). They work from a browser too.
 export const WORLD = PUBLIC_SERVERS.filter(x => x.paths).map(x => ({ name: `${x.name}, ${x.city}`, url: x.host, sv: x }));
-// Your servers are the web ones (https://) of the one list the Speed test uses too (speedServers.ts); an iperf3
-// server needs the Speed test, which runs iperf3.
-export const yourWebServers = () => myServers().filter(x => isWeb(x.host)).map(x => ({ name: x.name, url: x.host, sv: x }));
-export const serversOf = (cfg?) => [...BUILTIN, ...WORLD, ...yourWebServers()];
+// The iperf3 servers (owner, 20 Dec 2026: the Speed only mode overlapped this test, "I don't want to see overlap"):
+// the public ones around the world, and a computer of yours running `iperf3 -s`. The desktop app runs iperf3 for the
+// Speed step; Websites and Video still go over the internet (Cloudflare). Keyed iperf3://host:port.
+export const WORLD_IPERF = PUBLIC_SERVERS.filter(x => !isWeb(x.host)).map(x => ({ name: `${x.name}, ${x.city}`, url: `iperf3://${svKey(x)}`, sv: x }));
+export const isIperf = (x) => !!(x && String(x.url || "").startsWith("iperf3://"));
+// Your servers: the one list the Floor heatmap uses too (speedServers.ts), web (https://) and iperf3.
+export const yourServers = () => myServers().map(x => ({ name: x.name, url: isWeb(x.host) ? x.host : `iperf3://${svKey(x)}`, sv: x }));
+export const serversOf = (cfg?) => [...BUILTIN, ...WORLD, ...WORLD_IPERF, ...yourServers()];
 // Automatic: the server that answers fastest, of those that answer (3 tries each, all at once; speedServers.ts pingAll).
 export async function pickServer(list) {
   const svs = list.map(x => x.sv || { name: x.name, place: "", host: x.url }); await pingAll(svs); if (svs.some(x => pingOf(x) === undefined)) await pingAll(svs);
@@ -208,8 +213,21 @@ export function WifiTest({ cfg, saveCfg, setNote }) {
   const [, setSvTick] = useState(0);
   useEffect(() => { const moved = moveOldServers(cfg); if (moved) saveCfg(moved); return onMyServers(() => setSvTick(t => t + 1)); }, []);
   const servers = serversOf(cfg), choice = servers.some(x => x.url && x.url === cfg.speedChoice) ? cfg.speedChoice : "auto", [auto, setAuto] = useState(null), [addSv, setAddSv] = useState(null);
-  const chosen = choice === "auto" ? auto : servers.find(x => x.url === choice) || BUILTIN[0], src = source(chosen ? chosen.url : BUILTIN[0].url);
-  const runSpeed = async (r) => { if (all.current) setTab("speed");
+  const chosen = choice === "auto" ? auto : servers.find(x => x.url === choice) || BUILTIN[0], src = source(chosen && !isIperf(chosen) ? chosen.url : BUILTIN[0].url);
+  // An iperf3 server: the desktop app runs iperf3 both ways and 10 pings (as the Floor heatmap does). A public one busy on
+  // one port is tried on the next (3 ports at most).
+  const runIperf = async (r, sv) => { const N = desktopNet(), A = N && N.wifi; r.downData = null; r.bloat = "";
+    if (!A || !A.speed) { r.err = "An iperf3 server needs the NetConfig desktop app, which runs iperf3. In a browser, choose a web server (Automatic, Cloudflare or one around the world)."; return r; }
+    const n = sv.ports ? sv.ports[1] - sv.ports[0] + 1 : 1, s0 = Math.floor(Math.random() * n), ports = sv.ports ? [0, 1, 2].slice(0, Math.min(3, n)).map(i => sv.ports[0] + (s0 + i) % n) : [+sv.port || 5201];
+    for (const port of ports) { setBusy("Download"); setLive({ v: null, label: "Download" });
+      const x = await A.speed({ host: sv.host, port, seconds: 8, streams: 4 });
+      if (!x || !x.ok) { r.err = (x && x.message) || "The iperf3 test didn't run."; return r; }
+      const d = parseIperf(x.down), u = parseIperf(x.up), ps = pingStats(x.pings || []), e = (d && d.err) || (u && u.err);
+      if (e && /busy/i.test(e)) continue;
+      if (e) { r.err = `iperf3: ${e}`; return r; }
+      Object.assign(r, { down: d ? d.bps / 1e6 : null, up: u ? u.bps / 1e6 : null, ping: ps.avg, jitter: ps.jitter, upErr: u ? null : "not tested" }); setRes({ ...r }); return r; }
+    r.err = `${sv.name} is busy with someone else's test. Choose another server, or try again in a minute.`; return r; };
+  const runSpeed = async (r) => { if (all.current) setTab("speed"); if (isIperf(chosen)) return runIperf(r, chosen.sv);
     setBusy("Latency"); setLive({ v: null, label: "Latency" }); try { Object.assign(r, await latency(src)); } catch (e) { r.err = (e && e.message) || "No answer."; return r; } setRes({ ...r });
     setBusy("Download"); setLive({ v: null, label: "Download" });
     const lp = loadedPings(src, stop, { current: true });
@@ -240,7 +258,7 @@ export function WifiTest({ cfg, saveCfg, setNote }) {
     catch (e) { for (const [k] of VIDEO) r.video[k] = { err: (e && e.message) || "failed" }; setLiveV(null); setRes({ ...r }); }
     return r; };
   const go = async (which) => { if (busy) return; stop.current = false; all.current = which === "all"; setDone(false); let r: any = { ...(which === "all" ? {} : res) };
-    try { if (choice === "auto" && !auto && which !== "web") { setBusy("Choosing a server"); const b = await pickServer(servers); if (!b) throw new Error("No test server answered."); setAuto(b); Object.assign(src, source(b.url)); r.server = b.name; }
+    try { if (choice === "auto" && !auto && which !== "web") { setBusy("Choosing a server"); const b = await pickServer(servers.filter(x => !isIperf(x))); if (!b) throw new Error("No test server answered."); setAuto(b); Object.assign(src, source(b.url)); r.server = b.name; }
       else r.server = chosen ? chosen.name : BUILTIN[0].name; if (which === "all" || which === "speed") r = await runSpeed(r); if ((which === "all" || which === "web") && !stop.current) r = await runSites(r); if ((which === "all" || which === "video") && !stop.current) r = await runVideo(r); }
     catch (e) { r.err = (e && e.message) || "The test stopped."; }
     setRes({ ...r }); setBusy(""); setLive({ v: r.down ?? null, label: "Download" }); if (!r.err && !stop.current) setDone(true); all.current = false; };
@@ -253,7 +271,7 @@ export function WifiTest({ cfg, saveCfg, setNote }) {
   const [rp, setRp] = useState("summary");
   const report = async (extra = null, pick = rp) => { const all = extra ? [extra, ...rows] : rows; if (!all.length) return setNote("Save at least one result first.");
     const mode = pick === "summary" ? "summary" : "places", only = pick.startsWith("p:") ? pick.slice(2) : "";
-    const name = `${mode === "summary" ? "Wi-Fi and LAN summary report" : only ? `Wi-Fi and LAN report ${only}` : "Wi-Fi and LAN report by place"} ${new Date().toISOString().slice(0, 10)}.pdf`.replace(/[\\/:*?"<>|]/g, "_");
+    const name = `${mode === "summary" ? "Wi-Fi and LAN summary report" : only ? `Wi-Fi and LAN report ${only}` : "Wi-Fi and LAN report by location"} ${new Date().toISOString().slice(0, 10)}.pdf`.replace(/[\\/:*?"<>|]/g, "_");
     try { const blob = makeReport(all, { mode, only, hotel: (S.HOTELS || [])[S.adminScope ?? 0] || "", by: me() });
       const r = await saveDocAsk(new File([blob], name, { type: "application/pdf" }), { tool: "NetConfig" }); setNote(r ? `${r.name} is saved in your Downloads folder.` : `${name} wasn't saved.`); }
     catch (e) { setNote((e && e.message) || "The report couldn't be made."); } };
@@ -264,25 +282,27 @@ export function WifiTest({ cfg, saveCfg, setNote }) {
     <div className="flex flex-wrap items-end gap-3">
       <div className="space-y-1" role="radiogroup" aria-label="Connection"><span className="block text-slate-400">Connection</span><div className="flex">
         {[["wifi", "Wi-Fi", Wifi], ["lan", "LAN cable", Cable]].map(([k, l, I]: any, i) => <button key={k} type="button" role="radio" aria-checked={kind === k} data-kind={k} onClick={() => { picked.current = true; setKind(k); }} className={`h-8 px-3 inline-flex items-center gap-1.5 border border-slate-600 ${i ? "rounded-r" : "rounded-l"} ${kind === k ? "bg-emerald-700 text-white" : "text-slate-300"}`}><I className="w-3.5 h-3.5" />{l}</button>)}</div></div>
-      <label className="space-y-1"><span className="block text-slate-400">Place (room, floor, area)</span><input aria-label="Place" className="nc2-in h-8 rounded px-2.5 w-48" value={place} onChange={(e) => setPlace(e.target.value)} placeholder="Room 305" /></label>
+      <label className="space-y-1"><span className="block text-slate-400">Location</span><input aria-label="Location" className="nc2-in h-8 rounded px-2.5 w-48" value={place} onChange={(e) => setPlace(e.target.value)} placeholder="Room 305, Lobby, 3rd floor" /></label>
       <label className="space-y-1"><span className="block text-slate-400">{kind === "lan" ? "Switch and port" : "Wi-Fi name"}</span><span className="flex gap-1"><input aria-label="Network name" className="nc2-in h-8 rounded px-2.5 w-48" value={net} onChange={(e) => setNet(e.target.value)} placeholder={kind === "lan" ? "SW-FL3-1 Gi1/0/12" : desktopNet() ? "Finding the Wi-Fi…" : "Guest-WiFi"} />
         {desktopNet() && <button type="button" id="ncfWifiDetect" title="Find the connection this computer uses now (Wi-Fi or cable)" aria-label="Find the connection this computer uses now" className={`${btn} px-2`} onClick={() => detect(true)}><RefreshCw className="w-3.5 h-3.5" /></button>}</span>
         {detected && net === detected && <span className="block text-[10px] text-emerald-400" id="ncfWifiDetected">Found by itself: {kind === "lan" ? "the cable connection" : "the Wi-Fi"} this computer uses now</span>}</label>
-      <div className="space-y-1"><span className="block text-slate-400">Test server</span><ServerPicker id="ncfWifiServer" rows={servers.map(x => ({ key: x.url, sv: x.sv || { name: x.name, place: "Your web speed test", host: x.url, mine: true }, label: x.url === CF ? "Cloudflare" : x.sv && x.sv.city ? x.sv.name : x.name }))} value={choice} disabled={!!busy}
-        autoText={`the fastest that answers${auto ? ` (${auto.name})` : ""}`} onPick={(k) => { setAuto(null); saveCfg({ ...cfg, speedChoice: k }); }} onAdd={() => setAddSv({ name: "", url: "" })} /></div>
+      <div className="space-y-1"><span className="block text-slate-400">Test server</span><ServerPicker id="ncfWifiServer" showKind rows={servers.map(x => ({ key: x.url, sv: x.sv || { name: x.name, place: "Your web speed test", host: x.url, mine: true }, label: x.url === CF ? "Cloudflare" : x.sv && x.sv.city ? x.sv.name : x.name }))} value={choice} disabled={!!busy}
+        autoText={`the fastest that answers${auto ? ` (${auto.name})` : ""}`} onPick={(k) => { setAuto(null); setChosenSv(k); saveCfg({ ...cfg, speedChoice: k }); }} onAdd={() => setAddSv({ name: "", url: "" })} /></div>
       <span className="flex gap-2 ml-auto">{!busy ? <button type="button" id="ncfWifiAll" onClick={() => go("all")} className="h-8 px-4 rounded text-white font-semibold bg-emerald-600 hover:bg-emerald-500 inline-flex items-center gap-1.5"><Play className="w-3.5 h-3.5" />Test everything</button>
         : <button type="button" id="ncfWifiStop" onClick={() => { stop.current = true; }} className="h-8 px-4 rounded text-white font-semibold bg-red-600 hover:bg-red-500 inline-flex items-center gap-1.5"><Square className="w-3.5 h-3.5" />Stop ({busy})</button>}
         <button type="button" id="ncfWifiSave" className={btn} disabled={!!busy} onClick={() => save()}>Save result</button>
         <button type="button" id="ncfWifiReportTop" className={btn} disabled={!!busy || !rows.length} onClick={() => report()} title="The report of the saved results (choose which in History below)"><FileText className="w-3.5 h-3.5" />Report (PDF)</button></span></div>
     {addSv && <div className="flex flex-wrap items-end gap-2 rounded p-3 border border-slate-700" style={{ background: P.bg }} id="ncfWifiAdd">
       <label className="space-y-1"><span className="block text-slate-400">Name</span><input aria-label="Server name" className="nc2-in h-8 rounded px-2.5 w-48" value={addSv.name} onChange={(e) => setAddSv({ ...addSv, name: e.target.value })} placeholder="Our Cloudflare" /></label>
-      <label className="space-y-1"><span className="block text-slate-400">Address</span><input aria-label="Server address" className="nc2-in h-8 rounded px-2.5 w-80 mono" value={addSv.url} onChange={(e) => setAddSv({ ...addSv, url: e.target.value })} placeholder="https://speed.your-account.workers.dev" /></label>
-      <button type="button" id="ncfWifiAddSave" className={`${btn} nc2-pri`} disabled={!/^https:\/\/[^\s/]+/.test(addSv.url.trim())} onClick={() => { const url = addSv.url.trim().replace(/\/+$/, ""), sv = { name: addSv.name.trim() || url.replace(/^https:\/\//, ""), url };
-        addMyServer({ name: sv.name, place: "Your web speed test", host: url, port: "" }); saveCfg({ ...cfg, speedChoice: url }); setAddSv(null); setAuto(null); }}>Add</button>
+      <label className="space-y-1"><span className="block text-slate-400">Address</span><input aria-label="Server address" className="nc2-in h-8 rounded px-2.5 w-80 mono" value={addSv.url} onChange={(e) => setAddSv({ ...addSv, url: e.target.value })} placeholder="10.99.0.5 or https://speed.example.com" /></label>
+      {addSv.url.trim() && !isWeb(addSv.url.trim()) && <label className="space-y-1"><span className="block text-slate-400">iperf3 port</span><input aria-label="Server port" className="nc2-in h-8 rounded px-2.5 w-20 mono" value={addSv.port ?? "5201"} onChange={(e) => setAddSv({ ...addSv, port: e.target.value.replace(/\D/g, "") })} /></label>}
+      <button type="button" id="ncfWifiAddSave" className={`${btn} nc2-pri`} disabled={!(/^https:\/\/[^\s/]+/.test(addSv.url.trim()) || /^[\w.:-]+$/.test(addSv.url.trim()))} onClick={() => { const h = addSv.url.trim().replace(/\/+$/, ""), web = isWeb(h);
+        const x = { name: addSv.name.trim() || h.replace(/^https:\/\//, ""), place: web ? "Your web speed test" : "Your network (iperf3)", host: h, port: web ? "" : (String(addSv.port || "").replace(/\D/g, "") || "5201") };
+        const k = web ? h : `iperf3://${svKey(x)}`; addMyServer(x); setChosenSv(k); saveCfg({ ...cfg, speedChoice: k }); setAddSv(null); setAuto(null); }}>Add</button>
       <button type="button" className={btn} onClick={() => setAddSv(null)}>Cancel</button>
-      {yourWebServers().length > 0 && <span className="w-full text-slate-500">Yours: {yourWebServers().map(x => <button key={x.url} type="button" className="ml-2 text-slate-300 hover:text-red-400" title="Remove" onClick={() => { removeMyServer(x.sv); if (cfg.speedChoice === x.url) saveCfg({ ...cfg, speedChoice: "auto" }); }}>{x.name} ×</button>)}</span>}
-      <span className="w-full text-slate-500">Any server that answers /__down and /__up works: server/speedtest-worker.js deploys free on your own Cloudflare.</span></div>}
-    <p className="text-slate-500">{choice === "auto" && !auto ? "Automatic tries every server in the list and uses the one that answers fastest." : `Uses ${chosen ? chosen.name : src.server}.`} Run it on the laptop connected to the Wi-Fi, or plugged into the LAN port, that you want to check. For a test inside your own network with no internet, choose Speed only above and an iperf3 server.</p>
+      {yourServers().length > 0 && <span className="w-full text-slate-500">Yours: {yourServers().map(x => <button key={x.url} type="button" className="ml-2 text-slate-300 hover:text-red-400" title="Remove" onClick={() => { removeMyServer(x.sv); if (cfg.speedChoice === x.url) { setChosenSv("auto"); saveCfg({ ...cfg, speedChoice: "auto" }); } }}>{x.name} ×</button>)}</span>}
+      <span className="w-full text-slate-500">A web server answers /__down and /__up (server/speedtest-worker.js deploys free on your own Cloudflare). An address with no https:// is an iperf3 server: a computer in the building running <span className="mono">iperf3 -s</span>, tested by the desktop app.</span></div>}
+    <p className="text-slate-500">{choice === "auto" && !auto ? "Automatic tries every server in the list and uses the one that answers fastest." : `Uses ${chosen ? chosen.name : src.server}.`} {isIperf(chosen) ? " Websites and Video still go over the internet (Cloudflare)." : ""} Run it on the laptop connected to the Wi-Fi, or plugged into the LAN port, that you want to check. For a test inside your own network with no internet, choose an iperf3 server in Test server (desktop app).</p>
     <div className="flex items-center gap-1 flex-wrap" id="ncfWifiSteps" style={{ borderBottom: `1px solid ${P.line}` }}>{([["speed", Gauge, "Speed", res.down != null], ["web", Globe, "Websites", !!res.web], ["video", Film, "Video", !!(res.video && Object.keys(res.video).length) || !!res.stream]] as any[]).map(([k, I, l, ok], i) => {
       const run = busy && (k === "speed" ? ["Latency", "Download", "Upload", "Choosing a server"].includes(busy) : k === "web" ? busy === "Websites" : busy === "Video");
       return <span key={k} className="flex items-center gap-1">{i > 0 && <ChevronRight className="w-3.5 h-3.5 text-slate-600" />}
@@ -364,10 +384,10 @@ export function WifiTest({ cfg, saveCfg, setNote }) {
       <p className="text-slate-500">First a real video streams for {Math.round(watchMs() / 1000)} s (muted) the way YouTube and Netflix stream: in 4-second pieces, and before each piece the player picks the best quality the speed so far can carry, from 180p up to 4K. The test notes the time to start, every stop to load and the quality played. Then one download, two streams at once, until 4K's 10 seconds have arrived (25 s at most), works out each quality in the table. Plays smoothly: it starts within 5 s and never stops to load. Performance rate: the time watched over the time it took, waiting included.</p></div>; })()}
     <div className="space-y-2 pt-2" style={{ borderTop: `1px solid ${P.line}` }}>
       <div className="flex items-center justify-between"><b className="text-slate-100">History</b><span className="flex flex-wrap gap-2"><select aria-label="Report" id="ncfWifiRp" className="nc2-in h-8 rounded px-2" value={rp} onChange={(e) => setRp(e.target.value)}>
-          <option value="summary">Summary report</option><option value="places">Report for each room and place</option>{places.map(x => <option key={x} value={`p:${x}`}>Report for {x} only</option>)}</select>
+          <option value="summary">Summary report</option><option value="places">Report for each location</option>{places.map(x => <option key={x} value={`p:${x}`}>Report for {x} only</option>)}</select>
         <button type="button" id="ncfWifiReport" className={`${btn} nc2-pri`} onClick={() => report()} disabled={!rows.length}><FileText className="w-3.5 h-3.5" />Export report (PDF)</button></span></div>
-      <div className="overflow-x-auto"><table className="w-full" id="ncfWifiHistory"><thead><tr className="text-slate-400">{["When", "Type", "Place", "Network", "Down", "Up", "Latency", "720p", "1080p", "4K", "Streaming", ""].map(h => <th key={h} className={cell}>{h}</th>)}</tr></thead>
-        <tbody>{!rows.length && <tr><td colSpan={12} className={`${cell} text-slate-500`}>No saved results yet. Run a test in each room, then Save result.</td></tr>}
+      <div className="overflow-x-auto"><table className="w-full" id="ncfWifiHistory"><thead><tr className="text-slate-400">{["When", "Type", "Location", "Network", "Down", "Up", "Latency", "720p", "1080p", "4K", "Streaming", ""].map(h => <th key={h} className={cell}>{h}</th>)}</tr></thead>
+        <tbody>{!rows.length && <tr><td colSpan={12} className={`${cell} text-slate-500`}>No saved results yet. Run a test in each location, then Save result.</td></tr>}
           {rows.map(r => <tr key={r.id}><td className={cell}>{new Date(r.at).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" })}</td><td className={cell}>{(r.kind || "wifi") === "lan" ? "LAN" : "Wi-Fi"}</td><td className={cell}>{r.place || "-"}</td><td className={cell}>{r.network || "-"}</td>
             <td className={cell}>{f1(r.down)}</td><td className={cell}>{f1(r.up)}</td><td className={cell}>{r.ping != null ? `${f1(r.ping)} ms` : "-"}</td>
             {VIDEO.map(([k]) => <td key={k} className={cell}>{r.video && r.video[k] && r.video[k].rate != null ? `${r.video[k].rate}%` : "-"}</td>)}
