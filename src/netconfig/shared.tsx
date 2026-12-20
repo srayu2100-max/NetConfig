@@ -1,6 +1,6 @@
 import { S, bump } from "../lib/live";
 import { desktop, desktopTerm } from "../lib/desktop";
-import { ScreenShare, TerminalSquare, FolderOpen, X, Globe, Monitor, Network, Cpu } from "lucide-react";
+import { ScreenShare, TerminalSquare, FolderOpen, X, Globe, Monitor, Network, Cpu, Terminal as TermIcon } from "lucide-react";
 import { P, btn, pri, inpWide as inp } from "./theme";
 
 export const openNetConfig = () => { S.netconfig = true; S.secureOffice = false; S.hub = false; bump(); };
@@ -19,7 +19,9 @@ export const ROLES = ["Core switch", "Access switch", "Router", "Firewall", "Wi-
 // The mock-up's palette (dark, as drawn), whatever Talio's theme.
 // The redesign (owner, 6 Dec 2026, draft approved): calm graphite, one green accent.
 export { P };
-export const PROTO = { ssh: ["SSH", TerminalSquare, "#34D399"], serial: ["Serial", Cpu, "#FBBF24"], sftp: ["SFTP", FolderOpen, "#C084FC"], rdp: ["RDP", Monitor, "#60A5FA"], telnet: ["Telnet", Network, "#22D3EE"], ftp: ["FTP", Globe, "#F472B6"], vnc: ["VNC", ScreenShare, "#A3E635"] };
+export const PROTO = { ssh: ["SSH", TerminalSquare, "#34D399"], serial: ["Serial", Cpu, "#FBBF24"], sftp: ["SFTP", FolderOpen, "#C084FC"], rdp: ["RDP", Monitor, "#60A5FA"], telnet: ["Telnet", Network, "#22D3EE"], ftp: ["FTP", Globe, "#F472B6"], vnc: ["VNC", ScreenShare, "#A3E635"], local: ["Terminal", TermIcon, "#22D3EE"] };
+// A terminal on this computer (LocalTerm.tsx): no host; shell and the folder it starts in.
+export const isLocal = (s) => !!s && s.proto === "local";
 export const PORT = { ssh: 22, sftp: 22, telnet: 23, rdp: 3389, ftp: 21, vnc: 5900 };
 // "user@bastion", "user@bastion:2222" or "user@[fe80::1]:22" -> { user, host, port }
 export const parseJump = (v) => { const m = String(v || "").trim().match(/^([^@\s]+)@(\[[^\]]+\]|[^:\s]+)(?::(\d{1,5}))?$/); if (!m) return null;

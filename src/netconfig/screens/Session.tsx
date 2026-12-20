@@ -14,6 +14,8 @@ import { highlight, stamper, findInTerm, pasteRisk } from "./Workbench";
 import { Usb, Folder, X, Copy, KeyRound, Plug, Unplug, Monitor, Download } from "lucide-react";
 import { AUTO, P, PROTO, PORT, parseJump, loadMacros, saveMacros, PWPROMPT, parseLogon, cmdOf, BLOCKED, getConsole, urlOf } from "../shared";
 import { Files } from "./Files";
+import { AskAiPanel, AskAiButton, AI_C, plainText, FAILED, type AskApi } from "./AskAi";
+import { Sparkles } from "lucide-react";
 
 // ---------- a session tab ----------
 // The serial terminal in NetConfig (owner, 17 Nov 2026): the same features as Talio Terminal — port settings, what Enter
@@ -29,10 +31,27 @@ export function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
     [pend, setPend] = useState(null), [find, setFind] = useState(null), findRow = useRef(-1), cfgR = useRef(cfg); cfgR.current = cfg;
   // Everything the device sends: kept for the log (and the log with the time on each line), shown with coloured words.
   const got = (text) => { tailR.current = (tailR.current + text).slice(-160); stat.current.log += text; stat.current.tlog += stampR.current(text); if (stat.current.log.length > 4e6) stat.current.log = stat.current.log.slice(-3e6); if (stat.current.tlog.length > 5e6) stat.current.tlog = stat.current.tlog.slice(-4e6);
-    term.current.write(cfgR.current.hl !== false ? highlight(text) : text); if (logonR.current) stepLogon(text); };
+    term.current.write(cfgR.current.hl !== false ? highlight(text) : text); if (logonR.current) stepLogon(text); watch(text); };
+  // Ask AI (owner, 20 Dec 2026: "all AI need to suppoert all session"): the panel beside the terminal, and an "Ask AI
+  // why" line when a command's answer looks like an error (% Invalid input, timed out…). Ctrl+I asks.
+  const [aiOpen, setAiOpen] = useState(false), aiApi = useRef<AskApi | null>(null), [fail, setFail] = useState<{ cmd: string } | null>(null), failR = useRef(fail); failR.current = fail;
+  const cmdR = useRef<any>(null), lineR = useRef(""), escR = useRef(0);
+  const watch = (text) => { const c = cmdR.current; if (!c) return; c.out = (c.out + plainText(text)).slice(-4000); clearTimeout(c.t);
+    c.t = setTimeout(() => { if (cmdR.current !== c) return; cmdR.current = null; if (FAILED.test(c.out.split(c.cmd).join(""))) setFail({ cmd: c.cmd }); }, 800); };
+  const follow = (str) => { for (const ch of str) {
+    if (escR.current) { if (escR.current === 1 && ch !== "[" && ch !== "O") escR.current = 0; else if (escR.current === 1) escR.current = 2; else if (/[@-~]/.test(ch)) escR.current = 0; continue; }
+    if (ch === "\x1b") { escR.current = 1; continue; }
+    if (ch === "\r" || ch === "\n") { const l = lineR.current.trim(); lineR.current = ""; setFail(null); cmdR.current = l && !PWPROMPT.test(tailR.current) ? { cmd: l, out: "", t: null } : null; continue; }
+    if (ch === "\x7f" || ch === "\b") { lineR.current = lineR.current.slice(0, -1); continue; }
+    if (ch === "\x15" || ch === "\x03") { lineR.current = ""; continue; }
+    if (ch >= " ") lineR.current += ch; } };
+  const askAi = (q) => { setAiOpen(true); setTimeout(() => aiApi.current && aiApi.current.ask(q), 0); };
+  const whyFailed = () => { const f = failR.current; askAi(f ? `Why did "${f.cmd}" fail, and how do I fix it?` : "Explain the last output."); };
+  const whyR = useRef(whyFailed); whyR.current = whyFailed;
   const [font, setFont] = useState(cfg.fontSize || 13), [, tick] = useState(0);
   useEffect(() => { if (!live) return; const t = setInterval(() => tick(x => x + 1), 1000); return () => clearInterval(t); }, [live]);
   useEffect(() => { if (term.current) { term.current.options.fontSize = font; try { fitR.current.fit(); } catch (e) {} } }, [font]);
+  useEffect(() => { if (term.current) { try { fitR.current.fit(); } catch (e) {} } }, [aiOpen]);
   const serial = s.proto === "serial", cmd = cmdOf(s);
   // The desktop app (lib/desktop.ts) opens SSH and Telnet itself: the session then works in this terminal like the console cable.
   const DT = desktopTerm(), remoteOk = !!DT && (s.proto === "ssh" || s.proto === "telnet"), remote = useRef(null), askR = useRef(null), [keyChanged, setKeyChanged] = useState<string | boolean>(false);
@@ -53,7 +72,7 @@ export function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
       if (ch >= " " || ch === "\t") A.buf += ch; } };
   // o.hidden: what to log instead (a password from the vault); o.via: where it came from.
   const out = (str, o: any = {}) => { if (!writer.current) return; const b = new TextEncoder().encode(str); stat.current.outB += b.length; writer.current.write(b).catch(() => {});
-    if (o.hidden) audit("send", o.hidden, o.via || ""); else feed(str, o.via || "");
+    if (o.hidden) audit("send", o.hidden, o.via || ""); else { feed(str, o.via || ""); follow(str); }
     if (recR.current != null && o.via !== "macro") recR.current += o.hidden ? "{password}\r" : str; };
   // Macros: Record keeps what is sent (a vault password as {password}); Play sends it again line by line.
   const connR = useRef<any>(null);
@@ -138,7 +157,7 @@ export function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
   useEffect(() => { const t = new Terminal({ fontSize: cfg.fontSize || 13, fontFamily: "JetBrains Mono, Menlo, Consolas, monospace", cursorBlink: true, scrollback: 20000, theme: { background: P.term } }), fit = new FitAddon(); t.loadAddon(fit); t.open(box.current); term.current = t; fitR.current = fit;
     const ro = new ResizeObserver(() => { try { fit.fit(); } catch (e) {} if (remote.current) DT.resize(remote.current, t.cols, t.rows); }); ro.observe(box.current);
     t.onSelectionChange(() => { const x = t.getSelection(); if (x && navigator.clipboard) navigator.clipboard.writeText(x).catch(() => {}); });
-    t.attachCustomKeyEventHandler(e => { if (e.type !== "keydown") return true; if (e.ctrlKey && e.shiftKey && e.code === "KeyC") { const x = t.getSelection(); if (x && navigator.clipboard) navigator.clipboard.writeText(x); return false; } if (e.ctrlKey && e.shiftKey && e.code === "KeyV") { paste(); return false; } return true; });
+    t.attachCustomKeyEventHandler(e => { if (e.type !== "keydown") return true; if (e.ctrlKey && e.shiftKey && e.code === "KeyC") { const x = t.getSelection(); if (x && navigator.clipboard) navigator.clipboard.writeText(x); return false; } if (e.ctrlKey && e.shiftKey && e.code === "KeyV") { paste(); return false; } if (e.ctrlKey && !e.shiftKey && !e.altKey && e.code === "KeyI") { e.preventDefault(); whyR.current(); return false; } return true; });
     const cm = (e) => { if (!writer.current) return; e.preventDefault(); paste(); }; box.current.addEventListener("contextmenu", cm);
     if (serial) t.writeln(`\x1b[33m${s.name}\x1b[0m — console cable. Press Connect USB Hardware and choose the USB serial port.`);
     else if (remoteOk) { t.writeln(`\x1b[36m${s.name}\x1b[0m — ${(PROTO[s.proto] || PROTO.ssh)[0]} to ${s.host}${s.port ? `:${s.port}` : ""}`); t.writeln("Press Connect."); }
@@ -256,6 +275,7 @@ export function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
     <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 text-[11px]" style={{ background: P.panel, borderBottom: `1px solid ${P.line}` }}>
       <span style={{ color: col }} className="flex items-center gap-1.5"><I className="w-3.5 h-3.5" />{serial ? `Serial Console Cable (${baud} baud)` : `${s.user ? `${s.user}@` : ""}${s.host}:${s.port || PORT[s.proto]} (${(PROTO[s.proto] || PROTO.ssh)[0]})`}{serial && <span className={live ? "text-emerald-400" : "text-slate-500"}>· {live ? "connected" : "not connected"}</span>}</span>
       <span className="flex flex-wrap items-center justify-end gap-1.5" data-sessbar>
+        {(serial || remoteOk) && <AskAiButton small on={aiOpen} toggle={() => setAiOpen(o => !o)} />}
         {serial ? <><select aria-label="Baud rate" className="nc2-in h-6 rounded px-1 text-[10px]" value={baud} onChange={(e) => setBaud(+e.target.value)} disabled={live}>{[1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600].map(b => <option key={b} value={b}>{b}</option>)}</select>
           <select aria-label="Data bits" title="Data bits" className="nc2-in h-6 rounded px-1 text-[10px]" value={opt.dbits} disabled={live} onChange={(e) => setOpt({ ...opt, dbits: +e.target.value })}><option value={8}>8 bits</option><option value={7}>7 bits</option></select>
           <select aria-label="Parity" title="Parity" className="nc2-in h-6 rounded px-1 text-[10px]" value={opt.parity} disabled={live} onChange={(e) => setOpt({ ...opt, parity: e.target.value })}><option value="none">No parity</option><option value="even">Even</option><option value="odd">Odd</option></select>
@@ -302,9 +322,17 @@ export function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
     {serial && hex && <div className="flex items-center gap-2 px-2 py-1 text-[11px] bg-slate-800"><span className="text-cyan-300">Hex view: what the cable sends is shown as bytes.</span>
       <input aria-label="Send hex bytes" className="nc2-in h-6 rounded px-1 mono w-56" value={hexIn} placeholder="Send bytes: 1b 5b 41" onChange={(e) => setHexIn(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") sendHex(); }} />
       <button type="button" data-sendhex disabled={!live} onClick={sendHex} className="px-2 py-0.5 rounded bg-slate-700 disabled:opacity-50">Send</button></div>}
-    <div className="flex-1 min-h-[300px] flex min-w-0"><div ref={box} className="flex-1 min-w-0 p-1" style={{ background: P.term }} />
+    <div className="flex-1 min-h-[300px] flex min-w-0"><div className="flex-1 min-w-0 flex flex-col" style={{ background: P.term }}><div ref={box} className="flex-1 min-h-0 p-1" />
+      {fail && <div className="shrink-0 px-2 pb-1.5"><div data-failbar className="inline-flex items-center gap-2 px-2.5 py-1 rounded-md text-[12px] font-sans" style={{ background: "rgba(167,139,250,.12)", border: "1px solid rgba(167,139,250,.35)", color: AI_C }}>
+        <Sparkles className="w-3.5 h-3.5" />The device didn't like that. <button type="button" data-askwhy onClick={whyFailed} className="font-semibold text-[#e9d5ff]">Ask AI why</button><span className="text-slate-400">Ctrl+I</span>
+        <button type="button" aria-label="Hide" onClick={() => setFail(null)} className="text-slate-400 hover:text-white"><X className="w-3 h-3" /></button></div></div>}</div>
       {files && <Files key={s.id} name={s.name} setNote={setNote} onClose={() => setFiles(false)} open={() => { const c = credsR.current || {}; return desktop().sftp.open({ session: s.name, host: s.host, port: +(s.port || PORT[s.proto] || 22), user: c.user || s.user, ...(s.proto === "ftp" ? { proto: "ftp" } : {}),
-        password: c.password, passphrase: c.passphrase, auth: s.auth || "password", keyPath: s.keyPath || "", oldSsh: s.oldSsh !== false, pqOnly: !!s.pqOnly, ...(c.jump ? { jump: c.jump } : {}) }); }} />}</div>
+        password: c.password, passphrase: c.passphrase, auth: s.auth || "password", keyPath: s.keyPath || "", oldSsh: s.oldSsh !== false, pqOnly: !!s.pqOnly, ...(c.jump ? { jump: c.jump } : {}) }); }} />}
+      {aiOpen && <div className="font-sans flex"><AskAiPanel device setNote={setNote} onClose={() => setAiOpen(false)} api={aiApi}
+        put={(c) => { if (!writer.current) return setNote("Connect first, then put the command in."); if (lineR.current) out("\x15"); out(c, { via: "Ask AI" }); term.current && term.current.focus(); setNote("The command is in the terminal: press Enter to send it to the device."); }}
+        context={() => ({ where: serial ? `a console cable session to a network device (${baud} baud)` : `a ${(PROTO[s.proto] || PROTO.ssh)[0]} session to the network device ${s.host}${s.name && s.name !== s.host ? ` ("${s.name}")` : ""}`,
+          forWhat: "this device's own command line (work out the brand and its software from the prompt and the output: Cisco IOS or NX-OS, Aruba, HPE, Juniper, Fortinet, MikroTik, Huawei, Ruijie, Linux and so on; if it isn't clear, say which brand you assumed)",
+          screen: plainText(stat.current.log), failed: fail ? fail.cmd : "" })} /></div>}</div>
     {(serial || remoteOk) && <div data-tstatus className="shrink-0 flex flex-wrap gap-4 px-3 py-1 text-[11px] text-slate-400" style={{ background: P.panel, borderTop: `1px solid ${P.line}` }}>
       <span className={live ? "text-emerald-400" : ""}>{live ? (serial ? `Connected · ${baud} ${opt.dbits}${opt.parity[0].toUpperCase()}${opt.sbits}${opt.flow === "hardware" ? " RTS/CTS" : ""}` : `Connected · ${(PROTO[s.proto] || PROTO.ssh)[0]} ${s.host}`) : "Not connected"}</span>
       <span>{live ? hms(Math.floor((Date.now() - stat.current.since) / 1000)) : "00:00:00"}</span><span>{fmtB(stat.current.inB)} in · {fmtB(stat.current.outB)} out</span>{live && <span>{stat.current.adapter}</span>}
