@@ -33,6 +33,7 @@ import { LocalTerm } from "./screens/LocalTerm";
 import { BroadcastBar, Snippets, ButtonBar, ImportSessions } from "./screens/Workbench";
 import { closeNetConfig, autoConnect, COL, hotelName, P, PROTO, PORT, getConsole, SET, SIDE_KEY, SIDE_MIN, SIDE_MAX, SIDE_DEF, sideWidth, settings, clock, Modal } from "./shared";
 import { Welcome } from "./screens/Welcome";
+import { LicenseChip, useLicense } from "./screens/License";
 import { Session } from "./screens/Session";
 import { Tftp } from "./tools/Servers";
 import { SettingsBox, Help } from "./screens/Settings";
@@ -47,6 +48,7 @@ import { Editor } from "./screens/Editor";
 import { Tunnel } from "./tools/Tunnel";
 
 export function NetConfig() {
+  const lic = useLicense();
   const sessions = useCol(COL.sessions), devices = useCol(COL.devices), vlans = useCol(COL.vlans), prefixes = useCol(COL.prefixes), ips = useCol(COL.ips), configs = useCol(COL.configs), firmware = useCol(COL.firmware);
   // Opened from a NetCraft device's "How to set up" (S.ncGuide): start on the Setup guide for its model.
   const [tabs, setTabs] = useState(() => [{ k: "home", t: "Home", I: House, c: "#60A5FA" }, ...(S.ncGuide ? [{ k: "guide", t: "Setup guide", I: BookOpen, c: "#22D3EE" }] : [])]), [cur, setCur] = useState(() => S.ncGuide ? "guide" : "home"), [q, setQ] = useState(""), [qc, setQc] = useState(""), [shut, setShut] = useState<any>({}), [note, setNote] = useState(""), [edit, setEdit] = useState(null);
@@ -231,6 +233,7 @@ export function NetConfig() {
           {findHits(qc).map((h, i) => <button key={h.k} type="button" role="option" aria-selected={i === qi} onMouseDown={(e) => { e.preventDefault(); h.go(); setQc(""); }} className="flex items-center gap-2.5 w-full text-left px-3 py-2 text-[13px] hover:bg-[#1f2328]" style={{ background: i === qi ? "#1f2a24" : undefined, color: P.text }}><h.I className="w-4 h-4" style={{ color: P.muted }} />{h.l}<span className="ml-auto text-[11px]" style={{ color: P.muted }}>{h.kind}</span></button>)}</div>}
       </div>
       <div className="ml-auto flex items-center gap-2 shrink-0">
+        <LicenseChip st={lic} />
         <button type="button" data-rib="vaultbar" onClick={() => openTab("vault", "Vault", KeyRound, P.muted)} className="nc2-btn inline-flex items-center gap-1.5 h-9 px-3 rounded-lg text-[13px]">{vault && vkey ? <LockOpen className="w-3.5 h-3.5 text-emerald-400" /> : <Lock className="w-3.5 h-3.5 text-amber-400" />}{vault === undefined ? "Vault" : !vault ? "Vault: set up" : vkey ? "Vault unlocked" : "Vault locked"}</button>
         {desktopTerm() && <button type="button" data-rib="terminal" onClick={openTerminal} title="A terminal on this computer, with Ask AI" className="nc2-btn inline-flex items-center gap-1.5 h-9 px-3 rounded-lg text-[13px]"><SquareTerminal className="w-4 h-4" style={{ color: "#22D3EE" }} />Terminal</button>}
         <button type="button" data-rib="session" onClick={newSession} className="nc2-btn nc2-pri inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg text-[13px] font-semibold"><Plus className="w-4 h-4" />New session</button>

@@ -1,0 +1,192 @@
+// NetConfig licence, in the desktop app's back end (owner, 20 Dec 2026: "Link Licensee with Talio Enterprise, user 39
+// free day and asking for the licensee"; then "make the way to prevent" cracking).
+//
+// NetConfig is free for 39 days from the first start. After that it needs the licensee and a licence key from Talio
+// Enterprise. A key is "NCL1.<details>.<signature>": the details are JSON (licensee, email, edition, seats, issued,
+// expires, id), signed with Ed25519 by Talio Enterprise's private key (scripts/license-make.cjs). Only the public key
+// is in the app, so a key can't be made or changed here.
+//
+// The check is made here, not in the page: the page only shows what this file answers, and every channel that does
+// real work (sessions, file transfer, tunnels, tools, AI) is refused here once the trial has ended without a key
+// (guard()), so switching the page's licence window off in the developer tools gives nothing.
+//
+// Online activation: a key made with a server (--server, the key's "server") is used on as many computers as its
+// seats. Activating asks that server (server/license-worker.mjs) once; it counts this computer (by a hash of the
+// operating system's own computer id) and answers an activation signed with the same Talio Enterprise key, good for
+// 30 days on this computer only. NetConfig renews it by itself when online; without internet it keeps working until
+// the activation runs out. A key taken back by Talio Enterprise stops at the next renewal.
+//
+// The trial dates are kept in three places, each sealed with an HMAC: license.json in the app's folder, and two
+// small files elsewhere in the user's profile. The earliest first start and the latest date seen win, so deleting the
+// app's folder or turning the clock back doesn't give a new trial. A file changed by hand doesn't pass its seal and
+// counts as a trial that ended.
+const { app, ipcMain, net, BrowserWindow } = require("electron");
+const { execFileSync } = require("child_process");
+const crypto = require("crypto");
+const fs = require("fs");
+const path = require("path");
+const os = require("os");
+
+const TRIAL_DAYS = 39, DAY = 86400000, ISSUER = "Talio Enterprise";
+// Talio Enterprise's licence public key (Ed25519, raw x, base64url). Same as src/lib/license.ts.
+const PUBLIC_KEY = "ioZ2QBHA7aJz4I3AX9XEir2a6ZM706T0mPp_m6a9oUA";
+const SEAL = "netconfig/talio-enterprise/trial/v1";   // seals the dates so a hand edit shows; not a secret that protects keys
+// The tests (scripts/test-license.cjs) sign with a key of their own; never in the installed app.
+const PUB_X = !app.isPackaged && process.env.NC_LICENSE_TEST_PUB ? process.env.NC_LICENSE_TEST_PUB : PUBLIC_KEY;
+const pub = crypto.createPublicKey({ key: { kty: "OKP", crv: "Ed25519", x: PUB_X }, format: "jwk" });
+
+const MAIN = () => path.join(app.getPath("userData"), "license.json");
+function markers() {
+  const h = !app.isPackaged && process.env.NC_LICENSE_TEST_HOME ? process.env.NC_LICENSE_TEST_HOME : os.homedir();
+  if (process.platform === "win32") return [path.join(process.env.LOCALAPPDATA || path.join(h, "AppData", "Local"), "TalioEnterprise", "suite.dat"), path.join(h, ".talio-suite")];
+  if (process.platform === "darwin") return [path.join(h, "Library", "Application Support", ".TalioEnterprise", "suite.dat"), path.join(h, "Library", "Preferences", ".app.netconfig.suite")];
+  return [path.join(process.env.XDG_DATA_HOME || path.join(h, ".local", "share"), ".talio", "suite.dat"), path.join(h, ".talio-suite")];
+}
+
+const mac = (s) => crypto.createHmac("sha256", SEAL).update(s).digest("base64url");
+const seal = (o) => { const b = Buffer.from(JSON.stringify(o)).toString("base64url"); return b + "." + mac(b); };
+// Answers the object, null when the file isn't there, or { bad: true } when it was changed.
+function unseal(file) {
+  let t; try { t = fs.readFileSync(file, "utf8").trim(); } catch (e) { return null; }
+  const [b, m] = t.split(".");
+  if (!b || !m || m.length !== mac(b).length || !crypto.timingSafeEqual(Buffer.from(m), Buffer.from(mac(b)))) return { bad: true };
+  try { return JSON.parse(Buffer.from(b, "base64url").toString("utf8")); } catch (e) { return { bad: true }; }
+}
+function put(file, o) { try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, seal(o), { mode: 0o600 }); } catch (e) {} }
+
+// This computer, as a hash of the operating system's own id (never sent as it is).
+let mid = "";
+function machineId() {
+  if (mid) return mid;
+  let raw = "";
+  try {
+    if (process.platform === "win32") raw = (String(execFileSync("reg", ["query", "HKLM\\SOFTWARE\\Microsoft\\Cryptography", "/v", "MachineGuid"], { windowsHide: true, timeout: 5000 })).match(/MachineGuid\s+REG_\w+\s+(\S+)/) || [])[1] || "";
+    else if (process.platform === "darwin") raw = (String(execFileSync("ioreg", ["-rd1", "-c", "IOPlatformExpertDevice"], { timeout: 5000 })).match(/"IOPlatformUUID"\s*=\s*"([^"]+)"/) || [])[1] || "";
+    else raw = fs.readFileSync("/etc/machine-id", "utf8").trim() || fs.readFileSync("/var/lib/dbus/machine-id", "utf8").trim();
+  } catch (e) {}
+  if (!raw) raw = [os.hostname(), os.platform(), os.arch(), (os.cpus()[0] || {}).model, os.totalmem()].join("|");
+  return (mid = crypto.createHash("sha256").update("netconfig|" + raw).digest("hex"));
+}
+
+// An activation from the server: answers its details when it is Talio Enterprise's, for this key and this computer.
+function readActivation(act, info) {
+  const parts = String(act || "").split(".");
+  if (parts.length !== 3 || parts[0] !== "NCA1") return null;
+  let good = false; try { good = crypto.verify(null, Buffer.from(parts[1]), pub, Buffer.from(parts[2], "base64url")); } catch (e) {}
+  if (!good) return null;
+  try { const a = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8")); return a.t === "act" && a.id === info.id && a.m === machineId() ? a : null; } catch (e) { return null; }
+}
+async function ask(server, what, body) {
+  const r = await net.fetch(String(server).replace(/\/+$/, "") + "/" + what, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  let j = {}; try { j = await r.json(); } catch (e) {}
+  return j;
+}
+
+const norm = (s) => String(s || "").normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
+const endOfDay = (ymd) => Date.parse(ymd + "T23:59:59Z");
+
+// Checks a key: answers its details, or throws an Error with a line to show.
+function checkKey(key, licensee) {
+  const k = String(key || "").replace(/\s+/g, ""), parts = k.split(".");
+  if (parts.length !== 3 || parts[0] !== "NCL1") throw new Error("That isn't a NetConfig licence key. It starts with NCL1.");
+  let info; try { info = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8")); } catch (e) { throw new Error("That licence key is damaged. Copy it again from the email from Talio Enterprise."); }
+  let good = false; try { good = crypto.verify(null, Buffer.from(parts[1]), pub, Buffer.from(parts[2], "base64url")); } catch (e) {}
+  if (!good || !info || info.product !== "NetConfig" || !info.licensee) throw new Error("That licence key isn't valid. It wasn't issued by Talio Enterprise for NetConfig.");
+  if (licensee !== undefined && norm(licensee) !== norm(info.licensee)) throw new Error("That key is licensed to someone else. Type the licensee exactly as in your licence email.");
+  if (info.expires && Date.now() > endOfDay(info.expires)) throw new Error(`That licence ended on ${info.expires}. Ask Talio Enterprise to renew it.`);
+  return info;
+}
+
+// Reads all three places. first: the earliest start (0 when a file was changed), last: the latest date seen.
+function read() {
+  const m = unseal(MAIN()) || {}, others = markers().map(unseal);
+  const all = [m, ...others].filter(Boolean);
+  const bad = all.some(x => x.bad);
+  const firsts = all.filter(x => !x.bad && x.first).map(x => x.first), lasts = all.filter(x => !x.bad && x.last).map(x => x.last);
+  return { licensee: m.bad ? undefined : m.licensee, key: m.bad ? undefined : m.key, act: m.bad ? undefined : m.act, first: bad ? 1 : (firsts.length ? Math.min(...firsts) : 0), last: lasts.length ? Math.max(...lasts) : 0 };
+}
+function write(s) {
+  put(MAIN(), { licensee: s.licensee, key: s.key, act: s.act, first: s.first, last: s.last });
+  for (const f of markers()) put(f, { first: s.first, last: s.last });
+}
+
+// Where NetConfig stands: { kind: "new" | "trial" | "ended" | "licensed", ... } (the same shapes as src/lib/license.ts).
+let cache = null, cacheAt = 0;
+function state() {
+  const s = read();
+  if (s.first && (!s.last || Date.now() > s.last)) { s.last = Date.now(); write(s); }
+  let reason;
+  if (s.key) { try {
+    const info = checkKey(s.key, s.licensee);
+    if (!info.server) return { kind: "licensed", info };
+    const a = readActivation(s.act, info);
+    if (a && Date.now() < a.until && (s.last || 0) < a.until) return { kind: "licensed", info, until: a.until };
+    reason = "Connect this computer to the internet so NetConfig can check its licence with Talio Enterprise.";
+  } catch (e) { reason = e.message; } }
+  if (!s.first) return { kind: "new" };
+  const now = Math.max(Date.now(), s.last || 0), ends = s.first + TRIAL_DAYS * DAY;
+  if (now >= ends) return { kind: "ended", ended: s.first === 1 ? Date.now() : ends, licensee: s.licensee, reason: reason || (s.first === 1 ? "NetConfig's licence files were changed, so the free trial can't go on." : undefined) };
+  return { kind: "trial", daysLeft: Math.max(1, Math.ceil((ends - now) / DAY)), ends, licensee: s.licensee };
+}
+const fresh = () => { cache = state(); cacheAt = Date.now(); return cache; };
+const usable = () => { const st = Date.now() - cacheAt > 60000 || !cache ? fresh() : cache; return st.kind === "trial" || st.kind === "licensed"; };
+
+function startTrial(licensee) { const s = read(); if (!s.first) s.first = Date.now(); s.last = Date.now(); s.licensee = String(licensee || "").trim().slice(0, 200) || s.licensee; write(s); return fresh(); }
+async function activate(licensee, key) {
+  try {
+    const info = checkKey(key, licensee), k = String(key).replace(/\s+/g, "");
+    let act;
+    if (info.server) {
+      let j; try { j = await ask(info.server, "activate", { key: k, machine: machineId(), name: os.hostname() }); }
+      catch (e) { return { ok: false, message: "Activating needs the internet once. Connect this computer and try again." }; }
+      if (!j.ok || !readActivation(j.activation, info)) return { ok: false, message: j.message || "Talio Enterprise's licence server didn't accept the key. Try again later." };
+      act = j.activation;
+    }
+    const s = read(); s.first = s.first || Date.now(); s.last = Date.now(); s.licensee = info.licensee; s.key = k; s.act = act; write(s);
+    return { ok: true, state: fresh() };
+  } catch (e) { return { ok: false, message: e.message }; }
+}
+async function removeKey() {
+  const s = read(), key = s.key;
+  delete s.key; delete s.act; if (!s.first) s.first = Date.now() - TRIAL_DAYS * DAY; write(s);
+  try { const info = checkKey(key); if (info.server) await ask(info.server, "deactivate", { key, machine: machineId() }); } catch (e) {}   // frees the seat
+  return fresh();
+}
+
+// Renews the online activation when it is more than a week old (at start, then every 6 hours). Offline: nothing
+// changes until it runs out. A key taken back, or with all its seats used elsewhere, is taken off this computer.
+async function renew() {
+  const s = read(); if (!s.key) return;
+  let info; try { info = checkKey(s.key, s.licensee); } catch (e) { return; }
+  if (!info.server) return;
+  const a = readActivation(s.act, info);
+  if (a && Date.now() - a.at < 7 * DAY) return;
+  let j; try { j = await ask(info.server, "activate", { key: s.key, machine: machineId(), name: os.hostname() }); } catch (e) { return; }
+  const now = read();
+  if (j.ok && readActivation(j.activation, info)) now.act = j.activation;
+  else if (j.code === "revoked" || j.code === "seats") delete now.act;
+  else return;
+  write(now); fresh();
+  for (const w of BrowserWindow.getAllWindows()) { try { w.webContents.send("license:changed"); } catch (e) {} }
+}
+
+// Every channel the page can call, except these, needs a licence or the trial: the records and backups (so nothing
+// is ever locked away), the window, About and updates, saving a file, the audit log, and the licence itself.
+const FREE = /^(store:|app:|license:|file:save$|audit:|ai:status$)/;
+function guard() {
+  if (ipcMain.__ncGuard) return; ipcMain.__ncGuard = true;
+  const handle = ipcMain.handle.bind(ipcMain);
+  ipcMain.handle = (ch, fn) => handle(ch, FREE.test(ch) ? fn : (e, ...a) => usable() ? fn(e, ...a)
+    : { ok: false, code: "license", message: `NetConfig's ${TRIAL_DAYS}-day free trial has ended. Enter the licensee and a licence key from ${ISSUER}.` });
+}
+
+function register(fromApp) {
+  ipcMain.handle("license:status", (e) => (fromApp(e) ? fresh() : null));
+  ipcMain.handle("license:trial", (e, name) => (fromApp(e) ? startTrial(name) : null));
+  ipcMain.handle("license:activate", (e, name, key) => (fromApp(e) ? activate(String(name || ""), String(key || "")) : { ok: false, message: "not allowed" }));
+  ipcMain.handle("license:remove", (e) => (fromApp(e) ? removeKey() : null));
+  setTimeout(() => renew().catch(() => {}), 5000);
+  setInterval(() => renew().catch(() => {}), 6 * 3600000).unref();
+}
+
+module.exports = { guard, register, usable, checkKey, readActivation, machineId, state: fresh, startTrial, activate, removeKey, renew, TRIAL_DAYS };

@@ -2,7 +2,7 @@
 
 NetConfig is a desktop app for Windows, Mac and Linux to set up and look after network devices: switches, routers,
 firewalls and access points. It also comes as a web version, the same screens in a browser. It has no sign-in and no
-cloud. Everything it saves stays on the computer it runs on (the web version keeps it in that browser).
+cloud (a licence key with online activation checks in with the Talio Enterprise licence server; see below). Everything it saves stays on the computer it runs on (the web version keeps it in that browser).
 
 ## What it does
 
@@ -109,6 +109,31 @@ npm run iperf3       # put iperf3 in vendor/iperf3 for the installer (scripts/ge
 npm run dist:win     # or dist:mac, dist:linux: the installer, in release/
 ```
 
+## Free trial and licence keys (Talio Enterprise)
+
+NetConfig is free for **39 days** from the first start. The first start asks for the **licensee** (the person or company
+it is licensed to); after 39 days NetConfig asks for the licensee and a **licence key from Talio Enterprise**. The top bar
+shows the days left; Settings › Licence and About show who it is licensed to. Saved data is never locked away.
+
+- **Keys** are `NCL1.<details>.<signature>`: the licensee, email, edition, seats, end date and id, signed with Talio
+  Enterprise's private Ed25519 key. The app holds only the public key, so a key can't be made or changed without the
+  private key, and the licensee typed must match the key's.
+- **Make a key:** `node scripts/license-make.cjs --private talio-license-private.pem --licensee "Acme Hotels Co., Ltd." --email it@acme.example --seats 10 --days 365 --server https://talio-license.<account>.workers.dev`.
+  The private key is not in this repository; keep it safe (a password manager or an offline drive).
+- **Online activation** (keys made with `--server`): the key is activated once on each computer against the licence
+  server (`server/license-worker.mjs`, a Cloudflare Worker with KV, setup steps at its top). It counts computers per key,
+  so one key can't be shared past its seats; each activation is good for 30 days on that computer and renews by itself
+  when online. Settings › Licence › Remove frees the seat. Keys made without `--server` work offline on any computer.
+- **Protection in the desktop app** (`electron/license.js`): the check runs in the app's back end, and every channel
+  that does real work (sessions, file transfer, tunnels, tools, AI) is refused there once the trial has ended without a
+  key, so hiding the licence window gives nothing. The trial dates are kept in three sealed places in the user's
+  profile, so deleting the app's folder, editing the files or turning the clock back doesn't give a new trial. The
+  installed app has no developer tools, and its Electron fuses (`build.electronFuses`) turn on the app-file integrity
+  check (Windows and Mac) and turn off `NODE_OPTIONS` and `--inspect`, so a changed app.asar doesn't start. `runAsNode`
+  stays on because SSH's password helper (`sysssh.js`) runs as Node.
+- **The web version** has no back end: it checks the key in the page and keeps the trial in the browser. It is not
+  protected like the desktop app.
+
 ## Tests
 
 ```
@@ -119,6 +144,7 @@ node scripts/test-terminal.cjs    # SSH, jump host, old SSH methods, key files, 
 node scripts/test-tunnels.cjs     # tunnels: -L, -R and SOCKS (-D)
 node scripts/test-sftp.cjs        # the SFTP file browser
 node scripts/test-audit.cjs       # the audit log and its hash chain
+node scripts/test-license.cjs     # the trial, licence keys, the back-end guard and online activation
 node scripts/test-xmodem.mjs       # Xmodem, Xmodem-1K and Ymodem send and receive, and the hex view
 node scripts/test-services.cjs    # DHCP, DNS, SNTP (as administrator / root: ports 53 and 67)
 ```
