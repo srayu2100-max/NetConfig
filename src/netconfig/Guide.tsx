@@ -76,7 +76,7 @@ export function Guide({ start = null, vendor: _v, vlans, prefixes, sendTo, setNo
         <div className="flex flex-wrap gap-2">
           {m.port !== "none" && (blocked ? <button type="button" className={btn} id="ncfGuideDl" onClick={() => onDownloadConsole(m.family, m.baud || 9600)}><Download className="w-4 h-4" />Install the terminal app (Windows or Mac)</button>
             : <button type="button" className={btn} id="ncfGuideConsole" onClick={() => onConsole(m.family, m.baud || 9600)}><Usb className="w-4 h-4" />Open a console session ({m.baud || 9600} baud)</button>)}
-          <button type="button" className={btn} id="ncfGuideAsk" onClick={() => onAsk(`${m.vendor} ${String(m.models).split(/,\s*/)[0].replace(/\s*\(.*\)$/, "")}`)}><ListChecks className="w-4 h-4" />Open in Setup helper</button>
+          <button type="button" className={btn} id="ncfGuideAsk" onClick={() => onAsk(`${m.vendor} ${String(m.models).split(/,\s*/)[0].replace(/\s*\(.*\)$/, "")}`)}><ListChecks className="w-4 h-4" />Open in AI Config</button>
           {all && <button type="button" className={btn} id="ncfGuideCopyAll" onClick={() => copy(all, "Every step's commands are")}><Copy className="w-4 h-4" />Copy all steps</button>}</div>
       </div>
       {!steps.length ? <div className="rounded-lg p-3 space-y-1" style={{ background: P.panel, border: `1px solid ${P.line}` }} id="ncfGuideNone">

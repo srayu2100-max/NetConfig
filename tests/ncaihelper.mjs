@@ -1,19 +1,58 @@
-// NetConfig › Setup helper, the switch setup helper (owner, 4 Dec 2026: "not look good … not useful … help the IT with
-// no work experience configure network switches of all brands"). Job buttons in plain words, the details you know, and
-// the steps from NetConfig's own config builder, each step's commands with Copy and Send to console. 1.0: no AI and no
-// Claude on the page (the desktop app has no sign-in and no paid service).
+// NetConfig › AI Config, the switch setup assistant (owner, 4 Dec 2026: "not look good … not useful … help the IT with
+// no work experience configure network switches of all brands"; 20 Dec 2026: "my AI NetConfig configuration assistant
+// is missing"). With Claude: job buttons in plain words, the details you know, the answer laid out as numbered steps
+// with Copy and Send to console, and a follow-up for an error the switch printed. Without AI (no key, or a plain page):
+// NetConfig's own commands for a device it knows, and a device it doesn't know points to the Setup guide.
 import { chromium } from "playwright"; import { APP } from "./_serve.mjs"; import fs from "fs"; import { SEED } from "./seed.mjs";
 const DIR = import.meta.dirname;
 const errors = [], ok = (m) => console.log("  ✓ " + m), bad = (m) => { errors.push(m); console.log("  ✗ " + m); };
 const b = await chromium.launch({ executablePath: process.env.CHROME });
-const p = await (await b.newContext({ permissions: ["clipboard-read", "clipboard-write"], viewport: { width: 1600, height: 950 } })).newPage();
-await p.route(/cdnjs|jsdelivr|fonts\.(googleapis|gstatic)/, r => r.abort());
-await p.addInitScript(`window.__SEED=${JSON.stringify(SEED)};window.__EDIT=true;window.__UID="uid-admin";` + fs.readFileSync(`${DIR}/mock.js`, "utf8"));
-p.on("pageerror", e => bad("pageerror: " + e.message));
-const W = (ms = 300) => p.waitForTimeout(ms);
-await p.goto(APP); await W(2500);
-await p.click('[data-rib="more"]'); await p.click('#ncfMore [data-rib="ai"]'); await W(400);
+const ANSWER = "## Before you start\n- Plug in the **console cable** and log in.\n```\nshow running-config\n```\n## Step 1: Name the switch\nGives it a name you can recognise.\n```\nconfigure terminal\nhostname SW-LOBBY-1\n```\n## Step 2: Make the VLANs\n```\nvlan 10\n name STAFF\n```\n## Check it worked\n```\nshow vlan brief\n```\n## If something goes wrong\n- Type `no vlan 10` to undo.";
+const open = async (withAi) => {
+  const p = await (await b.newContext({ permissions: ["clipboard-read", "clipboard-write"], viewport: { width: 1600, height: 950 } })).newPage();
+  await p.route(/cdnjs|jsdelivr|fonts\.(googleapis|gstatic)/, r => r.abort());
+  await p.addInitScript(`window.__SEED=${JSON.stringify(SEED)};window.__EDIT=true;window.__UID="uid-admin";` + (withAi ? `window.__SAMPLE=async (input, o) => { (window.__asks = window.__asks || []).push(input); const t = /They now say/.test(input) ? "## What it means\\nThe VLAN name has a space.\\n\`\`\`\\nvlan 20\\n name GUEST\\n\`\`\`" : ${JSON.stringify(ANSWER)}; o && o.onText && o.onText({ text: t }); return { text: t }; };` : "") + fs.readFileSync(`${DIR}/mock.js`, "utf8"));
+  p.on("pageerror", e => bad("pageerror: " + e.message));
+  await p.goto(APP); await p.waitForTimeout(2500);
+  await p.click('[data-rib="more"]'); await p.click('#ncfMore [data-rib="ai"]'); await p.waitForTimeout(400);
+  return p; };
+const Wp = (p, ms = 300) => p.waitForTimeout(ms);
 
+console.log("\nWith Claude");
+const p = await open(true);
+{ const n = await p.locator("#ncfAiQuick [data-task]").count(), on = await p.locator('#ncfAiQuick [aria-pressed="true"]').innerText();
+  if (n >= 8 && /Set up a new switch/.test(on)) ok(`${n} jobs in plain words, "Set up a new switch" chosen first`); else bad(`quick ${n} ${on}`); }
+await p.click('#ncfAiQuick [data-task="Trunk between two switches"]'); await Wp(p, 150);
+if (await p.inputValue("#ncfAiTask") === "Trunk between two switches") ok("a job button chooses the same job in the full list"); else bad("quick → select");
+await p.click("#ncfAiDetails"); await Wp(p, 150);
+await p.fill('[data-field="hostname"]', "SW-LOBBY-1"); await p.fill('[data-field="vlans"]', "10 Staff, 20 Guest");
+await p.click("#ncfAiGo"); await Wp(p, 600);
+{ const q = (await p.evaluate(() => window.__asks || []))[0] || "";
+  if (/Task: Trunk between two switches\./.test(q) && /Switch name: SW-LOBBY-1/.test(q) && /VLANs: 10 Staff, 20 Guest/.test(q) && /no experience/.test(q) && /## Step 1/.test(q)) ok("Claude gets the job, the details typed, the beginner level and the step layout to answer in"); else bad("prompt: " + q.slice(0, 300)); }
+// 5 Dec 2026, "not accurate": Claude gets the device's facts and NetConfig's own commands for the job even when the
+// device name was typed, the rules to keep every detail and finish the whole job, and the most careful model.
+{ const q = (await p.evaluate(() => window.__asks || []))[0] || "";
+  if (/Command family: Cisco IOS/.test(q) && /NetConfig's own command builder/.test(q) && /switchport mode trunk/.test(q) && /Never leave one out/.test(q) && /whole task/.test(q) && !/hotel|Laos/i.test(q)) ok("Claude gets the device facts, NetConfig's trunk commands as a reference and the accuracy rules"); else bad("grounding " + q.slice(0, 400)); }
+{ const secs = await p.locator("#ncfAiOut section").count(), steps = await p.locator('#ncfAiOut section input[type="checkbox"]').count(), boxes = await p.locator('#ncfAiOut [data-send="main"]').count();
+  if (secs === 5 && steps === 2 && boxes === 4) ok("the answer is laid out: 5 sections, 2 numbered steps to tick, each command box with Send to console"); else bad(`layout ${secs} ${steps} ${boxes}`); }
+if (/Name the switch/.test(await p.locator("#ncfAiOut").innerText()) && !(await p.locator("#ncfAiOut").innerText()).includes("##")) ok("headings show as titles, not as Markdown signs"); else bad("markdown shown raw");
+await p.evaluate(() => { window.__sentTo = []; });
+await p.locator('#ncfAiOut [data-send="main"]').nth(1).click(); await Wp(p, 200);
+if (/Connect a console cable session first/.test(await p.locator("#ncfNote").innerText().catch(() => ""))) ok("Send to console on one step says to connect the cable first when no console is open"); else bad("send note");
+await p.locator('#ncfAiOut section input[type="checkbox"]').first().check(); await Wp(p, 100);
+if (await p.locator('#ncfAiOut section input[type="checkbox"]').first().isChecked()) ok("a step can be ticked as done"); else bad("tick");
+if (await p.locator("#ncfAiCopyAll").count()) ok("Copy all commands is offered"); else bad("copy all");
+await p.screenshot({ path: "/tmp/ncai-answer.png" });
+await p.fill("#ncfAiFollow", "% Invalid input detected at '^' marker."); await p.click("#ncfAiAsk"); await Wp(p, 600);
+{ const q = (await p.evaluate(() => window.__asks || []))[1] || "", t = await p.locator('[data-follow="0"]').innerText().catch(() => "");
+  if (/Invalid input detected/.test(q) && /hostname SW-LOBBY-1/.test(q) && /The VLAN name has a space/.test(t) && await p.locator('[data-send="f0"]').count() === 1) ok("pasting an error asks Claude with the earlier answer, and the reply has its own command box"); else bad("follow-up " + t.slice(0, 120)); }
+
+{ const t = await p.locator("#ncfAi").innerText();
+  if (!/AI needs|Add your Claude API key/.test(t) && await p.locator("#ncfAiNew").count()) ok("with AI there is no key hint, and the beginner tick is offered"); else bad("ai state"); }
+await p.selectOption("#ncfAiTask", "__own"); await Wp(p, 150); await p.fill("#ncfAiTaskOwn", "Set up a guest SSID on the controller"); await p.click("#ncfAiGo"); await Wp(p, 500);
+if (/Task: Set up a guest SSID on the controller\./.test((await p.evaluate(() => window.__asks || [])).at(-1) || "")) ok("a job typed in your own words is sent to Claude"); else bad("own task");
+console.log("\nWithout AI");
+{ const p = await open(false); const W = (ms = 300) => p.waitForTimeout(ms);
 { const n = await p.locator("#ncfAiQuick [data-task]").count(), on = await p.locator('#ncfAiQuick [aria-pressed="true"]').innerText();
   if (n >= 8 && /Set up a new switch/.test(on)) ok(`${n} jobs in plain words, "Set up a new switch" chosen first`); else bad(`quick ${n} ${on}`); }
 await p.click('#ncfAiQuick [data-task="Trunk between two switches"]'); await W(150);
@@ -35,7 +74,44 @@ await p.screenshot({ path: "/tmp/ncai-steps.png" });
 // A device NetConfig has no commands for
 await p.fill("#ncfAiDev", "Palo Alto Networks PA-410"); await p.click("#ncfAiGo"); await W(300);
 if (await p.locator("#ncfAiNone").count() && !(await p.locator("#ncfAiOut section").count())) ok("a device without a builder says so and points to the Setup guide"); else bad("none");
-{ const t = await p.locator("#ncfAi").innerText(), title = await p.locator('[role="dialog"]').first().innerText().catch(() => "");
-  if (!/Claude|\bAI\b|hotel/i.test(t) && !/Claude|\(AI\)/.test(title)) ok("no Claude, AI or hotel words on the page"); else bad("leftover words"); }
+{ const t = await p.locator("#ncfAi").innerText();
+  if (/AI needs the NetConfig desktop app/.test(t) && !(await p.locator("#ncfAiMore").count()) && !/hotel/i.test(t)) ok("without AI the page says AI needs the desktop app, and offers no Ask Claude box"); else bad("no-AI words: " + t.slice(-300)); }
+await p.keyboard.press("Escape"); await W(200); await p.click('[data-rib="settings"]'); await W(400);
+if (/AI needs the NetConfig desktop app/.test(await p.locator("#ncfAiKey").innerText().catch(() => ""))) ok("Settings › AI Config says the key needs the desktop app"); else bad("settings ai box");
+}
+
+console.log("\nSettings › AI Config in the desktop app");
+{ const p = await (await b.newContext({ viewport: { width: 1600, height: 950 } })).newPage(); const W = (ms = 300) => p.waitForTimeout(ms);
+  await p.route(/cdnjs|jsdelivr|fonts\.(googleapis|gstatic)/, r => r.abort());
+  // A stand-in for the desktop app's AI bridge (electron/ai.js is checked by scripts/test-ai.cjs).
+  await p.addInitScript(`window.__SEED=${JSON.stringify(SEED)};window.__EDIT=true;window.__UID="uid-admin";
+    (() => { const st = { on: false, provider: "claude", hint: "", hasKey: false, model: "claude-opus-5-5", ollamaUrl: "http://127.0.0.1:11434", ollamaModel: "" }; window.__aiCalls = [];
+      const S = () => ({ ...st, on: st.provider === "ollama" ? !!st.ollamaModel : st.hasKey, model: st.provider === "ollama" ? st.ollamaModel : "claude-opus-5-5" });
+      window.netconfigDesktop = { ai: {
+        status: async () => S(),
+        setKey: async (k) => { window.__aiCalls.push(["key", k]); st.hasKey = !!k; st.hint = k ? "…" + k.slice(-4) : ""; return { ok: true, ...S() }; },
+        setProvider: async (o) => { window.__aiCalls.push(["prov", o]); Object.assign(st, Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined))); return { ok: true, ...S() }; },
+        ollamaModels: async () => ({ ok: true, models: ["qwen3:latest", "llama3.1:8b"] }),
+        ask: async (q, onText) => { window.__aiCalls.push(["ask", st.provider]); const t = "## Step 1: Name it\\n\`\`\`\\nhostname SW1\\n\`\`\`"; onText && onText(t); return { ok: true, text: t }; },
+        stop: async () => ({ ok: true }) } }; })();` + fs.readFileSync(`${DIR}/mock.js`, "utf8"));
+  p.on("pageerror", e => bad("pageerror: " + e.message));
+  await p.goto(APP); await W(2500);
+  await p.click('[data-rib="more"]'); await p.click('#ncfMore [data-rib="ai"]'); await W(400);
+  if (/Add your Claude API key in Settings › AI Config, or choose a free local model/.test(await p.locator("#ncfAiKeyHint").innerText().catch(() => "")) && await p.locator("#ncfAiOpenSettings").count()) ok("with no AI set up, AI Config says how to set it up, with a button to Settings"); else bad("key hint");
+  await p.click("#ncfAiOpenSettings"); await W(400);
+  { const t = await p.locator("#ncfAiKey").innerText().catch(() => "");
+    if (/Claude, with your own API key/.test(t) && /A free local model, with Ollama/.test(t) && await p.isChecked("#ncfAiProvClaude") && /No key is saved/.test(t)) ok("Open Settings shows AI Config: Claude or a free local model, Claude chosen, no key saved"); else bad("settings: " + t.slice(0, 200)); }
+  await p.fill("#ncfAiKeyIn", "sk-ant-api03-abcdefghijklmnopqrstuvwxyz1234"); await p.click("#ncfAiKeySave"); await W(300);
+  if (/A key is saved \(…1234\)/.test(await p.locator("#ncfAiKeyState").innerText()) && await p.inputValue("#ncfAiKeyIn") === "") ok("Save key keeps it in the app, empties the box, and shows only its last 4 characters"); else bad("save key");
+  await p.screenshot({ path: "/tmp/ncai-settings-claude.png" });
+  await p.check("#ncfAiProvOllama"); await W(300); await p.click("#ncfAiOllamaFind"); await W(300);
+  await p.selectOption("#ncfAiOllamaModel", "qwen3:latest"); await W(300);
+  if (/AI Config asks qwen3:latest at http:\/\/127\.0\.0\.1:11434/.test(await p.locator("#ncfAiOllamaState").innerText())) ok("choosing Ollama, Find models and a model sets AI Config to that model"); else bad("ollama setting");
+  await p.screenshot({ path: "/tmp/ncai-settings-ollama.png" });
+  await p.keyboard.press("Escape"); await W(200);
+  await p.click('[data-rib="more"]'); await p.click('#ncfMore [data-rib="ai"]'); await W(400); await p.click("#ncfAiGo"); await W(400);
+  { const calls = await p.evaluate(() => window.__aiCalls), t = await p.locator("#ncfAi").innerText();
+    if (calls.some(c => c[0] === "ask" && c[1] === "ollama") && /hostname SW1/.test(t) && /Ask the AI/.test(t) && /small local models/.test(t)) ok("AI Config then asks the local model, with words for a local model"); else bad("ask ollama " + JSON.stringify(calls)); }
+  await p.close(); }
 await b.close();
 console.log(errors.length ? `\nFAIL ${errors.length}` : "\nPASS"); process.exit(errors.length ? 1 : 0);

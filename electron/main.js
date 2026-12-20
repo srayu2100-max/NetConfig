@@ -19,6 +19,7 @@ const rdp = require("./rdp");
 const audit = require("./audit");
 const nettools = require("./nettools");
 const updater = require("./updater");
+const ai = require("./ai");
 
 const HOST = "netconfig.invalid";
 const START = `https://${HOST}/index.html`;
@@ -148,6 +149,7 @@ function register() {
   ipcMain.handle("store:backup", (e, local) => (fromApp(e) ? backup(e, local) : { ok: false }));
   ipcMain.handle("store:restore", (e) => (fromApp(e) ? restore(e) : { ok: false }));
   ipcMain.handle("store:openBackups", async (e) => { if (!fromApp(e)) return { ok: false }; await fs.promises.mkdir(BACKUPS(), { recursive: true }); return { ok: !(await shell.openPath(BACKUPS())) }; });
+  ai.setup(fromApp);
   ipcMain.handle("app:close", (e) => { if (!fromApp(e)) return { ok: false }; const w = BrowserWindow.fromWebContents(e.sender); if (w) w.close(); return { ok: true }; });
   ipcMain.on("app:user", (e) => { let u = ""; try { u = os.userInfo().username; } catch (x) {} e.returnValue = u; });
 }

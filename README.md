@@ -33,8 +33,10 @@ cloud. Everything it saves stays on the computer it runs on (the web version kee
 - **Macros and workspaces:** ● Rec in a session records what you type; keep it under a name and play it from Macros in
   any session (a vault password is kept as {password}, never the password). More › Workspaces saves the open tabs and
   the split view under a name and opens them again, connecting the sessions.
-- **Network:** Devices, config Backups with the differences between versions, the config Builder, the Setup helper
-  (NetConfig's own commands for a job, step by step, for the chosen device), and the Setup guide for each model.
+- **Network:** Devices, config Backups with the differences between versions, the config Builder, AI Config (an AI
+  writes and explains the steps for any device and reads the errors you paste; Settings › AI Config chooses Claude with
+  your own Anthropic API key, kept encrypted on the computer, or a free local model in Ollama; with neither, NetConfig's
+  own commands for the job, step by step), and the Setup guide for each model.
 - **Tools:** IP plan, IP scanner, ping, traceroute, port scan, LAN scan, MAC vendor lookup, subnet and VLSM
   calculators, TFTP (choose the network card, a folder for received files, what to do with a name already there,
   stop after 15 idle minutes, and the device's copy commands with Send to console), Syslog, DHCP, DNS and SNTP servers.
@@ -77,7 +79,7 @@ Installers are made on GitHub's free build machines (Actions › **Build install
   on any web server. It has no server part and no sign-in: its records stay in that browser (Settings › Your data backs
   them up to a file). A web page can't open SSH or Telnet, ping, scan, run the TFTP, Syslog, DHCP, DNS or SNTP servers,
   or read this computer's WiFi, so those screens say they need the desktop app. The console cable works in Chrome and
-  Edge (Web Serial), and the calculators, IP plan, Devices, Backups, the config Builder, the Setup helper and guides,
+  Edge (Web Serial), and the calculators, IP plan, Devices, Backups, the config Builder, the AI Config and guides,
   and the vault work as in the desktop app. Looking up a MAC's maker needs the folder served from a web server
   (`npx serve`, for example) rather than opened as a file.
 

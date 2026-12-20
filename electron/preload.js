@@ -41,6 +41,7 @@ const sftpL = new Set();
 ipcRenderer.on("sftp:event", (_e, ev) => { for (const f of sftpL) { try { f(ev); } catch (e) {} } });
 
 let n = 0;
+let aiNow = null;   // the AI answer being written, so Stop can end it
 contextBridge.exposeInMainWorld("netconfigDesktop", {
   app: "netconfig",
   user: ipcRenderer.sendSync("app:user") || "",
@@ -60,6 +61,23 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
     checkUpdates: () => ipcRenderer.invoke("app:updateCheck"),
     setAuto: (on) => ipcRenderer.invoke("app:updateAuto", !!on),
     onUpdate: (f) => { const h = (_e, s) => { try { f(s); } catch (e) {} }; ipcRenderer.on("app:update", h); return () => ipcRenderer.removeListener("app:update", h); },
+  },
+  // AI Config (ai.js): status() answers { on, provider, hint, hasKey, model, ollamaUrl, ollamaModel }; setKey(key or "")
+  // stores or removes the Claude API key; setProvider({ provider: "claude" | "ollama", ollamaUrl, ollamaModel });
+  // ollamaModels(url) answers { ok, models } or { ok: false, message };
+  // ask(prompt, onText(textSoFar)) answers { ok, text } or { ok: false, code, message }; stop() ends the answer.
+  ai: {
+    status: () => ipcRenderer.invoke("ai:status"),
+    setKey: (k) => ipcRenderer.invoke("ai:setKey", String(k || "")),
+    setProvider: (o) => ipcRenderer.invoke("ai:setProvider", o || {}),
+    ollamaModels: (url) => ipcRenderer.invoke("ai:ollamaModels", String(url || "")),
+    ask: async (prompt, onText) => {
+      const id = `a${Date.now().toString(36)}${(n++).toString(36)}`;
+      const h = (_e, rid, text) => { if (rid === id && onText) { try { onText(text); } catch (e) {} } };
+      ipcRenderer.on("ai:text", h); aiNow = id;
+      try { return await ipcRenderer.invoke("ai:ask", id, String(prompt || "")); } finally { ipcRenderer.removeListener("ai:text", h); if (aiNow === id) aiNow = null; }
+    },
+    stop: () => (aiNow ? ipcRenderer.invoke("ai:stop", aiNow) : Promise.resolve({ ok: true })),
   },
   files: {
     // name, bytes (Uint8Array) -> { ok, name, path } or { ok: false } when the person cancelled
