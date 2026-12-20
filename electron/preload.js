@@ -35,6 +35,10 @@ const job = (ch) => async (opts, handlers) => {
   return { ...(r || { ok: false }), id };
 };
 
+// Lookups (lookups.js): the SMTP test reports each line { at, dir: "c" | "s" | "info" | "err", text } as it goes.
+const smtpL = new Map();   // job id -> onLine
+ipcRenderer.on("look:smtp", (_e, id, x) => { const f = smtpL.get(id); if (f) { try { f(x); } catch (e) {} } });
+
 // Tunnels: events { id, kind: "conn" | "end" | "error", conns, message } for every running tunnel.
 const tunL = new Set();
 ipcRenderer.on("tun:event", (_e, ev) => { for (const f of tunL) { try { f(ev); } catch (e) {} } });
@@ -149,6 +153,16 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
     stop: (id) => ipcRenderer.invoke("tun:stop", id),
     list: () => ipcRenderer.invoke("tun:list"),
     onEvent: (f) => { tunL.add(f); return () => tunL.delete(f); },
+  },
+  // DNS lookup, WHOIS, mail server test, blacklist, certificate, this computer and the uptime monitor (lookups.js).
+  look: {
+    dns: (o) => ipcRenderer.invoke("look:dns", o), dnsServers: () => ipcRenderer.invoke("look:dnsServers"),
+    rdap: (o) => ipcRenderer.invoke("look:rdap", o), blacklist: (o) => ipcRenderer.invoke("look:blacklist", o), tls: (o) => ipcRenderer.invoke("look:tls", o),
+    // smtp(opts, onLine) answers { ok, tls, tlsVersion, trusted, auth, sent, ext, message }; smtpStop(id) ends it.
+    smtp: async (o, onLine) => { const id = `m${Date.now().toString(36)}${(j++).toString(36)}`; smtpL.set(id, onLine || (() => {}));
+      try { return { ...(await ipcRenderer.invoke("look:smtp", id, o || {})), id }; } finally { smtpL.delete(id); } },
+    smtpStop: (id) => ipcRenderer.invoke("look:smtpStop", id),
+    thisPc: () => ipcRenderer.invoke("look:thisPc"), probe: (o) => ipcRenderer.invoke("look:probe", o), snmp: (o) => ipcRenderer.invoke("look:snmp", o),
   },
   net: {
     interfaces: () => ipcRenderer.invoke("net:interfaces"),
