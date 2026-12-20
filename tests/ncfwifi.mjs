@@ -197,7 +197,7 @@ console.log("\nDesktop app: its own scan and iperf3");
   await p.fill('#ncfWifiAdd [aria-label="Server address"]', "10.99.0.5"); await p.click("#ncfWifiAddSave"); await W(200);
   await p.click('[data-wrun="speed"]'); await p.waitForSelector("#ncfWifiAll", { timeout: 20000 }); await W(300);
   const tiles = await p.locator("#ncfWifiSpeed").innerText();
-  if (/Download\s*412/i.test(tiles) && /Upload\s*288/i.test(tiles) && /Latency\s*3\.8\s*ms/i.test(tiles) && /Jitter\s*1\.3\s*ms/i.test(tiles)) ok("Room test with an iperf3 server: 412 down, 288 up (iperf3 -J), latency 3.8 ms and jitter 1.3 ms from the pings"); else bad("desk tiles " + tiles);
+  if (/Download\s*412/i.test(tiles) && /Upload\s*288/i.test(tiles) && /Latency\s*4(\.0)?\s*ms/i.test(tiles) && /Jitter\s*1\.5\s*ms/i.test(tiles)) ok("Room test with an iperf3 server: 412 down, 288 up (iperf3 -J), latency 4 ms (median) and jitter 1.5 ms from the pings after the first"); else bad("desk tiles " + tiles);
   if (JSON.stringify(await p.evaluate(() => window.__speed)) === '{"host":"10.99.0.5","port":5201,"seconds":8,"streams":4}') ok("it asks the app for 10.99.0.5, port 5201, 8 seconds, 4 connections at once"); else bad("asked " + JSON.stringify(await p.evaluate(() => window.__speed)));
   await p.click('#netConfig [data-rib="tools"]'); await W(300); await p.click('#ncfToolbox [data-tool="heatmap"]'); await W(300); await p.setInputFiles("#ncfSurveyImg", { name: "floor3.svg", mimeType: "image/svg+xml", buffer: SVG }); await W(600); await p.check("#ncfSurveySpeed");
   const box = await p.locator("#ncfSurveyMap").boundingBox(); await p.mouse.click(box.x + 200, box.y + 100); await W(1200);

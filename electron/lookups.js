@@ -214,7 +214,10 @@ async function probe(o) {
     catch (e) { return { ok: false, ms: null, detail: e.name === "TimeoutError" ? "no answer in 8 s" : (e.cause && e.cause.code) || e.message }; } }
   if (!host || !isHost(host)) return { ok: false, ms: null, detail: "bad address" };
   if (kind === "tcp") { const port = Math.max(1, Math.min(65535, +o.port || 80));
-    return new Promise((res) => { const s = net.connect({ host, port }); const fin = (ok, d) => { s.destroy(); res({ ok, ms: ok ? Date.now() - t0 : null, detail: d }); };
+    // The name is looked up first, so the time is the TCP connection alone (it was the DNS lookup plus the connection,
+    // which made a far DNS server look like a slow host and put the speed test servers out of order).
+    let addr = host; if (!net.isIP(host)) { try { addr = (await dns.promises.lookup(host)).address; } catch (e) { return { ok: false, ms: null, detail: "name not found" }; } }
+    return new Promise((res) => { const t1 = performance.now(), s = net.connect({ host: addr, port }); const fin = (ok, d) => { s.destroy(); res({ ok, ms: ok ? Math.round((performance.now() - t1) * 10) / 10 : null, detail: d }); };
       s.setTimeout(4000, () => fin(false, "no answer in 4 s")); s.on("connect", () => fin(true, `port ${port} open`)); s.on("error", (e) => fin(false, e.code === "ECONNREFUSED" ? `port ${port} closed` : e.code || e.message)); }); }
   if (kind === "snmp") { const r = await snmpGet(host, String(o.community || "public"), ["1.3.6.1.2.1.1.5.0", "1.3.6.1.2.1.1.3.0"]);
     if (!r.ok) return { ok: false, ms: null, detail: r.message }; const up = r.values["1.3.6.1.2.1.1.3.0"];

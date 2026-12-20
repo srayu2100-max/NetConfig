@@ -56,9 +56,9 @@ async function runWeb(sv: Sv, o, onLive = (step: string, bps?: number) => {}, st
   const src = T.source(sv.host), ms = Math.max(2, Math.min(30, +o.seconds || 5)) * 1000, bps = (b, t) => t > 0 ? (b * 8) / (t / 1000) : 0, many = o.streams !== "single";
   let l; try { onLive("Ping"); l = await T.latency(src, 10); } catch (e) { return { err: `${sv.name} didn't answer. Is this computer connected to the internet?` }; }
   let down = null, up = null;
-  try { onLive("Download"); const d = await T.pull(src, ms, many ? 4 : 1, (b, t) => t > 300 && onLive("Download", bps(b, t)), stop); down = bps(d.bytes, d.ms); }
+  try { onLive("Download"); const d = await T.pull(src, ms, many ? 4 : 1, (b, t, v) => t > 300 && onLive("Download", v * 1e6), stop); down = d.mbps * 1e6; }
   catch (e) { return { err: "The download test stopped. Try again in a moment." }; }
-  try { onLive("Upload"); const u = await T.upload(src, ms, (b, t) => t > 300 && onLive("Upload", bps(b, t)), stop, many ? 3 : 1); up = bps(u.bytes, u.ms); } catch (e) { /* download and ping still count */ }
+  try { onLive("Upload"); const u = await T.upload(src, ms, (b, t, v) => t > 300 && onLive("Upload", v * 1e6), stop, many ? 3 : 1); up = u.mbps * 1e6; } catch (e) { /* download and ping still count */ }
   return { down, up, ping: r1(l.ping), jitter: r1(l.jitter) };
 }
 // Runs the speed test to the server chosen (o.sv, or the one given): a web speed test, or iperf3 both ways plus ping

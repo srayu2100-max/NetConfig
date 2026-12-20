@@ -552,11 +552,13 @@ async function speed(o) {
   const host = String(o.host || "").trim(); if (!host || !/^[\w.:-]+$/.test(host)) return { ok: false, message: "Type the address of the computer running iperf3 -s." };
   const port = Math.max(1, Math.min(65535, +o.port || 5201)), t = Math.max(2, Math.min(30, +o.seconds || 5)), bin = iperfBin();
   const par = Math.max(1, Math.min(8, +o.streams || 1));   // Connections: Multi (several streams at once) or Single
-  const one = (reverse) => runCmd(bin, ["-c", host, "-p", String(port), "-t", String(t), "-J", ...(par > 1 ? ["-P", String(par)] : []), ...(reverse ? ["-R"] : [])], (t + 20) * 1000);
+  // -O 1: the first second (TCP slow start) is left out of the result, as speed tests do (owner, 20 Dec 2026: "accurate 99%").
+  const one = (reverse) => runCmd(bin, ["-c", host, "-p", String(port), "-t", String(t), "-O", "1", "-J", ...(par > 1 ? ["-P", String(par)] : []), ...(reverse ? ["-R"] : [])], (t + 21) * 1000);
   const down = await one(true);
   if (down.e && (down.e.code === "ENOENT" || down.e.code === "EACCES")) return { ok: false, code: "noiperf", message: "iperf3 isn't on this computer. Get it free from iperf.fr, then press Choose iperf3 on this computer." };
   const up = await one(false), pings = [];
-  for (let i = 0; i < 10; i++) { const r = await pingOnce(host, 1000); if (r.alive && r.ms != null) pings.push(r.ms); }
+  // 11 pings: the first waits for ARP and the route and is dropped by the page (pingStats), 10 count.
+  for (let i = 0; i < 11; i++) { const r = await pingOnce(host, 1000); if (r.alive && r.ms != null) pings.push(r.ms); }
   return { ok: true, down: down.out || down.err, up: up.out || up.err, pings };
 }
 // Who and where this computer is on the internet, for the speed test's header (owner's Speedtest-style screenshot,
