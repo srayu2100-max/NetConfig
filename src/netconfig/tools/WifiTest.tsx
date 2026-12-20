@@ -21,6 +21,7 @@ import { saveDocAsk } from "../../pdf/store";
 import { makeReport } from "./wifiReport"
 import { myServers, addMyServer, removeMyServer, onMyServers, moveOldServers, isWeb, PUBLIC_SERVERS, webPaths, pingAll, pingOf, CF, svKey, setChosenSv } from "./speedServers";
 import { parseIperf, pingStats } from "./wifiscan";
+import { latencyOf, median, steadyMbps, streamsMbps, warmMs } from "./measure";
 import ServerPicker from "./ServerPicker";
 import { S } from "../../lib/live";
 import { useCol, newId, put, del, me } from "../../suite/data";
@@ -87,22 +88,23 @@ export function source(server: string) {
 }
 
 // Reads from the source again and again for `ms`, `streams` at a time; onBytes(total, elapsed) as data comes in.
+// The speed is worked out after the warm-up (measure.ts): mbps in the answer, and the live gauge follows the same rule.
 export async function pull(src, ms, streams, onBytes, stop) {
-  const t0 = now(); let total = 0, err = null;
+  const t0 = now(), samples: [number, number][] = [[0, 0]], warm = warmMs(ms); let total = 0, err = null;
   const one = async () => { while (now() - t0 < ms && !stop.current) {
     try { const r = await fetch(src.down(), { cache: "no-store" }); if (!r.ok || !r.body) throw new Error(`The test server answered ${r.status}.`); const rd = r.body.getReader();
-      for (;;) { const { value, done } = await rd.read(); if (done) break; total += value.length; onBytes(total, now() - t0); if (now() - t0 >= ms || stop.current) { try { await rd.cancel(); } catch (e) {} break; } } }
+      for (;;) { const { value, done } = await rd.read(); if (done) break; total += value.length; const t = now() - t0; samples.push([t, total]); onBytes(total, t, steadyMbps(samples, warm)); if (now() - t0 >= ms || stop.current) { try { await rd.cancel(); } catch (e) {} break; } } }
     catch (e) { err = e; break; } } };
   await Promise.all(Array.from({ length: streams }, one));
-  if (!total && err) throw err; return { bytes: total, ms: now() - t0 };
+  if (!total && err) throw err; return { bytes: total, ms: now() - t0, mbps: steadyMbps(samples, warm) };
 }
 
-export async function latency(src, n = 10) {
+// 1 request to open the connection, then n more; latency and jitter from those n (measure.ts latencyOf).
+export async function latency(src, n = 20) {
   const xs = [];
-  for (let i = 0; i < n; i++) { const t = now(); try { const r = await fetch(src.ping(), { method: src.pingMethod, cache: "no-store" }); await r.arrayBuffer().catch(() => {}); xs.push(now() - t); } catch (e) { if (!xs.length && i > 2) throw e; } }
-  if (!xs.length) throw new Error("No answer from the test server.");
-  const ping = Math.min(...xs), jitter = xs.length > 1 ? xs.slice(1).reduce((a, x, i) => a + Math.abs(x - xs[i]), 0) / (xs.length - 1) : 0;
-  return { ping, jitter };
+  for (let i = 0; i <= n; i++) { const t = now(); try { const r = await fetch(src.ping(), { method: src.pingMethod, cache: "no-store" }); await r.arrayBuffer().catch(() => {}); xs.push(now() - t); } catch (e) { if (!xs.length && i > 2) throw e; } }
+  const l = latencyOf(xs); if (!l) throw new Error("No answer from the test server.");
+  return { ping: l.ping, jitter: l.jitter };
 }
 
 // Bufferbloat (owner, 20 Dec 2026, from an online tools list: "Bufferbloat Test"): the latency while the line is busy.
@@ -113,18 +115,24 @@ export function loadedPings(src, stop, busy: { current: boolean }) {
   const xs: number[] = [];
   const run = (async () => { await new Promise(r => setTimeout(r, 600));
     while (busy.current && !stop.current) { const t = now(); try { const r = await fetch(src.ping(), { method: src.pingMethod, cache: "no-store" }); await r.arrayBuffer().catch(() => {}); xs.push(now() - t); } catch (e) {} await new Promise(r => setTimeout(r, 150)); } })();
-  return { done: async () => { busy.current = false; await run; const s = xs.slice().sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : null; } };
+  return { done: async () => { busy.current = false; await run; return median(xs); } };
 }
 export const bloatGrade = (added: number | null) => added == null ? "" : added < 5 ? "A+" : added < 30 ? "A" : added < 60 ? "B" : added < 200 ? "C" : added < 400 ? "D" : "F";
 export const BLOAT_SAYS = { "A+": "No bufferbloat: calls and games stay smooth while the line is busy.", A: "Very little bufferbloat: calls stay smooth while someone downloads.",
   B: "Some bufferbloat: video calls may stutter a little during big downloads.", C: "Bufferbloat: calls and games lag when the line is busy. Turn on SQM / Smart Queue (fq_codel or CAKE) on the router, set a little under the line speed.",
   D: "Bad bufferbloat: calls break up whenever someone downloads. Turn on SQM / Smart Queue on the router.", F: "Severe bufferbloat: the line is close to unusable for calls while busy. Turn on SQM / Smart Queue on the router." };
 
-export async function upload(src, ms, onBytes, stop, streams = 2) {
-  const chunk = new Uint8Array(1 << 20); for (let i = 0; i < chunk.length; i += 65536) crypto.getRandomValues(chunk.subarray(i, i + 65536));
-  const body = new Blob([chunk, chunk]); const t0 = now(); let total = 0;
-  const one = async () => { while (now() - t0 < ms && !stop.current) { const r = await fetch(src.up, { method: "POST", body, cache: "no-store" }); if (!r.ok) throw new Error(`The test server answered ${r.status}.`); total += body.size; onBytes(total, now() - t0); } };
-  await Promise.all(Array.from({ length: streams }, one)); return { bytes: total, ms: now() - t0 };
+// Each upload counts only once the server has said it got all of it, so no byte is counted that didn't arrive. Each
+// stream starts with 64 KB and doubles (up to 8 MB) while an upload takes under a quarter second: a slow line gets
+// small uploads (a 2 MB one took 16 s at 1 Mbit/s, longer than the test) and a fast one isn't slowed by asking again
+// and again. The speed leaves out the warm-up and adds up the streams (measure.ts streamsMbps).
+export async function upload(src, ms, onBytes, stop, streams = 3) {
+  const chunk = new Uint8Array(1 << 16); crypto.getRandomValues(chunk);
+  const t0 = now(), samples: [number, number][] = [[0, 0]], reqs: [number, number, number, number][] = [], warm = warmMs(ms); let total = 0;
+  const one = async (n) => { let k = 1; while (now() - t0 < ms && !stop.current) { const body = new Blob(Array.from({ length: k }, () => chunk)), ts = now() - t0;
+    const r = await fetch(src.up, { method: "POST", body, cache: "no-store" }); if (!r.ok) throw new Error(`The test server answered ${r.status}.`); await r.arrayBuffer().catch(() => {});
+    total += body.size; const t = now() - t0; samples.push([t, total]); reqs.push([n, ts, t, body.size]); onBytes(total, t, steadyMbps(samples, warm)); if (t - ts < 250 && k < 128) k *= 2; } };
+  await Promise.all(Array.from({ length: streams }, (_, n) => one(n))); return { bytes: total, ms: now() - t0, mbps: streamsMbps(reqs, warm) };
 }
 
 // ---------- the video test: plays a clip at the given bitrate from what arrives, and counts the waiting ----------
@@ -231,9 +239,9 @@ export function WifiTest({ cfg, saveCfg, setNote }) {
     setBusy("Latency"); setLive({ v: null, label: "Latency" }); try { Object.assign(r, await latency(src)); } catch (e) { r.err = (e && e.message) || "No answer."; return r; } setRes({ ...r });
     setBusy("Download"); setLive({ v: null, label: "Download" });
     const lp = loadedPings(src, stop, { current: true });
-    const d = await pull(src, 8000, 3, (b, ms) => ms > 300 && setLive({ v: mbps(b, ms), label: "Download" }), stop); r.down = mbps(d.bytes, d.ms); r.downData = d.bytes; r.downPing = await lp.done(); setRes({ ...r });
+    const d = await pull(src, 8000, 3, (b, ms, v) => ms > 300 && setLive({ v, label: "Download" }), stop); r.down = d.mbps; r.downData = d.bytes; r.downPing = await lp.done(); setRes({ ...r });
     if (src.up) { setBusy("Upload"); setLive({ v: null, label: "Upload" }); const lu = loadedPings(src, stop, { current: true });
-      try { const u = await upload(src, 8000, (b, ms) => ms > 300 && setLive({ v: mbps(b, ms), label: "Upload" }), stop); r.up = mbps(u.bytes, u.ms); } catch (e) { r.upErr = (e && e.message) || "Upload failed."; } r.upPing = r.up != null ? await lu.done() : (await lu.done(), null); }
+      try { const u = await upload(src, 8000, (b, ms, v) => ms > 300 && setLive({ v, label: "Upload" }), stop); r.up = u.mbps; } catch (e) { r.upErr = (e && e.message) || "Upload failed."; } r.upPing = r.up != null ? await lu.done() : (await lu.done(), null); }
     else r.upErr = "Upload needs your own test server (Settings › Test server).";
     const worst = Math.max(r.downPing ?? -1, r.upPing ?? -1); r.bloat = worst >= 0 && r.ping != null ? bloatGrade(Math.max(0, worst - r.ping)) : "";
     setRes({ ...r }); return r; };

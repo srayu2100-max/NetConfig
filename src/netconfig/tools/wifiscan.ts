@@ -1,3 +1,4 @@
+import { latencyOf } from "./measure";
 // NetConfig › WiFi analyzer (owner, 6 Dec 2026: NetSpot-style "WiFi scan + floor heatmap" and speed test, "I choose all").
 // The pure parts, shared by the screens and the tests: reading a WiFi scan (Windows `netsh wlan show networks
 // mode=bssid`, Linux `nmcli`, macOS `system_profiler SPAirPortDataType -json`), channel use and what to fix, iperf3
@@ -120,11 +121,12 @@ export function parseIperf(out: string): { bps: number; retrans?: number; err?: 
   const l = (rec.find(x => /SUM/.test(x)) || rec[rec.length - 1] || snd.find(x => /SUM/.test(x)) || snd[snd.length - 1]); if (!l) { const err = lines.find(x => /iperf3: error/i.test(x)); return err ? { bps: 0, err: err.replace(/^.*iperf3: error - /i, "") } : null; }
   return { bps: pick(l) };
 }
-// Ping round trips (ms) to average and jitter (the mean change between one reply and the next).
+// Ping round trips (ms) to latency and jitter, by the same rule as the web speed test (measure.ts): the first reply
+// (which waits for ARP and the route) is dropped, the latency is the median of the rest and the jitter the mean change
+// between one reply and the next. avg keeps its name for the saved results.
 export function pingStats(ms: number[]) {
-  const v = (ms || []).filter(x => typeof x === "number" && isFinite(x)); if (!v.length) return { avg: null, jitter: null };
-  const avg = v.reduce((a, b) => a + b, 0) / v.length, d = v.slice(1).map((x, i) => Math.abs(x - v[i]));
-  return { avg: Math.round(avg * 10) / 10, jitter: d.length ? Math.round(d.reduce((a, b) => a + b, 0) / d.length * 10) / 10 : 0 };
+  const l = latencyOf(ms); if (!l) return { avg: null, jitter: null };
+  return { avg: Math.round(l.ping * 10) / 10, jitter: Math.round(l.jitter * 10) / 10 };
 }
 export const mbps = (bps: number | null | undefined) => bps == null ? "" : bps >= 1e9 ? `${(bps / 1e9).toFixed(2)} Gbit/s` : `${(bps / 1e6).toFixed(bps < 1e7 ? 1 : 0)} Mbit/s`;
 
