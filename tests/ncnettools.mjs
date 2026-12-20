@@ -126,5 +126,18 @@ if (/NXDOMAIN/.test(await w.locator("#ncfDnsOut").innerText())) ok("web page: a 
 await tool(w, "smtp"); if (await w.locator("#ncfDesktopOnly").count()) ok("web page: the SMTP test says it runs in the desktop app"); else bad("smtp web");
 await tool(w, "thispc"); if (await w.locator("#ncfDesktopOnly").count()) ok("web page: This computer says it runs in the desktop app"); else bad("pc web");
 
+// ---- IPv6 in the Subnet calculator ----
+await tool(w, "subnet"); await w.fill("#ncfCidr", "2001:0db8:0000:0000:0001:0000:0000:0001/48"); await W(w, 200);
+const s6 = await w.locator("#ncfSubnet6").innerText().catch(() => "");
+if (/2001:db8::1:0:0:1/.test(s6) && /2001:0db8:0000:0000:0001:0000:0000:0001/.test(s6) && /2001:db8::\/48/.test(s6) && /65,536/.test(s6) && /Documentation/.test(s6) && /8\.b\.d\.0\.1\.0\.0\.2\.ip6\.arpa/.test(s6)) ok("IPv6: short and full forms (RFC 5952), the /48 network, 65,536 /64s inside, its type and reverse zone"); else bad("ipv6 " + s6);
+await w.fill("#ncfCidr", "fe80::1ff:fe23:4567:890a"); await W(w, 200);
+if (/Link-local/.test(await w.locator("#ncfSubnet6").innerText()) && /fe80::\/64/.test(await w.locator("#ncfSubnet6").innerText())) ok("IPv6 with no prefix is taken as /64; fe80:: is link-local"); else bad("ll");
+await w.fill("#ncfCidr", "::ffff:10.0.0.1/128"); await W(w, 200);
+if (/IPv4-mapped/.test(await w.locator("#ncfSubnet6").innerText()) && /10\.0\.0\.1/.test(await w.locator("#ncfSubnet6").innerText())) ok("::ffff:10.0.0.1 is IPv4-mapped, with the IPv4 address inside"); else bad("mapped");
+await w.fill("#ncfCidr", "192.168.1.10/24"); await W(w, 200);
+const s46 = await w.locator("#ncfSubnet46").innerText().catch(() => "");
+if (/::ffff:192\.168\.1\.10/.test(s46) && /::ffff:c0a8:10a/.test(s46) && /2002:c0a8:010a::\/48/.test(s46)) ok("an IPv4 address also shows its IPv6 forms (mapped, hex, 6to4)"); else bad("v4as6 " + s46);
+await w.fill("#ncfCidr", "2001:db8:::1"); await W(w, 200); if (!(await w.locator("#ncfSubnet6").count())) ok("a wrong IPv6 address isn't accepted"); else bad("bad v6");
+
 await b.close();
 console.log(errors.length ? `FAIL ${errors.length}` : "PASS"); process.exit(errors.length ? 1 : 0);
