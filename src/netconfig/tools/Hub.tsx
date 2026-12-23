@@ -5,7 +5,7 @@
 // the WiFi analyzer (Wifi.tsx). Every card keeps its data-tool name, so a tool is found the same way it always was.
 import { useEffect, useMemo, useState } from "react";
 import { Search, Radar, Copy, Activity, SearchCheck, Calculator, HardDriveDownload, Table2, Gauge, ScrollText, Wifi, Split, PlugZap, Route, Network, KeyRound,
-  ListOrdered, CalendarClock, Clock, Globe, Timer, Grid3x3, ScanSearch, Cable, Power, ShieldAlert, FileSearch, Workflow, Map as MapIcon, Server, BookOpen, LayoutGrid, Sparkles, ArrowRight, ArrowLeft, Play, Laptop, HeartPulse, AtSign, MailCheck, ShieldCheck, LockKeyhole, Layers, FileClock, HardDrive, Waypoints, HardDriveUpload } from "lucide-react";
+  ListOrdered, CalendarClock, Clock, Globe, Timer, FolderTree, ListTree, BellRing, ChartLine, Antenna, Grid3x3, ScanSearch, Cable, Power, ShieldAlert, FileSearch, Workflow, Map as MapIcon, Server, BookOpen, LayoutGrid, Sparkles, ArrowRight, ArrowLeft, Play, Laptop, HeartPulse, AtSign, MailCheck, ShieldCheck, LockKeyhole, Layers, FileClock, HardDrive, Waypoints, HardDriveUpload } from "lucide-react";
 import { MtrView } from "./Mtr";
 import * as C from "../nc";
 import { parseScan, scanCmds } from "./References";
@@ -40,6 +40,12 @@ export const TOOLS: [string, string, string, string, number, string, string][] =
   ["thispc", "This computer", "IP settings, gateway, DNS servers, routes, listening ports and the ARP table (ipconfig, netstat).", "find", 6.5, "New", "ipconfig ifconfig route print ip route netstat ss listening open ports arp adapter gateway mac my ip public ip"],
   ["monitor", "Uptime monitor", "Watches switches, servers and websites with ping, port, web or SNMP checks, and alerts you when one goes down.", "test", 6.8, "New", "monitor uptime down alert dude prtg solarwinds snmp ping watch availability"],
   ["ssl", "Certificate check", "When an HTTPS certificate expires, who issued it, whether it is trusted, and a TLS grade like SSL Labs (protocols, ciphers, HSTS, OCSP, chain).", "sec", 12.5, "New", "ssl tls https certificate cert expiry expire issuer chain grade ssllabs cipher hsts ocsp stapling forward secrecy ct transparency"],
+  // SNMP tools (market report, Dec 2026, Must #8): Snmp.tsx, on the SNMP engine (electron/snmp.js).
+  ["snmpgraph", "Interface and CPU graphs", "Live traffic, errors and status of every port, plus CPU and memory, read over SNMP.", "snmp", 7.1, "New", "snmp graph graphs interface traffic bandwidth utilization mrtg cacti prtg cpu memory load counters bps port"],
+  ["snmpmib", "MIB browser", "Browse the MIB tree, load your makers' MIB files, and get or set any object on a device.", "snmp", 7.2, "New", "snmp mib browser oid get set getnext mib file load ireasoning object"],
+  ["snmpwalk", "SNMP walk", "A device's objects or tables over SNMP v1, v2c or v3, named by MIB, as a list or a table, with CSV export.", "snmp", 7.3, "New", "snmp walk snmpwalk bulkwalk getbulk table oid mib dump v3 arp mac lldp"],
+  ["snmptrap", "Trap receiver", "Receives SNMP traps and informs (v1, v2c, v3) from switches and firewalls, named and searchable.", "snmp", 7.4, "New", "snmp trap traps receiver inform snmptrapd 162 notification linkdown alert"],
+  ["snmpports", "Switch port map", "Which switch port every device is plugged into, with MAC history, last seen, moves and unknown-device alerts.", "snmp", 7.5, "New", "switch port map mac address table fdb cam bridge where plugged last seen rogue unknown device moves arp"],
   // Moved here from the More menu (owner, 23 Dec 2026).
   ["bulk", "Run on many", "One set of commands sent to many connected devices, with a dry run first and checks before and after.", "manage", 6.2, "", "bulk mass push template script many devices multiple commands batch config vlan"],
   ["sched", "Schedules and alerts", "Config backups that run by themselves each night, with alerts to email, Slack, Teams, Telegram, Discord, LINE or ntfy when a config changes.", "manage", 6.3, "Desktop", "schedule scheduled backup nightly cron job alert alerts notify notification email slack teams telegram discord line ntfy webhook tray background"],
@@ -59,11 +65,13 @@ export const TOP = ["ipscan", "check", "find", "subnet", "tftp", "ipam"];
 export const TICON: Record<string, any> = { ipscan: Radar, check: Activity, find: SearchCheck, subnet: Calculator, tftp: HardDriveDownload, ipam: Table2, wifi: Gauge, heatmap: Grid3x3,
   syslog: ScrollText, wifian: Wifi, vlsm: Split, poe: PlugZap, tunnel: Route, dhcp: Network, password: KeyRound, ports: ListOrdered, sntp: Clock, dns: Globe, transfer: Timer,
   dnslookup: AtSign, smtp: MailCheck, thispc: Laptop, monitor: HeartPulse, ssl: LockKeyhole, bulk: Layers, sched: CalendarClock, audit: FileClock, files: HardDriveUpload,
-  switchport: Network, jacktest: Cable, wol: Power, netwatch: ShieldAlert, qcapture: FileSearch, topology: Workflow };
+  switchport: Network, jacktest: Cable, wol: Power, netwatch: ShieldAlert, qcapture: FileSearch, topology: Workflow,
+  snmpgraph: ChartLine, snmpmib: FolderTree, snmpwalk: ListTree, snmptrap: BellRing, snmpports: Cable };
 // [key, name, what the group is for, colour, icon, short name for its filter chip]
 // Categories (owner, 20 Dec 2026: "organise the tools by category also"), like the sections of an online tools site.
 export const GROUPS: [string, string, string, string, any, string][] = [["find", "Find devices", "Who is on the network, and where", "#60A5FA", ScanSearch, "Find devices"],
-  ["test", "Test a connection", "Is it up, and how do we get there", "#34D399", Activity, "Test & monitor"], ["wifi", "Wi-Fi", "Speed, coverage and the networks around you", "#2DD4BF", Wifi, "Wi-Fi"],
+  ["test", "Test a connection", "Is it up, and how do we get there", "#34D399", Activity, "Test & monitor"],
+  ["snmp", "SNMP", "Read, walk and watch devices over SNMP", "#E879F9", Antenna, "SNMP"], ["wifi", "Wi-Fi", "Speed, coverage and the networks around you", "#2DD4BF", Wifi, "Wi-Fi"],
   ["manage", "Manage devices", "Send commands to many at once, and see what was sent", "#A3E635", HardDrive, "Manage devices"],
   ["dns", "DNS and email", "Names, mail servers and mail records", "#F472B6", AtSign, "DNS & email"], ["sec", "Security", "Certificates and passwords", "#FB923C", ShieldCheck, "Security"],
   ["plan", "Plan addresses", "Subnets and the IP plan", "#A78BFA", MapIcon, "Plan addresses"],
