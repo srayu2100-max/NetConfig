@@ -5,12 +5,15 @@ import { KSend, KRecv, crcK } from "../src/netconfig/kermit.ts";
 let fail = 0; const ok = (c, m, x) => { console.log((c ? "  ✓ " : "  ✗ ") + m + (c || x === undefined ? "" : `: ${JSON.stringify(x)}`)); if (!c) fail++; };
 const same = (a, b) => !!a && !!b && Buffer.compare(Buffer.from(a), Buffer.from(b)) === 0, every = Uint8Array.from({ length: 256 * 20 }, (_, i) => i & 255), rnd = (n) => new Uint8Array(crypto.randomBytes(n)), zeros = new Uint8Array(20000);
 ok(crcK(Buffer.from("123456789")) === 0x2189, "the CRC is the CCITT one Kermit uses");
-function pair(files, bend = (b) => b, ms = 60) { return new Promise((res) => { const got = [], r = {}; let S, R; const fin = () => { if ("s" in r && "r" in r) res({ ...r, got }); };
-  const to = (x, dir) => (b) => { const c = bend(b.slice(), dir); if (c) setTimeout(() => x() && x().feed(c), 0); };
+function pair(files, bend = (b) => b, ms = 60, late = 0) { return new Promise((res) => { const got = [], r = {}; let S, R; const fin = () => { if ("s" in r && "r" in r) res({ ...r, got }); };
+  const to = (x, dir) => (b) => { const c = bend(b.slice(), dir); if (c) setTimeout(() => x() && x().feed(c), Math.random() * late); };
   R = new KRecv(to(() => S, "r"), { file: (f) => got.push(f), done: (e) => { r.r = e; fin(); } }, ms * 2); S = new KSend(to(() => R, "s"), files, { done: (e) => { r.s = e; fin(); } }, 3000, ms); }); }
 // (an answer that is lost must not repeat data: the packet goes again exactly as it was)
 { const f = [{ name: "all.bin", data: every }, { name: "empty", data: new Uint8Array(0) }, { name: "zeros", data: zeros }, { name: "rnd.bin", data: rnd(50000) }], r = await pair(f); ok(!r.s && !r.r && r.got.length === 4 && f.every((x, i) => x.name === r.got[i].name && same(x.data, r.got[i].data)), "four files arrive whole: every byte value, empty, all zeros, random", [r.s, r.r]); }
 for (const [p, q] of [[7, 5], [3, 11], [4, 9]]) { let n = 0; const d = rnd(8000), r = await pair([{ name: "a", data: d }], (b) => { n++; if (n % p === 0) return null; if (n % q === 0) b[Math.floor(b.length / 2)] ^= 4; return b; }, 15); ok(!r.s && !r.r && same(r.got[0] && r.got[0].data, d), `a line that loses every ${p}th packet and spoils every ${q}th (${n} sent)`, [r.s, r.r]); }
+// Many short sends over bad lines that also change the timing: the goodbye at the end must get through too, or the receiver
+// has the file and still reports an error (GitHub, 23 Dec 2026: 22 of 900 did).
+{ const all = await Promise.all(Array.from({ length: 900 }, async (_, i) => { const [p, q] = [[7, 5], [3, 11], [4, 9]][i % 3], d = rnd(1500); let n = i; const r = await pair([{ name: "a", data: d }], (b) => { n++; if (n % p === 0) return null; if (n % q === 0) b[b.length >> 1] ^= 4; return b; }, 15, 6); return !r.s && !r.r && same(r.got[0] && r.got[0].data, d); })), no = all.filter((x) => !x).length; ok(!no, "900 short sends over bad lines all end well on both sides", `${no} did not`); }
 { const r = await new Promise((res) => { const s = new KSend(() => {}, [{ name: "a", data: every }], { done: res }, 200, 50); void s; }); ok(/did not start receiving/.test(r), "a device that never answers is given up on", r); }
 { let e; const k = new KRecv(() => {}, { file: () => {}, done: (x) => { e = x; } }); k.feed(Buffer.from("login: \x01\x01\x01garbage\x01 \x01!!!!\r\n")); k.feed(rnd(5000)); k.cancel(); ok(e === "stopped", "noise doesn't upset it, and Stop stops it"); }
 

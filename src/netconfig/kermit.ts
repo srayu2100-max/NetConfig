@@ -52,8 +52,8 @@ export class KSend {
   private write: Write; private files: File[]; private waitMs: number; private ackMs: number; private on: { progress?: (name: string, sent: number, total: number) => void; done: (err: string | null) => void };
   constructor(write: Write, files: File[], on: { progress?: (name: string, sent: number, total: number) => void; done: (err: string | null) => void }, waitMs = 60000, ackMs = 8000) { this.write = write; this.files = files; this.on = on; this.waitMs = waitMs; this.ackMs = ackMs; this.send("S", hello(0)); }
   private send(t: string, d: ArrayLike<number>) { this.st = t; this.tries = 0; this.last = packet(this.seq, t, d, this.o); this.go(); }
-  private go() { this.write(this.last); clearTimeout(this.timer); this.timer = setTimeout(() => this.again("the device stopped answering"), this.st === "S" ? Math.min(3000, this.ackMs) : this.ackMs); }
-  private again(why: string) { if (this.over) return; if (this.st === "B" && this.tries >= 2) return this.end(null);   // every file was acknowledged; only the goodbye was lost
+  private go() { this.write(this.last); clearTimeout(this.timer); this.timer = setTimeout(() => this.again("the device stopped answering"), this.st === "S" ? Math.min(3000, this.ackMs) : this.st === "B" ? Math.min(2000, this.ackMs) : this.ackMs); }
+  private again(why: string) { if (this.over) return; if (this.st === "B" && this.tries >= 6) return this.end(null);   // every file was acknowledged; only the goodbye was lost
     if (++this.tries > (this.st === "S" ? Math.ceil(this.waitMs / Math.min(3000, this.ackMs)) : 10)) return this.fail(this.st === "S" ? "the device did not start receiving within a minute" : why); this.go(); }
   private end(e: string | null) { if (this.over) return; this.over = true; clearTimeout(this.timer); this.on.done(e); }
   private fail(why: string, tell = true) { if (this.over) return; if (tell) this.write(packet(this.seq, "E", enc.encode("Stopped"), this.o)); this.end(why); }
