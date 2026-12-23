@@ -41,6 +41,8 @@ jobs:
       - run: node scripts/test-sftp.cjs
       - run: node scripts/test-audit.cjs
       - run: node scripts/test-recording.cjs
+      # Mosh, against the real mosh-server.
+      - run: sudo apt-get install -y -q mosh && node scripts/test-mosh.cjs
       - run: node scripts/test-ai.cjs
       - run: node scripts/test-xmodem.mjs
       - run: node scripts/test-commands.mjs

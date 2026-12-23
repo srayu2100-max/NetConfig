@@ -161,6 +161,23 @@ async function openSsh(wc, id, o) {
   }));
 }
 
+// Mosh: SSH signs in and starts mosh-server on the device, then the terminal runs over UDP (mosh.js) and SSH is closed.
+async function openMosh(wc, id, o) {
+  const M = require("./mosh.js"), note = (t) => send(wc, "term:data", id, t), r = await dial(o, note, () => {});
+  if (!r.ok) return r;
+  // The address SSH reached, so a name with several addresses goes to the same machine.
+  const host = String((r.client._sock && r.client._sock.remoteAddress) || o.host).replace(/^::ffff:(?=\d+\.)/i, ""), m = await M.start(r.client); r.endAll();
+  if (!m.ok) return m;
+  note(`[Mosh on UDP port ${m.port}: this session goes on when the network changes or the computer sleeps]\r\n`);
+  const dec = new StringDecoder("utf8"); let first = true;
+  const S = M.connect({ host, port: m.port, key: m.key, cols: o.cols, rows: o.rows,
+    // Mosh sends changes to a screen that starts empty: what is on it now goes up into the scrollback first.
+    onData: (d) => { if (first) { first = false; note("\r\n".repeat(o.rows) + "\x1b[0m\x1b[H\x1b[2J"); } send(wc, "term:data", id, dec.write(d)); },
+    onEnd: (info) => ended(id, info), onQuiet: (s) => send(wc, "term:note", id, s ? `No answer from the device for ${s} seconds. Mosh goes on by itself when the network is back.` : "") });
+  sessions.set(id, { wc, bin: false, write: S.write, writeBin: () => {}, resize: S.resize, close: S.close });
+  return { ok: true, id, mosh: true };
+}
+
 // Telnet with the few options a terminal needs: echo and go-ahead from the device, window size and terminal type from us.
 const IAC = 255, DONT = 254, DO = 253, WONT = 252, WILL = 251, SB = 250, SE = 240;
 const BINARY = 0, ECHO = 1, SGA = 3, TTYPE = 24, NAWS = 31;
@@ -244,6 +261,7 @@ function register(isApp) {
       auth: o.auth === "key" || o.auth === "agent" || SYS.has(o.auth) ? o.auth : "password", keyPath: o.keyPath ? String(o.keyPath) : "", passphrase: o.passphrase == null ? "" : String(o.passphrase),
       certPath: o.certPath ? String(o.certPath).slice(0, 1000) : "", pkcs11: o.pkcs11 ? String(o.pkcs11).slice(0, 1000) : "", delegate: !!o.delegate };
     if (proto === "ssh" && !opts.user) return { ok: false, message: "Enter the user name." };
+    if (o.mosh && proto === "ssh" && (o.jump || SYS.has(opts.auth))) return { ok: false, message: o.jump ? "Mosh can't go through a jump host: it needs UDP straight to the device. Turn Mosh off for this session." : "Mosh works with a password, a key file or the SSH agent. Turn Mosh off to use this sign-in." };
     // Jump host: { host, port, user, password } (SSH only).
     if (o.jump && proto === "ssh") { const j = o.jump, jh = String(j.host || "").trim(), jp = Number(j.port) || 22;
       if (!jh || jh.length > 255 || /\s/.test(jh)) return { ok: false, message: "Enter the jump host's address." };
@@ -253,7 +271,7 @@ function register(isApp) {
     // A one-time code or other prompt during sign-in: asked in the page's terminal, answered with term:answer.
     const wc = e.sender; opts.ask = (q) => new Promise((res) => { asks.set(id, res); send(wc, "term:prompt", id, q); setTimeout(() => { if (asks.get(id) === res) { asks.delete(id); res(null); } }, 180000); });
     if (proto === "ssh" && SYS.has(opts.auth)) return openSys(e.sender, id, opts);
-    return proto === "ssh" ? openSsh(e.sender, id, opts) : openTelnet(e.sender, id, opts);
+    return proto === "ssh" ? (o.mosh ? openMosh : openSsh)(e.sender, id, opts) : openTelnet(e.sender, id, opts);
   });
   ipcMain.handle("term:write", (e, id, t) => { const s = sessions.get(id); if (s && s.wc === e.sender) s.write(String(t)); });
   ipcMain.handle("term:answer", (e, id, answers) => { if (!fromApp(e)) return; const r = asks.get(id); if (r) { asks.delete(id); r(Array.isArray(answers) ? answers.map(String) : null); } });

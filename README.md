@@ -29,6 +29,8 @@ cloud (a licence key with online activation checks in with the Talio Enterprise 
   session, one folder or one session.
 - **Send to chosen sessions** (Broadcast, Snippets and Scripts): this session, the ones on screen, a folder, a saved
   group or all of them. Save group keeps the ticked sessions under a name.
+- **Mosh** (session settings, SSH): the session goes on when the network changes or the computer sleeps. For servers with
+  the mosh package and UDP 60000 to 61000 open; not through a jump host.
 - **Autocomplete**: the rest of a command in grey while you type, from the commands you sent before on that kind of
   device and a short list of common ones; Right arrow takes it, Alt+Right one word. The AI is asked only if you turn it on
   in Settings. Lines that may hold a password or key are not kept or sent.
@@ -186,6 +188,7 @@ node scripts/test-terminal.cjs    # SSH, jump host, old SSH methods, key files, 
 node scripts/test-tunnels.cjs     # tunnels: -L, -R and SOCKS (-D)
 node scripts/test-sftp.cjs        # the SFTP file browser
 node scripts/test-recording.cjs   # session recordings: secrets taken out, encryption, the audit log link
+node scripts/test-mosh.cjs        # Mosh, against the real mosh-server (apt install mosh), over a link that loses packets
 node scripts/test-audit.cjs       # the audit log and its hash chain
 node scripts/test-license.cjs     # the trial, licence keys, the back-end guard and online activation
 node scripts/test-xmodem.mjs       # Xmodem, Xmodem-1K and Ymodem send and receive, and the hex view

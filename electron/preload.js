@@ -10,6 +10,7 @@ const { contextBridge, ipcRenderer } = require("electron");
 const open = new Map();   // session id -> { onData, onEnd }
 ipcRenderer.on("term:data", (_e, id, data) => { const h = open.get(id); if (h) h.onData(data); });
 ipcRenderer.on("term:prompt", async (_e, id, q) => { const h = open.get(id); let a = null; try { if (h && h.onPrompt) a = await h.onPrompt(q); } catch (e) {} ipcRenderer.invoke("term:answer", id, a); });
+ipcRenderer.on("term:note", (_e, id, t) => { const h = open.get(id); if (h && h.onNote) try { h.onNote(String(t || "")); } catch (e) {} });
 ipcRenderer.on("term:bin", (_e, id, data) => { const h = open.get(id); if (h) h.onData(data); });
 const vncs = new Map();   // VNC id -> { onData, onClose }
 ipcRenderer.on("vnc:data", (_e, id, d) => { const h = vncs.get(id); if (h) h.onData(d); });
@@ -205,9 +206,10 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
     // Answers { ok, id } or { ok: false, code, host, message } (host: which key changed, the device or the jump host;
     // code "need_passphrase" / "bad_passphrase": ask for the key's passphrase). onEnd gets { message, lost } (lost: the link dropped).
     // onPrompt({ instructions, prompts: [{ prompt, echo }] }) answers a sign-in question (a one-time code): a list of answers, or null.
-    open: async (opts, onData, onEnd, onPrompt) => {
+    // onNote(text or ""): something to say beside the terminal (Mosh: no answer for some seconds). opts.mosh: SSH goes on over Mosh.
+    open: async (opts, onData, onEnd, onPrompt, onNote) => {
       const id = `t${Date.now().toString(36)}${(n++).toString(36)}`;
-      open.set(id, { onData: (d) => { try { onData(d); } catch (e) {} }, onEnd: (i) => { try { onEnd(i); } catch (e) {} }, onPrompt });
+      open.set(id, { onData: (d) => { try { onData(d); } catch (e) {} }, onEnd: (i) => { try { onEnd(i); } catch (e) {} }, onPrompt, onNote });
       const r = await ipcRenderer.invoke("term:open", id, opts);
       if (!r || !r.ok) open.delete(id);
       return r;

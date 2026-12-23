@@ -279,14 +279,14 @@ export function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
       else if (auth === "password") { if (cred) password = await secret();
         if (password == null) { password = await ask(`${user}@${s.host}'s password: `, true); if (password == null) return; } } }
     t.writeln(`[connecting to ${s.host}:${port}${jump ? ` through ${jump.host}:${jump.port}` : ""}${auth === "key" ? " with the key file" : auth === "agent" ? " with the SSH agent" : sys ? ` with ${AUTHS[auth]}` : ""}…]`);
-    const onEnd = (end) => { if (!remote.current || remote.current !== (end && end.id)) return; audit("disconnect", (end && end.message) || "disconnected"); recorder.current.ended(); remote.current = null; writer.current = null; logonR.current = null; setLive(false);
+    const onEnd = (end) => { if (!remote.current || remote.current !== (end && end.id)) return; audit("disconnect", (end && end.message) || "disconnected"); recorder.current.ended(); remote.current = null; writer.current = null; logonR.current = null; setLive(false); setQuiet("");
       t.writeln(`\r\n[${(end && end.message) || "disconnected"}]`); if (end && end.code === "hostkey_changed") setKeyChanged(end.host || true); if (cfgR.current.autoLog) saveLog();
       if (end && end.lost && s.reconnect && !userEnd.current) retry(); };
     let r = null;
     for (let tries = 0; ; tries++) {
-      r = await DT.open({ proto: s.proto, host: s.host, port, user, password, cols: t.cols, rows: t.rows, oldSsh: s.oldSsh !== false, pqOnly: !!s.pqOnly, x11: !!s.x11, display: s.display || "", auth, keyPath: s.keyPath || "", passphrase, certPath: s.certPath || "", pkcs11: s.pkcs11 || "", delegate: !!s.delegate, ...(jump ? { jump } : {}) },
+      r = await DT.open({ proto: s.proto, host: s.host, port, user, password, cols: t.cols, rows: t.rows, oldSsh: s.oldSsh !== false, pqOnly: !!s.pqOnly, x11: !!s.x11, display: s.display || "", auth, keyPath: s.keyPath || "", passphrase, certPath: s.certPath || "", pkcs11: s.pkcs11 || "", delegate: !!s.delegate, mosh: !!s.mosh, ...(jump ? { jump } : {}) },
         (data) => { stat.current.inB += data.length; if (typeof data !== "string") { if (xferR.current) xferR.current.feed(data); else got(new TextDecoder().decode(data)); return; }
-          if (!xferR.current && zseen(data)) return; got(data); }, onEnd, onPrompt);
+          if (!xferR.current && zseen(data)) return; got(data); }, onEnd, onPrompt, setQuiet);
       if (r && !r.ok && (r.code === "need_passphrase" || r.code === "bad_passphrase") && tries < 3 && !again) {
         if (r.code === "bad_passphrase") t.writeln("\x1b[31m[That passphrase is not right.]\x1b[0m");
         const pp = await ask(`Passphrase for the key ${String(s.keyPath).split(/[\\/]/).pop()}: `, true); if (pp == null) return; passphrase = pp; continue; }
@@ -297,6 +297,7 @@ export function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
     remote.current = r.id; writer.current = { write: async (b) => DT.write(r.id, new TextDecoder().decode(b)), releaseLock() {} };
     stat.current = { ...stat.current, since: Date.now(), adapter: (PROTO[s.proto] || PROTO.ssh)[0] }; setLive(true); DT.resize(r.id, t.cols, t.rows); t.focus(); recorder.current.connected(autoRec()); startLogon();
     audit("connect", `${again ? "reconnected" : "connected"} as ${user || "(no user)"}${auth !== "password" ? ` with ${auth === "key" ? "the key file" : auth === "agent" ? "the SSH agent" : AUTHS[auth]}` : ""}${jump ? ` through ${jump.host}` : ""}`); };
+  const [quiet, setQuiet] = useState("");   // Mosh: no answer for some seconds
   const retry = () => { const R = retryR.current; if (R.n >= 5) { term.current.writeln("\x1b[33m[gave up reconnecting after 5 tries; press Connect]\x1b[0m"); stopRetry(); return; }
     const wait = 3000 * 2 ** R.n; R.n++; term.current.writeln(`\x1b[33m[reconnecting in ${wait / 1000} s (try ${R.n} of 5)…]\x1b[0m`);
     R.timer = setTimeout(() => { R.timer = null; if (!userEnd.current) connectRemote(true); }, wait); };
@@ -333,7 +334,7 @@ export function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
           {keyChanged && <button type="button" onClick={trustNewKey} title="The device's SSH key is not the one saved before. Only trust it if you know the device was replaced or reset." className="px-2 py-0.5 rounded text-[10px] text-white bg-red-700 hover:bg-red-600">Trust the new key</button>}
           {cred && <button type="button" disabled={!live} onClick={async () => { const p = await secret(); if (p && writer.current) out(p + "\r", { hidden: "[hidden: the vault password]", via: "Type password" }); }} className="px-2 py-0.5 rounded text-[10px] bg-slate-700 flex items-center gap-1 disabled:opacity-50"><KeyRound className="w-3 h-3" />Type password</button>}
           <button type="button" onClick={() => { term.current && term.current.clear(); }} className="px-2 py-0.5 rounded text-[10px] bg-slate-700">Clear</button>
-          {xferBar}{macroBar}<button type="button" data-find onClick={() => setFind(f => f == null ? "" : null)} className="px-2 py-0.5 rounded text-[10px] bg-slate-700">Find</button>
+          {!s.mosh && xferBar}{macroBar}<button type="button" data-find onClick={() => setFind(f => f == null ? "" : null)} className="px-2 py-0.5 rounded text-[10px] bg-slate-700">Find</button>
           <button type="button" data-hlbtn onClick={() => setAdhoc(a => a == null ? "" : null)} title="Mark a word in this session's output (ad hoc highlight)" className={`px-2 py-0.5 rounded text-[10px] ${adhoc != null ? "bg-yellow-500 text-black" : "bg-slate-700"}`}>Highlight</button>
           <button type="button" data-log onClick={saveLog} title="Download everything the device sent" className="px-2 py-0.5 rounded text-[10px] bg-slate-700">Save log</button>
           <button type="button" aria-label="Smaller text" onClick={() => setFont(f => Math.max(9, f - 1))} className="px-1.5 py-0.5 rounded text-[10px] bg-slate-700">A−</button><button type="button" aria-label="Larger text" onClick={() => setFont(f => Math.min(28, f + 1))} className="px-1.5 py-0.5 rounded text-[10px] bg-slate-700">A+</button></>}
@@ -363,6 +364,7 @@ export function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
     {serial && hex && <div className="flex items-center gap-2 px-2 py-1 text-[11px] bg-slate-800"><span className="text-cyan-300">Hex view: what the cable sends is shown as bytes.</span>
       <input aria-label="Send hex bytes" className="nc2-in h-6 rounded px-1 mono w-56" value={hexIn} placeholder="Send bytes: 1b 5b 41" onChange={(e) => setHexIn(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") sendHex(); }} />
       <button type="button" data-sendhex disabled={!live} onClick={sendHex} className="px-2 py-0.5 rounded bg-slate-700 disabled:opacity-50">Send</button></div>}
+    {quiet && live && <div data-quiet role="status" className="shrink-0 px-3 py-1 text-[11px] text-amber-200" style={{ background: "#3a2c12" }}>{quiet}</div>}
     <div className="flex-1 min-h-[300px] flex min-w-0"><div className="flex-1 min-w-0 flex flex-col" style={{ background: P.term }}><div ref={box} className="flex-1 min-h-0 p-1" />
       {fail && <div className="shrink-0 px-2 pb-1.5"><div data-failbar className="inline-flex items-center gap-2 px-2.5 py-1 rounded-md text-[12px] font-sans" style={{ background: "rgba(167,139,250,.12)", border: "1px solid rgba(167,139,250,.35)", color: AI_C }}>
         <Sparkles className="w-3.5 h-3.5" />The device didn't like that. <button type="button" data-askwhy onClick={whyFailed} className="font-semibold text-[#e9d5ff]">Ask AI why</button><span className="text-slate-400">Ctrl+I</span>
