@@ -6,6 +6,13 @@ fs.mkdirSync(HOME);
 const { publicKey, privateKey } = crypto.generateKeyPairSync("ed25519");
 process.env.NC_LICENSE_TEST_PUB = publicKey.export({ format: "jwk" }).x; process.env.NC_LICENSE_TEST_HOME = HOME;
 const PEM = privateKey.export({ type: "pkcs8", format: "pem" });
+// A Talio Enterprise licence file, made the way the Talio licence generator makes it (generator/licence.mjs there).
+const talio = crypto.generateKeyPairSync("ec", { namedCurve: "P-256" });
+process.env.NC_TALIO_TEST_JWK = JSON.stringify(talio.publicKey.export({ format: "jwk" }));
+const ymd = (t) => new Date(t).toISOString().slice(0, 10);
+const lic = (o = {}, key = talio.privateKey) => { const payload = Buffer.from(JSON.stringify({ v: 1, id: "TAL-2026-000001", customer: "Lotus Hotel", kind: "hotel", plan: "enterprise", seats: 100,
+  apps: ["ekyc", "erp", "hrm", "netconfig", "pms", "pos"], issued: ymd(Date.now() - DAY), expires: ymd(Date.now() + 364 * DAY), type: "subscription", ...o })).toString("base64url");
+  return JSON.stringify({ talio_licence: 1, payload, sig: crypto.sign("sha256", Buffer.from(payload), { key, dsaEncoding: "ieee-p1363" }).toString("base64url") }, null, 2) + "\n"; };
 let worker, online = true; const kv = new Map();
 const env = { LICENSES: { get: async (k) => kv.get(k) ?? null, put: async (k, v) => { kv.set(k, v); } }, LICENSE_PRIVATE_KEY: PEM, LICENSE_PUBLIC_KEY: process.env.NC_LICENSE_TEST_PUB };
 const fake = {
@@ -19,8 +26,8 @@ const ev = { sender: {}, senderFrame: { url: "https://netconfig.invalid/" } };
 const DAY = 86400000;
 const make = (o) => { const det = Buffer.from(JSON.stringify({ v: 1, product: "NetConfig", issuer: "Talio Enterprise", edition: "Enterprise", seats: 1, id: "TE-T1", ...o })).toString("base64url");
   return `NCL1.${det}.${crypto.sign(null, Buffer.from(det), privateKey).toString("base64url")}`; };
-const lic = () => path.join(DATA, "license.json");
-const allFiles = () => [lic(), ...fs.readdirSync(HOME, { recursive: true }).map(f => path.join(HOME, f)).filter(f => fs.statSync(f).isFile())];
+const licFile = () => path.join(DATA, "license.json");
+const allFiles = () => [licFile(), ...fs.readdirSync(HOME, { recursive: true }).map(f => path.join(HOME, f)).filter(f => fs.statSync(f).isFile())];
 const reset = () => { for (const f of allFiles()) fs.rmSync(f, { force: true }); };
 const shift = (days) => { for (const f of allFiles()) { const [b] = fs.readFileSync(f, "utf8").split("."); const j = JSON.parse(Buffer.from(b, "base64url").toString()); if (j.first) j.first -= days * DAY; if (j.last) j.last -= days * DAY;
   const nb = Buffer.from(JSON.stringify(j)).toString("base64url"); fs.writeFileSync(f, nb + "." + crypto.createHmac("sha256", "netconfig/talio-enterprise/trial/v1").update(nb).digest("base64url")); } };
@@ -41,12 +48,12 @@ const shift = (days) => { for (const f of allFiles()) { const [b] = fs.readFileS
   shift(1.1); st = L.state(); ok(st.kind === "ended", "after 39 days the trial has ended");
   const r = await handlers["term:open"](ev); ok(!r.ok && r.code === "license", "once ended, the back end refuses sessions: " + r.message);
   ok((await handlers["store:load"](ev)).data === 1, "the records and backups are never locked away");
-  fs.rmSync(lic()); st = L.state(); ok(st.kind === "ended", "deleting the app's licence file doesn't start a new trial (the other two places remember)");
+  fs.rmSync(licFile()); st = L.state(); ok(st.kind === "ended", "deleting the app's licence file doesn't start a new trial (the other two places remember)");
   reset(); await handlers["license:trial"](ev, "Acme Hotels");
   const f = allFiles()[1], [b] = fs.readFileSync(f, "utf8").split("."); fs.writeFileSync(f, Buffer.from(JSON.stringify({ first: Date.now(), last: Date.now() })).toString("base64url") + "." + "x".repeat(43));
   st = L.state(); ok(st.kind === "ended" && /changed/.test(st.reason), "a trial date edited by hand counts as an ended trial");
   reset(); await handlers["license:trial"](ev, "Acme Hotels"); shift(10); L.state();
-  const j = JSON.parse(Buffer.from(fs.readFileSync(lic(), "utf8").split(".")[0], "base64url").toString()); ok(j.last > Date.now() - 1000, "the latest date seen is kept");
+  const j = JSON.parse(Buffer.from(fs.readFileSync(licFile(), "utf8").split(".")[0], "base64url").toString()); ok(j.last > Date.now() - 1000, "the latest date seen is kept");
   reset(); await handlers["license:trial"](ev, "Acme"); for (const f of allFiles()) { const [b] = fs.readFileSync(f, "utf8").split("."); const j = JSON.parse(Buffer.from(b, "base64url").toString()); j.last = Date.now() + 50 * DAY; const nb = Buffer.from(JSON.stringify(j)).toString("base64url"); fs.writeFileSync(f, nb + "." + crypto.createHmac("sha256", "netconfig/talio-enterprise/trial/v1").update(nb).digest("base64url")); }
   st = L.state(); ok(st.kind === "ended", "turning the clock back (seen later than today) doesn't give trial days back");
 
@@ -73,18 +80,40 @@ const shift = (days) => { for (const f of allFiles()) { const [b] = fs.readFileS
   ok((await act("b".repeat(64))).ok, "a second computer takes the second seat");
   const third = await act("c".repeat(64)); ok(!third.ok && third.code === "seats", "a third computer is refused: " + third.message);
   online = false; st = L.state(); ok(st.kind === "licensed", "offline: still licensed until the activation runs out");
-  const m = JSON.parse(Buffer.from(fs.readFileSync(lic(), "utf8").split(".")[0], "base64url").toString());
+  const m = JSON.parse(Buffer.from(fs.readFileSync(licFile(), "utf8").split(".")[0], "base64url").toString());
   const copy = { ...m, act: m.act.replace(/^NCA1\.([^.]+)/, (_, p) => "NCA1." + Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(p, "base64url")), m: "d".repeat(64) })).toString("base64url")) };
-  const nb = Buffer.from(JSON.stringify(copy)).toString("base64url"); fs.writeFileSync(lic(), nb + "." + crypto.createHmac("sha256", "netconfig/talio-enterprise/trial/v1").update(nb).digest("base64url"));
+  const nb = Buffer.from(JSON.stringify(copy)).toString("base64url"); fs.writeFileSync(licFile(), nb + "." + crypto.createHmac("sha256", "netconfig/talio-enterprise/trial/v1").update(nb).digest("base64url"));
   st = L.state(); ok(st.kind !== "licensed", "an activation copied from or changed for another computer doesn't count");
   online = true; await L.renew(); st = L.state(); ok(st.kind === "licensed", "online again: renewed by itself");
-  kv.set("revoked:TE-ON1", "1"); const m2 = JSON.parse(Buffer.from(fs.readFileSync(lic(), "utf8").split(".")[0], "base64url").toString());
-  const old = { ...m2, act: undefined }; const nb2 = Buffer.from(JSON.stringify(old)).toString("base64url"); fs.writeFileSync(lic(), nb2 + "." + crypto.createHmac("sha256", "netconfig/talio-enterprise/trial/v1").update(nb2).digest("base64url"));
-  await L.renew(); st = L.state(); ok(st.kind !== "licensed" && !JSON.parse(Buffer.from(fs.readFileSync(lic(), "utf8").split(".")[0], "base64url").toString()).act, "a key withdrawn by Talio Enterprise stops at the next check (back to whatever trial is left)");
+  kv.set("revoked:TE-ON1", "1"); const m2 = JSON.parse(Buffer.from(fs.readFileSync(licFile(), "utf8").split(".")[0], "base64url").toString());
+  const old = { ...m2, act: undefined }; const nb2 = Buffer.from(JSON.stringify(old)).toString("base64url"); fs.writeFileSync(licFile(), nb2 + "." + crypto.createHmac("sha256", "netconfig/talio-enterprise/trial/v1").update(nb2).digest("base64url"));
+  await L.renew(); st = L.state(); ok(st.kind !== "licensed" && !JSON.parse(Buffer.from(fs.readFileSync(licFile(), "utf8").split(".")[0], "base64url").toString()).act, "a key withdrawn by Talio Enterprise stops at the next check (back to whatever trial is left)");
   kv.delete("revoked:TE-ON1"); await handlers["license:activate"](ev, "Beta Ltd", okey);
   await handlers["license:remove"](ev); ok(!JSON.parse(kv.get("act:TE-ON1"))[L.machineId()], "Remove frees this computer's seat on the server");
   const bad = await worker.fetch(new Request("https://lic.test/activate", { method: "POST", body: JSON.stringify({ key: okey.replace(/\.([^.])([^.]*)$/, (_, c, r) => "." + (c === "A" ? "B" : "A") + r), machine: "e".repeat(64) }) }), env).then(r => r.json());
   ok(!bad.ok, "the server refuses a key that isn't Talio Enterprise's");
+
+  console.log("\nTalio Enterprise licence files");
+  reset(); await handlers["license:trial"](ev, "Lotus Hotel"); shift(45);
+  a = await handlers["license:activate"](ev, "Lotus Hotel", lic());
+  ok(a.ok && a.state.kind === "licensed" && a.state.info.source === "talio" && a.state.info.licensee === "Lotus Hotel" && a.state.info.edition === "Enterprise" && a.state.info.id === "TAL-2026-000001" && a.state.info.status === "active", "a Talio .lic file that lists netconfig: licensed to its customer, Enterprise plan");
+  ok((await handlers["term:open"](ev)).ok && L.state().kind === "licensed", "it stays licensed, and sessions open");
+  const refused = async (file, re, what, name = "Lotus Hotel") => { const r = await handlers["license:activate"](ev, name, file); ok(!r.ok && re.test(r.message), what + ": " + r.message); };
+  await refused(lic({ apps: ["pms", "pos"] }), /doesn't include NetConfig/, "a Talio licence without NetConfig is refused");
+  await refused(lic(), /is for Lotus Hotel/, "another licensee's file is refused", "Someone Else");
+  const tf = JSON.parse(lic()), tp = JSON.parse(Buffer.from(tf.payload, "base64url")); tp.seats = 999; tf.payload = Buffer.from(JSON.stringify(tp)).toString("base64url");
+  await refused(JSON.stringify(tf), /changed or was not issued/, "a changed file (more seats) is refused");
+  await refused(lic({}, crypto.generateKeyPairSync("ec", { namedCurve: "P-256" }).privateKey), /changed or was not issued/, "a file signed with any other key is refused");
+  await refused(lic({ issued: ymd(Date.now() + 10 * DAY) }), /not started yet/, "a licence that starts later is refused");
+  await refused(lic({ expires: ymd(Date.now() - 8 * DAY) }), /ended on/, "past the 7 days of grace: refused");
+  await refused("hello {", /isn't a NetConfig licence key|not a Talio/, "junk is refused");
+  a = await handlers["license:activate"](ev, "Lotus Hotel", lic({ expires: ymd(Date.now() + 20 * DAY) })); ok(a.ok && a.state.info.status === "expiring" && a.state.info.daysLeft >= 20, "30 days or fewer left: licensed, with a reminder (expiring)");
+  a = await handlers["license:activate"](ev, "Lotus Hotel", lic({ expires: ymd(Date.now() - 3 * DAY) })); ok(a.ok && a.state.info.status === "grace" && (await handlers["term:open"](ev)).ok, "ended 3 days ago: still works in the 7 days of grace");
+  a = await handlers["license:activate"](ev, "Lotus Hotel", lic({ expires: null, type: "perpetual" })); ok(a.ok && a.state.info.status === "active" && !a.state.info.expires, "a perpetual Talio licence has no end date");
+  { const m = JSON.parse(Buffer.from(fs.readFileSync(licFile(), "utf8").split(".")[0], "base64url").toString()); for (const file of allFiles()) { const [b] = fs.readFileSync(file, "utf8").split("."); const j = JSON.parse(Buffer.from(b, "base64url").toString()); j.last = Date.now() + 5 * DAY; const nb = Buffer.from(JSON.stringify(j)).toString("base64url"); fs.writeFileSync(file, nb + "." + crypto.createHmac("sha256", "netconfig/talio-enterprise/trial/v1").update(nb).digest("base64url")); }
+    st = L.state(); ok(st.kind !== "licensed" && /clock has been set back/.test(st.reason || ""), "a clock set back is caught, as in Talio"); }
+  reset(); await handlers["license:trial"](ev, "Acme"); shift(45);
+  a = await handlers["license:activate"](ev, "Acme Hotels Co., Ltd.", key); ok(a.ok && a.state.info.source !== "talio", "NetConfig's own keys (NCL1.) still work");
 
   console.log(fail ? `FAIL ${fail}` : "OK"); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
