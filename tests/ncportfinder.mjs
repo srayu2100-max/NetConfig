@@ -106,6 +106,20 @@ const pr = await p.evaluate(() => window.__aiPrompt || "");
 if (/31 resets/.test(pr) && /portal\.hotel\.test/.test(pr) && /host 10\.20\.0\.55/.test(pr) && /worth a look/.test(await p.locator("#ncfQcAns").innerText())) ok("Explain sends the summary (not the packets) to the AI and shows its answer"); else bad("ai " + pr.slice(0, 200));
 await shot(p, "5-quick-capture");
 
+// ---- Topology map ----
+const CDP = "CORE1#show cdp neighbors detail\n-------------------------\nDevice ID: SW-Floor2.hotel.local\nEntry address(es):\n  IP address: 10.20.0.2\nPlatform: cisco C9200L-24P-4G,  Capabilities: Switch IGMP\nInterface: TenGigabitEthernet1/1/1,  Port ID (outgoing port): TenGigabitEthernet1/1/1\n-------------------------\nDevice ID: AP-Lobby\nEntry address(es):\n  IP address: 10.10.0.40\nPlatform: cisco AIR-AP2802I,  Capabilities: Trans-Bridge\nInterface: GigabitEthernet1/0/10,  Port ID (outgoing port): GigabitEthernet0\nCORE1#";
+await tool(p, "topology");
+await p.click("#ncfTopoPaste"); await p.fill("#ncfTopoText", CDP); await p.click("#ncfTopoAdd"); await W(p, 300);
+const nodes = await p.locator("#ncfTopoSvg [data-node]").evaluateAll(l => l.map(e => e.getAttribute("data-node")).sort().join());
+if (nodes === "AP-Lobby,CORE1,SW-Floor2") ok("pasted CDP output draws the device and its 2 neighbours (domain names shortened)"); else bad("nodes " + nodes);
+if (/Te1\/1\/1/.test(await p.locator("#ncfTopoSvg").innerHTML())) ok("ports are written at each end of a link, in short form"); else bad("ports");
+await p.click("#ncfTopoMe"); await W(p, 300);
+if (await p.locator('#ncfTopoSvg [data-link="This computer|SW-Floor2"]').count()) ok("Add this computer joins the laptop to the switch Switch port finder heard"); else bad("me link");
+await p.click('#ncfTopoSvg [data-node="CORE1"]'); await W(p, 200);
+if (/Te1\/1\/1 to SW-Floor2/.test(await p.locator("#ncfTopoSel").innerText())) ok("clicking a device lists its ports and what is on each"); else bad("sel " + await p.locator("#ncfTopoSel").innerText().catch(() => ""));
+await shot(p, "6-topology-map");
+if (/CORE1/.test(await p.evaluate(() => localStorage.getItem("netconfig.topology")) || "")) ok("the map is kept for next time"); else bad("topo kept");
+
 // ---- as a web page: it says these need the desktop app ----
 const w = await page(false);
 await tool(w, "switchport"); if (await w.locator("#ncfPfDesktop").count()) ok("as a web page, Switch port finder says it needs the desktop app"); else bad("web sp");

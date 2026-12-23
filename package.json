@@ -12,7 +12,7 @@
     "build": "vite build",
     "start": "electron .",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "npm run build && node tests/run-all.mjs && node scripts/test-nettools.cjs && node scripts/test-measure.mjs && node scripts/test-lookups.cjs && node scripts/test-listener.cjs && node scripts/test-services.cjs && node scripts/test-terminal.cjs && node scripts/test-localterm.cjs && node scripts/test-tunnels.cjs && node scripts/test-sftp.cjs && node scripts/test-audit.cjs && node scripts/test-license.cjs && node scripts/test-ai.cjs && node scripts/test-xmodem.mjs && node scripts/test-vnc.cjs",
+    "test": "npm run build && node tests/run-all.mjs && node scripts/test-nettools.cjs && node scripts/test-measure.mjs && node scripts/test-topology.mjs && node scripts/test-lookups.cjs && node scripts/test-listener.cjs && node scripts/test-services.cjs && node scripts/test-terminal.cjs && node scripts/test-localterm.cjs && node scripts/test-tunnels.cjs && node scripts/test-sftp.cjs && node scripts/test-audit.cjs && node scripts/test-license.cjs && node scripts/test-ai.cjs && node scripts/test-xmodem.mjs && node scripts/test-vnc.cjs",
     "dist:win": "vite build && electron-builder --win --publish never",
     "dist:mac": "vite build && electron-builder --mac --publish never",
     "dist:linux": "vite build && electron-builder --linux --publish never",

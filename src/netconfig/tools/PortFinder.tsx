@@ -74,7 +74,7 @@ function useListen() {
   const start = async (iface, seconds = 65) => { const L = lis(); if (!L) return; setSt(s => ({ ...s, on: true, list: [], msg: "", why: "" }));
     const byKey = new Map();
     const r = await L.neighbours({ iface, seconds }, {
-      found: (n) => { byKey.set(`${n.proto}|${n.chassisId || n.name}|${n.portId}`, n); setSt(s => ({ ...s, list: [...byKey.values()] })); },
+      found: (n) => { try { localStorage.setItem("netconfig.listen.last", JSON.stringify({ ...n, iface })); } catch (e) {} byKey.set(`${n.proto}|${n.chassisId || n.name}|${n.portId}`, n); setSt(s => ({ ...s, list: [...byKey.values()] })); },
       line: (m) => setSt(s => ({ ...s, msg: m })),
       end: (x) => { clearInterval(tick.current); setSt(s => ({ ...s, on: false, left: 0, why: x && x.why })); } });
     if (!r.ok) { setSt(s => ({ ...s, on: false, msg: r.message })); return r; }
