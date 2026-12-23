@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Play, Square, Download, Image as ImageIcon, Waypoints, TriangleAlert, CircleCheck } from "lucide-react";
 import { desktop } from "../../lib/desktop";
 import { S } from "../../lib/live";
-import { hopStats, mos, mosWord, lossColor, msColor, verdict, timelineSvg, reportHtml, type Sample } from "./mtr";
+import { hopStats, mos, mosWord, lossColor, msColor, verdict, timelineSvg, reportHtml, type Sample } from "./mtrStats";
 
 const C = "#22D3EE", muted = { color: "#8a919b" }, panel = "nct-panel rounded-[14px] border border-[#2a2e34] bg-[#1a1d21] p-4";
 const a = (c, x) => c + Math.round(x * 255).toString(16).padStart(2, "0");

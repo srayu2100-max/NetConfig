@@ -168,11 +168,57 @@ console.log("Browser: pasted scans");
   if (ph.near[3] && ph.near[1] > ph.near[0] && ph.behind[0] > ph.behind[1]) ok("the predicted map is green near the access point and red behind the concrete wall"); else bad("plan heat " + JSON.stringify(ph));
   await p.click("#ncfSurveyPdf"); await W(2000);
   if ((await p.evaluate(() => window.__saves || [])).some(n => / plan .*\.pdf$/.test(n))) ok("the plan is saved as a PDF report"); else bad("plan pdf");
+  console.log("\nWall materials, antennas and floors");
+  const px = (x, y) => p.evaluate(([x, y]) => { const c = document.querySelector("#ncfSurveyMap canvas"); return [...c.getContext("2d").getImageData(Math.floor(x / 5), Math.floor(y / 5), 1, 1).data]; }, [x, y]);
+  // the wall tool is still chosen from the step before
+  const wallOpts = await p.locator('[aria-label="Wall material"] option').allInnerTexts();
+  if (wallOpts.some(o => /^Glass \(3\/5\/6 dB\)$/.test(o)) && wallOpts.some(o => /Low-E/.test(o)) && wallOpts.length >= 12) ok(`the wall library has ${wallOpts.length} materials, each with its loss at 2.4/5/6 GHz (Glass 3/5/6 dB)`); else bad("materials " + wallOpts);
+  await p.click("#ncfMaterials summary"); await p.fill('[aria-label="New material name"]', "Server room door"); await p.fill('[aria-label="New material 5 GHz dB"]', "18"); await p.click("#ncfMatAdd button"); await W(200);
+  if ((await p.locator('[aria-label="Wall material"] option').allInnerTexts()).some(o => /^Server room door \(13\/18\/21 dB\)$/.test(o))) ok("your own material is added (5 GHz typed, 2.4 and 6 GHz filled in: 13/18/21 dB) and chosen for the next wall"); else bad("own material");
+  if (await p.evaluate(() => /Server room door/.test(localStorage.getItem("netconfig.wifi.library") || ""))) ok("the library is kept on this computer for the next project"); else bad("library not kept");
+  await p.click("#ncfPlanWall");
+  const before = await px(260, 250);
+  await p.selectOption('[aria-label="AP 1 antenna"]', "patch"); await W(200); await p.selectOption('[aria-label="AP 1 points"]', "270"); await W(500);
+  const after = await px(260, 250), aimed = await px(140, 250);
+  if (after[0] > before[0] + 40 && aimed[1] > aimed[0] && (await p.locator('[data-aim="AP 1"]').count()) === 1) ok("a 60° patch pointing left: behind it (right) gets weaker, in front stays green, and an arrow shows where it points"); else bad(`antenna ${before} ${after} ${aimed}`);
+  await p.selectOption('[aria-label="AP 1 antenna"]', "omni"); await W(300);
+  const PLANET = "NAME Test patch\nGAIN 9 dBi\nHORIZONTAL 360\n" + Array.from({ length: 360 }, (_, d) => `${d} ${(Math.min(d, 360 - d) <= 30 ? 0 : 25).toFixed(1)}`).join("\n") + "\nVERTICAL 360\n0 0\n";
+  await p.click("#ncfPlanAp"); await p.setInputFiles("#ncfPlanAntFile", { name: "test-patch.msi", mimeType: "text/plain", buffer: Buffer.from(PLANET) }); await W(400);
+  if (/Test patch is added: 60° beam, \+6 dB/.test(await p.locator("#ncfNote").innerText()) && (await p.locator("#ncfPlanAnt option").allInnerTexts()).some(o => /Test patch/.test(o))) ok("a vendor antenna file (MSI Planet) is read: 60° beam, +6 dB over a built-in antenna"); else bad("planet " + await p.locator("#ncfNote").innerText());
+  await p.click("#ncfPlanAp");
+  // A second floor above, with its own plan: AP 1 (floor below) reaches it through the concrete slab, shown faintly.
+  await p.click("#ncfFloorAdd"); await W(300);
+  if ((await p.locator('#ncfFloors [data-floor]').count()) === 2 && (await p.locator('[data-floor="1"]').getAttribute("aria-selected")) === "true" && /No floor plan yet/.test(await p.locator("#ncfSurvey").innerText())) ok("Add floor: Floor 2, empty, is shown"); else bad("add floor");
+  await p.setInputFiles("#ncfSurveyImg", { name: "floor4.svg", mimeType: "image/svg+xml", buffer: SVG }); await W(800);
+  await p.click("#ncfSurveyScale"); const box2 = await p.locator("#ncfSurveyMap").boundingBox(), at2 = (x, y) => p.mouse.click(box2.x + box2.width * x / 800, box2.y + box2.height * y / 500);
+  await at2(100, 250); await at2(500, 250); await p.fill("#ncfSurveyMetres", "20"); await p.click("#ncfSurveyScaleOk"); await W(300);
+  await p.click('[data-smode="plan"]'); await W(500);
+  const up = await px(200, 250), down = before;
+  if ((await p.locator('[data-ghost="AP 1"]').count()) === 1 && up[3] && up[0] > down[0] + 40) ok("on Floor 2, AP 1 of Floor 1 shows faintly and its signal comes through the floor, weaker than below"); else bad(`floor 2 ${up} ${down}`);
+  await p.click("#ncfPlanOthers"); await W(400);
+  if (!(await px(200, 250))[3]) ok("Include access points on the other floors can be turned off"); else bad("others off");
+  await p.click("#ncfPlanOthers"); await W(200);
+  await p.click("#ncfSurveySave"); await W(400);
+  if ((await p.evaluate(() => window.__saves || [])).filter(n => /^Floor survey .*\.wifisurvey\.json$/.test(n)).length >= 2) ok("the project (both floors) saves as one file"); else bad("project save");
+  await p.click('[data-floor="0"]'); await W(300);
+  if ((await p.locator("[data-planmark]").count()) === 1 && (await p.locator('[data-ghost]').count()) === 0) ok("back on Floor 1: its own access point, nothing from the empty floor above"); else bad("floor 1 again");
   await p.click('[data-smode="survey"]'); await p.click('[data-tabk="wifi"]'); await W(200);
 
   console.log("\nSpeed test, over the internet with nothing to type");
   await p.click('[data-wview="test"]'); await W(200);
-  if ((await p.locator('#ncfWifiAn [role="tablist"] [data-wview]').allInnerTexts()).join(",") === "Location test,Networks around you,Roaming and capture") ok("the Wi-Fi tool has three views; Speed test is a mode of the Room test"); else bad("views " + await p.locator('#ncfWifiAn [role="tablist"] [data-wview]').allInnerTexts());
+  if ((await p.locator('#ncfWifiAn [role="tablist"] [data-wview]').allInnerTexts()).join(",") === "Location test,Networks around you,Beacon details,Roaming and capture") ok("the Wi-Fi tool has four views; Speed test is a mode of the Room test"); else bad("views " + await p.locator('#ncfWifiAn [role="tablist"] [data-wview]').allInnerTexts());
+  console.log("\nBeacon details");
+  await p.click('[data-wview="beacons"]'); await W(200);
+  await p.setInputFiles("#ncfBeaconFile", path.join(ROOT, "tests/fixtures/wifi7-beacon.pcap")); await W(400);
+  const brow = await p.locator('#ncfBeaconTable [data-beacon="aa:bb:cc:00:00:21"]').innerText().catch(() => "");
+  if (/Office-7/.test(brow) && /-48 dBm/.test(brow) && /6 GHz ch 37/.test(brow) && /320 MHz/.test(brow) && /Wi-Fi 7/.test(brow) && /WPA2\/WPA3/.test(brow) && /3 links/.test(brow)) ok("a capture file opens: Office-7, −48 dBm, 6 GHz ch 37, 320 MHz, Wi-Fi 7, WPA2/WPA3, 3 links"); else bad("beacon row " + brow);
+  if ((await p.locator('#ncfBeaconTable [data-roam="k v r"]').count()) === 1) ok("802.11k, v and r are shown"); else bad("kvr");
+  await p.click('#ncfBeaconTable [data-beacon="aa:bb:cc:00:00:21"]'); await W(200);
+  const mlo = await p.locator("#ncfBeaconMlo [data-mlolink]").allInnerTexts();
+  if (mlo.length === 3 && /5 GHz\s+36/.test(mlo[0]) && /this one/.test(mlo[1]) && /2\.4 GHz\s+6/.test(mlo[2]) && /mobility domain 3412/.test(await p.locator("#ncfBeaconRoam").innerText())) ok("the details show each MLO link (5 GHz 36, 6 GHz 37 this one, 2.4 GHz 6) and the 802.11r mobility domain"); else bad("mlo " + mlo);
+  await p.click("#ncfBeaconCsv"); await W(300);
+  if ((await p.evaluate(() => window.__saves || [])).some(n => /^Wi-Fi beacons .*\.csv$/.test(n))) ok("beacons save as CSV"); else bad("beacon csv");
+  await p.click('[data-wview="test"]'); await W(200);
   // One test, no overlap (owner, 20 Dec 2026: "I don't want to see overlap"): no Speed only mode; its iperf3 servers are in
   // the Room test's Test server list.
   if (!(await p.locator('[data-wview="speed"], [data-wmode]').count())) ok("there is no separate Speed only mode"); else bad("speed only mode still shown");
