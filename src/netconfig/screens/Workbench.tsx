@@ -5,8 +5,8 @@
 //   in the bar, goes to all of them, with a BROADCAST ON bar that can't be missed.
 // - Snippets (SecureCRT Command Manager) with {values} to fill in, sent to this session, the broadcast group or every
 //   connected session; a snippet marked "button" is also on the button bar (SecureCRT button bar).
-// - Coloured words in device output (SecureCRT keyword highlighting): down, err-disabled, errors in red, up in green,
-//   IP addresses in cyan.
+// - Coloured words in device output (SecureCRT keyword highlighting): built-in kinds, your own rules and ad hoc words
+//   (../highlight.ts).
 // - Find in the scrollback, a log with the time on each line, a warning before pasting several lines or risky text, and
 //   pasting line by line for slow consoles (MobaXterm 26.2 paste warning).
 // - Import sessions from PuTTY (.reg), MobaXterm (.mxtsessions), SecureCRT (.xml export) or a CSV file.
@@ -19,11 +19,10 @@ import { P, btnSm as btn } from "../theme";
 export const SNIPPETS = "netconfig/d/snippets";
 
 // ---------- coloured words ----------
-const ESC = /(\x1b\[[0-9;?]*[ -\/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-Z\\-_])/;
-const WORDS = /(err-disabled|administratively down|\b(?:down|notconnect|disabled|failed|failure|errors?|denied|invalid|unreachable)\b|%[A-Z0-9_]+-[0-3]-[A-Z0-9_]+)|(\b(?:up|connected|established|forwarding)\b)|(\b(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}(?:\/\d{1,2})?\b)/gi;
-// Colours the words in text the device sent; escape sequences the device sent are left exactly as they are.
-export const highlight = (s: string) => s.split(ESC).map((part, i) => i % 2 ? part : part.replace(WORDS, (m, bad, good, ip) =>
-  bad ? `\x1b[91m${m}\x1b[39m` : good ? `\x1b[92m${m}\x1b[39m` : ip ? `\x1b[96m${m}\x1b[39m` : m)).join("");
+// The colours themselves (built-in kinds, your rules, ad hoc) are in ../highlight.ts.
+import { makeHighlighter, ESC } from "../highlight";
+const builtIn = makeHighlighter({});
+export const highlight = (s: string) => builtIn(s);
 export const stripAnsi = (s: string) => s.split(ESC).filter((_, i) => i % 2 === 0).join("");
 
 // ---------- the time on each line of the log ----------

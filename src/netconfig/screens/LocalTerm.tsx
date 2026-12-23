@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
@@ -7,6 +7,7 @@ import { aiReady, aiWhyNot, askAi } from "../../lib/ai";
 import { Sparkles, X, RotateCcw } from "lucide-react";
 import { AskAiPanel, AskAiButton, AI_C, plainText as plain, FAILED, type AskApi } from "./AskAi";
 import { P } from "../shared";
+import { makeHighlighter, optionsFor } from "../highlight";
 
 // A terminal on this computer (owner, 20 Dec 2026: "can add terminal in ?", "and lest AI Assistance helping",
 // "terminal with AI"; design approved the same day): PowerShell, Command Prompt, Git Bash or WSL on Windows, zsh or
@@ -31,8 +32,10 @@ export function LocalTerm({ s, tk, reg, setNote, cfg, onClose, openSettings }) {
   const [aiOpen, setAiOpen] = useState(!!s.aiSide), aiApi = useRef<AskApi | null>(null);
   const shellName = () => (info && info.shell && info.shell.name) || (shells.find(x => x.id === shell) || {}).name || "Terminal";
 
+  // Coloured words (../highlight.ts), like a device session: IP addresses in ping and ipconfig, errors, your rules.
+  const hl = useMemo(() => makeHighlighter(optionsFor(cfg, s)), [cfg, s.hlSet]), hlR = useRef(hl); hlR.current = hl;
   // What the shell sends: shown, kept (plain text, for the AI), and watched for a command that failed.
-  const got = (d: string) => { const t = term.current; if (!t) return; t.write(d); const p = plain(d); logR.current = (logR.current + p).slice(-60000);
+  const got = (d: string) => { const t = term.current; if (!t) return; t.write(hlR.current(d)); const p = plain(d); logR.current = (logR.current + p).slice(-60000);
     const c = cmdR.current; if (c) { c.out = (c.out + p).slice(-6000); clearTimeout(c.t); c.t = setTimeout(() => { if (cmdR.current !== c) return; cmdR.current = null; const body = c.out.split(c.cmd).join("");
       if (FAILED.test(body)) setFail({ cmd: c.cmd, out: body.slice(-3000) }); }, 700); } };
   const write = (d: string) => { if (idR.current && DT) DT.write(idR.current, d); };
