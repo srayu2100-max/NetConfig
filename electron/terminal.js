@@ -203,14 +203,17 @@ function openTelnet(wc, id, o) {
   });
 }
 
-// A FIDO2 security key: this computer's OpenSSH does the sign-in (sysssh.js).
+// A FIDO2 security key, an SSH certificate, a smart card (PKCS#11) or Kerberos: this computer's OpenSSH does the
+// sign-in (sysssh.js).
+const SYS = new Set(["fido", "cert", "pkcs11", "kerberos"]);
+const SYSNOTE = { fido: ": touch the security key when it blinks", cert: " and the SSH certificate", pkcs11: ": NetConfig asks for the smart card's PIN", kerberos: " and this computer's Kerberos ticket" };
 async function openSys(wc, id, o) {
   const dec = new StringDecoder("utf8"); let S = null;
   const r = await require("./sysssh.js").open(o, app.getPath("userData"), (d) => { if (typeof d === "string") return send(wc, "term:data", id, d); S && S.bin ? send(wc, "term:bin", id, new Uint8Array(d)) : send(wc, "term:data", id, dec.write(d)); },
     (info) => ended(id, info), process.env.NC_SSH_BIN || "ssh");
   if (!r.ok) return r;
   sessions.set(id, S = { wc, bin: false, ...r.session });
-  send(wc, "term:data", id, `[signing in with this computer's OpenSSH: touch the security key when it blinks]\r\n`);
+  send(wc, "term:data", id, `[signing in with this computer's OpenSSH${SYSNOTE[o.auth] || ""}]\r\n`);
   return { ok: true, id };
 }
 
@@ -238,7 +241,8 @@ function register(isApp) {
     if (!(port >= 1 && port <= 65535)) return { ok: false, message: "The port must be 1 to 65535." };
     if (typeof id !== "string" || sessions.has(id)) return { ok: false, message: "not allowed" };
     const opts = { host, port, user: String(o.user || ""), password: o.password == null ? "" : String(o.password), cols: Number(o.cols) || 80, rows: Number(o.rows) || 24, oldSsh: o.oldSsh !== false, pqOnly: !!o.pqOnly, x11: !!o.x11, display: o.display ? String(o.display).slice(0, 200) : "",
-      auth: o.auth === "key" || o.auth === "agent" ? o.auth : "password", keyPath: o.keyPath ? String(o.keyPath) : "", passphrase: o.passphrase == null ? "" : String(o.passphrase) };
+      auth: o.auth === "key" || o.auth === "agent" || SYS.has(o.auth) ? o.auth : "password", keyPath: o.keyPath ? String(o.keyPath) : "", passphrase: o.passphrase == null ? "" : String(o.passphrase),
+      certPath: o.certPath ? String(o.certPath).slice(0, 1000) : "", pkcs11: o.pkcs11 ? String(o.pkcs11).slice(0, 1000) : "", delegate: !!o.delegate };
     if (proto === "ssh" && !opts.user) return { ok: false, message: "Enter the user name." };
     // Jump host: { host, port, user, password } (SSH only).
     if (o.jump && proto === "ssh") { const j = o.jump, jh = String(j.host || "").trim(), jp = Number(j.port) || 22;
@@ -248,7 +252,7 @@ function register(isApp) {
       opts.jump = { host: jh, port: jp, user: String(j.user), password: j.password == null ? "" : String(j.password) }; }
     // A one-time code or other prompt during sign-in: asked in the page's terminal, answered with term:answer.
     const wc = e.sender; opts.ask = (q) => new Promise((res) => { asks.set(id, res); send(wc, "term:prompt", id, q); setTimeout(() => { if (asks.get(id) === res) { asks.delete(id); res(null); } }, 180000); });
-    if (proto === "ssh" && o.auth === "fido") return openSys(e.sender, id, opts);
+    if (proto === "ssh" && SYS.has(opts.auth)) return openSys(e.sender, id, opts);
     return proto === "ssh" ? openSsh(e.sender, id, opts) : openTelnet(e.sender, id, opts);
   });
   ipcMain.handle("term:write", (e, id, t) => { const s = sessions.get(id); if (s && s.wc === e.sender) s.write(String(t)); });
@@ -268,6 +272,17 @@ function register(isApp) {
   ipcMain.handle("term:pickDir", async (e) => { if (!fromApp(e)) return null; const { dialog, BrowserWindow } = require("electron");
     const r = await dialog.showOpenDialog(BrowserWindow.fromWebContents(e.sender), { title: "Start the terminal in this folder", defaultPath: require("os").homedir(), properties: ["openDirectory"] });
     return r.canceled || !r.filePaths[0] ? null : r.filePaths[0]; });
+  // Choose a certificate (…-cert.pub) or a smart card's PKCS#11 library with the computer's own dialog; answers its path, or null.
+  ipcMain.handle("term:pickFile", async (e, kind) => { if (!fromApp(e)) return null; const { dialog, BrowserWindow } = require("electron"), home = require("os").homedir(), ssh = path.join(home, ".ssh");
+    const lib = kind === "pkcs11", r = await dialog.showOpenDialog(BrowserWindow.fromWebContents(e.sender), { title: lib ? "Choose the smart card's PKCS#11 library" : "Choose the SSH certificate (…-cert.pub)",
+      defaultPath: lib ? (process.platform === "win32" ? "C:\\Program Files" : "/usr/lib") : fs.existsSync(ssh) ? ssh : home, properties: ["openFile", "showHiddenFiles"],
+      filters: lib ? [{ name: "PKCS#11 library", extensions: ["so", "dylib", "dll"] }, { name: "All files", extensions: ["*"] }] : [{ name: "SSH certificate", extensions: ["pub"] }, { name: "All files", extensions: ["*"] }] });
+    if (r.canceled || !r.filePaths[0]) return null;
+    if (!lib) { let t = ""; try { t = fs.readFileSync(r.filePaths[0], "utf8").slice(0, 20000); } catch (x) {} if (!/-cert-v01@openssh\.com\s/.test(t)) return { ok: false, message: "That file is not an OpenSSH certificate (it should start with ssh-ed25519-cert-v01@openssh.com or similar)." }; }
+    return { ok: true, path: r.filePaths[0] }; });
+  // The PKCS#11 library found on this computer, and the Kerberos tickets it has (klist).
+  ipcMain.handle("term:pkcs11", (e) => fromApp(e) ? { path: require("./sysssh.js").findPkcs11() } : null);
+  ipcMain.handle("term:kerberos", (e) => fromApp(e) ? require("./sysssh.js").kerberosStatus() : null);
   ipcMain.handle("term:agent", (e) => fromApp(e) ? { ok: !!agentPath(), path: agentPath() } : null);
   ipcMain.handle("term:forget", (e, host, port) => { if (!fromApp(e)) return; const k = readKnown(); delete k[`${String(host).trim()}:${Number(port) || 22}`]; writeKnown(k); });
 }
