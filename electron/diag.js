@@ -3,7 +3,7 @@
 // ssh2 library NetConfig already ships; nothing to download.
 //
 //   MTR             a continuous path view like PingPlotter / WinMTR: the route is found with the computer's own
-//                   traceroute, then every hop is pinged once a round; the page keeps the history (src/.../mtr.ts)
+//                   traceroute, then every hop is pinged once a round; the page keeps the history (src/.../mtrStats.ts)
 //   TLS grade       the protocols and cipher suites a server accepts, forward secrecy, HSTS, OCSP stapling, chain gaps,
 //                   Certificate Transparency, graded with SSL Labs' rules as of March 2025 (no TLS 1.3 or no HSTS: A-)
 //   File server     SFTP and SCP (ssh2 Server) plus HTTP and HTTPS (with a self-signed certificate made here) from one

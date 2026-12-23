@@ -113,7 +113,7 @@ export function NetConfig() {
     try { const r = await saveDocAsk(new File([data], name, { type: "application/json" }), { tool: "NetConfig" }); return r ? `${r.name} is saved (passwords are never exported).` : `${name} wasn't saved.`; } catch (e) { return (e && e.message) || "That couldn't be exported."; } };
   const saveCfg = (c) => { setCfg(c); try { localStorage.setItem(SET, JSON.stringify(c)); } catch (e) {} };
   // A terminal on this computer, straight away (top bar, Home): the usual shell, Ask AI closed until asked for.
-  const openTerminal = () => { if (!desktopTerm()) return setNote("A terminal on this computer needs the NetConfig desktop app (Windows, Mac or Linux).");
+  const openTerminal = () => { if (!desktopTerm()) return setNote("A terminal on this computer needs the NetConfig desktop app for macOS.");
     const n = Object.values(quickS).filter((x: any) => x.proto === "local").length, s = { id: `q-${newId()}`, name: n ? `Terminal ${n + 1}` : "Terminal", proto: "local" };
     setQuickS(x => ({ ...x, [s.id]: s })); launch(s); };
   const newSession = () => setEdit({ kind: "session", v: { proto: "ssh", port: 22, baud: cfg.baud, hotel: S.adminScope ?? 0, user: "" } });

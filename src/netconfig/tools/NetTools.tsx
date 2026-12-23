@@ -45,7 +45,7 @@ const Rows = ({ rows }) => <table className="w-full text-[12.5px]"><tbody>{rows.
 function CopyBtn({ text, label = "Copy" }) { const [d, setD] = useState(false);
   return <button type="button" className="nc2-btn inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md text-[11.5px]" onClick={() => { copy(text); setD(true); setTimeout(() => setD(false), 1200); }}>{d ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}{d ? "Copied" : label}</button>; }
 export const DesktopOnly = ({ what }) => <div className={`${panel} flex gap-3 items-start`} id="ncfDesktopOnly"><Laptop className="w-5 h-5 flex-none" style={{ color: G.warn }} />
-  <div><div className="font-semibold text-slate-100">{what} runs in the NetConfig desktop app</div><div style={muted} className="mt-1">A web page isn't allowed to open connections like this. Open NetConfig on Windows, Mac or Linux to use it.</div></div></div>;
+  <div><div className="font-semibold text-slate-100">{what} runs in the NetConfig desktop app</div><div style={muted} className="mt-1">A web page isn't allowed to open connections like this. Open NetConfig on a Mac to use it.</div></div></div>;
 
 // ======================================================================================================================
 // DNS lookup
