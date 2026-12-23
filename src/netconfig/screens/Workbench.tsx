@@ -12,9 +12,11 @@
 // - Import sessions from PuTTY (.reg), MobaXterm (.mxtsessions), SecureCRT (.xml export) or a CSV file.
 // The same page runs in the web app and in the Windows and Mac desktop app, so all of this works on all three.
 import { useState } from "react";
-import { Radio, X, Send, Plus, Trash2, Pencil, Upload, ListChecks } from "lucide-react";
+import { Radio, X, Send, Plus, Trash2, Pencil, Upload, ListChecks, Play } from "lucide-react";
 import { useCol, newId, put, del } from "../../suite/data";
 import { P, btnSm as btn } from "../theme";
+import { SCRIPTS, showsFor } from "../script";
+import { ShowFor } from "./Scripts";
 
 export const SNIPPETS = "netconfig/d/snippets";
 
@@ -66,12 +68,12 @@ export function BroadcastBar({ consoles, keys, setKeys, onOff, setNote }) {
 
 // ---------- snippets ----------
 // send(text, to): to is "this", "group" (the broadcast sessions) or "all".
-export function Snippets({ send, canGroup, onClose }) {
+export function Snippets({ send, canGroup, onClose, sessions = [] }: any) {
   const rows = useCol(SNIPPETS) || [], [edit, setEdit] = useState(null), [pick, setPick] = useState(null), [vals, setVals] = useState({}), [to, setTo] = useState("this"), [q, setQ] = useState("");
   const shown = rows.filter(r => !q.trim() || `${r.name} ${r.cmd} ${r.group || ""}`.toLowerCase().includes(q.trim().toLowerCase()));
   const groups: string[] = [...new Set<string>(shown.map(r => String(r.group || "My commands")))].sort();
   const go = (r) => { const f = fields(r.cmd); if (f.length) { setPick(r); setVals({}); return; } send(r.cmd, to); };
-  const save = async () => { const v = { name: (edit.name || "").trim(), cmd: (edit.cmd || "").trim(), group: (edit.group || "").trim(), button: !!edit.button };
+  const save = async () => { const v = { name: (edit.name || "").trim(), cmd: (edit.cmd || "").trim(), group: (edit.group || "").trim(), button: !!edit.button, on: edit.on || "" };
     if (!v.name || !v.cmd) return; await put(SNIPPETS, edit.id || newId(), v, `NetConfig snippet ${v.name}`); setEdit(null); };
   return <aside className="w-72 shrink-0 flex flex-col min-h-0 text-xs" style={{ background: P.panel, borderLeft: `1px solid ${P.line}` }} aria-label="Snippets" id="ncfSnippets">
     <div className="flex items-center justify-between px-3 py-2" style={{ borderBottom: `1px solid ${P.line}` }}><b className="text-slate-100">Snippets</b>
@@ -98,17 +100,20 @@ export function Snippets({ send, canGroup, onClose }) {
       <label className="block space-y-0.5"><span className="text-slate-400">Command (one or more lines)</span><textarea aria-label="Snippet command" rows={3} className="w-full nc2-in rounded px-2 py-1 mono" value={edit.cmd} onChange={(e) => setEdit({ ...edit, cmd: e.target.value })} placeholder="show mac address-table interface {port}" /></label>
       <label className="block space-y-0.5"><span className="text-slate-400">Group</span><input aria-label="Snippet group" className="w-full nc2-in rounded px-2 py-1" value={edit.group} onChange={(e) => setEdit({ ...edit, group: e.target.value })} placeholder="Daily checks" /></label>
       <label className="flex items-center gap-1.5 text-slate-300"><input type="checkbox" aria-label="Show on the button bar" checked={!!edit.button} onChange={(e) => setEdit({ ...edit, button: e.target.checked })} />Show on the button bar</label>
+      {edit.button && <ShowFor value={edit.on} set={(v) => setEdit({ ...edit, on: v })} sessions={sessions} />}
       <div className="flex gap-1 justify-end"><button type="button" className={btn} onClick={() => setEdit(null)}>Cancel</button><button type="button" id="ncfSnipSave" className={`${btn} nc2-pri`} disabled={!(edit.name || "").trim() || !(edit.cmd || "").trim()} onClick={save}>Save</button></div></div>}
   </aside>;
 }
 
 // ---------- the button bar: snippets marked "Show on the button bar" ----------
-export function ButtonBar({ send, openSnippets }) {
-  const rows = (useCol(SNIPPETS) || []).filter(r => r.button);
-  if (!rows.length) return null;
+// Each can be for every session, a folder or one session; scripts marked "Button" are on it too.
+export function ButtonBar({ send, openSnippets, session = null, run = null }: any) {
+  const rows = (useCol(SNIPPETS) || []).filter(r => r.button && showsFor(r.on, session)), scripts = (useCol(SCRIPTS) || []).filter(r => r.button && showsFor(r.on, session));
+  if (!rows.length && !scripts.length) return null;
   return <div className="shrink-0 flex flex-wrap items-center gap-1.5 px-3 py-1.5 text-[11px]" style={{ background: P.panel, borderTop: `1px solid ${P.line}` }} id="ncfButtons" role="toolbar" aria-label="Button bar">
     <ListChecks className="w-3.5 h-3.5 text-slate-500" />
-    {rows.map(r => <button key={r.id} type="button" data-btn={r.name} className={btn} title={r.cmd} onClick={() => fields(r.cmd).length ? openSnippets() : send(r.cmd, "this")}>{r.name}</button>)}</div>;
+    {rows.map(r => <button key={r.id} type="button" data-btn={r.name} className={btn} title={r.cmd} onClick={() => fields(r.cmd).length ? openSnippets() : send(r.cmd, "this")}>{r.name}</button>)}
+    {scripts.map(r => <button key={r.id} type="button" data-btnscript={r.name} className={btn} title="Run this script here" onClick={() => run && run(r)}><Play className="w-3 h-3 text-lime-400" />{r.name}</button>)}</div>;
 }
 
 // ---------- importing sessions from other apps ----------

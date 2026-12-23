@@ -42,7 +42,7 @@ export function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
   const rec1 = useRecorder(() => ({ session: s.name, host: s.proto === "serial" ? "console cable" : s.host, proto: s.proto }), () => term.current, (m) => setNote(m), (m) => setErr(m)), recorder = useRef(rec1); recorder.current = rec1;
   const autoRec = () => !!(s.record || cfgR.current.recAuto);
   // Everything the device sends: kept for the log (and the log with the time on each line), shown with coloured words.
-  const got = (text) => { recorder.current.data(text); tailR.current = (tailR.current + text).slice(-160); stat.current.log += text; stat.current.tlog += stampR.current(text); if (stat.current.log.length > 4e6) stat.current.log = stat.current.log.slice(-3e6); if (stat.current.tlog.length > 5e6) stat.current.tlog = stat.current.tlog.slice(-4e6);
+  const got = (text) => { recorder.current.data(text); for (const f of [...taps.current]) f(text); tailR.current = (tailR.current + text).slice(-160); stat.current.log += text; stat.current.tlog += stampR.current(text); if (stat.current.log.length > 4e6) stat.current.log = stat.current.log.slice(-3e6); if (stat.current.tlog.length > 5e6) stat.current.tlog = stat.current.tlog.slice(-4e6);
     term.current.write(hlR.current(text)); if (logonR.current) stepLogon(text); watch(text); };
   // Ask AI (owner, 20 Dec 2026: "all AI need to suppoert all session"): the panel beside the terminal, and an "Ask AI
   // why" line when a command's answer looks like an error (% Invalid input, timed out…). Ctrl+I asks.
@@ -72,9 +72,12 @@ export function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
   const AU = desktop() && desktop().audit, auR = useRef({ buf: "", esc: 0, via: "" }), tailR = useRef("");
   const audit = (kind, text, via = "") => { const rid = recorder.current.id(); if (rid && (kind === "command" || kind === "send")) recorder.current.mark(text, via);
     if (AU) AU.add({ ...(rid ? { rec: rid } : {}), kind, session: s.name, host: serial ? `console cable ${baud} baud` : s.host, proto: s.proto, text, via }).catch(() => {}); };
-  const flushLine = (via) => { const A = auR.current, line = A.buf; A.buf = ""; if (!line.trim()) return;
+  // Scripts (../script.ts): taps hear what the device sends, lineTaps each line sent and the prompt it was typed at.
+  const taps = useRef(new Set<any>()), lineTaps = useRef(new Set<any>()), tapOn = (R, f) => { R.current.add(f); return () => R.current.delete(f); };
+  const lineSent = (text, hidden) => { if (!lineTaps.current.size) return; const l = plainText(tailR.current).split("\n").pop(), i = text ? l.lastIndexOf(text) : -1; for (const f of [...lineTaps.current]) f({ text, hidden, prompt: i > 0 ? l.slice(0, i) : l }); };
+  const flushLine = (via) => { const A = auR.current, line = A.buf; A.buf = ""; lineSent(PWPROMPT.test(tailR.current) ? "" : line, PWPROMPT.test(tailR.current)); if (!line.trim()) return;
     audit("command", PWPROMPT.test(tailR.current) ? "[hidden: typed at a password prompt]" : line, via || A.via); };
-  const feed = (str, via) => { if (!AU && !recorder.current.id()) return; const A = auR.current;
+  const feed = (str, via) => { if (!AU && !recorder.current.id() && !lineTaps.current.size) return; const A = auR.current;
     for (const ch of str) {
       if (A.esc) { if (A.esc === 1 && ch !== "[" && ch !== "O") A.esc = 0; else if (A.esc === 1) A.esc = 2; else if (/[@-~]/.test(ch)) A.esc = 0; continue; }
       if (ch === "\x1b") { A.esc = 1; continue; }
@@ -84,9 +87,11 @@ export function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
       if (ch === "\x03") { A.buf += "^C"; flushLine(via); continue; }
       if (ch >= " " || ch === "\t") A.buf += ch; } };
   // o.hidden: what to log instead (a password from the vault); o.via: where it came from.
-  const out = (str, o: any = {}) => { if (!writer.current) return; const b = new TextEncoder().encode(str); stat.current.outB += b.length; writer.current.write(b).catch(() => {});
-    if (o.hidden) audit("send", o.hidden, o.via || ""); else { feed(str, o.via || ""); follow(str); }
-    if (recR.current != null && o.via !== "macro") recR.current += o.hidden ? "{password}\r" : str; };
+  const out = (str, o: any = {}) => { if (!writer.current) return; const b = new TextEncoder().encode(str); stat.current.outB += b.length;
+    // Logged before it is sent: once the device answers, its password prompt is no longer the last thing it said.
+    if (o.hidden) { lineSent("", true); audit("send", o.hidden, o.via || ""); } else { feed(str, o.via || ""); follow(str); }
+    if (recR.current != null && o.via !== "macro") recR.current += o.hidden ? "{password}\r" : str;
+    writer.current.write(b).catch(() => {}); };
   // Macros: Record keeps what is sent (a vault password as {password}); Play sends it again line by line.
   const connR = useRef<any>(null);
   // File transfers (Xmodem, Xmodem-1K, Ymodem, Zmodem) and the hex view. While a transfer runs, what the device sends
@@ -179,7 +184,7 @@ export function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
     else { t.writeln(`\x1b[36m${s.name}\x1b[0m — ${(PROTO[s.proto] || PROTO.ssh)[0]} to ${s.host}${s.port ? `:${s.port}` : ""}`); t.writeln(""); t.writeln(DT && (s.proto === "ftp" || s.proto === "sftp") ? "Press Open the files to browse, download and upload." : DT ? "The desktop app connects SSH and Telnet itself; it can't open this kind of connection." : "A page inside claude.ai can't open this connection itself."); t.writeln(s.proto === "rdp" ? "Download the .rdp file above, or run this on Windows:" : "Run this in your own terminal:"); t.writeln(""); t.writeln(`  \x1b[32m${cmd}\x1b[0m`); t.writeln(""); t.writeln("Copy command and Copy password are above."); }
     t.onData(d => { if (askR.current) { askR.current(d); return; } if (xferR.current) { if (d === "\x03") xferR.current.cancel(); return; } if (!writer.current) return; if (d === "\r") d = EOL[optR.current.eol]; out(d); if (optR.current.echo) t.write(d.replace(/\r(?!\n)/g, "\r\n"));
       const b = bc && bc.current; if (b && b.on && b.keys.has(tk)) b.send(tk, d); });
-    reg({ host: s.host || "", log: () => stat.current.log, raw: (d) => { if (writer.current) out(d, { via: "broadcast" }); }, write: (text, via = "sent from NetConfig") => { if (writer.current) out(text.replace(/\n/g, "\r") + "\r", { via }); else t.writeln("\r\n[not connected: commands weren't sent]"); }, live: () => !!writer.current, name: s.name, connect: () => connR.current && connR.current() });
+    reg({ host: s.host || "", log: () => stat.current.log, raw: (d) => { if (writer.current) out(d, { via: "broadcast" }); }, write: (text, via = "sent from NetConfig") => { if (writer.current) out(text.replace(/\n/g, "\r") + "\r", { via }); else t.writeln("\r\n[not connected: commands weren't sent]"); }, live: () => !!writer.current, name: s.name, tap: (f) => tapOn(taps, f), lines: (f) => tapOn(lineTaps, f), type: (t, via) => { if (writer.current) out(t, { via }); }, password: async (via) => { const p = await secretR.current(); if (!p || !writer.current) return false; out(p + "\r", { hidden: "[hidden: the vault password]", via }); return true; }, connect: () => connR.current && connR.current() });
     const el = box.current; return () => { ro.disconnect(); el.removeEventListener("contextmenu", cm); disconnect(); t.dispose(); }; }, []);
   const connect = async () => { setErr("");
     if (!("serial" in navigator)) return setErr("This window can't use a console cable.");
@@ -209,6 +214,7 @@ export function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
       const a = await ask(p.prompt.replace(/\s*$/, " "), !p.echo); if (a == null) return null; out2.push(a); }
     return out2; };
   const secret = async () => { if (!cred) return null; if (!vkey) { setNote("Unlock the vault first (Vault)."); return null; } try { const pw = await C.open(vkey, cred); recorder.current.hide(pw); return pw; } catch (e) { setNote("That password couldn't be read."); return null; } };
+  const secretR = useRef(secret); secretR.current = secret;
   // A line typed in the terminal before connecting (user name, password): the password is not shown. Ctrl+C stops.
   const ask = (label, hide) => new Promise<string | null>((res) => { const t = term.current; let buf = ""; t.write(label); t.focus();
     askR.current = (d) => { for (const ch of d) {
