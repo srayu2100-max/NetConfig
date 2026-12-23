@@ -149,7 +149,7 @@ export function NetConfig() {
     ["devices", "Devices", HardDrive, () => openTab("devices", "Devices", HardDrive, P.muted), cur === "devices"], ["backups", "Config backups", History, () => openTab("backups", "Config backups", History, P.muted), cur === "backups"],
     ["tools", "Tools", Toolbox, () => openTab("tools", "Tools", Toolbox, P.muted), cur === "tools"], ["wifian", "Wi-Fi", Wifi, () => openTool("wifi"), cur === "wifian" || cur === "wifi"],
     ["servers", "Servers", Server, () => openServers("tftp"), cur === "servers"],
-    ["ai", "AI Config", Sparkles, () => setModal("ai"), modal === "ai"], ["jobs", "AI jobs", ListChecks, () => openTool("jobs"), cur === "jobs"], ["guide", "Setup guide", BookOpen, () => openTab("guide", "Setup guide", BookOpen, P.muted), cur === "guide"], ["-", "gap"],
+    ["ai", "AI Config", Sparkles, () => setModal("ai"), modal === "ai"], ["guide", "Setup guide", BookOpen, () => openTab("guide", "Setup guide", BookOpen, P.muted), cur === "guide"], ["-", "gap"],
     ["settings", "Settings", Settings, () => setModal("settings"), modal === "settings"], ["help", "Help & About", CircleHelp, () => setModal("help"), modal === "help"]];
   // The box at the top: an address connects (Quick connect); anything else finds a place, a tool or a saved session (Ctrl+K).
   const quickRef = useRef<HTMLInputElement>(null), [qi, setQi] = useState(0);

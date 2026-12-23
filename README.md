@@ -37,7 +37,7 @@ cloud (a licence key with online activation checks in with the Talio Enterprise 
   writes and explains the steps for any device and reads the errors you paste; Settings › AI Config chooses Claude with
   your own Anthropic API key, kept encrypted on the computer, or a free local model in Ollama; with neither, NetConfig's
   own commands for the job, step by step), and the Setup guide for each model.
-- **AI grounded in device facts** (AI jobs in the side menu, or Tools › Manage devices): NetConfig reads each device's facts (model, software
+- **AI grounded in device facts** (Tools › Manage devices › AI change jobs): NetConfig reads each device's facts (model, software
   version, serial, modules) from show version and show inventory or the vendor's own commands, pasted output, a config
   backup or SNMP sysDescr. The AI is given those facts, the newest config (passwords and keys hidden) and what changed
   since the one before. Whatever it writes becomes a change job: a dry run marks each line against the saved config
