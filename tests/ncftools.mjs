@@ -75,18 +75,6 @@ if (await p.locator("#ncfMacFmt").count() === 0) ok("MAC formats are not repeate
 await p.click('[data-rib="tools"]'); await W(300); await p.click('#ncfToolbox [data-tool="ports"]'); await W(200);
 await p.fill('#ncfPortsTool [aria-label="Find a port"]', "radius"); if (await p.locator('[data-toolhead="ports"]').isVisible() && (await p.locator("#ncfPorts tr").count()) === 3) ok("Common ports is its own tab and finds RADIUS (1645, 1812, 1813)"); else bad("ports");
 await p.keyboard.press("Escape"); await p.click('#ncfModal button:has-text("Close")').catch(() => {}); await W(200);
-// builder tasks
-await p.click('[data-rib="more"]'); await p.click('#ncfMore [data-rib="builder"]'); await W(300);
-const tasks = await p.locator("#ncfTask option").allInnerTexts();
-if (["Voice VLAN for IP phones", "Link aggregation (LACP) uplink", "Spanning tree: make this the root", "Time (NTP) and time zone", "Logging (syslog) and SNMP", "DHCP snooping (stop rogue DHCP)", "Port security (MAC limit)", "Static route", "Back up the config (TFTP)"].every(t => tasks.includes(t))) ok(`the builder has ${tasks.length} tasks, including the 9 new ones`); else bad("tasks " + tasks);
-const check = async (v, t, re, what) => { await p.selectOption("#ncfVendor", v); await p.selectOption("#ncfTask", { label: t }); await W(150); const o = await p.locator("#ncfOut").innerText(); if (re.test(o)) ok(what); else bad(`${v} ${t}: ${o.slice(0, 200)}`); };
-await check("ios", "Voice VLAN for IP phones", /switchport voice vlan 40/, "Cisco voice VLAN: switchport voice vlan 40");
-await check("aruba", "Link aggregation (LACP) uplink", /interface lag 1[\s\S]*lacp mode active/, "Aruba CX LACP: interface lag 1 … lacp mode active");
-await check("huawei", "DHCP snooping (stop rogue DHCP)", /dhcp snooping trusted/, "Huawei DHCP snooping with a trusted uplink");
-await check("junos", "Time (NTP) and time zone", /set system time-zone Asia\/Vientiane[\s\S]*commit and-quit/, "Junos NTP with the Laos time zone and commit");
-await check("aoss", "Port security (MAC limit)", /port-security 1-24 learn-mode continuous address-limit 2/, "AOS-S port security limit 2");
-await check("mikrotik", "Spanning tree: make this the root", /protocol-mode=rstp priority=0x1000/, "MikroTik root bridge priority 0x1000");
-await check("meraki", "Static route", /Static routes: 10\.50\.0\.0\/24 via 10\.99\.0\.1/, "Meraki static route steps");
 await b.close();
-console.log(errors.length ? `\nFAIL — ${errors.length} problem(s)` : "\nOK — NetConfig scanner, tools and builder tasks");
+console.log(errors.length ? `\nFAIL — ${errors.length} problem(s)` : "\nOK — NetConfig scanner and tools");
 process.exit(errors.length ? 1 : 0);

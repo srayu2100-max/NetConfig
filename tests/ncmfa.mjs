@@ -29,7 +29,7 @@ if (/Two-step sign-in/.test(await p.locator('[data-term="Bastion"]').innerText()
 await p.keyboard.type("123456\r"); await W(500);
 if (JSON.stringify(await p.evaluate(() => window.__ans)) === '["123456"]') ok("the code typed is the answer"); else bad("answer: " + JSON.stringify(await p.evaluate(() => window.__ans)));
 console.log("Filled in from the vault");
-await p.click('[data-rib="more"]'); await W(200); await p.click('#ncfMore [data-rib="vault"]'); await W();
+await p.click('[data-rib="vaultbar"]'); await W();
 await p.fill("#ncfPass", "correct horse battery"); await p.fill("#ncfPass2", "correct horse battery"); await p.click("#ncfCreate"); await W(3000);
 await p.fill('#ncfVault [aria-label="Name"]', "Bastion MFA"); await p.fill('#ncfVault [aria-label="User"]', "admin"); await p.fill('#ncfVault [aria-label="Password"]', "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"); await p.click("#ncfAddCred"); await W(600);
 await mk("Bastion 2", "10.99.2.2", "Fill it in from the key in the vault: Bastion MFA");
