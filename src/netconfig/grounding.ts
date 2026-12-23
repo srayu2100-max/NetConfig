@@ -40,8 +40,8 @@ export function lineDiff(a: string, b: string, max = 200): { added: string[]; re
 
 // ---- what kind of command it is ----
 export type Kind = "read" | "mode" | "change" | "risky";
-const READ = /^\s*(show|display|get(?!\s+-)|ping|traceroute|tracert|trace|dir|more|who|whoami|uptime|terminal (?:length|width|datadump)|screen-length|no page|exit|end|quit|return|\?|help|history|diagnose (?:sys|hardware|debug report)|execute (?:ping|traceroute|telnet-options)|monitor\s+(?:interface|traffic)|test\s+|request support information|\/(?:\S+\s+)*(?:print|monitor|export)\b|\/ping|\/tool (?:ping|traceroute)|cat |ls |ip (?:a|addr|route|link)(?:\s+show)?\s*$|ifconfig|netstat|ss )/i;
-const MODE = /^\s*(conf(?:igure)?(?:\s+t(?:erminal)?|\s+private|\s+exclusive)?|system-view|sys|edit\s+\S|config\s+(?:system|firewall|router|vpn|user|switch|wireless)\S*|interface\s+\S|router\s+\S+|line\s+(?:vty|con)|enable|top|up|next|abort)\s*$/i;
+const READ = /^\s*(show|display|get(?!\s+-)|ping|traceroute|tracert|trace|dir|more|who|whoami|uptime|terminal (?:length|width|datadump)|screen-length|no page|\?|help|history|diagnose (?:sys|hardware|debug report)|execute (?:ping|traceroute|telnet-options)|monitor\s+(?:interface|traffic)|test\s+|request support information|\/(?:\S+\s+)*(?:print|monitor|export)\b|\/ping|\/tool (?:ping|traceroute)|cat |ls |ip (?:a|addr|route|link)(?:\s+show)?\s*$|ifconfig|netstat|ss )/i;
+const MODE = /^\s*(conf(?:igure)?(?:\s+t(?:erminal)?|\s+private|\s+exclusive)?|system-view|sys|edit\s+\S|config\s+(?:system|firewall|router|vpn|user|switch|wireless)\S*|interface\s+\S|router\s+\S+|line\s+(?:vty|con)|enable|top|up|next|abort|exit|end|quit|return)\s*$/i;
 const RISKY = /^\s*(reload|reboot|restart|erase|format|delete\s+(?:flash|nvram|bootflash|startup|\/)|write\s+erase|clear\s+(?:config|counters|ip bgp \*|line|arp|mac)|request\s+system\s+(?:reboot|halt|power-off|zeroize|software)|execute\s+(?:reboot|factoryreset|shutdown|formatlogdisk|restore)|factory-reset|reset\s+saved-configuration|startup saved-configuration|boot\s+system|install\s+(?:add|activate|remove)|copy\s+\S+\s+(?:startup-config|running-config|flash:)|no\s+(?:vlan|interface|router|ip routing|spanning-tree|aaa|username|feature|ip ssh|crypto key)|shutdown|delete(?:\s+(?:interfaces|vlans|protocols|system|security|routing-options))|rollback|load\s+(?:override|replace|factory-default)|\/system\s+(?:reboot|reset-configuration|shutdown|package\s+(?:uninstall|downgrade))|\/(?:\S+\s+)+remove\b|undo\s+(?:vlan|interface|ip|stp|user|aaa|local-user)|switchport mode (?:access|trunk)\s*$|switchport trunk allowed vlan (?!add|remove)\S+|crypto key zeroize|purge|commit\s+(?:confirmed\s+)?$|commit\s+and-quit)/i;
 export function kindOf(cmd: string): Kind {
   const c = String(cmd || "").trim();
@@ -69,7 +69,7 @@ export function predict(config: string, commands: string[], vendor = ""): Predic
     const cmd = raw.replace(/\s+$/, ""), c = cmd.trim(), kind = kindOf(c);
     if (!c) return { cmd, kind, effect: "context", note: "" };
     if (kind === "read") return { cmd, kind, effect: "reads", note: "Only reads." };
-    if (kind === "mode") return { cmd, kind, effect: "context", note: "Enters a mode; changes nothing by itself." };
+    if (kind === "mode") return { cmd, kind, effect: "context", note: "Enters or leaves a mode; changes nothing by itself." };
     if (!cfg) return { cmd, kind, effect: "unknown", note: "No saved config to compare with." };
     let m;
     if (vendor === "junos" && (m = c.match(/^delete\s+(.*)$/))) { const there = [...lines].some(l => l.startsWith(`set ${m[1]}`)); return { cmd, kind, effect: there ? "removes" : "nothing-to-remove", note: there ? "Removes lines that are in the saved config." : "Nothing like this is in the saved config." }; }

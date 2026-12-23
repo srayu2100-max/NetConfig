@@ -60,7 +60,9 @@ if (/Add VLAN 30/.test(await p.locator("#ncfJob [data-jobtitle]").innerText()) &
 if (!(await p.locator("#ncfJobApprove").count()) && !(await p.locator("#ncfJobRun").count())) ok("a draft can't be approved or sent before its dry run"); else bad("approve before dry run");
 await p.click("#ncfJobDry"); await W(500);
 { const eff = await p.locator("#ncfJobDryOut [data-effect]").evaluateAll(r => r.map(x => x.getAttribute("data-effect")));
-  if (eff.join() === "context,new,new,present,reads,new") ok("dry run: mode, new, new, already there (vlan 10), reads, new"); else bad("effects: " + eff.join()); }
+  if (eff.join() === "context,new,new,present,context,new") ok("dry run: mode, new, new, already there (vlan 10), mode, new"); else bad("effects: " + eff.join()); }
+const shot = async (n) => { if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/${n}.png` }); };
+await shot("1-change-job-dry-run");
 const go = p.locator("#ncfJobApproveGo");
 if (await go.isDisabled()) ok("Approve waits for the tick"); else bad("approve without the tick");
 await p.check("#ncfJobAck"); await go.click(); await W(400);
@@ -106,6 +108,7 @@ if ((await p.evaluate(() => window.__w.join(""))).includes("show vlan brief\r"))
 if ((await p.locator("[data-agentcmd]").inputValue()) === "vlan 60" && await p.locator("[data-agentguard]").count() && await p.locator("[data-agentrun]").isDisabled()) ok("the next is a config change: held until Allow config changes"); else bad("guard");
 { const q = (await p.evaluate(() => window.__asks)).filter(x => /Answer with exactly one of these/.test(x)).pop() || "";
   if (/30 CCTV active/.test(q)) ok("the output went back to the AI"); else bad("output not fed back"); }
+await shot("2-terminal-agent-guard");
 await p.check("[data-agentallow]"); await W(100); await p.click("[data-agentrun]"); await W(2500);
 if ((await p.evaluate(() => window.__w.join(""))).includes("vlan 60\r") && /VLAN 60 is there now/.test(await p.locator("[data-agentdone]").innerText())) ok("allowed, run, and the agent says it's done"); else bad("agent end");
 if ((await p.evaluate(() => window.__a)).some(x => x.kind === "command" && x.via === "AI agent" && x.text === "vlan 60")) ok("the agent's commands are in the audit log as AI agent"); else bad("agent audit: " + JSON.stringify((await p.evaluate(() => window.__a)).filter(x => x.kind === "command")));
