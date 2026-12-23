@@ -114,6 +114,8 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
     trial: (name) => ipcRenderer.invoke("license:trial", String(name || "")),
     activate: (name, key) => ipcRenderer.invoke("license:activate", String(name || ""), String(key || "")),
     remove: () => ipcRenderer.invoke("license:remove"),
+    // check() asks the Talio Licensing Portal now: { ok, status, at } or { ok: false, message }.
+    check: () => ipcRenderer.invoke("license:check"),
     onChange: (f) => { const h = () => { try { f(); } catch (e) {} }; ipcRenderer.on("license:changed", h); return () => ipcRenderer.removeListener("license:changed", h); },
   },
   about: {

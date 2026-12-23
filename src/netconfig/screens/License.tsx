@@ -5,7 +5,7 @@
 // chosen or pasted, and its customer fills in the licensee.
 import { useEffect, useRef, useState } from "react";
 import { BadgeCheck, KeyRound, Clock, FileKey } from "lucide-react";
-import { licenseState, startTrial, activate, removeKey, onLicense, isTalioFile, TRIAL_DAYS, ISSUER, type LicenseState, type LicenseInfo } from "../../lib/license";
+import { licenseState, startTrial, activate, removeKey, checkNow, onLicense, isTalioFile, TRIAL_DAYS, ISSUER, type LicenseState, type LicenseInfo } from "../../lib/license";
 import { desktop } from "../../lib/desktop";
 import { P, btn, pri, inpText } from "../theme";
 
@@ -92,7 +92,7 @@ export function LicenseChip({ st }: { st: LicenseState | null }) {
 
 // Settings › Licence: who it is licensed to, the edition and seats, or the trial days left; take the key off.
 export function LicenseSettings() {
-  const st = useLicense(), [sure, setSure] = useState(false);
+  const st = useLicense(), [sure, setSure] = useState(false), [said, setSaid] = useState(""), [asking, setAsking] = useState(false);
   if (!st) return null;
   return <div className="rounded p-3 border border-slate-700 space-y-2" id="ncLicSettings"><h4 className="font-semibold text-slate-200">Licence</h4>
     {st.kind === "licensed" ? <>
@@ -100,6 +100,8 @@ export function LicenseSettings() {
       <p className="text-slate-400" id="ncLicDetail">{st.info.source === "talio" ? `${ISSUER} Suite · ${st.info.edition} plan (${st.info.kind}) · licence ${st.info.id}` : `${st.info.edition || "Enterprise"} licence from ${st.info.issuer || ISSUER}`}{st.info.seats ? ` · ${st.info.seats} ${st.info.seats === 1 ? "seat" : "seats"}` : ""}{st.info.email ? ` · ${st.info.email}` : ""}{st.info.expires ? ` · until ${st.info.expires}` : " · no end date"}</p>
       {talioNote(st.info) && <p className="text-amber-300 text-xs" id="ncLicWarn">{talioNote(st.info)}. Choose the renewed licence file from {ISSUER} below.</p>}
       {talioNote(st.info) && <LicenseForm mode="ask" st={{ kind: "trial", daysLeft: 0, ends: 0, licensee: st.info.licensee }} />}
+      {st.info.portal && <p className="text-slate-500 text-xs flex flex-wrap items-center gap-2" id="ncLicPortal"><span>From the Talio Licensing Portal. {st.portal ? `Checked ${fmt(st.portal.at)}, ${new Date(st.portal.at).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}` : "Not checked online yet"}; checked by itself every 6 hours.</span>
+        <button type="button" id="ncLicCheck" disabled={asking} className={`${btn} !h-7`} onClick={async () => { setAsking(true); setSaid(await checkNow()); setAsking(false); }}>{asking ? "Checking…" : "Check now"}</button>{said && <span id="ncLicSaid" className="text-slate-300">{said}</span>}</p>}
       {st.until && <p className="text-slate-500 text-xs" id="ncLicOnline">Activated online on this computer. Checked again by itself; works offline until {fmt(st.until)}.</p>}
       {!sure ? <button type="button" id="ncLicRemove" className={btn} onClick={() => setSure(true)}>{st.info.source === "talio" ? "Remove the licence from this computer" : "Remove the key from this computer (frees its seat)"}</button>
         : <p className="text-amber-300">NetConfig will ask for a key again. <button type="button" id="ncLicRemoveYes" className={btn} onClick={() => { removeKey(); setSure(false); }}>Remove</button> <button type="button" className={btn} onClick={() => setSure(false)}>Keep</button></p>}

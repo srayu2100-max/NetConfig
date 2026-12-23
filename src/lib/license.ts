@@ -20,18 +20,20 @@ const PUBLIC_KEY = "ioZ2QBHA7aJz4I3AX9XEir2a6ZM706T0mPp_m6a9oUA";
 // Talio Enterprise's licence public key for .lic files (ECDSA P-256; keys/talio-public.jwk.json in the Talio
 // Enterprise licence generator). Same as electron/license.js.
 const TALIO_PUBLIC_JWK = { kty: "EC", crv: "P-256", x: "S9jonpg2HzCUUQ3AfIXYI1n3GZL-q1oD-twkfV11gjU", y: "gPQf4Of8d2hGmc4I6Rf-Kfnalv1ZkYmxKxgYWh_JkHE" };
+// The Talio Licensing Portal's public key (talio.licence_key): licences issued in Talio › Licensing Portal.
+const PORTAL_PUBLIC_JWK = { kty: "EC", crv: "P-256", x: "AQ_xvbSy20gK6bzC0_Tgnn9fMgvwA_-Imw7Fb9qjUm4", y: "YBYHjsg_kJj7_q83LvEL0SdL4qttWI5WROpKlSI8Wzw" };
 const TALIO_GRACE = 7, TALIO_WARN = 30;
 const LS = "nclicense.v1";   // not "netconfig.": page settings with that start go into backups (lib/store.ts)
 const DAY = 86400000;
 
 // source "talio": a Talio Enterprise .lic file (plan, kind, status "active" | "expiring" | "grace", daysLeft).
-export type LicenseInfo = { v: number; product: string; issuer?: string; server?: string; source?: string; plan?: string; kind?: string; type?: string; status?: string; daysLeft?: number | null; licensee: string; email?: string; edition?: string; seats?: number; issued?: string; expires?: string; id?: string };
+export type LicenseInfo = { v: number; product: string; issuer?: string; server?: string; source?: string; portal?: boolean; plan?: string; kind?: string; type?: string; status?: string; daysLeft?: number | null; licensee: string; email?: string; edition?: string; seats?: number; issued?: string; expires?: string; id?: string };
 type Saved = { first?: number; last?: number; licensee?: string; key?: string };
 export type LicenseState =
   | { kind: "new" }                                                       // never opened: ask, and start the trial
   | { kind: "trial"; daysLeft: number; ends: number; licensee?: string }
   | { kind: "ended"; ended: number; licensee?: string; reason?: string }     // trial over (or licence expired): ask for a key
-  | { kind: "licensed"; info: LicenseInfo; until?: number };   // until: the online activation, renewed by itself
+  | { kind: "licensed"; info: LicenseInfo; until?: number; portal?: { id: string; status: string; at: number } };   // portal: the last check with the Talio Licensing Portal   // until: the online activation, renewed by itself
 
 const w: any = typeof window !== "undefined" ? window : {};
 const testMode = () => !!w.__SEED;
@@ -56,11 +58,11 @@ const cap = (w: string) => String(w || "").charAt(0).toUpperCase() + String(w ||
 async function checkTalio(text: string, licensee?: string, lastSeen?: number): Promise<LicenseInfo> {
   let file: any; try { file = JSON.parse(String(text)); } catch (e) { file = null; }
   if (!file || file.talio_licence !== 1 || typeof file.payload !== "string" || typeof file.sig !== "string") throw new Error("This is not a Talio licence file.");
-  let good = false;
-  try {
-    const key = await crypto.subtle.importKey("jwk", testMode() && w.__TALIO_JWK ? w.__TALIO_JWK : TALIO_PUBLIC_JWK, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
-    good = await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key, b64u(file.sig), new TextEncoder().encode(file.payload));
-  } catch (e) { good = false; }
+  const signedBy = async (jwk: any) => { try {
+    const key = await crypto.subtle.importKey("jwk", jwk, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
+    return await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key, b64u(file.sig), new TextEncoder().encode(file.payload));
+  } catch (e) { return false; } };
+  const portal = await signedBy(testMode() && w.__PORTAL_JWK ? w.__PORTAL_JWK : PORTAL_PUBLIC_JWK), good = portal || await signedBy(testMode() && w.__TALIO_JWK ? w.__TALIO_JWK : TALIO_PUBLIC_JWK);
   if (!good) throw new Error("The licence file has been changed or was not issued by Talio Enterprise.");
   let lic: any; try { lic = JSON.parse(new TextDecoder().decode(b64u(file.payload))); } catch (e) { throw new Error("The licence file is damaged."); }
   if (!lic || !Array.isArray(lic.apps) || !lic.apps.includes("netconfig")) throw new Error(`This Talio licence (${(lic && lic.id) || "no id"}) doesn't include NetConfig. Ask Talio Enterprise to add NetConfig to it.`);
@@ -68,7 +70,7 @@ async function checkTalio(text: string, licensee?: string, lastSeen?: number): P
   const now = Date.now();
   if (lastSeen && now < lastSeen - DAY) throw new Error("The computer clock has been set back. Correct the date and try again.");
   if (now < Date.parse(`${lic.issued}T00:00:00Z`) - DAY) throw new Error("The licence has not started yet. Check the computer date.");
-  const info: LicenseInfo = { v: 1, product: "NetConfig", issuer: ISSUER, source: "talio", licensee: lic.customer, edition: cap(lic.plan), plan: lic.plan, kind: lic.kind,
+  const info: LicenseInfo = { v: 1, product: "NetConfig", issuer: ISSUER, source: "talio", portal, licensee: lic.customer, edition: cap(lic.plan), plan: lic.plan, kind: lic.kind,
     seats: lic.seats, issued: lic.issued, ...(lic.expires ? { expires: lic.expires } : {}), id: lic.id, type: lic.type, status: "active", daysLeft: null };
   if (!lic.expires) return info;
   const daysLeft = Math.ceil((endOfDay(lic.expires) - now) / DAY);
@@ -133,6 +135,12 @@ export async function activate(licensee: string, key: string): Promise<LicenseIn
   return info;
 }
 // Takes the key off this computer (to move it to another one). The trial days already used stay used.
+// Asks the Talio Licensing Portal now (desktop app): answers a line to show.
+export async function checkNow(): Promise<string> {
+  const b = bridge(); if (!b || !b.check) return "Checking with the Talio Licensing Portal needs the NetConfig desktop app.";
+  const r = await b.check(); notify();
+  return r && r.ok ? (r.status === "active" ? "Checked with the Talio Licensing Portal: the licence is in force." : `The Talio Licensing Portal says the licence is ${r.status}.`) : (r && r.message) || "The check didn't work.";
+}
 export async function removeKey() { const b = bridge(); if (b) { await b.remove(); return notify(); } const s = await readSaved(); delete s.key; await writeSaved({ ...s, first: s.first || Date.now() - TRIAL_DAYS * DAY }); notify(); }
 
 const subs = new Set<() => void>();

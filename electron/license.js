@@ -47,6 +47,14 @@ const pub = crypto.createPublicKey({ key: { kty: "OKP", crv: "Ed25519", x: PUB_X
 const TALIO_PUBLIC_JWK = { kty: "EC", crv: "P-256", x: "S9jonpg2HzCUUQ3AfIXYI1n3GZL-q1oD-twkfV11gjU", y: "gPQf4Of8d2hGmc4I6Rf-Kfnalv1ZkYmxKxgYWh_JkHE" };
 const talioPub = crypto.createPublicKey({ key: !app.isPackaged && process.env.NC_TALIO_TEST_JWK ? JSON.parse(process.env.NC_TALIO_TEST_JWK) : TALIO_PUBLIC_JWK, format: "jwk" });
 const TALIO_GRACE = 7, TALIO_WARN = 30;
+// The Talio Licensing Portal (owner, 23 Dec 2026: "make the app communication to Talio Licences Licensing Portal"): the
+// licence service behind Talio › Licensing Portal (supabase/functions/talio-licence in the Talio repository). It signs
+// each licence with its own key, kept in the Supabase vault; this is that key's public half (talio.licence_key).
+// A licence from the Portal is checked with it, and NetConfig checks in with the Portal (portalCheck below).
+const PORTAL_PUBLIC_JWK = { kty: "EC", crv: "P-256", x: "AQ_xvbSy20gK6bzC0_Tgnn9fMgvwA_-Imw7Fb9qjUm4", y: "YBYHjsg_kJj7_q83LvEL0SdL4qttWI5WROpKlSI8Wzw" };
+const portalPub = crypto.createPublicKey({ key: !app.isPackaged && process.env.NC_PORTAL_TEST_JWK ? JSON.parse(process.env.NC_PORTAL_TEST_JWK) : PORTAL_PUBLIC_JWK, format: "jwk" });
+const PORTAL_URL = !app.isPackaged && process.env.NC_PORTAL_TEST_URL ? process.env.NC_PORTAL_TEST_URL : "https://fanxtlynaooxywfgtird.supabase.co/functions/v1/talio-licence";
+const PORTAL_APIKEY = "sb_publishable_xcqIDh-H0Kv-nXOPa9JE0w_eOZhCWIs";   // Talio's publishable key: public, as in every Talio page
 
 const MAIN = () => path.join(app.getPath("userData"), "license.json");
 function markers() {
@@ -105,7 +113,9 @@ const cap = (w) => String(w || "").charAt(0).toUpperCase() + String(w || "").sli
 function checkTalio(text, licensee, lastSeen) {
   let file; try { file = JSON.parse(String(text)); } catch (e) { file = null; }
   if (!file || file.talio_licence !== 1 || typeof file.payload !== "string" || typeof file.sig !== "string") throw new Error("This is not a Talio licence file.");
-  let good = false; try { good = crypto.verify("sha256", Buffer.from(file.payload), { key: talioPub, dsaEncoding: "ieee-p1363" }, Buffer.from(file.sig, "base64url")); } catch (e) {}
+  // Signed by the Licensing Portal (online: it is checked with the Portal too) or by the licence generator (offline).
+  const signedBy = (k) => { try { return crypto.verify("sha256", Buffer.from(file.payload), { key: k, dsaEncoding: "ieee-p1363" }, Buffer.from(file.sig, "base64url")); } catch (e) { return false; } };
+  const portal = signedBy(portalPub), good = portal || signedBy(talioPub);
   if (!good) throw new Error("The licence file has been changed or was not issued by Talio Enterprise.");
   let lic; try { lic = JSON.parse(Buffer.from(file.payload, "base64url").toString("utf8")); } catch (e) { throw new Error("The licence file is damaged."); }
   if (!lic || !Array.isArray(lic.apps) || !lic.apps.includes("netconfig")) throw new Error(`This Talio licence (${(lic && lic.id) || "no id"}) doesn't include NetConfig. Ask Talio Enterprise to add NetConfig to it.`);
@@ -113,7 +123,7 @@ function checkTalio(text, licensee, lastSeen) {
   const now = Date.now();
   if (lastSeen && now < lastSeen - DAY) throw new Error("The computer clock has been set back. Correct the date and try again.");
   if (now < Date.parse(`${lic.issued}T00:00:00Z`) - DAY) throw new Error("The licence has not started yet. Check the computer date.");
-  const info = { v: 1, product: "NetConfig", issuer: "Talio Enterprise", source: "talio", licensee: lic.customer, edition: cap(lic.plan), plan: lic.plan, kind: lic.kind,
+  const info = { v: 1, product: "NetConfig", issuer: "Talio Enterprise", source: "talio", portal, licensee: lic.customer, edition: cap(lic.plan), plan: lic.plan, kind: lic.kind,
     seats: lic.seats, issued: lic.issued, ...(lic.expires ? { expires: lic.expires } : {}), id: lic.id, type: lic.type, status: "active", daysLeft: null };
   if (!lic.expires) return info;
   const daysLeft = Math.ceil((endOfDay(lic.expires) - now) / DAY);
@@ -140,10 +150,10 @@ function read() {
   const all = [m, ...others].filter(Boolean);
   const bad = all.some(x => x.bad);
   const firsts = all.filter(x => !x.bad && x.first).map(x => x.first), lasts = all.filter(x => !x.bad && x.last).map(x => x.last);
-  return { licensee: m.bad ? undefined : m.licensee, key: m.bad ? undefined : m.key, act: m.bad ? undefined : m.act, first: bad ? 1 : (firsts.length ? Math.min(...firsts) : 0), last: lasts.length ? Math.max(...lasts) : 0 };
+  return { licensee: m.bad ? undefined : m.licensee, key: m.bad ? undefined : m.key, act: m.bad ? undefined : m.act, portal: m.bad ? undefined : m.portal, first: bad ? 1 : (firsts.length ? Math.min(...firsts) : 0), last: lasts.length ? Math.max(...lasts) : 0 };
 }
 function write(s) {
-  put(MAIN(), { licensee: s.licensee, key: s.key, act: s.act, first: s.first, last: s.last });
+  put(MAIN(), { licensee: s.licensee, key: s.key, act: s.act, portal: s.portal, first: s.first, last: s.last });
   for (const f of markers()) put(f, { first: s.first, last: s.last });
 }
 
@@ -155,12 +165,15 @@ function state() {
   let reason;
   if (s.key) { try {
     const info = checkKey(s.key, s.licensee, seen);
+    if (info.portal && s.portal && s.portal.id === info.id && s.portal.status === "suspended") throw new Error(`Talio Enterprise has suspended licence ${info.id} in the Licensing Portal. NetConfig opens again when it is resumed.`);
+    if (info.portal) return { kind: "licensed", info, portal: s.portal && s.portal.id === info.id ? s.portal : undefined };
     if (!info.server) return { kind: "licensed", info };
     const a = readActivation(s.act, info);
     if (a && Date.now() < a.until && (s.last || 0) < a.until) return { kind: "licensed", info, until: a.until };
     reason = "Connect this computer to the internet so NetConfig can check its licence with Talio Enterprise.";
   } catch (e) { reason = e.message; } }
-  if (!s.first) return { kind: "new" };
+  if (!s.key && s.portal && (s.portal.status === "revoked" || s.portal.status === "unknown")) reason = `Talio Enterprise revoked licence ${s.portal.id} in the Licensing Portal.`;
+  if (!s.first) return reason ? { kind: "ended", ended: Date.now(), licensee: s.licensee, reason } : { kind: "new" };
   const now = Math.max(Date.now(), s.last || 0), ends = s.first + TRIAL_DAYS * DAY;
   if (now >= ends) return { kind: "ended", ended: s.first === 1 ? Date.now() : ends, licensee: s.licensee, reason: reason || (s.first === 1 ? "NetConfig's licence files were changed, so the free trial can't go on." : undefined) };
   return { kind: "trial", daysLeft: Math.max(1, Math.ceil((ends - now) / DAY)), ends, licensee: s.licensee };
@@ -179,7 +192,9 @@ async function activate(licensee, key) {
       if (!j.ok || !readActivation(j.activation, info)) return { ok: false, message: j.message || "Talio Enterprise's licence server didn't accept the key. Try again later." };
       act = j.activation;
     }
-    const s = read(); s.first = s.first || Date.now(); s.last = Date.now(); s.licensee = info.licensee; s.key = k; s.act = act; write(s);
+    const s = read(); s.first = s.first || Date.now(); s.last = Date.now(); s.licensee = info.licensee; s.key = k; s.act = act; delete s.portal; write(s);
+    // A licence from the Licensing Portal is asked about at once (offline: it is taken as it is, and asked later).
+    if (info.portal) { const c = await portalCheck(); if (c.ok && c.status !== "active") return { ok: false, message: fresh().reason || `Talio Enterprise has ${c.status} licence ${info.id}.` }; }
     return { ok: true, state: fresh() };
   } catch (e) { return { ok: false, message: e.message }; }
 }
@@ -207,6 +222,42 @@ async function renew() {
   for (const w of BrowserWindow.getAllWindows()) { try { w.webContents.send("license:changed"); } catch (e) {} }
 }
 
+// Checks in with the Talio Licensing Portal (at start, every 6 hours, after activating, and Check now): sends the
+// licence file NetConfig holds (the file is the proof; nothing about this computer is sent) and takes the answer:
+//   active     the file as signed now: a renewal or a change of plan, seats or apps is taken in by itself
+//   replaced   a newer licence for the same company: its file is taken in
+//   suspended  NetConfig stops until the owner resumes it (checked again every 6 hours, or Check now)
+//   revoked    the licence is taken off this computer
+// Offline, or if the Portal can't be reached, nothing changes: the file works by its own dates, as in Talio.
+// Answers { ok, status, at } or { ok: false, message }.
+async function portalCheck() {
+  const s = read(); if (!s.key || !isTalio(s.key)) return { ok: false, message: "No Talio licence on this computer." };
+  let info; try { info = checkTalio(s.key); } catch (e) { info = null; }
+  if (!info || !info.portal) {
+    // An ended or suspended Portal licence is still asked about: a renewal or a resume comes back this way.
+    let f; try { f = JSON.parse(s.key); } catch (e) { f = null; }
+    let signed = false; try { signed = !!f && crypto.verify("sha256", Buffer.from(f.payload), { key: portalPub, dsaEncoding: "ieee-p1363" }, Buffer.from(f.sig, "base64url")); } catch (e) {}
+    if (!signed) return { ok: false, message: "This licence file is from the licence generator, not the Licensing Portal: it works offline and is not checked online." };
+  }
+  let j; try {
+    const r = await net.fetch(PORTAL_URL, { method: "POST", headers: { "content-type": "application/json", apikey: PORTAL_APIKEY }, body: JSON.stringify({ a: "check", file: s.key }) });
+    j = await r.json();
+  } catch (e) { return { ok: false, message: "The Talio Licensing Portal can't be reached. NetConfig goes on with the licence file it has." }; }
+  if (!j || !j.ok || !j.status) return { ok: false, message: (j && j.detail) || "The Talio Licensing Portal didn't answer." };
+  const now = read(), at = Date.now();
+  let id = (info && info.id) || j.id;
+  if ((j.status === "active" || j.status === "replaced") && j.file) {
+    let nl; try { nl = checkTalio(j.file); } catch (e) { nl = null; }
+    if (nl && nl.portal) { now.key = String(j.file).trim(); now.licensee = nl.licensee; id = nl.id; }
+    else if (j.status === "replaced") return { ok: false, message: "The Talio Licensing Portal sent a licence that doesn't include NetConfig." };
+  }
+  if (j.status === "revoked" || j.status === "unknown") { delete now.key; delete now.act; }
+  now.portal = { id, status: j.status === "replaced" ? "active" : j.status, at };
+  write(now); fresh();
+  for (const w of BrowserWindow.getAllWindows()) { try { w.webContents.send("license:changed"); } catch (e) {} }
+  return { ok: true, status: now.portal.status, at };
+}
+
 // Every channel the page can call, except these, needs a licence or the trial: the records and backups (so nothing
 // is ever locked away), the window, About and updates, saving a file, the audit log and the problem log, and the licence itself.
 const FREE = /^(store:|app:|license:|file:save$|audit:|trouble:|ai:status$|fips:get$|links:|team:status$)/;
@@ -222,8 +273,10 @@ function register(fromApp) {
   ipcMain.handle("license:trial", (e, name) => (fromApp(e) ? startTrial(name) : null));
   ipcMain.handle("license:activate", (e, name, key) => (fromApp(e) ? activate(String(name || ""), String(key || "")) : { ok: false, message: "not allowed" }));
   ipcMain.handle("license:remove", (e) => (fromApp(e) ? removeKey() : null));
-  setTimeout(() => renew().catch(() => {}), 5000);
-  setInterval(() => renew().catch(() => {}), 6 * 3600000).unref();
+  ipcMain.handle("license:check", (e) => (fromApp(e) ? portalCheck() : null));
+  const both = () => { renew().catch(() => {}); portalCheck().catch(() => {}); };
+  setTimeout(both, 5000);
+  setInterval(both, 6 * 3600000).unref();
 }
 
-module.exports = { guard, register, usable, checkKey, readActivation, machineId, state: fresh, startTrial, activate, removeKey, renew, TRIAL_DAYS };
+module.exports = { guard, register, usable, checkKey, readActivation, machineId, state: fresh, startTrial, activate, removeKey, renew, portalCheck, TRIAL_DAYS };

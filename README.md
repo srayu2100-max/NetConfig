@@ -189,6 +189,13 @@ shows the days left; Settings › Licence and About show who it is licensed to. 
   server (`server/license-worker.mjs`, a Cloudflare Worker with KV, setup steps at its top). It counts computers per key,
   so one key can't be shared past its seats; each activation is good for 30 days on that computer and renews by itself
   when online. Settings › Licence › Remove frees the seat. Keys made without `--server` work offline on any computer.
+- **Talio licence files** (`.lic`, from Talio Enterprise): Settings › Licence › Choose licence file. A file signed by
+  the Talio licence generator works offline by its own dates (a reminder 30 days before the end, 7 days of grace).
+- **Talio Licensing Portal:** a file issued in Talio › Licensing Portal is also checked with the Portal (the
+  `talio-licence` service, action `check`) after activating, at every start, every 6 hours, and from Settings ›
+  Licence › Check now. Only the licence file is sent. A renewal or a change of plan, seats or apps made in the Portal
+  is taken in by itself, a new licence for the same company replaces the old one, a suspended licence stops NetConfig
+  until it is resumed, and a revoked licence is taken off the computer. Offline, nothing changes.
 - **Protection in the desktop app** (`electron/license.js`): the check runs in the app's back end, and every channel
   that does real work (sessions, file transfer, tunnels, tools, AI) is refused there once the trial has ended without a
   key, so hiding the licence window gives nothing. The trial dates are kept in three sealed places in the user's
