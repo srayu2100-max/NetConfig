@@ -161,6 +161,23 @@ const X: Record<string, [string, string, string, string]> = {
   // Settings › AI Config: Gemini and ChatGPT
   "Ask Gemini": ["ถาม Gemini", "ຖາມ Gemini", "Demander à Gemini", "询问 Gemini"],
   "Ask ChatGPT": ["ถาม ChatGPT", "ຖາມ ChatGPT", "Demander à ChatGPT", "询问 ChatGPT"],
+  // The problem log
+  "Problem log": ["บันทึกปัญหา", "ບັນທຶກບັນຫາ", "Journal des problèmes", "问题日志"],
+  "What went wrong in NetConfig, what was done just before, and what to try. Every click is kept in a daily text file.": ["สิ่งที่ผิดพลาดใน NetConfig สิ่งที่ทำก่อนหน้านั้น และสิ่งที่ควรลอง ทุกการคลิกเก็บไว้ในไฟล์ข้อความรายวัน", "ສິ່ງທີ່ຜິດພາດໃນ NetConfig, ສິ່ງທີ່ເຮັດກ່ອນໜ້ານັ້ນ ແລະ ສິ່ງທີ່ຄວນລອງ. ທຸກການຄລິກເກັບໄວ້ໃນໄຟລ໌ຂໍ້ຄວາມປະຈຳວັນ", "Ce qui n'a pas marché dans NetConfig, ce qui a été fait juste avant et quoi essayer. Chaque clic est gardé dans un fichier texte par jour.", "NetConfig 出了什么问题、之前做了什么以及可以尝试什么。每次点击都保存在每日文本文件中。"],
+  "Save report": ["บันทึกรายงาน", "ບັນທຶກລາຍງານ", "Enregistrer le rapport", "保存报告"],
+  "Copy report": ["คัดลอกรายงาน", "ສຳເນົາລາຍງານ", "Copier le rapport", "复制报告"],
+  "Open the NetConfig Log folder": ["เปิดโฟลเดอร์ NetConfig Log", "ເປີດໂຟນເດີ NetConfig Log", "Ouvrir le dossier NetConfig Log", "打开 NetConfig Log 文件夹"],
+  "Empty the log": ["ล้างบันทึก", "ລ້າງບັນທຶກ", "Vider le journal", "清空日志"],
+  "Press again to empty it": ["กดอีกครั้งเพื่อล้าง", "ກົດອີກຄັ້ງເພື່ອລ້າງ", "Appuyez encore pour vider", "再按一次清空"],
+  "Write every click and page opened in a daily text file": ["เขียนทุกการคลิกและทุกหน้าที่เปิดลงในไฟล์ข้อความรายวัน", "ຂຽນທຸກການຄລິກ ແລະ ທຸກໜ້າທີ່ເປີດລົງໃນໄຟລ໌ຂໍ້ຄວາມປະຈຳວັນ", "Écrire chaque clic et page ouverte dans un fichier texte par jour", "将每次点击和打开的页面写入每日文本文件"],
+  "Kept on this computer for 30 days and sent to nobody. What you type is not written, and passwords NetConfig recognises are hidden. Device names and addresses can be in it.": ["เก็บไว้ในคอมพิวเตอร์นี้ 30 วันและไม่ส่งให้ใคร สิ่งที่คุณพิมพ์จะไม่ถูกบันทึก และรหัสผ่านที่ NetConfig รู้จักจะถูกซ่อน อาจมีชื่อและที่อยู่ของอุปกรณ์", "ເກັບໄວ້ໃນຄອມພິວເຕີນີ້ 30 ວັນ ແລະ ບໍ່ສົ່ງໃຫ້ໃຜ. ສິ່ງທີ່ທ່ານພິມບໍ່ຖືກບັນທຶກ ແລະ ລະຫັດຜ່ານທີ່ NetConfig ຮູ້ຈັກຈະຖືກເຊື່ອງ. ອາດມີຊື່ ແລະ ທີ່ຢູ່ຂອງອຸປະກອນ.", "Gardé 30 jours sur cet ordinateur et envoyé à personne. Ce que vous tapez n'est pas écrit, et les mots de passe que NetConfig reconnaît sont cachés. Des noms et adresses d'appareils peuvent y figurer.", "在本机保存 30 天，不发送给任何人。不会写入您输入的内容，NetConfig 识别的密码会被隐藏。其中可能包含设备名称和地址。"],
+  "What to try": ["สิ่งที่ควรลอง", "ສິ່ງທີ່ຄວນລອງ", "À essayer", "可以尝试"],
+  "Just before": ["ก่อนหน้านั้น", "ກ່ອນໜ້ານັ້ນ", "Juste avant", "之前的操作"],
+  "No problems so far.": ["ยังไม่มีปัญหา", "ຍັງບໍ່ມີບັນຫາ", "Aucun problème pour l'instant.", "目前没有问题。"],
+  "This page ran into a problem.": ["หน้านี้พบปัญหา", "ໜ້ານີ້ພົບບັນຫາ", "Cette page a rencontré un problème.", "此页面遇到问题。"],
+  "Something doesn't work?": ["มีอะไรใช้งานไม่ได้?", "ມີຫຍັງໃຊ້ງານບໍ່ໄດ້?", "Quelque chose ne marche pas ?", "有什么不工作吗？"],
+  "Open the Problem log": ["เปิดบันทึกปัญหา", "ເປີດບັນທຶກບັນຫາ", "Ouvrir le journal des problèmes", "打开问题日志"],
+  "Each day's clicks and problems are text files in the NetConfig Log folder.": ["การคลิกและปัญหาของแต่ละวันเป็นไฟล์ข้อความในโฟลเดอร์ NetConfig Log", "ການຄລິກ ແລະ ບັນຫາຂອງແຕ່ລະວັນເປັນໄຟລ໌ຂໍ້ຄວາມໃນໂຟນເດີ NetConfig Log", "Les clics et problèmes de chaque jour sont des fichiers texte dans le dossier NetConfig Log.", "每天的点击和问题以文本文件保存在 NetConfig Log 文件夹中。"],
 };
 const col = (i: number) => Object.fromEntries(Object.entries(X).map(([k, v]) => [k, v[i]]));
 export const EXTRA: Record<string, Record<string, string>> = { th: col(0), la: col(1), fr: col(2), zh: col(3) };

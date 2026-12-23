@@ -240,6 +240,15 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
     export: (q) => ipcRenderer.invoke("audit:export", q || {}),
     openFolder: () => ipcRenderer.invoke("audit:open"),
   },
+  // The problem log (trouble.js): add({ level: "error" | "warning" | "info", area, text, detail }); step(text) says what is
+  // being done, kept with the next problem; list({ q, level, limit }) answers { ok, rows } newest first; report() answers
+  // { ok, text }; save() asks where to save it; clear() empties it.
+  // text(on) turns the daily text files in the NetConfig Log folder on or off; openFolder() opens that folder.
+  trouble: {
+    add: (o) => ipcRenderer.send("trouble:add", o || {}), step: (t, kind, more) => ipcRenderer.send("trouble:step", String(t || ""), String(kind || ""), String(more || "")),
+    list: (q) => ipcRenderer.invoke("trouble:list", q || {}), report: () => ipcRenderer.invoke("trouble:report"),
+    save: () => ipcRenderer.invoke("trouble:save"), text: (on) => ipcRenderer.invoke("trouble:text", !!on), clear: () => ipcRenderer.invoke("trouble:clear"), openFolder: () => ipcRenderer.invoke("trouble:open"),
+  },
   // Session recordings: start({ session, host, proto, cols, rows, hide: [passwords to take out] }, onEnd) answers { ok, id };
   // data, size, mark (a command that was sent) and hide add to it; stop(id). list() answers { ok, rows, days, canLock };
   // read(id) answers { ok, meta, events, check: { ok, message } }; days(n) deletes recordings older than n days (0: never).

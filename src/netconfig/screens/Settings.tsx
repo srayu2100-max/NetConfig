@@ -5,7 +5,8 @@ import { DataAndUpdates } from "./DataBox";
 import { LicenseSettings } from "./License";
 import { McpSettings } from "./McpSettings";
 import { HighlightSettings } from "./Highlight";
-import { P, inp } from "../shared";
+import { P, btn, inp } from "../shared";
+import { Bug } from "lucide-react";
 
 export function SettingsBox({ cfg, saveCfg, onImport, onExport }: { cfg: any; saveCfg: (c: any) => void; onImport: () => void; onExport: () => Promise<string> }) {
   const [lang, setL] = useState(getLang());
@@ -24,7 +25,7 @@ export function SettingsBox({ cfg, saveCfg, onImport, onExport }: { cfg: any; sa
     <McpSettings />
     <DataAndUpdates onImport={onImport} onExport={onExport} /></div>;
 }
-export function Help() {
+export function Help({ onProblems }: { onProblems: () => void }) {
   return <div className="space-y-3 leading-relaxed" id="ncfHelp">
     <div className="rounded p-4 border border-slate-700" style={{ background: P.bg }}><h4 className="font-bold text-blue-400 mb-1">What NetConfig does</h4>
       <ul className="list-disc list-inside space-y-1 text-slate-400"><li><b className="text-slate-200">Sessions</b>: console cable (USB serial), SSH (also through a jump host) and Telnet connect inside the app. SFTP and FTP open a file browser, VNC shows the screen in its tab, RDP opens this computer's Remote Desktop. Passwords come from the vault.</li>
@@ -42,5 +43,8 @@ export function Help() {
         <li><b className="text-slate-200">Import sessions</b> (Settings › Your data): from PuTTY, MobaXterm, SecureCRT or a CSV file, without passwords.</li></ul></div>
     <div className="rounded p-4 border border-slate-700" style={{ background: P.bg }}><h4 className="font-bold text-amber-400 mb-1">Your data</h4>
       <p className="text-slate-400">Everything is kept in one file on this computer. There is no account and no cloud. Settings › Your data backs it all up into one file and restores it; NetConfig also keeps a copy by itself each day.</p></div>
+    <div className="rounded p-4 border border-slate-700" style={{ background: P.bg }}><h4 className="font-bold text-amber-400 mb-1">Something doesn't work?</h4>
+      <p className="text-slate-400 mb-2">The Problem log says what went wrong, what to try, and saves a report to send to whoever fixes NetConfig.</p>
+      <button type="button" className={btn} id="ncfHelpProblems" onClick={onProblems}><Bug className="w-4 h-4" />Open the Problem log</button></div>
     <p className="text-slate-500">Layout after the classic remote-session managers; NetConfig isn't related to any of them.</p></div>;
 }

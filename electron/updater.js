@@ -12,6 +12,7 @@
 //   - The Releases page must be public: a private repository answers "not found" to the app.
 //   - A copy installed from the Microsoft Store (process.windowsStore) never looks here: the Store updates it (STORE.md).
 const { app, dialog, ipcMain, shell, powerMonitor, BrowserWindow } = require("electron");
+const trouble = require("./trouble");
 const mac = require("./macupdate");
 const path = require("path");
 const fs = require("fs");
@@ -56,6 +57,7 @@ function load() {
   updater.on("update-downloaded", (i) => ready((i && i.version) || state.version));
   updater.on("error", async (e) => {
     const was = state.state;
+    trouble.problem("Updates", e, { level: "warning" });
     tell({ state: "error", message: String((e && e.message) || e || "").slice(0, 300) });
     // A Mac that isn't signed with a Developer ID can't install updates itself: offer the download page instead.
     if ((manual || was === "downloading") && PAGE) {
@@ -111,6 +113,7 @@ async function macDownload(info) {
     ready(v);
   } catch (e) {
     const v = (info && info.version) || "";
+    trouble.problem("Updates", e, { level: "warning" });
     tell({ state: "error", message: String((e && e.message) || e || "").slice(0, 300) });
     if ((manual || offered !== v) && PAGE) {
       offered = v;
@@ -172,4 +175,4 @@ function register(isApp, whatIsBusy) {
   if (app.isPackaged) setTimeout(() => afterMacInstall(), 3000);
 }
 
-module.exports = { register };
+module.exports = { register, PAGE };

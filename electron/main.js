@@ -11,6 +11,7 @@ const { app, BrowserWindow, protocol, net, session, shell, dialog, ipcMain, Tray
 const path = require("path");
 const fs = require("fs");
 const os = require("os");
+const trouble = require("./trouble");
 const terminal = require("./terminal");
 const tunnels = require("./tunnels");
 const sftp = require("./sftp");
@@ -65,6 +66,7 @@ async function serveLocal(url) {
 const DATA = () => path.join(app.getPath("userData"), "netconfig-data.json");
 function loadData() {
   try { return JSON.parse(fs.readFileSync(DATA(), "utf8")); } catch (e) {
+    if (e.code !== "ENOENT") trouble.problem("Your data", e, { text: `NetConfig's data file couldn't be read, so it opened empty. ${e instanceof SyntaxError ? "The file is damaged; a copy of it is kept beside it." : e.message} Settings › Your data can restore a daily copy.` });
     // A damaged file is kept beside the new one, so nothing is lost.
     try { if (fs.existsSync(DATA())) fs.copyFileSync(DATA(), `${DATA()}.damaged-${Date.now()}`); } catch (x) {}
     return {};
@@ -78,8 +80,9 @@ function saveData(obj) {
     await fs.promises.mkdir(path.dirname(DATA()), { recursive: true });
     await fs.promises.writeFile(tmp, text, "utf8");
     await fs.promises.rename(tmp, DATA());   // the old file stays whole until the new one is written
-  }).catch(() => {});
-  return writing.then(() => ({ ok: true }));
+    return { ok: true };
+  }).catch((e) => { trouble.problem("Your data", e, { text: `NetConfig couldn't save your data: ${e.message}` }); return { ok: false }; });
+  return writing;
 }
 
 // ---- Backup and restore of all of NetConfig's data ----
@@ -169,6 +172,7 @@ function makeTray() {
 
 // Only one copy of the app runs; opening it again brings the open window forward.
 if (!app.requestSingleInstanceLock()) app.quit();
+else trouble.start({ isApp, page: updater.PAGE });
 let win = null;
 app.on("second-instance", () => showWin());
 
@@ -177,8 +181,11 @@ function isApp(u) { try { return new URL(u).hostname === HOST; } catch (e) { ret
 function register() {
   const fromApp = (e) => { try { return isApp(e.senderFrame ? e.senderFrame.url : e.sender.getURL()); } catch (x) { return false; } };
   // The licence (license.js): first, so every channel registered after this needs the trial or a licence key.
+  // The problem log (trouble.js) watches every channel, so it is put around them before that.
+  trouble.watch();
   license.guard();
   license.register(fromApp);
+  trouble.register(isApp);
   ipcMain.handle("store:load", (e) => (fromApp(e) ? loadData() : {}));
   ipcMain.handle("store:save", (e, obj) => (fromApp(e) && obj && typeof obj === "object" ? saveData(obj) : { ok: false }));
   // Save a file NetConfig made: the computer's own Save dialog, in Downloads by default.
@@ -273,7 +280,7 @@ app.whenReady().then(() => {
   toolkit.register(isApp);
   // IP Scanner rescans on a schedule (ipwatch.js) run on the scheduler and alert hub (scheduler.js, alerts.js). Until
   // those are in the app, the job kind isn't defined and the IP Scanner says scheduled rescans need them.
-  { let sch = null; try { sch = require("./scheduler"); } catch (e) { sch = null; } try { require("./ipwatch").register(isApp, sch); } catch (e) { console.error("ipwatch", e); } }
+  { let sch = null; try { sch = require("./scheduler"); } catch (e) { sch = null; } try { require("./ipwatch").register(isApp, sch); } catch (e) { trouble.problem("IP Scanner", e); console.error("ipwatch", e); } }
   updater.register(isApp, async () => {
     const list = [];
     for (const w of BrowserWindow.getAllWindows()) list.push(...(await busyNow(w.webContents)));
@@ -309,7 +316,7 @@ app.whenReady().then(() => {
   createWindow();
   if (process.argv.includes("--hidden") && bgGet().keep && win) win.once("ready-to-show", () => win.hide());
   app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
-});
+}).catch((e) => { trouble.problem("NetConfig", e, { text: `NetConfig couldn't start: ${e.message}` }); console.error(e); trouble.tell("NetConfig couldn't start properly.", updater.PAGE); });
 
 app.on("window-all-closed", () => { if (process.platform !== "darwin" && !(bgGet().keep && !quitting)) app.quit(); });
 app.on("will-quit", () => { recording.stopAll(); scheduler.stop(); });

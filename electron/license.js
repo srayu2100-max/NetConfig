@@ -171,8 +171,8 @@ async function renew() {
 }
 
 // Every channel the page can call, except these, needs a licence or the trial: the records and backups (so nothing
-// is ever locked away), the window, About and updates, saving a file, the audit log, and the licence itself.
-const FREE = /^(store:|app:|license:|file:save$|audit:|ai:status$)/;
+// is ever locked away), the window, About and updates, saving a file, the audit log and the problem log, and the licence itself.
+const FREE = /^(store:|app:|license:|file:save$|audit:|trouble:|ai:status$)/;
 function guard() {
   if (ipcMain.__ncGuard) return; ipcMain.__ncGuard = true;
   const handle = ipcMain.handle.bind(ipcMain);
