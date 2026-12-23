@@ -31,5 +31,33 @@ ok(old && old.floors.length === 1 && old.name === "Hotel" && old.floors[0].name 
 const two = W.readProject({ kind: "netconfig-wifi-survey", v: 2, name: "HQ", cur: 1, floors: [fl(0), fl(1)], mats: { m: { name: "M", db: [1, 2, 3] } } });
 ok(two && two.floors.length === 2 && two.cur === 1 && two.mats.m, "a project file keeps its floors, the floor shown and its materials");
 ok(W.readProject({ kind: "other" }) === null, "another file is refused");
+
+// ---------- Should items: calibration, coverage, auto placement, channels, capacity, rogues ----------
+{ // readings made by a "real" building with n = 3.5 and 2 dB more: calibration finds both, and the error drops
+  const real = { calib: { n: 3.5, offset: 2, points: 0, rmse: 0, before: 0 } }, f = fl(0, [ap]);
+  f.points = [20, 50, 80, 150, 250, 400].map((x, i) => ({ id: `p${i}`, x, y: 30, at: "", aps: [{ ssid: "Office", bssid: "", signal: 0, dbm: W.predict(ap, x, 30, 0.1, [], real), channel: 36, band: "5 GHz", radio: "", auth: "", enc: "" }] }));
+  const c = W.calibrate([f]);
+  ok(c && Math.abs(c.n - 3.5) < 0.05 && Math.abs(c.offset - 2) < 0.3 && c.rmse < 0.2 && c.before > 1 && c.points === 6, `calibration from 6 readings: n ${c && c.n}, offset ${c && c.offset} dB, error ${c && c.before} → ${c && c.rmse} dB`);
+  ok(W.predict(ap, 300, 30, 0.1, [], { calib: c }) - W.predict(ap, 300, 30, 0.1, [], real) < 0.5, "the calibrated model predicts what the building measured");
+  ok(W.calibrate([fl(0, [ap])]) === null, "no readings, no calibration");
+}
+{ const f = fl(0, [{ ...ap, x: 400, y: 250 }]);   // 80 × 50 m plan, one AP in the middle
+  const c1 = W.coverage([f], 0, -67, {}, 2);
+  ok(c1 && c1.pct > 0 && c1.pct < 60, `one access point covers ${c1 && c1.pct}% of an 80 × 50 m floor at −67 dBm`);
+  const added = W.autoPlace([f], 0, { band: "5 GHz", power: 20, min: -67, goal: 95, candM: 6, gridM: 4 });
+  f.plan.aps.push(...added); const c2 = W.coverage([f], 0, -67, {}, 2);
+  ok(added.length >= 2 && added.length <= 12 && c2.pct >= 90, `auto placement adds ${added.length} access points: ${c2.pct}% covered`);
+  const g = fl(0, [{ ...ap, x: 400, y: 250 }]), voice = W.autoPlace([g], 0, { band: "5 GHz", power: 20, min: -67, second: -70, goal: 95, candM: 6, gridM: 4 }); g.plan.aps.push(...voice);
+  const cv = W.coverage([g], 0, -67, {}, 2, -70); ok(voice.length > added.length && cv.pct >= 90, `for voice (a second access point at −70 everywhere) it adds ${voice.length}: ${cv.pct}% covered twice`);
+  const ch = W.planChannels([f]), near = f.plan.aps.slice().sort((p, q) => Math.hypot(p.x - 400, p.y - 250) - Math.hypot(q.x - 400, q.y - 250));
+  ok(Object.keys(ch).length === f.plan.aps.length && new Set(Object.values(ch)).size >= Math.min(4, f.plan.aps.length) && ch[near[0].id] !== ch[near[1].id], `channel plan: ${new Set(Object.values(ch)).size} channels, the two nearest access points differ`);
+  const z = { id: "z", a: { x: 300, y: 150 }, b: { x: 500, y: 350 }, name: "Ballroom", clients: 120 };
+  const zc = W.zoneCheck(f, z); ok(zc.need === 5 && zc.has >= 1 && zc.ok === zc.has >= 5, `a 120-client zone needs ${zc.need} access points and has ${zc.has}`);
+}
+{ const A = (ssid, bssid) => ({ ssid, bssid, signal: 0, dbm: -50, channel: 1, band: "2.4 GHz", radio: "", auth: "", enc: "" });
+  const r = W.rogues([A("Office", "aa:bb:cc:00:00:01"), A("Office", "de:ad:be:ef:00:01"), A("Guest", "aa:bb:cc:00:00:02"), A("Cafe", "11:22:33:44:55:66")], "AA-BB-CC\nOffice\nGuest");
+  ok(r.twins.length === 1 && r.twins[0].bssid === "de:ad:be:ef:00:01" && r.unknown.length === 1 && r.unknown[0].ssid === "Cafe" && r.approved === 2, "approved list: a vendor prefix and names; an unknown BSSID with our name is an evil twin, Cafe is unknown");
+  ok(W.rogues([A("X", "aa")], "").unknown.length === 0, "no list, no alarms");
+}
 console.log(bad ? `\n${bad} FAILED` : "\nOK Wi-Fi planning model");
 process.exit(bad ? 1 : 0);
