@@ -112,3 +112,27 @@ export const riskOf = (p: Pick<Plan, "commands" | "risk">): "low" | "medium" | "
   if (p.risk === "high") return "high";
   return p.commands.some(changes) ? (p.risk === "low" ? "low" : "medium") : "low";
 };
+
+// ---- how risky a config change was, read from its + and - lines (Backups › What changed) ----
+// A first look without the AI: lines that take away sign-in, access control, routing or monitoring, or that turn a
+// port off or open a rule to everything, are high; lines that change switching or addressing are medium.
+export type DiffFlag = { sign: "+" | "-"; line: string; level: "medium" | "high"; why: string };
+const DIFF_RULES: [("+" | "-" | "±"), RegExp, "medium" | "high", string][] = [
+  ["-", /^\s*(aaa |username |enable (?:secret|password)|tacacs|radius|ip ssh|transport input|login |set system (?:login|authentication)|config system admin|\/user )/i, "high", "Takes away a sign-in or access setting."],
+  ["-", /^\s*(ip access-group|access-class|ip access-list|access-list|ipv6 access-list|ipv6 traffic-filter|set firewall|config firewall policy|\/ip firewall)/i, "high", "Takes away access control: traffic it blocked may now pass."],
+  ["-", /^\s*(router |ip route |ipv6 route |ip default-gateway|neighbor |network |set routing-options|set protocols|config router|\/ip route)/i, "high", "Takes away routing: networks may become unreachable."],
+  ["-", /^\s*(ntp server|logging (?:host|server)|snmp-server host|set system (?:ntp|syslog)|sflow|netflow|flow exporter)/i, "medium", "Takes away time, logging or monitoring."],
+  ["+", /^\s*shutdown\s*$/i, "high", "Turns a port or interface off."],
+  ["+", /^\s*(no ip routing|no spanning-tree|spanning-tree portfast trunk|no switchport port-security)/i, "high", "Turns off routing, loop protection or port security."],
+  ["+", /\bpermit\s+(?:ip\s+)?any\s+any\b|set action accept.*\ball\b|dstaddr "?all"?.*srcaddr "?all"?/i, "high", "Opens a rule to all traffic."],
+  ["+", /^\s*(transport input (?:telnet|all)|ip http server|snmp-server community \S+ RW|no service password-encryption|no aaa new-model)/i, "high", "Weakens how the device is reached or protected."],
+  ["±", /^\s*(switchport trunk allowed vlan|switchport (?:mode|access vlan|trunk native)|spanning-tree|channel-group|ip address |ipv6 address |ip helper-address|vlan \d|set interfaces|set vlans|config system interface|\/interface )/i, "medium", "Changes how traffic is switched or addressed."],
+];
+export function diffRisk(removed: string[], added: string[]): { level: "low" | "medium" | "high"; flags: DiffFlag[] } {
+  const flags: DiffFlag[] = [], seen = new Set<string>();
+  const look = (sign: "+" | "-", l: string) => { for (const [s, re, level, why] of DIFF_RULES) { if (s !== "±" && s !== sign) continue; if (!re.test(l)) continue;
+    const k = sign + l; if (!seen.has(k)) { seen.add(k); flags.push({ sign, line: l, level, why }); } return; } };
+  for (const l of removed) look("-", l); for (const l of added) look("+", l);
+  flags.sort((a, b) => (a.level === b.level ? 0 : a.level === "high" ? -1 : 1));
+  return { level: flags.some(f => f.level === "high") ? "high" : flags.length ? "medium" : "low", flags };
+}

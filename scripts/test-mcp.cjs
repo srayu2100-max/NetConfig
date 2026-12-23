@@ -16,7 +16,15 @@ const DATA = {
   "netconfig/d/configs/c1": { device: "d1", at: "2026-12-01T10:00:00Z", lines: 4, text: "hostname SW-CORE-1\nenable secret 9 $9$oldsecret\nsnmp-server community TopSecret RO\nvlan 10\n" },
   "netconfig/d/configs/c2": { device: "d1", at: "2026-12-20T10:00:00Z", lines: 5, text: "hostname SW-CORE-1\nenable secret 9 $9$newsecret\nsnmp-server community TopSecret RO\nvlan 10\nvlan 50\n name CCTV\n" },
   "netconfig/d/facts/d1": { os: "Cisco IOS XE", version: "17.9.4a", model: "C9300-48P", serial: "FCW2233L0AB", sources: ["show version"] },
-  "netconfig/d/aijobs/j1": { device: "d1", deviceName: "SW-CORE-1", title: "Add VLAN 50", status: "done", risk: "low", source: "ai", createdAt: "2026-12-20T09:00:00Z", commands: ["vlan 50"] },
+  "netconfig/d/aijobs/j1": { device: "d1", deviceName: "SW-CORE-1", title: "Add VLAN 50", status: "done", risk: "low", source: "ai", createdAt: "2026-12-20T09:00:00Z", commands: ["vlan 50"],
+    dry: [{ cmd: "vlan 50", kind: "change", effect: "new", note: "Adds" }], dryAt: "2026-12-20T09:05:00Z", approvedBy: "max", output: "SW-CORE-1(config)# snmp-server community Hidden99 RO", history: [{ at: "2026-12-20T09:00:00Z", by: "max", what: "Drafted" }] },
+  "netconfig/d/vlans/v1": { hotel: 1, vid: 20, name: "STAFF" },
+  "netconfig/d/vlans/v2": { hotel: 1, vid: 30, name: "CCTV" },
+  "netconfig/d/prefixes/p1": { hotel: 1, cidr: "10.20.0.0/24", vlan: 20, name: "Staff", gateway: "10.20.0.1" },
+  "netconfig/d/prefixes/p2": { hotel: 1, cidr: "10.30.0.0/29", vlan: 30, name: "Cameras", gateway: "10.30.0.1" },
+  "netconfig/d/ips/i1": { hotel: 1, ip: "10.20.0.10", name: "printer-2f", mac: "aa:bb:cc:00:00:01" },
+  "netconfig/d/ips/i2": { hotel: 1, ip: "10.30.0.2", name: "cam-lobby" },
+  "netconfig/d/ips/i3": { hotel: 1, ip: "10.30.0.3", name: "cam-door" },
 };
 const audit = [], proposed = [];
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ncmcp-"));
@@ -55,8 +63,8 @@ async function main() {
   ok(d.status === 200 && d.json.result.resultType === "complete" && d.json.result.supportedVersions.includes(V) && d.json.result.capabilities.tools && d.json.result.ttlMs > 0, "server/discover");
   ok(d.json.result._meta["io.modelcontextprotocol/serverInfo"].name === "netconfig", "serverInfo in _meta");
   const tl = await modern("tools/list"); const names = tl.json.result.tools.map((t) => t.name);
-  ok(names.join() === "list_devices,get_device,get_config,diff_configs,search_configs,list_jobs,read_audit_log,propose_change", "tools/list in a fixed order");
-  ok(tl.json.result.tools.filter((t) => t.annotations.readOnlyHint).length === 7, "seven tools only read");
+  ok(names.join() === "list_devices,get_device,get_config,diff_configs,search_configs,list_jobs,get_job,get_ip_plan,read_audit_log,propose_change", "tools/list in a fixed order");
+  ok(tl.json.result.tools.filter((t) => t.annotations.readOnlyHint).length === 9, "nine tools only read");
   const mm = await post({ jsonrpc: "2.0", id: 1, method: "tools/list", params: { _meta: meta } }, { "mcp-protocol-version": V, "mcp-method": "tools/call" });
   ok(mm.status === 400 && mm.json.error.code === -32020, "Mcp-Method that doesn't match: HeaderMismatch");
   const nm = await post({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "list_devices", arguments: {}, _meta: meta } }, { "mcp-protocol-version": V, "mcp-method": "tools/call" });
@@ -87,6 +95,15 @@ async function main() {
   r = await call("search_configs", { pattern: "^vlan \\d+", regex: true }); ok(r.res.structuredContent.results[0].matches.length === 2, "search_configs with a regex");
   r = await call("search_configs", { pattern: "TopSecret" }); ok(r.res.structuredContent.devices === 0, "search_configs can't find a hidden secret");
   r = await call("list_jobs", { status: "done" }); ok(r.res.structuredContent.count === 1, "list_jobs");
+  r = await call("get_job", { id: "j1" }); ok(r.res.structuredContent.dryRun.lines[0].effect === "new" && r.res.structuredContent.approvedBy === "max" && r.res.structuredContent.history.length === 1, "get_job: dry run, approver, history");
+  ok(!/Hidden99/.test(r.body) && /<hidden>/.test(r.body), "get_job hides secrets in what the device answered");
+  r = await call("get_job", { id: "nope" }); ok(r.res.isError && /list_jobs/.test(r.body), "an unknown job is a tool error");
+  r = await call("get_ip_plan", {}); const sub = r.res.structuredContent.subnets; ok(r.res.structuredContent.vlans.length === 2 && sub.length === 2, "get_ip_plan: every VLAN and subnet");
+  const stf = sub.find((x) => x.vlan === 20), cam = sub.find((x) => x.vlan === 30);
+  ok(stf.free === 252 && stf.addresses[0].name === "printer-2f" && stf.vlanName === "STAFF", "a /24 with a gateway and one address has 252 free");
+  ok(cam.free === 3 && cam.addresses.length === 2, "a /29 with a gateway and two cameras has 3 free");
+  r = await call("get_ip_plan", { vlan: 30 }); ok(r.res.structuredContent.count === 1 && r.res.structuredContent.vlans[0].name === "CCTV", "get_ip_plan for one VLAN");
+  r = await call("get_ip_plan", { query: "printer" }); ok(r.res.structuredContent.count === 1 && r.res.structuredContent.subnets[0].addresses.length === 1, "get_ip_plan with a query");
   r = await call("read_audit_log", { limit: 5 }); ok(r.res.structuredContent.entries[0].text === "show vlan", "read_audit_log");
   r = await call("get_device", { device: "nope" }); ok(r.res.isError && /No device matches/.test(r.body), "an unknown device is a tool error");
   r = await call("propose_change", { device: "SW-CORE-1", title: "Add VLAN 60", commands: ["conf t", "vlan 60", " name VOICE", "end"], rollback: ["conf t", "no vlan 60", "end"], risk: "low" });

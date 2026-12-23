@@ -11,14 +11,21 @@ const b = await chromium.launch({ executablePath: process.env.CHROME || undefine
 const mock = fs.readFileSync(`${DIR}/mock.js`, "utf8");
 const CFG1 = "hostname SW-CORE-1\nenable secret 9 $9$verysecret\nsnmp-server community PrivComm RO\nvlan 10\n name STAFF\ninterface Vlan10\n ip address 10.0.10.1 255.255.255.0\n";
 const CFG2 = CFG1 + "vlan 20\n name GUEST\n";
+const EDGE1 = "hostname EDGE-RTR\nusername ops privilege 15 secret 9 $9$edgesecret\ninterface Gi0/0\n description WAN\n ip access-group WAN-IN in\n ip address 203.0.113.2 255.255.255.252\nip route 0.0.0.0 0.0.0.0 203.0.113.1\n";
+const EDGE2 = "hostname EDGE-RTR\nusername ops privilege 15 secret 9 $9$edgesecret\ninterface Gi0/0\n description WAN link\n ip address 203.0.113.2 255.255.255.252\n shutdown\n";
 const SEED = { "netconfig/d/devices/d1": { name: "SW-CORE-1", ip: "10.99.0.50", vendor: "ios", role: "Core switch", hotel: 0 },
   "netconfig/d/configs/c1": { device: "d1", hotel: 0, at: "2026-12-01T10:00:00.000Z", by: "max", text: CFG1, hash: "h1", lines: 7 },
-  "netconfig/d/configs/c2": { device: "d1", hotel: 0, at: "2026-12-20T10:00:00.000Z", by: "max", text: CFG2, hash: "h2", lines: 9 } };
+  "netconfig/d/configs/c2": { device: "d1", hotel: 0, at: "2026-12-20T10:00:00.000Z", by: "max", text: CFG2, hash: "h2", lines: 9 },
+  "netconfig/d/devices/d2": { name: "EDGE-RTR", ip: "10.99.0.60", vendor: "ios", role: "Router", hotel: 0 },
+  "netconfig/d/configs/e1": { device: "d2", hotel: 0, at: "2026-12-10T10:00:00.000Z", by: "max", text: EDGE1, hash: "e1", lines: 8 },
+  "netconfig/d/configs/e2": { device: "d2", hotel: 0, at: "2026-12-21T10:00:00.000Z", by: "max", text: EDGE2, hash: "e2", lines: 8 } };
 const PLAN = "## Summary\nAdds VLAN 30 for the cameras.\n## Commands\n```\nconfigure terminal\nvlan 30\n name CCTV\nvlan 10\nend\nwrite memory\n```\n## Verify\n```\nshow vlan brief\n```\n## Rollback\n```\nconfigure terminal\nno vlan 30\nend\n```\n## Risk\nlow: a new VLAN.\n## Notes\nNone";
+const EXPLAIN = "## What changed\n- The WAN access list is no longer applied on Gi0/0.\n## Effect\nInbound traffic from the internet is no longer filtered.\n## Risk\nhigh: the ACL and the default route are gone and Gi0/0 is shut down.\n## Check after\nshow ip interface Gi0/0";
 // The AI stand-in: a change job answer, the agent's steps in turn, or a plain answer.
 const sample = `window.__asks=[];window.__agent=0;window.__SAMPLE=async (input, o) => { window.__asks.push(input);
   let t = "It means the port is up.";
-  if (/exactly these sections/.test(input)) t = ${JSON.stringify(PLAN)};
+  if (/## What changed\\s/.test(input)) t = ${JSON.stringify(EXPLAIN)};
+  else if (/exactly these sections/.test(input)) t = ${JSON.stringify(PLAN)};
   else if (/Answer with exactly one of these/.test(input)) { window.__agent++; t = window.__agent === 1 ? "NEXT: show vlan brief\\nWHY: Lists the VLANs." : window.__agent === 2 ? "NEXT: vlan 60\\nWHY: Creates VLAN 60." : "DONE: VLAN 60 is there now."; }
   if (o && o.onText) o.onText({ text: t }); return { text: t }; };`;
 const stub = `window.__a=[];window.__h={};window.__w=[];window.netconfigDesktop={app:"netconfig",
@@ -91,6 +98,33 @@ console.log("\nAn outside agent's proposal (MCP)");
 // The page keeps a proposal as a draft job, the same way as one it made.
 await p.evaluate(() => { window.__store.set("netconfig/d/aijobs/mcp1", { id: "mcp1", device: "d1", deviceName: "SW-CORE-1", title: "From MCP", request: "", summary: "", commands: ["vlan 70"], verify: [], rollback: [], risk: "low", status: "draft", source: "mcp", history: [], createdAt: new Date().toISOString() }); }); await W(400);
 if (/from an outside AI \(MCP\)/.test(await p.locator('#ncfJobList [data-job="From MCP"]').innerText())) ok("a job from an outside AI is listed as such, as a draft"); else bad("mcp job");
+
+console.log("\nTwo people approve");
+await p.check("#ncfJobsTwo"); await W(200);
+await p.click('#ncfJobList [data-job="From MCP"]'); await W(300); await p.click("#ncfJobDry"); await W(400);
+await p.check("#ncfJobAck"); await W(100);
+if (/first of two/.test(await p.locator("#ncfJobApproveGo").innerText())) ok("with Two people approve on, the button says first of two"); else bad("button: " + await p.locator("#ncfJobApproveGo").innerText());
+await p.click("#ncfJobApproveGo"); await W(400);
+if (await p.locator("#ncfJobSecondBox").count() && !(await p.locator("#ncfJobRun").count()) && /Dry run done/.test(await p.locator("#ncfJob").innerText())) ok("after the first approval the job still waits"); else bad("first approval: " + (await p.locator("#ncfJob").innerText()).slice(0, 800));
+await p.check("#ncfJobAck"); await p.fill("#ncfJobSecond", "me"); await W(100);
+if (await p.locator("#ncfJobApprove [data-samename]").count() && await p.locator("#ncfJobApproveGo").isDisabled()) ok("the same name can't be the second approver"); else bad("same name allowed");
+await p.fill("#ncfJobSecond", "Somchai"); await W(100); await p.click("#ncfJobApproveGo"); await W(400);
+if (/Approved by Me and Somchai/.test(await p.locator("#ncfJobSend").innerText().catch(() => ""))) ok("a second name approves it: Approved by Me and Somchai"); else bad("second approval: " + (await p.locator("#ncfJob").innerText()).slice(0, 800));
+{ const a = (await p.evaluate(() => window.__a)).filter(x => x.kind === "change").map(x => x.text);
+  if (a.some(t => /first approval by Me/.test(t)) && a.some(t => /approved by Me and Somchai/.test(t))) ok("both approvals are in the audit log"); else bad("audit: " + JSON.stringify(a.slice(-4))); }
+await p.uncheck("#ncfJobsTwo"); await W(200);
+
+console.log("\nExplain a config change (Config backups)");
+await p.click('[data-rib="backups"]'); await W(400); await p.selectOption('#ncfBackups [aria-label="Device"]', "d2"); await W(500);
+{ const risk = await p.locator("#ncfDiffRisk").getAttribute("data-risk").catch(() => ""), fl = await p.locator("#ncfDiffFlags [data-flag]").allInnerTexts();
+  if (risk === "high" && fl.some(t => /ip access-group WAN-IN/.test(t)) && fl.some(t => /ip route 0\.0\.0\.0/.test(t)) && fl.some(t => /\+ shutdown/.test(t))) ok("without the AI: high risk, with the removed ACL and route and the shutdown flagged"); else bad(`risk ${risk}: ${fl.join(" | ")}`); }
+await p.click("#ncfDiffExplain"); await W(800);
+{ const q = (await p.evaluate(() => window.__asks)).pop() || "";
+  if (/EDGE-RTR/.test(q) && /-\s+ip access-group WAN-IN in/.test(q) && /\+\s+shutdown/.test(q) && !/edgesecret/.test(q)) ok("the AI gets the device, the + and - lines and the flagged ones, and no secrets"); else bad("diff prompt: " + q.slice(0, 900)); }
+if (/no longer filtered/.test(await p.locator("#ncfDiffAnswer").innerText()) && (await p.locator("#ncfDiffRisk [data-airisk]").getAttribute("data-airisk")) === "high") ok("the AI's explanation is shown, with its own risk: high"); else bad("no explanation");
+await shot("3-explain-config-change");
+await p.selectOption('#ncfBackups [aria-label="Device"]', "d1"); await W(400);
+if ((await p.locator("#ncfDiffRisk").getAttribute("data-risk")) === "medium" && !(await p.locator("#ncfDiffAnswer").count())) ok("another device: its own risk read (a new VLAN is medium), the old answer gone"); else bad("d1 risk");
 
 console.log("\nTerminal agent mode");
 await p.click('[data-tab="s:' + (await p.evaluate(() => [...window.__store.keys()].find(k => k.startsWith("netconfig/d/sessions/")).split("/").pop())) + '"]').catch(async () => { await p.locator("text=Core").first().click(); });

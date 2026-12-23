@@ -316,21 +316,30 @@ function tftpRequest(msg, rinfo) {
     if (!base || !(full === base || full.startsWith(base + path.sep)) || !rel) { tftpError(s, rinfo, 2, "Access violation"); tlog({ kind: "error", who, file, message: "refused: the file is outside the TFTP folder" }); return; }
     if (mode !== "octet" && mode !== "netascii") { tftpError(s, rinfo, 0, "Only octet and netascii"); return; }
     const blk = Math.min(Math.max(+opts.blksize || 512, 8), 65464), tmo = Math.min(Math.max(+opts.timeout || 3, 1), 255) * 1000;
-    const oack = {}; if (opts.blksize) oack.blksize = String(blk); if (opts.timeout) oack.timeout = String(tmo / 1000);
+    // windowsize (RFC 7440, market report item 55): several blocks per ACK, so big images go many times faster on a
+    // link with some delay. Up to 64; a device that doesn't ask gets one block per ACK, as before.
+    const win = Math.min(Math.max(+opts.windowsize || 1, 1), 64);
+    const oack = {}; if (opts.blksize) oack.blksize = String(blk); if (opts.timeout) oack.timeout = String(tmo / 1000); if (opts.windowsize) oack.windowsize = String(win);
     const sendOack = (extra) => { const o = { ...oack, ...extra }; const keys = Object.keys(o); if (!keys.length) return false; const body = Buffer.from(keys.map((k) => `${k}\0${o[k]}\0`).join(""), "latin1"); const b = Buffer.alloc(2 + body.length); b.writeUInt16BE(6, 0); body.copy(b, 2); s.send(b, rinfo.port, rinfo.address); return b; };
     if (op === 1) {   // read: send the file to the device
       let data; try { data = fs.readFileSync(full); } catch (e) { tftpError(s, rinfo, 1, "File not found"); tlog({ kind: "error", who, file, message: "file not found" }); return; }
       if (mode === "netascii") data = Buffer.from(data.toString("latin1").replace(/\r?\n/g, "\r\n"), "latin1");
       tlog({ kind: "start", dir: "send", who, file: rel, size: data.length });
-      const total = Math.floor(data.length / blk) + 1; let block = 0, last = null, tries = 0, timer = null, lastPct = -1;
+      const total = Math.floor(data.length / blk) + 1; let acked = 0, sent = 0, last = null, tries = 0, timer = null, lastPct = -1, oackOut = false;
       const pkt = (n) => { const chunk = data.slice((n - 1) * blk, n * blk), b = Buffer.alloc(4 + chunk.length); b.writeUInt16BE(3, 0); b.writeUInt16BE(n & 0xffff, 2); chunk.copy(b, 4); return b; };
-      const arm = () => { clearTimeout(timer); timer = setTimeout(() => { if (++tries > 5) { tlog({ kind: "error", who, file: rel, message: "the device stopped answering" }); return s.close(); } s.send(last, rinfo.port, rinfo.address); arm(); }, tmo); };
-      const next = () => { block++; if (block > total) { clearTimeout(timer); tlog({ kind: "done", dir: "send", who, file: rel, size: data.length }); return s.close(); } last = pkt(block); tries = 0; s.send(last, rinfo.port, rinfo.address); arm();
-        const pct = Math.floor((block / total) * 100); if (pct !== lastPct && pct % 5 === 0) { lastPct = pct; tlog({ kind: "progress", dir: "send", who, file: rel, done: Math.min(block * blk, data.length), size: data.length }); } };
+      // Sends the window after the last acknowledged block; a timeout sends the whole window again.
+      const sendWindow = () => { sent = Math.min(acked + win, total); for (let n = acked + 1; n <= sent; n++) s.send(pkt(n), rinfo.port, rinfo.address); arm(); };
+      const arm = () => { clearTimeout(timer); timer = setTimeout(() => { if (++tries > 5) { tlog({ kind: "error", who, file: rel, message: "the device stopped answering" }); return s.close(); } if (oackOut) s.send(last, rinfo.port, rinfo.address); else sendWindow(); arm(); }, tmo); };
       s.on("message", (m, r) => { if (r.port !== rinfo.port || r.address !== rinfo.address) return; const o = m.readUInt16BE(0);
-        if (o === 4) { const n = m.readUInt16BE(2); if (n === (block & 0xffff)) next(); }
+        if (o === 4) { const a = m.readUInt16BE(2);
+          if (oackOut) { if (a !== 0) return; oackOut = false; tries = 0; return sendWindow(); }
+          let n = 0; for (let k = acked + 1; k <= sent; k++) if ((k & 0xffff) === a) n = k;   // the block counter can wrap past 65535
+          if (!n) return; acked = n; tries = 0;
+          const pct = Math.floor((acked / total) * 100); if (pct !== lastPct && pct % 5 === 0) { lastPct = pct; tlog({ kind: "progress", dir: "send", who, file: rel, done: Math.min(acked * blk, data.length), size: data.length }); }
+          if (acked >= total) { clearTimeout(timer); tlog({ kind: "done", dir: "send", who, file: rel, size: data.length, ...(win > 1 ? { window: win } : {}) }); return s.close(); }
+          sendWindow(); }
         else if (o === 5) { clearTimeout(timer); tlog({ kind: "error", who, file: rel, message: `the device cancelled: ${m.slice(4).toString("latin1").replace(/\0.*$/, "")}` }); s.close(); } });
-      const o = sendOack("tsize" in opts ? { tsize: String(data.length) } : {}); if (o) { last = o; arm(); } else next();
+      const o = sendOack("tsize" in opts ? { tsize: String(data.length) } : {}); if (o) { last = o; oackOut = true; arm(); } else sendWindow();
     } else if (op === 2) {   // write: receive a file from the device (a config backup, for example)
       if (!tftp.allowWrite) { tftpError(s, rinfo, 2, "Uploads are switched off"); tlog({ kind: "error", who, file: rel, message: "refused: receiving files is switched off" }); return; }
       if (fs.existsSync(full)) {
@@ -345,11 +354,11 @@ function tftpRequest(msg, rinfo) {
       s.on("message", (m, r) => { if (r.port !== rinfo.port || r.address !== rinfo.address) return; const o = m.readUInt16BE(0);
         if (o === 5) { clearTimeout(timer); tlog({ kind: "error", who, file: rel, message: "the device cancelled" }); return s.close(); }
         if (o !== 3) return; const n = m.readUInt16BE(2);
-        if (n === ((block + 1) & 0xffff)) { block++; const d = m.slice(4); parts2.push(d); got += d.length; ack(n); arm();
+        if (n === ((block + 1) & 0xffff)) { block++; const d = m.slice(4); parts2.push(d); got += d.length; if (block % win === 0 || d.length < blk) ack(n); arm();
           if (Date.now() - lastLog > 400) { lastLog = Date.now(); tlog({ kind: "progress", dir: "receive", who, file: rel, done: got, size: +opts.tsize || null }); }
           if (d.length < blk) { clearTimeout(timer); try { fs.mkdirSync(path.dirname(full), { recursive: true }); let out = Buffer.concat(parts2); if (mode === "netascii") out = Buffer.from(out.toString("latin1").replace(/\r\n/g, os.EOL), "latin1"); fs.writeFileSync(full, out); tlog({ kind: "done", dir: "receive", who, file: rel, size: out.length, ...(saveAs !== rel ? { savedAs: saveAs } : {}) }); }
             catch (e) { tlog({ kind: "error", who, file: rel, message: `couldn't save: ${e.message}` }); } setTimeout(() => s.close(), tmo); } }
-        else if (n === (block & 0xffff)) ack(n); });
+        else ack(block); });   // a repeat or a gap: say where we are, so the device sends again from there
       if (!sendOack("tsize" in opts ? { tsize: opts.tsize } : {})) ack(0); arm();
     } else tftpError(s, rinfo, 4, "Illegal TFTP operation");
   });
@@ -753,4 +762,4 @@ function closeFor(wc) { for (const [, j] of jobs) { try { j.stop(); } catch (e) 
 const busy = () => [tftp.sock && (tftp.active > 0 ? `TFTP server with ${tftp.active} transfer${tftp.active === 1 ? "" : "s"} in progress` : "TFTP server"),
   syslog.sock && "Syslog server", sntp.sock && "SNTP server", dnsSrv.sock && "DNS server", dhcp.sock && "DHCP server", (cap.p || cap.win) && "Packet capture"].filter(Boolean);
 
-module.exports = { register, closeFor, busy, scanRange, interfaces, _test: { dhcp, dhcpExtras, dhcpReply, dhcpOptions, hexBytes, rangeOf, xmlTag, captureCmd, captureStart, captureStop, sntpStart, sntpStop, dnsStart, dnsStop, dhcpStart, dhcpStop, dhcpLeases, parseArp, interfaces, parsePorts, pingTime, pingAlive, normMac, dnsName, tftpStart, tftpStop, syslogStart, syslogStop, tftp, connectedOf } };
+module.exports = { register, closeFor, busy, scanRange, interfaces, iperfBin, _test: { dhcp, dhcpExtras, dhcpReply, dhcpOptions, hexBytes, rangeOf, xmlTag, captureCmd, captureStart, captureStop, sntpStart, sntpStop, dnsStart, dnsStop, dhcpStart, dhcpStop, dhcpLeases, parseArp, interfaces, parsePorts, pingTime, pingAlive, normMac, dnsName, tftpStart, tftpStop, syslogStart, syslogStop, tftp, connectedOf } };
