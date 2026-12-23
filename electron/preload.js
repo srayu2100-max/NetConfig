@@ -180,6 +180,8 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
   // Config versions read by a scheduled backup, waiting for the page to keep them: inbox() answers the list; ack(ids)
   // takes them out once kept; onNew(f) hears each new one as it is read.
   fips: { get: () => ipcRenderer.invoke("fips:get"), set: (v) => ipcRenderer.invoke("fips:set", !!v) },   // FIPS mode (fips.js)
+  // ssh://, telnet:// and sftp:// links (links.js): take() gives the link that is waiting, once.
+  links: { take: () => ipcRenderer.invoke("links:take"), on: (f) => { const h = () => f(); ipcRenderer.on("links:new", h); return () => ipcRenderer.removeListener("links:new", h); }, get: () => ipcRenderer.invoke("links:get"), set: (s, v) => ipcRenderer.invoke("links:set", s, !!v) },
   // The team folder (team.js). read() answers { ok, mine, others: [{ name, at, recs }], skipped, restored, kinds }.
   team: {
     status: () => ipcRenderer.invoke("team:status"), pick: () => ipcRenderer.invoke("team:pick"), start: (o) => ipcRenderer.invoke("team:start", o), leave: () => ipcRenderer.invoke("team:leave"), set: (o) => ipcRenderer.invoke("team:set", o),

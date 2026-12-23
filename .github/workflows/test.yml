@@ -32,6 +32,8 @@ jobs:
       - run: npm run build
       # The desktop app's own files parse and the bridge to the page is whole.
       - run: node scripts/test-load.cjs
+      # trzsz's and Kermit's own programs, for the file transfer test.
+      - run: pip install --break-system-packages trzsz && sudo apt-get install -y -q gkermit
       - run: node tests/run-all.mjs
       - run: node scripts/test-nettools.cjs
       # The SNMP engine, also checked against Net-SNMP's own agent and trap sender when they are installed.
@@ -50,6 +52,9 @@ jobs:
       - run: node scripts/test-ai.cjs
       - run: node scripts/test-team.mjs
       - run: node scripts/test-fips.cjs
+      - run: node scripts/test-links.cjs
+      # Kermit, against C-Kermit and G-Kermit.
+      - run: sudo apt-get install -y -q ckermit gkermit && node scripts/test-kermit.mjs
       - run: node scripts/test-xmodem.mjs
       - run: node scripts/test-commands.mjs
       - run: node scripts/test-vnc.cjs

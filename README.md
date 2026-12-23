@@ -74,7 +74,10 @@ cloud (a licence key with online activation checks in with the Talio Enterprise 
   server has TLS).
 - **File transfer in a session:** Transfer ▸ sends a file with Xmodem, Xmodem-1K, Ymodem or Zmodem (for a ROMMON image
   over the console cable, or rz/sz on a server) and receives with Xmodem or Zmodem; sz on the device is noticed by
-  itself. The console cable has a Hex view that shows the bytes and sends bytes typed in hex.
+  itself. Kermit sends and receives too, for older gear and U-Boot's loadb. trz and tsz (trzsz) also work inside tmux and
+  take whole folders: start them on the server and press the button that appears. The console cable has a Hex view that shows the bytes and sends bytes typed in hex.
+- **Links:** ssh://, telnet:// and sftp:// links in a browser, a wiki or a ticket can open in NetConfig (Settings › Links
+  from other apps, off at first). It shows the address and asks before it connects.
 - **Macros and workspaces:** ● Rec in a session records what you type; keep it under a name and play it from Macros in
   any session (a vault password is kept as {password}, never the password). Workspaces, beside the tabs, saves the open tabs and
   the split view under a name and opens them again, connecting the sessions.
@@ -209,6 +212,8 @@ node scripts/test-mosh.cjs        # Mosh, against the real mosh-server (apt inst
 node scripts/test-audit.cjs       # the audit log and its hash chain
 node scripts/test-license.cjs     # the trial, licence keys, the back-end guard and online activation
 node scripts/test-xmodem.mjs       # Xmodem, Xmodem-1K and Ymodem send and receive, and the hex view
+node scripts/test-kermit.mjs       # Kermit, against C-Kermit and G-Kermit (apt install ckermit gkermit)
+node scripts/test-links.cjs        # ssh://, telnet:// and sftp:// links
 node scripts/test-services.cjs    # DHCP, DNS, SNTP (as administrator / root: ports 53 and 67)
 ```
 

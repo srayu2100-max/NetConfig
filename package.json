@@ -12,7 +12,7 @@
     "build": "vite build",
     "start": "electron .",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "npm run build && node scripts/test-load.cjs && node tests/run-all.mjs && node scripts/test-nettools.cjs && node scripts/test-ipwatch.cjs && node scripts/test-measure.mjs && node scripts/test-topology.mjs && node scripts/test-commands.mjs && node scripts/test-beacon.mjs && node --import ./scripts/_ts-resolve.mjs scripts/test-wifiplan.mjs && node scripts/test-lookups.cjs && node scripts/test-snmp.cjs && node scripts/test-listener.cjs && node scripts/test-services.cjs && node scripts/test-diag.cjs && node scripts/test-toolkit.cjs && node scripts/test-terminal.cjs && node scripts/test-recording.cjs && node scripts/test-mosh.cjs && node scripts/test-rdp.mjs && node scripts/test-team.mjs && node scripts/test-fips.cjs && node scripts/test-highlight.mjs && node scripts/test-openssh-cert.cjs && node scripts/test-localterm.cjs && node scripts/test-tunnels.cjs && node scripts/test-sftp.cjs && node scripts/test-audit.cjs && node scripts/test-scheduler.cjs && node scripts/test-history.cjs && node scripts/test-license.cjs && node scripts/test-ai.cjs && node scripts/test-facts.mjs && node scripts/test-mcp.cjs && node scripts/test-xmodem.mjs && node scripts/test-vnc.cjs",
+    "test": "npm run build && node scripts/test-load.cjs && node tests/run-all.mjs && node scripts/test-nettools.cjs && node scripts/test-ipwatch.cjs && node scripts/test-measure.mjs && node scripts/test-topology.mjs && node scripts/test-commands.mjs && node scripts/test-beacon.mjs && node --import ./scripts/_ts-resolve.mjs scripts/test-wifiplan.mjs && node scripts/test-lookups.cjs && node scripts/test-snmp.cjs && node scripts/test-listener.cjs && node scripts/test-services.cjs && node scripts/test-diag.cjs && node scripts/test-toolkit.cjs && node scripts/test-terminal.cjs && node scripts/test-recording.cjs && node scripts/test-mosh.cjs && node scripts/test-rdp.mjs && node scripts/test-team.mjs && node scripts/test-fips.cjs && node scripts/test-links.cjs && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-kermit.mjs && node scripts/test-highlight.mjs && node scripts/test-openssh-cert.cjs && node scripts/test-localterm.cjs && node scripts/test-tunnels.cjs && node scripts/test-sftp.cjs && node scripts/test-audit.cjs && node scripts/test-scheduler.cjs && node scripts/test-history.cjs && node scripts/test-license.cjs && node scripts/test-ai.cjs && node scripts/test-facts.mjs && node scripts/test-mcp.cjs && node scripts/test-xmodem.mjs && node scripts/test-vnc.cjs",
     "dist:mac": "vite build && electron-builder --mac --publish never",
     "iperf3": "bash scripts/get-iperf3.sh",
     "postinstall": "patch-package && node scripts/fix-pty.cjs"
@@ -25,6 +25,7 @@
     "basic-ftp": "^5.3.1",
     "electron-updater": "^6.8.11",
     "ssh2": "^1.17.0",
+    "trzsz": "1.1.8",
     "zmodem.js": "^0.1.10"
   },
   "devDependencies": {
@@ -54,6 +55,17 @@
   "build": {
     "appId": "app.netconfig.desktop",
     "productName": "NetConfig",
+    "protocols": [
+      {
+        "name": "NetConfig session",
+        "role": "Viewer",
+        "schemes": [
+          "ssh",
+          "telnet",
+          "sftp"
+        ]
+      }
+    ],
     "copyright": "Copyright © 2026 Aitthiphol Kamolsatian. Part of Talio Enterprise Suite.",
     "directories": {
       "output": "release",

@@ -17,6 +17,7 @@ const sftp = require("./sftp");
 const vnc = require("./vnc");
 const team = require("./team");
 const fips = require("./fips");
+const links = require("./links");
 const rdp = require("./rdp");
 const audit = require("./audit");
 const recording = require("./recording");
@@ -270,6 +271,7 @@ app.whenReady().then(() => {
   recording.register(isApp);
   team.register(isApp);
   fips.register(isApp);
+  links.register(isApp, () => { showWin(); return win; });
   nettools.register(isApp);
   snmp.register(isApp);
   lookups.register(isApp);
@@ -298,8 +300,8 @@ app.whenReady().then(() => {
     if (u.hostname === HOST) return serveLocal(u);
     return net.fetch(req, { bypassCustomProtocolHandlers: true });
   });
-  // Copy and paste, full screen, and the console cable (serial port). No camera, microphone or location.
-  const ses = session.defaultSession, OK = ["clipboard-read", "clipboard-sanitized-write", "fullscreen", "serial"];
+  // Copy and paste, full screen, the console cable (serial port), and files in a folder the user picked (trzsz). No camera, microphone or location.
+  const ses = session.defaultSession, OK = ["clipboard-read", "clipboard-sanitized-write", "fullscreen", "serial", "fileSystem"];
   ses.setPermissionRequestHandler((wc, perm, done) => done(OK.includes(perm)));
   ses.setPermissionCheckHandler((wc, perm) => OK.includes(perm));
   ses.setDevicePermissionHandler((d) => d.deviceType === "serial");

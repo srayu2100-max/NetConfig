@@ -19,12 +19,18 @@ function SuggestSettings({ cfg, saveCfg }: any) { const [n, setN] = useState(com
     <p className="text-slate-500 pl-5">With AI on, the last lines on the screen go to the AI chosen in AI Config each time you pause, with the passwords and keys NetConfig recognises taken out. This uses your API key's credit.</p>
     <div className="pl-5 flex items-center gap-2 text-slate-400"><span data-cmdcount>{n} command{n === 1 ? "" : "s"} kept on this computer.</span>{n > 0 && <button type="button" data-cmdforget className={btnSm} onClick={() => { forgetCommands(); setN(0); }}>Forget them</button>}</div></div>; }
 // Only approved algorithms (electron/fips.js).
-function FipsSettings() { const F = desktop() && desktop().fips, [on, setOn] = useState<boolean | null>(null); useEffect(() => { if (F) F.get().then((v) => setOn(!!v)); }, []);
+function FipsSettings() { const F = desktop() && desktop().fips, [on, setOn] = useState<boolean | null>(null); useEffect(() => { if (F) F.get().then((v) => setOn(v === true)); }, []);
   if (!F) return null;
   return <div className="space-y-1.5 pt-2 border-t border-slate-700" id="ncfSetFips"><h4 className="font-bold text-slate-300">FIPS mode</h4>
     <label className="flex items-center gap-2"><input type="checkbox" aria-label="FIPS mode" disabled={on === null} checked={!!on} onChange={async (e) => { const v = await F.set(e.target.checked); setOn(!!v); window.dispatchEvent(new CustomEvent("nc-fips", { detail: !!v })); }} /><span>Use only algorithms approved by NIST</span></label>
     <p className="text-slate-500">New connections use approved SSH methods and keys only. Telnet, FTP without TLS, VNC, Mosh, Remote Desktop inside the app, SNMP v1 and v2c, and post-quantum SSH are refused. Older devices may stop connecting.</p>
     <p className="text-amber-300">This doesn't make NetConfig FIPS 140 validated: its encryption library has no certificate. If your rules ask for a validated module, this setting isn't enough.</p></div>; }
+// Links in other apps that open here (electron/links.js).
+function LinkSettings() { const K = desktop() && desktop().links, [on, setOn] = useState<string[] | null>(null); useEffect(() => { if (K) K.get().then((v) => setOn(Array.isArray(v) ? v : []));  }, []);
+  if (!K) return null;
+  return <div className="space-y-1.5 pt-2 border-t border-slate-700" id="ncfSetLinks"><h4 className="font-bold text-slate-300">Links from other apps</h4>
+    <div className="flex flex-wrap gap-x-5 gap-y-1">{["ssh", "telnet", "sftp"].map((k) => <label key={k} className="flex items-center gap-2"><input type="checkbox" aria-label={`Open ${k} links in NetConfig`} disabled={!on} checked={!!on && on.includes(k)} onChange={async (e) => setOn(await K.set(k, e.target.checked))} /><span className="mono">{k}://</span></label>)}</div>
+    <p className="text-slate-500">Links of these kinds on web pages, in a wiki or in a ticket open in NetConfig. It always shows the address and asks before it connects.</p></div>; }
 export function SettingsBox({ cfg, saveCfg, onImport, onExport, team }: { cfg: any; saveCfg: (c: any) => void; onImport: () => void; onExport: () => Promise<string>; team?: any }) {
   const [lang, setL] = useState(getLang());
   return <div className="space-y-3" id="ncfSettings">
@@ -42,6 +48,7 @@ export function SettingsBox({ cfg, saveCfg, onImport, onExport, team }: { cfg: a
     <AiKeySettings />
     <McpSettings />
     <FipsSettings />
+    <LinkSettings />
     {team && <TeamSettings team={team} />}
     <DataAndUpdates onImport={onImport} onExport={onExport} /></div>;
 }

@@ -8,6 +8,7 @@ import * as C from "../nc";
 import { serialAllowed } from "../console";
 import { desktop, desktopTerm } from "../../lib/desktop";
 import { XSend, XRecv, hexLines, parseHex } from "../xmodem";
+import { KSend, KRecv } from "../kermit"; import { Trzsz, trzszStart, TRZSZ_ASK, TRZSZ_PICK } from "../trzsz";
 import { totp } from "../totp";
 import * as Zmodem from "zmodem.js";
 import { stamper, findInTerm, pasteRisk } from "./Workbench";
@@ -104,7 +105,7 @@ export function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
     writer.current.write(b).catch(() => {}); };
   // Macros: Record keeps what is sent (a vault password as {password}); Play sends it again line by line.
   const connR = useRef<any>(null);
-  // File transfers (Xmodem, Xmodem-1K, Ymodem, Zmodem) and the hex view. While a transfer runs, what the device sends
+  // File transfers (Xmodem, Xmodem-1K, Ymodem, Zmodem, Kermit, trzsz) and the hex view. While a transfer runs, what the device sends
   // goes to it as bytes (the desktop app's binary mode for SSH and Telnet), and typing is held back; Ctrl+C stops it.
   const xferR = useRef<any>(null), [xfer, setXfer] = useState<any>(null), fileIn = useRef<HTMLInputElement>(null), fileFor = useRef(""), zPend = useRef<File[] | null>(null), zsR = useRef<any>(null);
   const [hex, setHex] = useState(false), hexR = useRef(false); hexR.current = hex; const [hexIn, setHexIn] = useState("");
@@ -119,8 +120,12 @@ export function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
     const text = dec.decode(value, { stream: true }); if (zseen(text)) return; got(text); };
   // A Zmodem start (ZRQINIT from sz, ZRINIT from rz) in the text: the hex header is plain ASCII, but the bytes after it
   // (CR, 0x8A, XON) don't survive as text, so they are put back before the header goes to zmodem.js.
-  const zseen = (text: string) => { const m = /\*\*\x18B0[01][0-9a-f]{12}/.exec(text); if (!m) return false;
+  const zseen = (text: string) => { if (tseen(text)) return true; const m = /\*\*\x18B0[01][0-9a-f]{12}/.exec(text); if (!m) return false;
     zstart(text.slice(0, m.index), Uint8Array.from([...Array.from(m[0], ch => ch.charCodeAt(0)), 0x0d, 0x8a, 0x11])); return true; };
+  // trz or tsz started on the device: a button opens the file or folder window, then the trzsz package does the rest.
+  const tseen = (text: string) => { const m = trzszStart(text); if (!m) return false; if (m.at) got(text.slice(0, m.at)); binOn(true);
+    const x = new Trzsz(rawWrite, m, { bar: (y) => term.current.write(y), text: (y) => { if (y) got(y); }, cols: term.current.cols, done: (no) => no ? xferEnd("The transfer was stopped", false) : xferEnd("The trzsz transfer ended") });
+    xferR.current = x; setXfer({ label: TRZSZ_ASK[m.mode], pick: TRZSZ_PICK[m.mode], go: () => { x.start(); setXfer({ label: "trzsz: transferring; Ctrl+C or Stop ends it" }); } }); if (text.length > m.end) got(text.slice(m.end)); return true; };
   const zsend = async (zs, files: File[]) => { zsR.current = zs; try {
       for (const f of files) { setXfer({ label: `Sending ${f.name} (Zmodem)`, done: 0, total: f.size });
         const x = await zs.send_offer({ name: f.name, size: f.size, mtime: new Date(f.lastModified) }); if (!x) { term.current.writeln(`\r\n[the device skipped ${f.name}]`); continue; }
@@ -144,11 +149,17 @@ export function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
     if (k === "rx") { binOn(true); setXfer({ label: "Receiving with Xmodem: start the send on the device", done: 0, total: 0 });
       xferR.current = new XRecv(rawWrite, { progress: (n) => setXfer({ label: "Receiving with Xmodem", done: n, total: 0 }), done: (e, d) => { if (e) return xferEnd(`The Xmodem receive stopped: ${e}`, false); const n = `${s.name} xmodem ${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.bin`.replace(/[\\/:*?"<>|]/g, "_"); saveBytes(n, [d]); xferEnd(`Received ${d.length} bytes with Xmodem: ${n} is in your downloads`); } });
       return; }
+    if (k === "rk") { binOn(true); setXfer({ label: "Receiving with Kermit: start the send on the device", done: 0, total: 0 }); term.current.writeln("\r\n[Kermit: waiting for the device to send, for example \"kermit -s file\" typed before choosing this]");
+      xferR.current = new KRecv(rawWrite, { progress: (n, d, t) => setXfer({ label: `Receiving ${n} (Kermit)`, done: d, total: t }), file: (f) => saveBytes(f.name, [f.data]),
+        done: (e, names) => xferEnd(e ? `The Kermit receive stopped: ${e}${names.length ? ` (${names.join(", ")} arrived before that)` : ""}` : names.length ? `Received ${names.join(", ")} with Kermit (in your downloads)` : "The Kermit transfer ended", !e) }); return; }
     if (k === "rz") { term.current.writeln("\r\n[Zmodem: on the device, type sz and the file name; NetConfig saves it in your downloads]"); return; }
     fileFor.current = k; if (fileIn.current) { fileIn.current.value = ""; fileIn.current.click(); } };
   const picked = async (files: File[]) => { const k = fileFor.current; if (!files.length || !writer.current) return;
     if (k === "zs") { zPend.current = files; out("rz\r", { via: "Zmodem send" }); setXfer({ label: `Zmodem: waiting for the device to start rz`, done: 0, total: files[0].size }); return; }
     if (k === "zask") { const zs = zsR.current; if (zs) zsend(zs, files); return; }
+    if (k === "k") { const fs = await Promise.all(files.map(async (f) => ({ name: f.name, data: new Uint8Array(await f.arrayBuffer()) })));
+      binOn(true); setXfer({ label: `Sending ${fs[0].name} with Kermit: start the receive on the device`, done: 0, total: fs[0].data.length }); term.current.writeln("\r\n[Kermit: waiting for the device to receive, for example \"kermit -r\" or U-Boot's \"loadb\" typed before choosing this]");
+      xferR.current = new KSend(rawWrite, fs, { progress: (n, d, t) => setXfer({ label: `Sending ${n} with Kermit`, done: d, total: t }), done: (e) => xferEnd(e ? `The Kermit send stopped: ${e}` : `Sent ${fs.map(f => f.name).join(", ")} with Kermit`, !e) }); return; }
     const f = files[0], data = new Uint8Array(await f.arrayBuffer()), P = { x: "Xmodem", x1k: "Xmodem-1K", y: "Ymodem" }[k];
     binOn(true); setXfer({ label: `Sending ${f.name} with ${P}: start the receive on the device`, done: 0, total: data.length });
     term.current.writeln(`\r\n[${P}: waiting for the device to ask for the file, for example "xmodem -c flash:${f.name}" in ROMMON]`);
@@ -158,11 +169,12 @@ export function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
   const xferBar = <>
     <input ref={fileIn} type="file" hidden multiple aria-label="File to send" onChange={(e) => picked(Array.from(e.target.files || []))} />
     <select aria-label="Transfer a file" className="nc2-in h-6 rounded px-1 text-[10px]" value="" disabled={!live || !!xfer} onChange={(e) => startXfer(e.target.value)}>
-      <option value="">Transfer ▸</option><option value="x">Send with Xmodem</option><option value="x1k">Send with Xmodem-1K</option><option value="y">Send with Ymodem</option><option value="zs">Send with Zmodem (types rz)</option>
-      <option value="rx">Receive with Xmodem</option><option value="rz">Receive with Zmodem (sz on the device)</option></select></>;
+      <option value="">Transfer ▸</option><option value="x">Send with Xmodem</option><option value="x1k">Send with Xmodem-1K</option><option value="y">Send with Ymodem</option><option value="zs">Send with Zmodem (types rz)</option><option value="k">Send with Kermit</option>
+      <option value="rx">Receive with Xmodem</option><option value="rz">Receive with Zmodem (sz on the device)</option><option value="rk">Receive with Kermit</option></select></>;
   const xferLine = xfer && <div data-xfer className="flex items-center gap-2 px-2 py-1 text-[11px] bg-slate-800 border-b" style={{ borderColor: "#334155" }}>
     <span className="text-sky-300">{xfer.label}</span>{xfer.total > 0 && <><progress max={xfer.total} value={xfer.done} className="w-40 h-2" /><span className="text-slate-400">{fmtB(xfer.done)} of {fmtB(xfer.total)}</span></>}
     {!xfer.total && xfer.done > 0 && <span className="text-slate-400">{fmtB(xfer.done)}</span>}
+    {xfer.go && <button type="button" data-xfergo onClick={xfer.go} className="px-2 py-0.5 rounded bg-blue-600 text-white">{xfer.pick}</button>}
     {xfer.ask && <button type="button" data-xferpick onClick={() => { fileFor.current = "zask"; fileIn.current && fileIn.current.click(); }} className="px-2 py-0.5 rounded bg-blue-600 text-white">Choose the file…</button>}
     <button type="button" data-xferstop onClick={() => xferR.current ? xferR.current.cancel() : xferEnd("The transfer was stopped", false)} className="ml-auto px-2 py-0.5 rounded bg-slate-700">Stop</button></div>;
   const recR = useRef<string | null>(null), [rec, setRec] = useState<null | "on" | "name">(null), [macName, setMacName] = useState(""), [macros, setMacros] = useState(loadMacros);

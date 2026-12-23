@@ -1,0 +1,16 @@
+// ssh://, telnet:// and sftp:// links (electron/links.js): node scripts/test-links.cjs
+const Module = require("module"), handlers = {}, events = {}, sent = [], def = new Set();
+const load = Module._load; Module._load = (r, ...a) => r === "electron" ? { app: { on: (k, f) => { events[k] = f; }, isDefaultProtocolClient: (s) => def.has(s), setAsDefaultProtocolClient: (s) => def.add(s), removeAsDefaultProtocolClient: (s) => def.delete(s) }, ipcMain: { handle: (k, f) => { handlers[k] = f; } } } : load(r, ...a);
+const L = require("../electron/links.js"); let fail = 0; const ok = (c, m, x) => { console.log((c ? "  ✓ " : "  ✗ ") + m + (c ? "" : `: ${JSON.stringify(x)}`)); if (!c) fail++; };
+const eq = (u, w) => { const r = L.parse(u), t = r.error ? null : `${r.proto} ${r.user}|${r.host}|${r.port}`; ok(t === w, `${JSON.stringify(u).slice(0, 70)} ${w ? `is ${w}` : "is refused"}`, r); };
+eq("ssh://admin@10.0.0.1:2222", "ssh admin|10.0.0.1|2222"); eq("ssh://sw1.example.com/", "ssh |sw1.example.com|22"); eq("telnet://10.0.0.1", "telnet |10.0.0.1|23"); eq("SFTP://bob@files/home?x=1", "sftp bob|files|22"); eq("ssh://root@[fe80::1]:22", "ssh root|fe80::1|22"); eq("ssh://a%40corp.com@h", "ssh a@corp.com|h|22");
+eq("ssh://admin:secret@10.0.0.1", "ssh admin|10.0.0.1|22"); eq("ssh://admin;fingerprint=x@10.0.0.1", "ssh admin|10.0.0.1|22");
+for (const u of ["ssh://-oProxyCommand=calc", "ssh://-oProxyCommand=x@host", "ssh://%2doProxyCommand=x@host", "ssh://host;rm", "ssh://ho st", "ssh://h$(id)", "ssh://h:0", "ssh://h:70000", "ssh://", "http://h", "file:///etc/passwd", "ssh://a%0ab@h", "ssh://%zz@h", `ssh://${"a".repeat(600)}`]) eq(u, null);
+let stopped = 0; const ev = { senderFrame: { url: "https://app/" } }, other = { senderFrame: { url: "https://evil/" } };
+events["open-url"]({ preventDefault: () => stopped++ }, "ssh://admin:secret@10.0.0.9");   // before the window is there
+L.register((u) => u === "https://app/", () => ({ isDestroyed: () => false, webContents: { send: (c) => sent.push(c) } }));
+ok(handlers["links:take"](other) === null, "only the app's own page is given a link"); let w = handlers["links:take"](ev); ok(stopped === 1 && w.host === "10.0.0.9" && !JSON.stringify(w).includes("secret"), "a link that opened the app waits for the page, without its password", w); ok(handlers["links:take"](ev) === null, "and is given once");
+events["open-url"]({ preventDefault() {} }, "telnet://h"); ok(sent[0] === "links:new" && handlers["links:take"](ev).proto === "telnet", "with the app open, the page is told");
+ok(handlers["links:get"](ev).length === 0, "NetConfig doesn't take these links over by itself"); ok(handlers["links:set"](ev, "ssh", true).join() === "ssh" && handlers["links:set"](ev, "http", true).join() === "ssh" && handlers["links:set"](other, "telnet", true).join() === "ssh", "it is turned on for each kind, and only for these"); ok(!handlers["links:set"](ev, "ssh", false).length, "and off again");
+const pr = require("../package.json").build.mac.protocols || require("../package.json").build.protocols; ok(JSON.stringify([].concat(pr).flatMap((p) => p.schemes)) === JSON.stringify(L.SCHEMES), "the installed app tells macOS the same three kinds");
+console.log(fail ? `FAIL ${fail}` : "OK"); process.exit(fail ? 1 : 0);
