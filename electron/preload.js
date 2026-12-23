@@ -39,6 +39,13 @@ const job = (ch) => async (opts, handlers) => {
 const smtpL = new Map();   // job id -> onLine
 ipcRenderer.on("look:smtp", (_e, id, x) => { const f = smtpL.get(id); if (f) { try { f(x); } catch (e) {} } });
 
+// SNMP (snmp.js): a walk sends its rows in batches, then its end; the trap receiver sends each trap it hears.
+const snmpW = new Map();   // walk id -> { rows, end }
+ipcRenderer.on("snmp:rows", (_e, id, rows) => { const h = snmpW.get(id); if (h && h.rows) { try { h.rows(rows); } catch (e) {} } });
+ipcRenderer.on("snmp:end", (_e, id, x) => { const h = snmpW.get(id); snmpW.delete(id); if (h && h.end) { try { h.end(x); } catch (e) {} } });
+const trapL = new Set();
+ipcRenderer.on("snmp:trap", (_e, ev) => { for (const f of trapL) { try { f(ev); } catch (e) {} } });
+
 // Tunnels: events { id, kind: "conn" | "end" | "error", conns, message } for every running tunnel.
 const tunL = new Set();
 ipcRenderer.on("tun:event", (_e, ev) => { for (const f of tunL) { try { f(ev); } catch (e) {} } });
@@ -179,6 +186,20 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
       try { return { ...(await ipcRenderer.invoke("look:smtp", id, o || {})), id }; } finally { smtpL.delete(id); } },
     smtpStop: (id) => ipcRenderer.invoke("look:smtpStop", id),
     thisPc: () => ipcRenderer.invoke("look:thisPc"), probe: (o) => ipcRenderer.invoke("look:probe", o), snmp: (o) => ipcRenderer.invoke("look:snmp", o),
+  },
+  // SNMP v1, v2c and v3 (snmp.js). target: { host, port, version: "1" | "2c" | "3", community, timeout, retries,
+  // v3: { user, level, authProto, authPass, privProto, privPass, context } }. Each answers { ok, rows | tables } or
+  // { ok: false, message }; a row is { oid, type, value, hex? }.
+  snmp: {
+    get: (t, oids) => ipcRenderer.invoke("snmp:get", t, oids), next: (t, oids) => ipcRenderer.invoke("snmp:next", t, oids),
+    bulk: (t, oids, nonRep, maxRep) => ipcRenderer.invoke("snmp:bulk", t, oids, nonRep, maxRep),
+    set: (t, items) => ipcRenderer.invoke("snmp:set", t, items), table: (t, roots) => ipcRenderer.invoke("snmp:table", t, roots),
+    // walk(target, root, { rows(list), end({ ok, count, ms, limited, stopped, message }) }) answers { ok, id }; stop(id) ends it.
+    walk: async (t, root, h) => { const id = `w${Date.now().toString(36)}${(j++).toString(36)}`; snmpW.set(id, h || {});
+      const r = await ipcRenderer.invoke("snmp:walk", id, t, root); if (!r || !r.ok) snmpW.delete(id); return { ...(r || { ok: false }), id }; },
+    stop: (id) => ipcRenderer.invoke("snmp:stop", id),
+    traps: { start: (o) => ipcRenderer.invoke("snmp:trapStart", o), stop: () => ipcRenderer.invoke("snmp:trapStop"), status: () => ipcRenderer.invoke("snmp:trapStatus"), send: (o) => ipcRenderer.invoke("snmp:sendTrap", o),
+      onTrap: (f) => { trapL.add(f); return () => trapL.delete(f); } },
   },
   net: {
     interfaces: () => ipcRenderer.invoke("net:interfaces"),

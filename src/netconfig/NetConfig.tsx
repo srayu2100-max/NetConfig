@@ -26,6 +26,7 @@ import { ToolsHub, CheckHost, FindDevice, TOOLS, presetCheck, ToolHeader, TICON,
 import { WifiAnalyzer, FloorHeatmap } from "./tools/Wifi";
 import { IpScanner } from "./tools/IpScanner";
 import { DnsTool, MailTool, ThisPc, Monitor as UptimeMonitor, CertTool } from "./tools/NetTools";
+import { SnmpTool } from "./tools/Snmp";
 import { desktopNet } from "./tools/DesktopNet";
 import { desktopTerm } from "../lib/desktop";
 import { AiHelper } from "./screens/AiHelper";
@@ -85,7 +86,7 @@ export function NetConfig() {
   const toggleBc = () => setMulti(m => { if (!m) setBcKeys(new Set(live().map(([k]) => k))); return !m; });
   const sendTo = (text) => { const c = consoles.current[cur] && consoles.current[cur].live() ? consoles.current[cur] : (live()[0] || [])[1]; if (!c) return setNote("Connect a console cable session first, then send commands to it."); c.write(text, "Send to console"); setNote("Sent to the console."); };
   const [quickS, setQuickS] = useState({});
-  const [wifiGo, setWifiGo] = useState({ v: "test", n: 0 });
+  const [wifiGo, setWifiGo] = useState({ v: "test", n: 0 }), [snmpGo, setSnmpGo] = useState({ v: "snmpmib", n: 0 });
   const sessOf = (id) => sessions.find(s => s.id === id) || quickS[id];
   const launch = (s) => openTab(`s:${s.id}`, s.name, PROTO[s.proto || "ssh"][1], PROTO[s.proto || "ssh"][2]);
   const quick = (val) => { const v = val.trim(); if (!v) return; const com = v.match(/^(com\d+|\/dev\/\S+)(?::(\d+))?$/i);
@@ -116,17 +117,19 @@ export function NetConfig() {
   // The icon of a tab opened from the rail (the old toolbar list, no longer shown, only gave these; clean-up 20 Dec 2026).
   const TB = [["devices", "", HardDrive], ["backups", "", History], ["builder", "", Wrench], ["tools", "", Toolbox]];
   // A tool card on the Tools page: its own tab, or the servers' window.
-  const TAB = { dnslookup: "DNS lookup", smtp: "Mail server test", thispc: "This computer", monitor: "Uptime monitor", ssl: "Certificate check", ipscan: "IP Scanner", check: "Check a host", find: "Find a device", wifian: "Wi-Fi and LAN", wifi: "Wi-Fi and LAN", heatmap: "Floor heatmap", tunnel: "Tunneling", subnet: "Subnet calculator", vlsm: "VLSM planner", ipam: "IP plan", poe: "PoE budget", password: "Password generator", ports: "Common ports", transfer: "Transfer time" };
-  const KEY = { wifian: "wifi" };
+  const TAB = { snmpmib: "SNMP tools", snmpwalk: "SNMP tools", snmptrap: "SNMP tools", snmpgraph: "SNMP tools", dnslookup: "DNS lookup", smtp: "Mail server test", thispc: "This computer", monitor: "Uptime monitor", ssl: "Certificate check", ipscan: "IP Scanner", check: "Check a host", find: "Find a device", wifian: "Wi-Fi and LAN", wifi: "Wi-Fi and LAN", heatmap: "Floor heatmap", tunnel: "Tunneling", subnet: "Subnet calculator", vlsm: "VLSM planner", ipam: "IP plan", poe: "PoE budget", password: "Password generator", ports: "Common ports", transfer: "Transfer time" };
+  const KEY = { wifian: "wifi", snmpmib: "snmp", snmpwalk: "snmp", snmptrap: "snmp", snmpgraph: "snmp" };
   // The header of each tool's tab: [tool for its icon and colour, title, what it does, icon]; empty parts come from Tools.
   const HEAD: Record<string, any[]> = { dnslookup: ["dnslookup"], smtp: ["smtp"], thispc: ["thispc"], monitor: ["monitor"], ssl: ["ssl"], ipscan: ["ipscan"], check: ["check"], find: ["find"], tunnel: ["tunnel"], ipam: ["ipam"],
     subnet: ["subnet"], vlsm: ["vlsm"], password: ["password"], poe: ["poe"], transfer: ["transfer"], ports: ["ports"],
     refs: ["poe"], // a workspace saved before the split reopens its Handy references tab as PoE budget
     heatmap: ["heatmap"],
+    snmp: ["snmpmib", "SNMP tools", "MIB browser, SNMP walk, trap receiver and live graphs, over SNMP v1, v2c and v3.", TICON.snmpmib],
     wifi: ["wifi", "Wi-Fi and LAN", "Speed, websites and video at each location with PDF reports, plus the networks and channels around you.", Wifi],
     servers: ["tftp", desktopNet() ? "Servers on this computer" : "TFTP server", desktopNet() ? "TFTP, Syslog, DHCP, SNTP and DNS, started and stopped from here." : "Firmware upgrades and config backups for switches and phones.", Server] };
   // Wi-Fi and LAN is one tool: the room test card opens its Room test, the analyzer card its Networks.
-  const openTool = (k) => { if (k === "wifi" || k === "wifian") setWifiGo(g => ({ v: k === "wifi" ? "test" : "networks", n: g.n + 1 }));
+  const openTool = (k) => { if (/^snmp(mib|walk|trap|graph)$/.test(k)) setSnmpGo(g => ({ v: k, n: g.n + 1 }));
+    if (k === "wifi" || k === "wifian") setWifiGo(g => ({ v: k === "wifi" ? "test" : "networks", n: g.n + 1 }));
     const hk = HEAD[KEY[k] || k] ? HEAD[KEY[k] || k][0] : k;
     if (TAB[k]) return openTab(KEY[k] || k, TAB[k], TICON[hk] || Calculator, toolColor(hk));
     if (k === "tftp") { setSvc("tftp"); return openServers("tftp"); }
@@ -188,6 +191,7 @@ export function NetConfig() {
     {t.k === "thispc" && <ThisPc />}
     {t.k === "monitor" && <UptimeMonitor devices={devices || []} />}
     {t.k === "ssl" && <CertTool />}
+    {t.k === "snmp" && <SnmpTool go={snmpGo} devices={devices || []} />}
     {t.k === "find" && <FindDevice live={live} setNote={setNote} ips={ips} devices={devices} openScanner={() => openTool("ipscan")} />}
     {t.k === "tunnel" && <div className="px-6 pb-6"><Tunnel setNote={setNote} vault={vault} vkey={vkey} /></div>}
     {(t.k === "poe" || t.k === "refs") && <PoeBudget />}

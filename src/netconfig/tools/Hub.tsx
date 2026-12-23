@@ -5,7 +5,7 @@
 // the WiFi analyzer (Wifi.tsx). Every card keeps its data-tool name, so a tool is found the same way it always was.
 import { useEffect, useMemo, useState } from "react";
 import { Search, Radar, Copy, Activity, SearchCheck, Calculator, HardDriveDownload, Table2, Gauge, ScrollText, Wifi, Split, PlugZap, Route, Network, KeyRound,
-  ListOrdered, Clock, Globe, Timer, Grid3x3, ScanSearch, Map as MapIcon, Server, BookOpen, LayoutGrid, Sparkles, ArrowRight, ArrowLeft, Play, Laptop, HeartPulse, AtSign, MailCheck, ShieldCheck, LockKeyhole } from "lucide-react";
+  ListOrdered, Clock, Globe, Timer, FolderTree, ListTree, BellRing, ChartLine, Antenna, Grid3x3, ScanSearch, Map as MapIcon, Server, BookOpen, LayoutGrid, Sparkles, ArrowRight, ArrowLeft, Play, Laptop, HeartPulse, AtSign, MailCheck, ShieldCheck, LockKeyhole } from "lucide-react";
 import * as C from "../nc";
 import { parseScan, scanCmds } from "./References";
 import { desktopNet, RealTool } from "./DesktopNet";
@@ -38,6 +38,11 @@ export const TOOLS: [string, string, string, string, number, string, string][] =
   ["thispc", "This computer", "IP settings, gateway, DNS servers, routes, listening ports and the ARP table (ipconfig, netstat).", "find", 6.5, "New", "ipconfig ifconfig route print ip route netstat ss listening open ports arp adapter gateway mac my ip public ip"],
   ["monitor", "Uptime monitor", "Watches switches, servers and websites with ping, port, web or SNMP checks, and alerts you when one goes down.", "test", 6.8, "New", "monitor uptime down alert dude prtg solarwinds snmp ping watch availability"],
   ["ssl", "Certificate check", "When an HTTPS certificate expires, who issued it, the names it covers and whether it is trusted.", "sec", 12.5, "New", "ssl tls https certificate cert expiry expire issuer chain"],
+  // SNMP tools (market report, Dec 2026, Must #8): Snmp.tsx, on the SNMP engine (electron/snmp.js).
+  ["snmpgraph", "Interface and CPU graphs", "Live traffic, errors and status of every port, plus CPU and memory, read over SNMP.", "snmp", 7.1, "New", "snmp graph graphs interface traffic bandwidth utilization mrtg cacti prtg cpu memory load counters bps port"],
+  ["snmpmib", "MIB browser", "Browse the MIB tree, load your makers' MIB files, and get or set any object on a device.", "snmp", 7.2, "New", "snmp mib browser oid get set getnext mib file load ireasoning object"],
+  ["snmpwalk", "SNMP walk", "A device's objects or tables over SNMP v1, v2c or v3, named by MIB, as a list or a table, with CSV export.", "snmp", 7.3, "New", "snmp walk snmpwalk bulkwalk getbulk table oid mib dump v3 arp mac lldp"],
+  ["snmptrap", "Trap receiver", "Receives SNMP traps and informs (v1, v2c, v3) from switches and firewalls, named and searchable.", "snmp", 7.4, "New", "snmp trap traps receiver inform snmptrapd 162 notification linkdown alert"],
   ["transfer", "Transfer time", "How long a file takes at a given speed.", "ref", 19, "", "transfer time speed file size"],
 ];
 export const TOP = ["ipscan", "check", "find", "subnet", "tftp", "ipam"];
@@ -45,11 +50,12 @@ export const TOP = ["ipscan", "check", "find", "subnet", "tftp", "ipam"];
 // the colour of its group, so the colour says what kind of tool it is.
 export const TICON: Record<string, any> = { ipscan: Radar, check: Activity, find: SearchCheck, subnet: Calculator, tftp: HardDriveDownload, ipam: Table2, wifi: Gauge, heatmap: Grid3x3,
   syslog: ScrollText, wifian: Wifi, vlsm: Split, poe: PlugZap, tunnel: Route, dhcp: Network, password: KeyRound, ports: ListOrdered, sntp: Clock, dns: Globe, transfer: Timer,
-  dnslookup: AtSign, smtp: MailCheck, thispc: Laptop, monitor: HeartPulse, ssl: LockKeyhole };
+  dnslookup: AtSign, smtp: MailCheck, thispc: Laptop, monitor: HeartPulse, ssl: LockKeyhole, snmpgraph: ChartLine, snmpmib: FolderTree, snmpwalk: ListTree, snmptrap: BellRing };
 // [key, name, what the group is for, colour, icon, short name for its filter chip]
 // Categories (owner, 20 Dec 2026: "organise the tools by category also"), like the sections of an online tools site.
 export const GROUPS: [string, string, string, string, any, string][] = [["find", "Find devices", "Who is on the network, and where", "#60A5FA", ScanSearch, "Find devices"],
-  ["test", "Test a connection", "Is it up, and how do we get there", "#34D399", Activity, "Test & monitor"], ["wifi", "Wi-Fi", "Speed, coverage and the networks around you", "#2DD4BF", Wifi, "Wi-Fi"],
+  ["test", "Test a connection", "Is it up, and how do we get there", "#34D399", Activity, "Test & monitor"],
+  ["snmp", "SNMP", "Read, walk and watch devices over SNMP", "#A3E635", Antenna, "SNMP"], ["wifi", "Wi-Fi", "Speed, coverage and the networks around you", "#2DD4BF", Wifi, "Wi-Fi"],
   ["dns", "DNS and email", "Names, mail servers and mail records", "#F472B6", AtSign, "DNS & email"], ["sec", "Security", "Certificates and passwords", "#FB923C", ShieldCheck, "Security"],
   ["plan", "Plan addresses", "Subnets and the IP plan", "#A78BFA", MapIcon, "Plan addresses"],
   ["serve", "Servers on this computer", "Start and stop from here", "#FBBF24", Server, "Servers"], ["ref", "Handy references", "Quick sums and look-ups", "#F87171", BookOpen, "References"]];
