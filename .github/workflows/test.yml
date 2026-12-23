@@ -30,6 +30,8 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run typecheck
       - run: npm run build
+      # The desktop app's own files parse and the bridge to the page is whole.
+      - run: node scripts/test-load.cjs
       - run: node tests/run-all.mjs
       - run: node scripts/test-nettools.cjs
       # The SNMP engine, also checked against Net-SNMP's own agent and trap sender when they are installed.
