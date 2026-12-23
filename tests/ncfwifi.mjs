@@ -172,7 +172,7 @@ console.log("Browser: pasted scans");
 
   console.log("\nSpeed test, over the internet with nothing to type");
   await p.click('[data-wview="test"]'); await W(200);
-  if ((await p.locator('#ncfWifiAn [role="tablist"] [data-wview]').allInnerTexts()).join(",") === "Location test,Networks around you,Roaming and capture") ok("the Wi-Fi tool has three views; Speed test is a mode of the Room test"); else bad("views " + await p.locator('#ncfWifiAn [role="tablist"] [data-wview]').allInnerTexts());
+  if ((await p.locator('#ncfWifiAn [role="tablist"] [data-wview]').allInnerTexts()).join(",") === "Location test,Networks around you,Beacon details,Roaming and capture") ok("the Wi-Fi tool has four views; Speed test is a mode of the Room test"); else bad("views " + await p.locator('#ncfWifiAn [role="tablist"] [data-wview]').allInnerTexts());
   // One test, no overlap (owner, 20 Dec 2026: "I don't want to see overlap"): no Speed only mode; its iperf3 servers are in
   // the Room test's Test server list.
   if (!(await p.locator('[data-wview="speed"], [data-wmode]').count())) ok("there is no separate Speed only mode"); else bad("speed only mode still shown");
