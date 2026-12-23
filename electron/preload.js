@@ -47,6 +47,17 @@ ipcRenderer.on("tun:event", (_e, ev) => { for (const f of tunL) { try { f(ev); }
 const sftpL = new Set();
 ipcRenderer.on("sftp:event", (_e, ev) => { for (const f of sftpL) { try { f(ev); } catch (e) {} } });
 
+// The packet listener (listener.js): switch neighbours (LLDP / CDP) and the network jack test report as they go.
+const lis = new Map();   // job id -> { found, step, line, end }
+const lon = (ch, key) => ipcRenderer.on(ch, (_e, id, x) => { const h = lis.get(id); if (h && h[key]) { try { h[key](x); } catch (e) {} } if (key === "end") lis.delete(id); });
+lon("lis:found", "found"); lon("lis:step", "step"); lon("lis:line", "line"); lon("lis:end", "end");
+const lisJob = (ch) => async (opts, handlers) => {
+  const id = `l${Date.now().toString(36)}${(j++).toString(36)}`; lis.set(id, handlers || {});
+  const r = await ipcRenderer.invoke(ch, id, opts || {});
+  if (!r || !r.ok) lis.delete(id);
+  return { ...(r || { ok: false }), id };
+};
+
 let n = 0;
 let aiNow = null;   // the AI answer being written, so Stop can end it
 contextBridge.exposeInMainWorld("netconfigDesktop", {
@@ -180,8 +191,23 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
     smtpStop: (id) => ipcRenderer.invoke("look:smtpStop", id),
     thisPc: () => ipcRenderer.invoke("look:thisPc"), probe: (o) => ipcRenderer.invoke("look:probe", o), snmp: (o) => ipcRenderer.invoke("look:snmp", o),
   },
+  // Switch port finder, network jack test and its DHCP check (listener.js).
+  //   ifaces() answers { ok, platform, ifaces: [{ name, mac, ip, mask, wifi }] } (wired first)
+  //   neighbours({ iface, seconds }, { found(n), line, end({ count, why }) }) answers { ok, id, live, seconds }; n is
+  //     { proto: "LLDP" | "CDP", name, portId, portDesc, vlan, voiceVlan, mgmt, desc, platform, caps, poe, from, at, first }
+  //   jack({ iface, targets, dnsName, expectDhcp }, { step({ k, state, ... }), end }) runs Link, DHCP, Gateway, DNS, Targets
+  //   dhcp({ iface, expect, seconds }) answers { ok, servers: [{ server, ip, router, dns, ms }], rogue: [server], firstMs }
+  //   stop(id) ends a listen or a jack test
+  listen: {
+    ifaces: () => ipcRenderer.invoke("lis:ifaces"),
+    neighbours: lisJob("lis:neighbours"), jack: lisJob("lis:jack"),
+    dhcp: (o) => ipcRenderer.invoke("lis:dhcp", o || {}),
+    stop: (id) => ipcRenderer.invoke("lis:stop", id),
+  },
   net: {
     interfaces: () => ipcRenderer.invoke("net:interfaces"),
+    // Wake-on-LAN: wol({ mac, ip, broadcast, port, password }) answers { ok, sent: ["192.168.1.255:9", ...] } or { ok: false, message }.
+    wol: (o) => ipcRenderer.invoke("net:wol", o || {}),
     // each of these: (opts, { line, port, host, progress, end }) answers { ok, id } or { ok: false, message }
     ping: job("net:ping"), trace: job("net:trace"), ports: job("net:ports"), scan: job("net:scan"),
     stop: (id) => ipcRenderer.invoke("net:stop", id),

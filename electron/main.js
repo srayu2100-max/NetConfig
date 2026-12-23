@@ -19,6 +19,7 @@ const rdp = require("./rdp");
 const audit = require("./audit");
 const nettools = require("./nettools");
 const lookups = require("./lookups");
+const listener = require("./listener");
 const updater = require("./updater");
 const ai = require("./ai");
 const license = require("./license");
@@ -166,7 +167,7 @@ async function busyNow(wc) {
   if (wc && !wc.isDestroyed()) {
     try { page = await Promise.race([wc.executeJavaScript("window.__ncBusy ? window.__ncBusy() : []"), new Promise((r) => setTimeout(() => r([]), 500))]); } catch (x) {}
   }
-  return [...(Array.isArray(page) ? page.map(String) : []), ...terminal.busy(), ...tunnels.busy(), ...sftp.busy(), ...nettools.busy()];
+  return [...(Array.isArray(page) ? page.map(String) : []), ...terminal.busy(), ...tunnels.busy(), ...sftp.busy(), ...nettools.busy(), ...listener.busy()];
 }
 let quitting = false;   // Cmd+Q / Quit: once the window may close, the app quits too (also on a Mac)
 app.on("before-quit", () => { quitting = true; });
@@ -191,7 +192,7 @@ function createWindow() {
     const { response } = await dialog.showMessageBox(win, { type: "warning", message: "Close NetConfig?", detail: `Still running:\n• ${list.join("\n• ")}\n\nClosing NetConfig stops all of them.`, buttons: ["Keep NetConfig open", "Close NetConfig"], defaultId: 0, cancelId: 0, noLink: true });
     if (response === 1) done(); else quitting = false;
   });
-  wc.on("destroyed", () => { terminal.closeFor(wc); tunnels.closeFor(wc); sftp.closeFor(wc); vnc.closeFor(wc); nettools.closeFor(wc); lookups.closeFor(wc); });
+  wc.on("destroyed", () => { terminal.closeFor(wc); tunnels.closeFor(wc); sftp.closeFor(wc); vnc.closeFor(wc); nettools.closeFor(wc); lookups.closeFor(wc); listener.closeFor(wc); });
   // Pages of the app, print previews (about:blank) and opened files (blob:) stay inside the app;
   // any other address (help links, vendor pages) opens in the computer's own browser.
   wc.setWindowOpenHandler(({ url }) => {
@@ -213,6 +214,7 @@ app.whenReady().then(() => {
   audit.register(isApp);
   nettools.register(isApp);
   lookups.register(isApp);
+  listener.register(isApp);
   updater.register(isApp, async () => {
     const list = [];
     for (const w of BrowserWindow.getAllWindows()) list.push(...(await busyNow(w.webContents)));
