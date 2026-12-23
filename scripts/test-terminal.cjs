@@ -4,13 +4,13 @@ const Module = require("module"), os = require("os"), fs = require("fs"), path =
 const DATA = fs.mkdtempSync(path.join(os.tmpdir(), "term-")), handlers = {};
 const fake = { ipcMain: { handle: (ch, f) => { handlers[ch] = f; } }, app: { getPath: () => DATA } };
 const o = Module._load; Module._load = function (r, ...a) { return r === "electron" ? fake : o.call(this, r, ...a); };
-const { Server, utils } = require("ssh2");
+const { Server, utils } = require("ssh2"); const { ed25519 } = require("./_keys.cjs");
 const T = require("../electron/terminal.js"); T.register(() => true);
 let fail = 0; const ok = (c, m) => { console.log((c ? "  ✓ " : "  ✗ ") + m); if (!c) fail++; };
-const key = () => utils.generateKeyPairSync("ed25519").private;
+const key = () => ed25519().private;
 // The user's key pair: the device accepts it, like a line in authorized_keys. A second copy is kept with a passphrase.
-const USER = utils.generateKeyPairSync("ed25519", { comment: "test" }), USERPUB = utils.parseKey(USER.public);
-const ENC = utils.generateKeyPairSync("ed25519", { passphrase: "secret", cipher: "aes256-cbc", rounds: 16 }), ENCPUB = utils.parseKey(ENC.public);
+const USER = ed25519({ comment: "test" }), USERPUB = utils.parseKey(USER.public);
+const ENC = ed25519({ passphrase: "secret", cipher: "aes256-cbc", rounds: 16 }), ENCPUB = utils.parseKey(ENC.public);
 const keyFile = path.join(DATA, "id_ed25519"), encFile = path.join(DATA, "id_enc"), junkFile = path.join(DATA, "not-a-key.txt");
 fs.writeFileSync(keyFile, USER.private); fs.writeFileSync(encFile, ENC.private); fs.writeFileSync(junkFile, "hello");
 const pubOk = (ctx) => [USERPUB, ENCPUB].some((pk) => ctx.key.algo === pk.type && Buffer.compare(ctx.key.data, pk.getPublicSSH()) === 0

@@ -16,6 +16,12 @@ cloud (a licence key with online activation checks in with the Talio Enterprise 
 - **Audit log** (Tools): every connection, every line sent to a device (typed, broadcast, snippet, logon action, Send
   to console) and every SFTP file moved, with the computer's user. Passwords are logged hidden. Each entry is chained
   to the one before by its SHA-256 hash, so Check the log finds an entry changed or removed; Export CSV for an audit.
+- **Session recordings** (Tools › Manage devices): Record in a session (or "Record this session every time", or every
+  session) keeps what the terminal shows with its times, to play again at any speed, from any command, or from an entry
+  in the audit log. Passwords typed at a prompt never show, so are never in it; vault passwords and the secrets in device
+  commands are taken out before anything is written. That can't catch every secret, so each recording is also encrypted
+  (AES-256-GCM, its key locked by the keychain) and stays out of backups. Its SHA-256 is in the audit log, so a changed
+  recording is found. Exports to asciinema (.cast) or text are not encrypted, and say so.
 - **Schedules and alerts** (Tools › Manage devices): jobs that run by themselves while NetConfig is open or kept in the tray ("Keep
   running in the background", optionally started with the computer). **Scheduled config backups** sign in to each
   device over SSH or Telnet each night or every few hours, keep a version only when the config changed (with the
@@ -174,6 +180,7 @@ node scripts/test-snmp.cjs        # SNMP v1/v2c/v3, walks, sets, traps (and agai
 node scripts/test-terminal.cjs    # SSH, jump host, old SSH methods, key files, SSH agent
 node scripts/test-tunnels.cjs     # tunnels: -L, -R and SOCKS (-D)
 node scripts/test-sftp.cjs        # the SFTP file browser
+node scripts/test-recording.cjs   # session recordings: secrets taken out, encryption, the audit log link
 node scripts/test-audit.cjs       # the audit log and its hash chain
 node scripts/test-license.cjs     # the trial, licence keys, the back-end guard and online activation
 node scripts/test-xmodem.mjs       # Xmodem, Xmodem-1K and Ymodem send and receive, and the hex view

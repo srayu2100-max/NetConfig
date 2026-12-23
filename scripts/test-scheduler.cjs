@@ -7,7 +7,7 @@ const win = { isDestroyed: () => false, webContents: { send: (ch, ev) => sentToP
 const fake = { ipcMain: { handle: (ch, f) => { handlers[ch] = f; } }, app: { getPath: () => DATA }, safeStorage: { isEncryptionAvailable: () => false },
   BrowserWindow: { getAllWindows: () => [win] }, Notification: { isSupported: () => false } };
 const o = Module._load; Module._load = function (r, ...a) { return r === "electron" ? fake : o.call(this, r, ...a); };
-const { Server, utils } = require("ssh2");
+const { Server, utils } = require("ssh2"); const { ed25519 } = require("./_keys.cjs");
 const A = require("../electron/alerts.js"), SCH = require("../electron/scheduler.js"), CB = require("../electron/cfgbackup.js"), T = require("../electron/terminal.js");
 let fail = 0; const ok = (c, m) => { console.log((c ? "  ✓ " : "  ✗ ") + m); if (!c) fail++; };
 const ev = { sender: {}, senderFrame: { url: "https://netconfig.invalid/" } };
@@ -28,7 +28,7 @@ const smtp = net.createServer((c) => { let data = false, msg = "", auth = ""; c.
 // The switch: a prompt, paging off, and a running config sent in pages with --More--.
 let CONFIG = ["Building configuration...", "", "Current configuration : 1200 bytes", "!", "hostname SW1", "!", "vlan 10", " name USERS", "!", "interface GigabitEthernet1/0/1", " description PC", " switchport access vlan 10", "!", "ntp server 10.0.0.5", "end"];
 let paging = true, logins = 0;
-const sw = new Server({ hostKeys: [utils.generateKeyPairSync("ed25519").private] }, (c) => { c.on("error", () => {});
+const sw = new Server({ hostKeys: [ed25519().private] }, (c) => { c.on("error", () => {});
   c.on("authentication", (x) => (x.method === "password" && x.username === "admin" && x.password === "s3cret" ? x.accept() : x.reject(["password"])));
   c.on("ready", () => c.on("session", (acc) => { const s = acc(); s.on("pty", (a) => a && a()); s.on("shell", (a) => { logins++; const st = a(); st.write("\r\nSW1#"); let line = "";
     st.on("data", (d) => { for (const ch of d.toString()) { if (ch !== "\r") { line += ch; continue; } const cmd = line.trim(); line = ""; st.write(`${cmd}\r\n`);
