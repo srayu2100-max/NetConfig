@@ -28,6 +28,12 @@ cloud (a licence key with online activation checks in with the Talio Enterprise 
   newest versions or every version). **Roll back to this** on a kept version fills Run on many with the lines that
   undo what changed (Cisco IOS/Catalyst, Aruba, Comware, Huawei, Junos), shows the dry run with the device's session
   chosen, and sends only after Run is confirmed, written to the audit log.
+- **Config history in Git** (Config backups): choose a folder and every kept version becomes a commit there, one file
+  per device (`git log -p Core-SW-01.cfg` shows each change); push it to your own Git server. NetConfig writes the
+  repository itself, so git doesn't have to be installed. **Import from NetBox** (Devices) reads the devices from
+  NetBox or Nautobot with an API token (not saved) and adds the chosen ones with their IP, vendor, role, site and
+  serial. **Approval before a run** (Run on many): one click, typing RUN and the number of devices with every line
+  shown, or a second person's name and approval PIN; who approved goes to the audit log.
 - **Tunnels:** SSH port forwarding (-L, -R and a SOCKS proxy, -D) runs inside the app and keeps running until Stop.
 - **Run on many:** Broadcast sends the same keys to several sessions. Snippets are saved commands with fill-in values.
   More › Run on many sends a template or script to many devices, with a dry run and checks before and after.

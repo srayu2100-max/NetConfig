@@ -2,6 +2,8 @@ import { useState } from "react";
 import { newId, put, me } from "../../suite/data";
 import * as C from "../nc";
 import { check, customRules, drift } from "../compliance";
+import { gitPrefs, setGitPrefs, gitSync } from "../schedIngest";
+import { desktop } from "../../lib/desktop";
 import { search as cfgSearch, rollback as cfgRollback, SAVE } from "../cfgtools";
 import { RefreshCw, X, History, Upload, Download, Search, Undo2, CalendarClock } from "lucide-react";
 import { COL, hotelName, ago, P, btn, inp } from "../shared";
@@ -23,6 +25,11 @@ export function Backups({ devices, configs, setNote, live = () => [], sendTo = n
     await put(COL.configs, newId(), { device: d.id, hotel: d.hotel, at: new Date().toISOString(), by: me(), text: t.slice(0, 200000), hash: h, lines: t.split("\n").length }, `NetConfig backup ${d.name}`); setText("");
     if (vs[0]) { const df = drift(vs[0].text, t); setAlert({ name: d.name, ...df, since: vs[0].at }); setNote(`${d.name}'s config changed since ${ago(vs[0].at)}: ${df.added} lines added, ${df.removed} removed.`); return "changed"; }
     setNote(`A first version of ${d.name}'s config is kept.`); return "first"; };
+  // Config history as a Git repository (roadmap #26): one commit per kept version, in a folder you choose.
+  const [git, setGit] = useState(gitPrefs), Dk = desktop(), canGit = !!(Dk && Dk.cfgInbox && Dk.cfgInbox.exportGit);
+  const saveGit = (v) => { setGit(v); setGitPrefs(v); };
+  const exportGit = async (force = true) => { const r = await gitSync(force); if (!r) return; setNote(r.ok ? `Config history: ${r.added} new commit${r.added === 1 ? "" : "s"} (${r.total} versions) in ${r.folder}.` : r.message); };
+  const keepAndGit = async (txt?, d?) => { const r = await keep(txt, d); if (r === "first" || r === "changed") setTimeout(() => exportGit(false), 300); return r; };
   const pick = (f) => { if (!f) return; if (f.size > 400000) return setNote("That file is too large for a config (over 400 KB)."); f.text().then(setText); };
   // Get the config from a connected session: paging off, the show command, then wait until the device is quiet.
   const fetchFrom = async (key, d = D) => { const c = (live().find(([k]) => k === key) || [])[1]; if (!c || !d) { setNote("Choose a connected session."); return null; }
@@ -39,7 +46,7 @@ export function Backups({ devices, configs, setNote, live = () => [], sendTo = n
   const [sweep, setSweep] = useState(null);
   const checkAll = async () => { const L = live(), out = [];
     for (const d of devices) { const hit = L.find(([, c]: any) => c.host && d.ip && c.host === d.ip) || L.find(([, c]: any) => c.name === d.name); if (!hit) continue;
-      const t = await fetchFrom(hit[0], d); if (!t) { out.push({ name: d.name, r: "no answer" }); continue; } out.push({ name: d.name, r: await keep(t, d) }); }
+      const t = await fetchFrom(hit[0], d); if (!t) { out.push({ name: d.name, r: "no answer" }); continue; } out.push({ name: d.name, r: await keepAndGit(t, d) }); }
     setSweep(out); if (!out.length) setNote("No connected session matches a device's management IP or name. Connect to the devices first."); };
   const A = vers.find(v => v.id === a) || vers[1], B = vers.find(v => v.id === b) || vers[0], parts = A && B && A.id !== B.id ? C.diff(A.text, B.text) : null;
   const res = B && D ? check(B.text, D.vendor, extra) : null;
@@ -59,6 +66,12 @@ export function Backups({ devices, configs, setNote, live = () => [], sendTo = n
     <select aria-label="Device" className={`${inp} !w-64`} value={dev} onChange={(e) => { setDev(e.target.value); setA(null); setB(null); }}><option value="">Choose a device</option>{devices.map(d => <option key={d.id} value={d.id}>{hotelName(d.hotel)} · {d.name}</option>)}</select>
     {devices.length > 0 && <button type="button" id="ncfCheckAll" className={btn} disabled={!!busy} onClick={checkAll} title="Read the config of every device that has a connected session, keep it if it changed, and check the rules"><RefreshCw className="w-4 h-4" />Back up and check connected devices</button>}
     {openSchedules && <button type="button" id="ncfSchedBackups" className={btn} onClick={openSchedules} title="Back up devices by themselves, every few hours or each night, and get an alert when a config changes"><CalendarClock className="w-4 h-4" />Schedule backups</button>}</div>
+    {canGit && <div className="flex flex-wrap items-center gap-2 text-xs" id="ncfGitHistory"><b>Config history in Git</b>
+      <span className="mono" style={{ color: P.muted }}>{git.folder || "no folder yet"}</span>
+      <button type="button" className={btn} onClick={async () => { const r = await Dk.cfgInbox.pickGit(); if (r && r.ok) saveGit({ ...git, folder: r.folder }); }}>{git.folder ? "Change folder" : "Choose a folder"}</button>
+      {git.folder && <><button type="button" id="ncfGitExport" className={btn} onClick={() => exportGit(true)}>Export now</button>
+        <label className="flex items-center gap-1"><input type="checkbox" checked={git.auto} onChange={(e) => saveGit({ ...git, auto: e.target.checked })} />Add each new version by itself</label></>}
+      <span style={{ color: P.muted }}>Each version is a commit, one file per device: <code>git log -p</code> shows every change, and you can push it to your own Git server.</span></div>}
     <div className="rounded-md p-2 space-y-2" style={{ background: P.inp, border: `1px solid ${P.line}` }} id="ncfCfgSearch">
       <div className="flex flex-wrap items-center gap-2 text-xs"><Search className="w-4 h-4" style={{ color: P.muted }} /><input aria-label="Search the configs" className={`${inp} !w-72`} value={sq} onChange={(e) => setSq(e.target.value)} placeholder="Search every config: snmp-server, 10.0.0.5, vlan 20…" />
         <label className="flex items-center gap-1"><input type="checkbox" checked={sRe} onChange={(e) => setSRe(e.target.checked)} />Regular expression</label>
@@ -84,7 +97,7 @@ export function Backups({ devices, configs, setNote, live = () => [], sendTo = n
         <div className="flex flex-wrap gap-2 items-center"><select aria-label="Connected session" className={`${inp} !w-56`} value={from} onChange={(e) => setFrom(e.target.value)}><option value="">{LV.length ? "Choose a connected session" : "No session connected"}</option>{LV.map(([k, c]: any) => <option key={k} value={k}>{c.name}</option>)}</select>
           <button type="button" id="ncfGetCfg" className={btn} disabled={!from || !!busy} onClick={getNow}><Download className="w-4 h-4" />Read the config</button></div>
         <textarea id="ncfConfig" className="nc2-in w-full h-56 rounded-md p-2 text-xs font-mono" value={text} onChange={(e) => setText(e.target.value)} placeholder="Paste the configuration here" />
-        <div className="flex gap-2"><button type="button" id="ncfKeep" className={btn} onClick={() => keep()}><History className="w-4 h-4" />Keep this version</button><label className={`${btn} cursor-pointer`}><Upload className="w-4 h-4" />Choose file<input type="file" hidden accept=".txt,.cfg,.conf,.rsc,.log,text/plain" onChange={(e) => pick(e.target.files[0])} /></label></div>
+        <div className="flex gap-2"><button type="button" id="ncfKeep" className={btn} onClick={() => keepAndGit()}><History className="w-4 h-4" />Keep this version</button><label className={`${btn} cursor-pointer`}><Upload className="w-4 h-4" />Choose file<input type="file" hidden accept=".txt,.cfg,.conf,.rsc,.log,text/plain" onChange={(e) => pick(e.target.files[0])} /></label></div>
         <table className="w-full text-xs" id="ncfVersions"><thead><tr><th>Kept</th><th>By</th><th>Lines</th><th>Change</th><th>Compare</th>{onRollback && <th></th>}</tr></thead><tbody>{vers.map((v, i) => { const df = vers[i + 1] ? drift(vers[i + 1].text, v.text) : null; return <tr key={v.id}><td>{new Date(v.at).toLocaleString()}</td><td>{v.by}</td><td>{v.lines}</td><td>{df ? `+${df.added} −${df.removed}` : "first"}</td>
           <td className="whitespace-nowrap"><label><input type="radio" name="ncfA" checked={(A || {}).id === v.id} onChange={() => setA(v.id)} /> from</label> <label><input type="radio" name="ncfB" checked={(B || {}).id === v.id} onChange={() => setB(v.id)} /> to</label></td>
           {onRollback && <td>{i > 0 && <button type="button" data-rollback={i} className="underline whitespace-nowrap inline-flex items-center gap-1" title="Send the commands that turn the device back into this version, through Run on many (dry run first)" onClick={() => rollTo(v)}><Undo2 className="w-3 h-3" />Roll back to this</button>}</td>}</tr>; })}</tbody></table>

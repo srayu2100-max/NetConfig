@@ -4,8 +4,17 @@
 import { useEffect, useMemo, useState } from "react";
 import { Play, Eye, Download, Square } from "lucide-react";
 import { desktop } from "../../lib/desktop";
+import { me } from "../../suite/data";
 import { P, btn, pri, inpWide as inp } from "../theme";
 
+// Approval before a run (roadmap #46, 21 Dec 2026), kept on this computer: "confirm" (Yes, run it), "type" (type
+// RUN and the number of devices, with every line shown) or "second" (a second person types their name and the approval
+// PIN). The PIN is kept only as a PBKDF2 hash. Who approved goes to the audit log with the run.
+export const APPROVAL_KEY = "netconfig.runApproval";
+export const approvalPrefs = (): { mode: string; salt?: string; hash?: string } => { try { const v = JSON.parse(localStorage.getItem(APPROVAL_KEY) || "{}"); return { mode: ["type", "second"].includes(v.mode) ? v.mode : "confirm", salt: v.salt, hash: v.hash }; } catch (e) { return { mode: "confirm" }; } };
+const hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
+export async function pinHash(pin: string, salt: string) { const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(pin), "PBKDF2", false, ["deriveBits"]);
+  return hex(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: new TextEncoder().encode(salt), iterations: 150000 }, k, 256)); }
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 // A device's answer that means the command failed (Cisco, Aruba, Juniper, Huawei/H3C, FortiGate, MikroTik).
 export const ERR = /(^%\s?(Invalid|Incomplete|Ambiguous|Unknown|Unrecognized|Error)|^\s*\^\s*$|Invalid input|syntax error|unknown command|Unrecognized command|command parse error|bad command name|^Error:|^error:)/im;
@@ -35,6 +44,21 @@ export function Bulk({ live, setNote, preset = null }) {
   const [save, setSave] = useState("write memory"), [pick, setPick] = useState<Record<string, boolean>>({}), [vals, setVals] = useState<Record<string, Record<string, string>>>({}), [stopErr, setStopErr] = useState(true);
   const [dry, setDry] = useState(null), [confirm, setConfirm] = useState(false), [res, setRes] = useState<Record<string, any>>({}), [busy, setBusy] = useState(false), stopR = useMemo(() => ({ stop: false }), []);
   const [title, setTitle] = useState(""), [autoDry, setAutoDry] = useState(false);
+  const [appr, setAppr] = useState(approvalPrefs), [typed, setTyped] = useState(""), [who, setWho] = useState(""), [pin, setPin] = useState(""), [apErr, setApErr] = useState(""), [newPin, setNewPin] = useState("");
+  const saveAppr = (v) => { setAppr(v); try { localStorage.setItem(APPROVAL_KEY, JSON.stringify(v)); } catch (e) {} };
+  const setMode = async (mode) => { if (mode === "second" && !appr.hash) { if (newPin.length < 6) return setNote("Type an approval PIN of at least 6 characters first, for the second person."); const salt = hex(crypto.getRandomValues(new Uint8Array(16))); saveAppr({ mode, salt, hash: await pinHash(newPin, salt) }); setNewPin(""); return; } 
+    // Turning the second person off, or changing the PIN, needs the PIN, so one person can't just switch it off.
+    if (appr.mode === "second" && mode !== "second" && (await pinHash(newPin, appr.salt)) !== appr.hash) return setNote("Type the current approval PIN in the box to turn off the second person's approval.");
+    saveAppr({ ...appr, mode }); setNewPin(""); };
+  const askRun = () => { setTyped(""); setWho(""); setPin(""); setApErr(""); if (appr.mode !== "confirm" && !dry) dryRun(); setConfirm(true); };
+  // Checks the approval, writes it to the audit log, then runs.
+  const approveAndRun = async () => { setApErr(""); let by = "";
+    if (appr.mode === "type" && typed.trim().toUpperCase() !== `RUN ${chosen.length}`) return setApErr(`Type RUN ${chosen.length} to send to ${chosen.length} device${chosen.length === 1 ? "" : "s"}.`);
+    if (appr.mode === "second") { if (!who.trim()) return setApErr("The second person types their name."); if (who.trim().toLowerCase() === String(me()).toLowerCase()) return setApErr("The approval has to come from someone else.");
+      if (!appr.hash || (await pinHash(pin, appr.salt)) !== appr.hash) return setApErr("That approval PIN isn't right."); by = who.trim(); }
+    const D = desktop(); if (D && D.audit) D.audit.add({ kind: "change", session: "Run on many", host: chosen.map(([, c]: any) => c.host || c.name).join(", ").slice(0, 120), proto: "", via: "approval",
+      text: `${appr.mode === "second" ? `Approved by ${by} (second person)` : appr.mode === "type" ? "Confirmed by typing RUN" : "Confirmed"} for ${chosen.length} device${chosen.length === 1 ? "" : "s"}: ${chosen.map(([, c]: any) => c.name).join(", ")}${title ? `. ${title}` : ""}` }).catch(() => {});
+    run(); };
   useEffect(() => { if (!preset) return; setTpl(preset.tpl || ""); setPre(preset.pre || ""); setPost(preset.post || ""); setSave(preset.save || ""); setStopErr(true); setRes({}); setConfirm(false);
     setPick(Object.fromEntries((preset.pick || []).map((k) => [k, true]))); setTitle(preset.title || ""); setAutoDry(true); }, [preset && preset.at]);
   useEffect(() => { if (autoDry) { setAutoDry(false); if (chosen.length) dryRun(); else { setDry(null); setNote("Connect to the device first, then choose its session here: the rollback is filled in."); } } });
@@ -73,6 +97,12 @@ export function Bulk({ live, setNote, preset = null }) {
       <div className="space-y-2">{T("Commands (template): {value} is filled in per device; a line \"text to wait for => what to type\" waits first", tpl, setTpl, 8, "ncfBulkTpl")}
         <div className="grid grid-cols-2 gap-2">{T("Checks before (output kept)", pre, setPre, 2)}{T("Checks after (output kept)", post, setPost, 2)}</div>
         {T("Save the config at the end", save, setSave, 1)}
+        <details id="ncfApproval"><summary className="cursor-pointer" style={{ color: P.muted }}>Approval before a run: {appr.mode === "second" ? "a second person" : appr.mode === "type" ? "type RUN and the count" : "Yes, run it"}</summary>
+          <div className="space-y-1 pt-1">{[["confirm", "Yes, run it (one click)"], ["type", "Type RUN and the number of devices, with every line shown"], ["second", "A second person approves with their name and the approval PIN"]].map(([k, l]) =>
+            <label key={k} className="flex items-center gap-2"><input type="radio" name="ncfAppr" checked={appr.mode === k} onChange={() => setMode(k)} />{l}</label>)}
+            {<input aria-label="Approval PIN to set" type="password" className={`${inp} !w-48`} placeholder={appr.mode === "second" ? "the current approval PIN" : appr.hash ? "a new approval PIN" : "approval PIN (6+ characters)"} value={newPin} onChange={(e) => setNewPin(e.target.value)} />}
+            {appr.hash && appr.mode !== "second" && newPin.length >= 6 && <button type="button" className={btn} onClick={async () => { const salt = hex(crypto.getRandomValues(new Uint8Array(16))); saveAppr({ ...appr, salt, hash: await pinHash(newPin, salt) }); setNewPin(""); setNote("The approval PIN is changed."); }}>Change the PIN</button>}
+            <p style={{ color: P.muted }}>Who approved is written to the audit log with the run.</p></div></details>
         <label className="flex items-center gap-2"><input type="checkbox" checked={stopErr} onChange={(e) => setStopErr(e.target.checked)} />Stop everything at the first command a device refuses (% Invalid input, syntax error…)</label></div>
       <div className="space-y-2"><b>Devices: the connected sessions</b>
         {!LV.length ? <p style={{ color: P.muted }}>Connect the sessions first (SSH, Telnet or the console cable), then choose them here.</p> :
@@ -80,12 +110,17 @@ export function Bulk({ live, setNote, preset = null }) {
           <tbody>{LV.map(([k, c]: any) => <tr key={k} data-target={c.name}><td><input type="checkbox" aria-label={`Run on ${c.name}`} checked={!!pick[k]} onChange={(e) => setPick({ ...pick, [k]: e.target.checked })} /></td><td>{c.name}</td>
             {F.map(f => <td key={f}><input aria-label={`${f} for ${c.name}`} className={inp} value={(vals[k] || {})[f] || ""} onChange={(e) => setV(k, f, e.target.value)} /></td>)}</tr>)}</tbody></table></div>}
         <div className="flex flex-wrap gap-2"><button type="button" id="ncfBulkDry" className={btn} onClick={dryRun}><Eye className="w-3.5 h-3.5" />Dry run</button>
-          <button type="button" id="ncfBulkRun" className={pri} disabled={busy || !chosen.length} onClick={() => setConfirm(true)}><Play className="w-3.5 h-3.5" />Run</button>
+          <button type="button" id="ncfBulkRun" className={pri} disabled={busy || !chosen.length} onClick={askRun}><Play className="w-3.5 h-3.5" />Run</button>
           {busy && <button type="button" className={btn} onClick={() => { stopR.stop = true; }}><Square className="w-3.5 h-3.5" />Stop</button>}
           {Object.keys(res).length > 0 && !busy && <button type="button" id="ncfBulkSave" className={btn} onClick={() => saveOut()}><Download className="w-3.5 h-3.5" />Save all output</button>}</div>
         {confirm && <div role="alertdialog" id="ncfBulkConfirm" className="rounded p-2 space-y-2" style={{ background: "#3a2c12", border: "1px solid #6b4f1a", color: "#ffd48a" }}>
           <b>Send to {chosen.length} device{chosen.length === 1 ? "" : "s"}?</b> {chosen.map(([, c]: any) => c.name).join(", ")}
-          <div className="flex gap-2"><button type="button" id="ncfBulkGo" className="px-2 py-0.5 rounded bg-amber-500 text-black font-semibold" onClick={run}>Yes, run it</button><button type="button" className="px-2 py-0.5 rounded bg-slate-700 text-slate-100" onClick={() => setConfirm(false)}>Cancel</button></div></div>}
+          {appr.mode !== "confirm" && <p>Check every line in the dry run below: it is what will be sent.</p>}
+          {appr.mode === "type" && <input aria-label="Type RUN and the number of devices" className="nc2-in rounded px-2 py-1 mono w-48 text-slate-100" placeholder={`RUN ${chosen.length}`} value={typed} onChange={(e) => setTyped(e.target.value)} />}
+          {appr.mode === "second" && <div className="flex flex-wrap gap-2"><input aria-label="Second person's name" className="nc2-in rounded px-2 py-1 w-44 text-slate-100" placeholder="Second person's name" value={who} onChange={(e) => setWho(e.target.value)} />
+            <input aria-label="Approval PIN" type="password" className="nc2-in rounded px-2 py-1 w-36 text-slate-100" placeholder="Approval PIN" value={pin} onChange={(e) => setPin(e.target.value)} /></div>}
+          {apErr && <p className="text-red-300" role="alert">{apErr}</p>}
+          <div className="flex gap-2"><button type="button" id="ncfBulkGo" className="px-2 py-0.5 rounded bg-amber-500 text-black font-semibold" onClick={approveAndRun}>{appr.mode === "second" ? "Approve and run" : "Yes, run it"}</button><button type="button" className="px-2 py-0.5 rounded bg-slate-700 text-slate-100" onClick={() => setConfirm(false)}>Cancel</button></div></div>}
         {dry && <div id="ncfBulkDryOut" className="space-y-2">{dry.map(d => <div key={d.k} className="rounded border p-2" style={{ borderColor: P.line, background: P.bg }}><b>{d.name}</b>{d.miss.length > 0 && <span className="text-red-400"> · no value for {d.miss.join(", ")}: it will be skipped</span>}
           <pre className="mono text-[11px] text-emerald-300 whitespace-pre-wrap">{[...d.pre.map(l => `[before] ${l}`), ...d.body, ...d.post.map(l => `[after] ${l}`), ...d.save.map(l => `[save] ${l}`)].join("\n")}</pre></div>)}</div>}
         {Object.keys(res).length > 0 && <div id="ncfBulkRes" className="space-y-1">{Object.entries(res).map(([k, r]: any) => <details key={k} data-res={r.name} className="rounded border p-2" style={{ borderColor: P.line }}>
