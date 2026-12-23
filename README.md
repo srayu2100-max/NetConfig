@@ -22,6 +22,11 @@ cloud (a licence key with online activation checks in with the Talio Enterprise 
   commands are taken out before anything is written. That can't catch every secret, so each recording is also encrypted
   (AES-256-GCM, its key locked by the keychain) and stays out of backups. Its SHA-256 is in the audit log, so a changed
   recording is found. Exports to asciinema (.cast) or text are not encrypted, and say so.
+- **Scripts** (Tools › Manage devices): JavaScript that types commands, waits for the answers and decides what to do,
+  run on one open session or several. Record script writes one from what you type. A script has no access to files, the
+  network or passwords: `sendPassword()` has the app type the session's vault password, and every line sent is in the
+  audit log under the script's name. A script or a saved command can be a button under the terminal, shown in every
+  session, one folder or one session.
 - **Schedules and alerts** (Tools › Manage devices): jobs that run by themselves while NetConfig is open or kept in the tray ("Keep
   running in the background", optionally started with the computer). **Scheduled config backups** sign in to each
   device over SSH or Telnet each night or every few hours, keep a version only when the config changed (with the

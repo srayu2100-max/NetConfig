@@ -37,6 +37,10 @@ const job = (ch) => async (opts, handlers) => {
 
 // Lookups (lookups.js): the SMTP test reports each line { at, dir: "c" | "s" | "info" | "err", text } as it goes.
 const smtpL = new Map();   // job id -> onLine
+const tkL = new Map(), tkIperf = new Set(), tkFlow = new Set();
+ipcRenderer.on("tk:listen", (_e, id, x) => { const f = tkL.get(id); if (f) { try { f(x); } catch (e) {} } });
+ipcRenderer.on("tk:iperf", (_e, x) => { for (const f of tkIperf) { try { f(x); } catch (e) {} } });
+ipcRenderer.on("tk:flow", (_e, x) => { for (const f of tkFlow) { try { f(x); } catch (e) {} } });
 const diagL = new Map(), fsL = new Set();   // MTR / TLS grade job id -> handler; file server log listeners
 ipcRenderer.on("diag:mtr", (_e, id, x) => { const f = diagL.get(id); if (f) { try { f(x); } catch (e) {} } if (x && x.kind === "end") diagL.delete(id); });
 ipcRenderer.on("diag:tls", (_e, id, x) => { const f = diagL.get(id); if (f) { try { f(x); } catch (e) {} } });
@@ -322,6 +326,15 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
     status: { start: (o) => ipcRenderer.invoke("diag:statusStart", o), stop: () => ipcRenderer.invoke("diag:statusStop"), update: (s) => ipcRenderer.invoke("diag:statusUpdate", s), state: () => ipcRenderer.invoke("diag:statusState") },
     // notify({ source, severity, title, body, key, repeatMinutes }): through the alert hub (alerts.js) when it is there.
     notify: (o) => ipcRenderer.invoke("diag:notify", o),
+  },
+  // Toolkit (toolkit.js): packet sender and listener, HTTP / REST tester, iperf3 server and the flow collector.
+  tk: {
+    send: (o) => ipcRenderer.invoke("tk:send", o),
+    listen: async (o, onEvent) => { const id = `l${Date.now().toString(36)}${(j++).toString(36)}`; tkL.set(id, onEvent || (() => {})); const r = await ipcRenderer.invoke("tk:listen", id, o || {}); if (!r || !r.ok) tkL.delete(id); return { ...(r || { ok: false }), id }; },
+    unlisten: (id) => { tkL.delete(id); return ipcRenderer.invoke("tk:unlisten", id); },
+    http: (o) => ipcRenderer.invoke("tk:http", o),
+    iperf: { start: (o) => ipcRenderer.invoke("tk:iperfStart", o), stop: () => ipcRenderer.invoke("tk:iperfStop"), status: () => ipcRenderer.invoke("tk:iperfStatus"), onEvent: (f) => { tkIperf.add(f); return () => tkIperf.delete(f); } },
+    flow: { start: (o) => ipcRenderer.invoke("tk:flowStart", o), stop: () => ipcRenderer.invoke("tk:flowStop"), summary: (o) => ipcRenderer.invoke("tk:flowSummary", o), onEvent: (f) => { tkFlow.add(f); return () => tkFlow.delete(f); } },
   },
   net: {
     interfaces: () => ipcRenderer.invoke("net:interfaces"),
