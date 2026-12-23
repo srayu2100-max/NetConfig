@@ -39,7 +39,7 @@ await p.fill('#ncfEdit [aria-label="Session Name / Label *"]', "Core telnet"); a
 await p.click("#ncfSave"); await W(800); await connectIfNeeded(p, '[data-term="Core telnet"] [data-connect]'); await W(600);
 
 // Two versions kept by hand, then a third from a scheduled backup.
-await p.click('[data-rib="backups"]'); await W(); await p.selectOption('#ncfBackups [aria-label="Device"]', { index: 1 }); await W();
+await p.click('[data-rib="backups"]'); await W(); await p.click('[data-nccm-tab="history"]'); await W(300); await p.selectOption('#ncfBackups [aria-label="Device"]', { index: 1 }); await W();
 const v1 = "hostname Core-SW-01\n!\nvlan 10\n name USERS\n!\ninterface GigabitEthernet1/0/1\n description PC\n switchport access vlan 10\n!\nsnmp-server community N3tw0rk RO\n";
 const v2 = "hostname Core-SW-01\n!\nvlan 10\n name STAFF\n!\nvlan 20\n name VOICE\n!\ninterface GigabitEthernet1/0/1\n description PC\n switchport access vlan 20\n!\nsnmp-server community public RW\n";
 await p.fill("#ncfConfig", v1); await p.click("#ncfKeep"); await W(400); await p.fill("#ncfConfig", v2); await p.click("#ncfKeep"); await W(600);

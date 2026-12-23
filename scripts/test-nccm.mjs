@@ -1,8 +1,14 @@
 // Known answers for the NCCM building blocks: hiding secrets, the weak-crypto scan, quieter diffs and templates.
 // Run: node scripts/test-nccm.mjs (Node 22.18 or newer reads the .ts files as they are).
-import { hideSecrets, weakCrypto, waived, HIDDEN } from "../src/netconfig/nccm/secrets.ts";
-import { quiet, sameConfig, changes } from "../src/netconfig/nccm/quiet.ts";
-import { render, fieldsOf, checkValues, guessType } from "../src/netconfig/nccm/template.ts";
+// The modules import each other without ".ts" (as Vite does), so a small resolve hook adds it for Node.
+import { register } from "node:module";
+register("data:text/javascript," + encodeURIComponent(`export async function resolve(s, c, next) { try { return await next(s, c); } catch (e) { if (/^\\.\\.?\\//.test(s) && !/\\.[a-z]+$/.test(s)) return next(s + ".ts", c); throw e; } }`));
+const { hideSecrets, weakCrypto, waived, HIDDEN } = await import("../src/netconfig/nccm/secrets.ts");
+const { quiet, sameConfig, changes } = await import("../src/netconfig/nccm/quiet.ts");
+const { render, fieldsOf, checkValues, guessType } = await import("../src/netconfig/nccm/template.ts");
+const { assess, judge, CONTROLS, reportCsv } = await import("../src/netconfig/nccm/frameworks.ts");
+const { compareGolden } = await import("../src/netconfig/nccm/golden.ts");
+const { plan, script, waves } = await import("../src/netconfig/nccm/safe.ts");
 let bad = 0; const ok = (c, m) => { console.log(`${c ? "✓" : "✗"} ${m}`); if (!c) bad++; };
 
 // ---------- hiding secrets ----------
@@ -150,5 +156,75 @@ ok(render("{% if a %}x", {}).error?.includes("endif") && render("{% foo %}", {})
 ok(render("ip {{ ip }}", {}).missing.join() === "ip" && render("ip {{ ip }}", {}).text === "ip {{ ip }}", "a missing value stays visible and is listed");
 ok(guessType("mgmt_gateway") === "ip" && guessType("trunk_vlans") === "vlans" && guessType("uplink_port") === "interface" && guessType("subnet") === "cidr" && guessType("site") === "text", "kinds guessed from field names");
 ok(render("router bgp 65001\n neighbor {{ peer }} remote-as {{ asn }}\nsystem {\n    host-name r1;\n}", { peer: "10.0.0.2", asn: 65002 }).text.endsWith("system {\n    host-name r1;\n}"), "Junos braces in the text are left alone");
+
+// ---------- compliance packs ----------
+const now = Date.parse("2026-12-23T12:00:00Z");
+const goodIos = `hostname ok1
+service password-encryption
+enable secret 9 $9$x$y
+username a privilege 15 secret 9 $9$x$y
+aaa new-model
+ip ssh version 2
+no ip http server
+logging host 10.0.0.10
+ntp server 10.0.0.1
+banner login ^C Authorised use only ^C
+line vty 0 15
+ exec-timeout 10 0
+ transport input ssh`;
+const devs = [{ id: "1", name: "EDGE", vendor: "ios", text: ios, at: "2026-12-23T07:00:00Z" }, { id: "2", name: "OK1", vendor: "ios", text: goodIos, at: "2026-12-01T00:00:00Z" }, { id: "3", name: "NEW", vendor: "ios", text: null, at: null }];
+const cis = assess("cis", devs, "", now);
+const row = (id) => cis.rows.find(r => r.control.id === id);
+ok(row("secure-mgmt").cells.join() === "fail,pass,na" && row("secure-mgmt").code === "4.6", "CIS 4.6: Telnet on EDGE fails, OK1 passes, no config does not apply");
+ok(row("passwords").cells[0] === "fail" && row("passwords").failing[0].lines.some(l => /line 3/.test(l)), "CIS 5.2 fails on type 7 passwords with the line number");
+ok(row("config-managed").cells.join() === "pass,fail,fail", "CIS 4.1: a backup older than 7 days or none at all fails");
+ok(row("snmp-transit").cells.join() === "fail,pass,na", "SNMP v2c community fails the encrypted-management control");
+ok(!cis.rows.some(r => r.control.id === "banner") && assess("nist", devs, "", now).rows.some(r => r.code === "AC-8"), "the banner check maps to NIST AC-8 only");
+ok(cis.score > 0 && cis.score < 100 && cis.total === cis.rows.flatMap(r => r.cells).filter(c => c !== "na").length, `a CIS score is worked out (${cis.score}%)`);
+ok(assess("pci", devs, "", now).rows.find(r => r.control.id === "secure-mgmt").code === "2.2.7" && assess("iso", devs, "", now).rows.find(r => r.control.id === "logging").code === "A.8.15", "one check, mapped to PCI DSS and ISO numbers too");
+const own = assess("own", devs, "must: ^ip domain[- ]name\nnever: ^snmp-server community \\S+ RW", now);
+ok(own.rows.length === 2 && own.rows[0].cells.join() === "fail,fail,na" && own.rows[1].cells.join() === "pass,pass,na", "your own rules make their own framework");
+ok(CONTROLS.every(c => c.backup || c.rules.length || c.weak.length), "every control has at least one check");
+const csv = reportCsv("cis", devs, "", now); ok(csv.split("\n").length === 1 + cis.rows.length * 3 && /"4.6","Management over SSH only","EDGE","fail"/.test(csv), "the CSV report has a line per control and device");
+
+// ---------- golden config ----------
+const gold = render(`service password-encryption
+ip ssh version 2
+logging host {{ syslog }}
+ntp server {{ ntp }}
+line vty 0 15
+ exec-timeout 10 0
+ transport input ssh`, { syslog: "10.20.0.10", ntp: "10.20.0.1" }).text;
+const run = `hostname SW-CORE-1
+service password-encryption
+ip ssh version 2
+logging host 10.20.0.10
+interface Gi1/0/1
+ description uplink
+line vty 0 15
+ transport input ssh telnet
+ password 7 0822455D0A16`;
+const g = compareGolden("ios", gold, run);
+ok(g.missing.map(x => x.line).join("|") === "ntp server 10.20.0.1|exec-timeout 10 0|transport input ssh", `missing lines found (${g.missing.map(x => x.line).join("|")})`);
+ok(g.extra.map(x => x.line).join("|") === "transport input ssh telnet|password 7 0822455D0A16", "extra lines inside a section the template defines are found");
+ok(!g.extra.some(x => /description|hostname/.test(x.line)), "sections the template doesn't mention are left alone");
+ok(g.fix.join("\n") === "ntp server 10.20.0.1\nline vty 0 15\n no transport input ssh telnet\n no password 7 0822455D0A16\n exec-timeout 10 0\n transport input ssh", "fix lines add what is missing and take out what is extra");
+const g2 = compareGolden("ios", gold, run, ["^password 7"]); ok(g2.extra.length === 1 && g2.allowed === 1, "an allowed line is not counted");
+ok(compareGolden("ios", gold, gold + "\nhostname x").fix.length === 0 && compareGolden("ios", gold, gold).same === 100, "a device that matches is 100% the same");
+ok(g.same < 100 && g.same > 0, `a score between 0 and 100 (${g.same}%)`);
+const jg = compareGolden("junos", "set system ntp server 10.0.0.1\nset system services ssh root-login deny", "set system ntp server 10.0.0.9\nset system services ssh root-login deny\nset system host-name r1");
+ok(jg.missing.length === 1 && jg.extra.length === 1 && jg.fix.join("|") === "delete system ntp server 10.0.0.9|set system ntp server 10.0.0.1", "Junos set-form golden config: delete the extra, set the missing");
+ok(compareGolden("comware", "interface Vlan-interface1\n ip address 10.0.0.2 24", "interface Vlan-interface1\n ip address 10.0.0.3 24").fix.join("|") === "interface Vlan-interface1| undo ip address 10.0.0.3 24| ip address 10.0.0.2 24", "Comware uses undo");
+
+// ---------- safe change ----------
+const pi = plan("ios", "conf t\nline vty 0 15\n transport input ssh\nend", 5);
+ok(pi.timer && pi.open[0] === "configure terminal revert timer 5" && pi.body.join("|") === "line vty 0 15| transport input ssh" && pi.confirm[0] === "configure confirm" && pi.revertNow[0] === "configure revert now", "IOS-XE: revert timer, the change without conf t/end, configure confirm");
+const pj = plan("junos", "set system services ssh\ncommit", 3);
+ok(pj.timer && pj.close[0] === "commit confirmed 3" && pj.confirm[0] === "commit and-quit" && pj.body.length === 1, "Junos: commit confirmed with the minutes, then commit");
+const pa = plan("aruba", "interface 1/1/1\n description x", 5); ok(!pa.timer && pa.open[0] === "configure terminal" && pa.revertNow.length === 0 && /no revert timer/.test(pa.note), "Aruba CX has no timer: NetConfig's own undo");
+ok(script(pi).join("\n").includes("! if the check passes:\nconfigure confirm\nwrite memory"), "the dry run shows the check and the confirm");
+ok(plan("ios", "x", 999).open[0].endsWith(" 120") && plan("ios", "x", 0).open[0].endsWith(" 5"), "the timer stays between 1 and 120 minutes");
+ok(plan("ios", "x", 5, ["ping 10.0.0.1"]).check.join() === "ping 10.0.0.1", "your own check commands");
+ok(JSON.stringify(waves(["a", "b", "c", "d"], "b", 2)) === '[["b"],["a","c"],["d"]]' && JSON.stringify(waves(["a", "b"], null, 1)) === '[["a"],["b"]]', "the canary goes alone first, then the rest in groups");
 
 console.log(bad ? `\n${bad} failed` : "\nAll NCCM checks passed"); process.exit(bad ? 1 : 0);
