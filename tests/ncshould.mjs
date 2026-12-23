@@ -54,7 +54,7 @@ check(g.length === 2 && /1 new commit/.test(await p.locator("body").innerText())
 await p.click('[data-rib="session"]'); await W(); await p.click('#ncfEdit [data-proto="telnet"]'); await W(200);
 await p.fill('#ncfEdit [aria-label="Session Name / Label *"]', "Core telnet"); await p.fill('#ncfEdit [aria-label="Remote Host / IP Address *"]', "10.99.0.11");
 await p.click("#ncfSave"); await W(800); await connectIfNeeded(p, '[data-term="Core telnet"] [data-connect]'); await W(600);
-await p.click('[data-rib="more"]'); await W(200); await p.click('#ncfMore [data-rib="bulk"]'); await W(600);
+await p.click('[data-rib="tools"]'); await W(300); await p.click('#ncfToolbox [data-tool="bulk"]'); await W(600);
 await p.fill("#ncfBulkTpl", "conf t\nvlan 30\nend"); await p.fill('#ncfBulk [aria-label="Checks before (output kept)"]', ""); await p.fill('#ncfBulk [aria-label="Checks after (output kept)"]', ""); await p.fill('#ncfBulk [aria-label="Save the config at the end"]', "");
 await p.check('#ncfBulkTargets [aria-label="Run on Core telnet"]');
 await p.locator("#ncfApproval summary").click(); await p.check('#ncfApproval input[type=radio] >> nth=1'); await W(100);

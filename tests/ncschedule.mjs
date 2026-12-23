@@ -74,8 +74,8 @@ check(/Core telnet/.test(dry) && /no name USERS/.test(dry) && /\[save\] write me
 check((await p.evaluate(() => window.__w.join(""))).indexOf("no name USERS") < 0, "nothing is sent before Run is confirmed");
 
 // Schedules and alerts.
-await p.click('[data-rib="more"]'); await W(200); await p.click('#ncfMore [data-rib="sched"]'); await W(600);
-check(await p.locator("#ncfSchedules").count() === 1 && /No jobs yet/.test(await p.locator("#ncfSchedules").innerText()), "More › Schedules and alerts opens the screen");
+await p.click('[data-rib="tools"]'); await W(300); await p.click('#ncfToolbox [data-tool="sched"]'); await W(600);
+check(await p.locator("#ncfSchedules").count() === 1 && /No jobs yet/.test(await p.locator("#ncfSchedules").innerText()), "Tools › Manage devices › Schedules and alerts opens the screen");
 await p.click("#ncfNewBackupJob"); await W(300);
 await p.check('#ncfJobTargets [aria-label="Back up Core-SW-01"]');
 check(await p.inputValue('#ncfJobTargets [aria-label="How to connect to Core-SW-01"]') === "telnet", "the device's session fills in how to connect (Telnet)");

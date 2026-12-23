@@ -216,6 +216,12 @@ jobs:
           esac
           for f in $need; do [ -f "$pty/$f" ] && echo "found node-pty/$f" || { echo "MISSING node-pty/$f"; exit 1; }; done
           if [ "$RUNNER_OS" = "macOS" ]; then [ -x "$pty/prebuilds/darwin-arm64/spawn-helper" ] && echo "spawn-helper can run" || { echo "spawn-helper is not executable"; exit 1; }; fi
+          # The built app runs a shell in node-pty's pseudo-terminal, loaded from inside app.asar as the app does it
+          # (a Mac once fell back to `script` because node-pty looked for spawn-helper in the wrong folder).
+          case "$RUNNER_OS" in
+            Windows) ELECTRON_RUN_AS_NODE=1 "$res/../NetConfig.exe" scripts/check-packaged-terminal.cjs "$asar";;
+            macOS) ELECTRON_RUN_AS_NODE=1 "$res/../MacOS/NetConfig" scripts/check-packaged-terminal.cjs "$asar";;
+          esac
       # The Microsoft Store package (.appx), made from the same app (STORE.md). The Store signs it, so Windows' Smart App
       # Control lets it run with no paid certificate. It carries the identity Partner Center gives NetConfig, from the
       # repository variables STORE_IDENTITY_NAME, STORE_PUBLISHER and STORE_PUBLISHER_NAME. Without them it is made with a

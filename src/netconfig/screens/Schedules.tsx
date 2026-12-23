@@ -30,7 +30,7 @@ export function Schedules({ devices, sessions, vault, vkey, setNote }) {
   const [jobs, setJobs] = useState<any[]>([]), [bg, setBg] = useState<any>(null), [edit, setEdit] = useState<any>(null), [open, setOpen] = useState<string>("");
   const refresh = () => sch && sch.list().then((r) => r && r.ok && setJobs(r.jobs || [])).catch(() => {});
   useEffect(() => { if (!sch) return; refresh(); sch.background().then(setBg).catch(() => {}); return sch.onEvent(() => refresh()); }, []);
-  if (!sch) return <div className="p-4 text-xs space-y-2" id="ncfSchedules"><h2 className="font-bold text-sm">Schedules and alerts</h2>
+  if (!sch) return <div className="px-6 pb-6 text-xs space-y-2" id="ncfSchedules">
     <p style={{ color: P.muted }}>Jobs that run by themselves (scheduled config backups, rescans) and alerts to email, Slack, Teams, Telegram, Discord, LINE, ntfy or a webhook need the NetConfig desktop app: a web page stops when its tab closes and can't sign in to devices.</p></div>;
   const setBack = async (o) => { const r = await sch.setBackground(o); if (r && r.ok) setBg(r); };
   const act = async (j, what) => {
@@ -38,8 +38,8 @@ export function Schedules({ devices, sessions, vault, vkey, setNote }) {
     if (what === "pause") await sch.save({ id: j.id, kind: j.kind, enabled: !j.enabled });
     if (what === "delete") { if (!window.confirm(`Delete the scheduled job "${j.name}"?`)) return; await sch.remove(j.id); }
     refresh(); };
-  return <div className="p-4 space-y-4 text-xs" id="ncfSchedules">
-    <div className="flex flex-wrap items-center gap-2"><h2 className="font-bold text-sm">Schedules and alerts</h2><span style={{ color: P.muted }}>Jobs that run by themselves, and where their alerts go.</span></div>
+  // The tool's header (title and what it does) is drawn by the Tools tab around it.
+  return <div className="px-6 pb-6 space-y-4 text-xs" id="ncfSchedules">
     <div className="rounded-md p-3 space-y-1" style={{ background: P.inp, border: `1px solid ${P.line}` }} id="ncfBackground">
       <label className="flex items-center gap-2"><input type="checkbox" id="ncfBgKeep" checked={!!(bg && bg.keep)} onChange={(e) => setBack({ keep: e.target.checked })} /><b>Keep running in the background</b>
         <span style={{ color: P.muted }}>Closing the window keeps NetConfig in the tray (the menu bar on a Mac), so jobs and alerts go on. Quit is in the tray menu.</span></label>

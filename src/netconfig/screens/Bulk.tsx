@@ -90,8 +90,7 @@ export function Bulk({ live, setNote, preset = null }) {
     if (D && D.files) { const r = await D.files.save(name, new TextEncoder().encode(text)); if (r && r.ok) setNote(`Saved: ${r.path || name}`); }
     else { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type: "text/plain" })); a.download = name; a.click(); } };
   const T = (l, v, set, rows = 4, id = "") => <label className="block space-y-1"><span style={{ color: P.muted }}>{l}</span><textarea id={id || undefined} aria-label={l} rows={rows} className="nc2-in w-full rounded p-2 mono text-[11px]" value={v} onChange={(e) => set(e.target.value)} /></label>;
-  return <div className="p-4 space-y-3 text-xs" id="ncfBulk">
-    <div className="flex flex-wrap items-center gap-2"><h2 className="font-bold text-sm">Run on many</h2><span style={{ color: P.muted }}>One template or script for many devices: a value per device, a dry run first, checks before and after, and each device's output kept.</span></div>
+  return <div className="px-6 pb-6 space-y-3 text-xs" id="ncfBulk">
     {title && <div id="ncfBulkPreset" className="rounded p-2" style={{ background: "#12263a", border: "1px solid #1e4a6b", color: "#bfe3ff" }}>{title} Check the dry run, then Run. Each line is written to the audit log.</div>}
     <div className="grid gap-3 lg:grid-cols-2">
       <div className="space-y-2">{T("Commands (template): {value} is filled in per device; a line \"text to wait for => what to type\" waits first", tpl, setTpl, 8, "ncfBulkTpl")}

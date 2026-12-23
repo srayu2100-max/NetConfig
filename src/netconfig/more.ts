@@ -1,12 +1,9 @@
-// More config builder tasks (owner, 17 Nov 2026): voice VLAN, link aggregation, spanning tree root, time (NTP), logging
+// More tasks AI Config has commands for (owner, 17 Nov 2026): voice VLAN, link aggregation, spanning tree root, time (NTP), logging
 // and SNMP, DHCP snooping, port security, a static route and a config backup — for every command family NetConfig
 // writes, and the steps in the app for the app-managed ones. Each follows the vendor's documented command line;
 // where a family can't do a task (or it's done elsewhere), the output says so instead of guessing.
 export const MORE_TASKS = { voice: "Voice VLAN for IP phones", lag: "Link aggregation (LACP) uplink", stp: "Spanning tree: make this the root", ntp: "Time (NTP) and time zone", log: "Logging (syslog) and SNMP",
   snoop: "DHCP snooping (stop rogue DHCP)", portsec: "Port security (MAC limit)", route: "Static route", backup: "Back up the config (TFTP)" };
-export const MORE_NEED = { voice: ["port", "vlan", "voiceVlan"], lag: ["port", "port2", "allowed"], stp: ["priority"], ntp: ["ntp"], log: ["syslog", "community"], snoop: ["port"], portsec: ["port", "maxMac"], route: ["network", "nexthop"], backup: ["tftp", "hostname"] };
-export const MORE_LABELS = { voiceVlan: ["Voice VLAN", "e.g. 40"], port2: ["Second uplink port", ""], priority: ["Bridge priority", "4096 (lower wins)"], ntp: ["NTP server", "pool.ntp.org or 10.99.0.5"], syslog: ["Syslog server", "10.99.0.5"],
-  community: ["SNMP community (read-only)", "a long secret word"], maxMac: ["Most devices per port", "2"], nexthop: ["Next hop (gateway)", "10.99.0.1"] };
 
 export function more(vendor, task, o, h) {
   const { v, vid, vn, nm, allowed, port, subnet, intIp, ipInt } = h;
