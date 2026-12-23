@@ -1,7 +1,7 @@
 // Run on many (the plan's Phase 2, 6 Dec 2026): push one template to many devices, with a value per device, a dry run
 // first, checks before and after, and the output of each device kept and saved. Also plain scripts: a list of commands
 // (or "text to wait for => what to type" lines, like logon actions) run on every chosen session in turn.
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Play, Eye, Download, Square } from "lucide-react";
 import { desktop } from "../../lib/desktop";
 import { P, btn, pri, inpWide as inp } from "../theme";
@@ -27,11 +27,17 @@ export const fields = (t) => [...new Set([...String(t || "").matchAll(/\{([A-Za-
 export const fill = (t, v) => String(t || "").replace(/\{([A-Za-z_][\w-]*)\}/g, (m, k) => v[k] != null && v[k] !== "" ? v[k] : m);
 const lines = (t) => String(t || "").split(/\r?\n/).map(l => l.replace(/\s+$/, "")).filter(l => l.trim() && !/^\s*(!|#)\s/.test(l) && l.trim() !== "!");
 
-export function Bulk({ live, setNote }) {
+// preset (a rollback from Config backups, 21 Dec 2026): { at, title, tpl, pre, post, save, pick: [session keys] } fills
+// the screen, chooses the device's session and shows the dry run at once; Run still asks first.
+export function Bulk({ live, setNote, preset = null }) {
   const LV = live();
   const [tpl, setTpl] = useState("conf t\nvlan {vlan}\n name {vlan_name}\ninterface {port}\n description {desc}\n switchport access vlan {vlan}\nend"), [pre, setPre] = useState("show vlan brief"), [post, setPost] = useState("show vlan brief\nshow interfaces {port} status");
   const [save, setSave] = useState("write memory"), [pick, setPick] = useState<Record<string, boolean>>({}), [vals, setVals] = useState<Record<string, Record<string, string>>>({}), [stopErr, setStopErr] = useState(true);
   const [dry, setDry] = useState(null), [confirm, setConfirm] = useState(false), [res, setRes] = useState<Record<string, any>>({}), [busy, setBusy] = useState(false), stopR = useMemo(() => ({ stop: false }), []);
+  const [title, setTitle] = useState(""), [autoDry, setAutoDry] = useState(false);
+  useEffect(() => { if (!preset) return; setTpl(preset.tpl || ""); setPre(preset.pre || ""); setPost(preset.post || ""); setSave(preset.save || ""); setStopErr(true); setRes({}); setConfirm(false);
+    setPick(Object.fromEntries((preset.pick || []).map((k) => [k, true]))); setTitle(preset.title || ""); setAutoDry(true); }, [preset && preset.at]);
+  useEffect(() => { if (autoDry) { setAutoDry(false); if (chosen.length) dryRun(); else { setDry(null); setNote("Connect to the device first, then choose its session here: the rollback is filled in."); } } });
   const F = fields(`${tpl}\n${pre}\n${post}\n${save}`).filter(k => k !== "name" && k !== "host");
   const chosen = LV.filter(([k]) => pick[k]);
   const valsOf = (k, c) => ({ name: c.name, host: c.host || "", ...(vals[k] || {}) });
@@ -62,6 +68,7 @@ export function Bulk({ live, setNote }) {
   const T = (l, v, set, rows = 4, id = "") => <label className="block space-y-1"><span style={{ color: P.muted }}>{l}</span><textarea id={id || undefined} aria-label={l} rows={rows} className="nc2-in w-full rounded p-2 mono text-[11px]" value={v} onChange={(e) => set(e.target.value)} /></label>;
   return <div className="p-4 space-y-3 text-xs" id="ncfBulk">
     <div className="flex flex-wrap items-center gap-2"><h2 className="font-bold text-sm">Run on many</h2><span style={{ color: P.muted }}>One template or script for many devices: a value per device, a dry run first, checks before and after, and each device's output kept.</span></div>
+    {title && <div id="ncfBulkPreset" className="rounded p-2" style={{ background: "#12263a", border: "1px solid #1e4a6b", color: "#bfe3ff" }}>{title} Check the dry run, then Run. Each line is written to the audit log.</div>}
     <div className="grid gap-3 lg:grid-cols-2">
       <div className="space-y-2">{T("Commands (template): {value} is filled in per device; a line \"text to wait for => what to type\" waits first", tpl, setTpl, 8, "ncfBulkTpl")}
         <div className="grid grid-cols-2 gap-2">{T("Checks before (output kept)", pre, setPre, 2)}{T("Checks after (output kept)", post, setPost, 2)}</div>

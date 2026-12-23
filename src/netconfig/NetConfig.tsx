@@ -18,8 +18,10 @@ import { serialAllowed } from "./console";
 import { AuditLog } from "./screens/Audit";
 import { Workspaces } from "./screens/Workspaces";
 import { VncView } from "./screens/Vnc";
-import { SquareTerminal, ShieldCheck, Layers, LayoutGrid, TerminalSquare, Server, Folder, FolderOpen, Plus, Search, X, Calculator, Wrench, KeyRound, Lock, LockOpen, History, HardDrive, Sparkles, Toolbox, Radio, ListChecks, FileInput, Columns2, Settings, CircleHelp, Power, ChevronDown, ChevronRight, FileOutput, House, Pencil, BookOpen, MoreHorizontal, Wifi, DatabaseBackup } from "lucide-react";
+import { SquareTerminal, ShieldCheck, Layers, LayoutGrid, TerminalSquare, Server, Folder, FolderOpen, Plus, Search, X, Calculator, Wrench, KeyRound, Lock, LockOpen, History, HardDrive, Sparkles, Toolbox, Radio, ListChecks, FileInput, Columns2, Settings, CircleHelp, Power, ChevronDown, ChevronRight, FileOutput, House, Pencil, BookOpen, MoreHorizontal, Wifi, DatabaseBackup, CalendarClock } from "lucide-react";
 import { Bulk } from "./screens/Bulk";
+import { Schedules } from "./screens/Schedules";
+import { watchScheduled } from "./schedIngest";
 import { Guide } from "./screens/Guide";
 import { PoeBudget, TransferTime, CommonPorts, PasswordGen } from "./tools/References";
 import { ToolsHub, CheckHost, FindDevice, TOOLS, presetCheck, ToolHeader, TICON, toolColor, TOOL_CSS } from "./tools/Hub";
@@ -53,6 +55,9 @@ export function NetConfig() {
   // Opened from a NetCraft device's "How to set up" (S.ncGuide): start on the Setup guide for its model.
   const [tabs, setTabs] = useState(() => [{ k: "home", t: "Home", I: House, c: "#60A5FA" }, ...(S.ncGuide ? [{ k: "guide", t: "Setup guide", I: BookOpen, c: "#22D3EE" }] : [])]), [cur, setCur] = useState(() => S.ncGuide ? "guide" : "home"), [q, setQ] = useState(""), [qc, setQc] = useState(""), [shut, setShut] = useState<any>({}), [note, setNote] = useState(""), [edit, setEdit] = useState(null);
   const [vault, setVault] = useState(undefined), [vkey, setVkey] = useState(null), [modal, setModal] = useState(null), [aiPreset, setAiPreset] = useState(""), [side, setSide] = useState(true), [sideW, setSideW] = useState(sideWidth), [split, setSplit] = useState(null), [multi, setMulti] = useState(false), [now, setNow] = useState(clock()), [cfg, setCfg] = useState(settings);
+  // Config versions read by a scheduled backup while this page was closed, or just now (schedIngest.ts).
+  const [bulkPreset, setBulkPreset] = useState(null);
+  useEffect(() => watchScheduled((n) => setNote(`${n} new config version${n === 1 ? "" : "s"} from a scheduled backup ${n === 1 ? "is" : "are"} kept (Config backups).`)), []);
   useEffect(() => { C.vaultLoad().then(v => setVault(v || null)).catch(() => setVault(null)); }, []);
   useEffect(() => { const t = setInterval(() => setNow(clock()), 1000); return () => clearInterval(t); }, []);
   // Time open (owner, 17 Nov 2026): starts at 00:00:00 when NetConfig opens and stops when it's closed.
@@ -133,10 +138,12 @@ export function NetConfig() {
     if (!desktopNet()) return setNote("The Syslog, DHCP, DNS and SNTP servers run in the NetConfig desktop app, from that computer.");
     setSvc(k); openServers(k); };
   // TFTP and the other servers were a pop-up window; since the tools redesign (owner, 20 Dec 2026) they are a tab like every tool.
+  const openSched = () => openTab("sched", "Schedules and alerts", CalendarClock, "#F472B6");
   const openServers = (k) => { setSvc(k); openTab("servers", desktopNet() ? "Servers" : "TFTP server", Server, toolColor("tftp")); };
     const MORE = [["builder", "Config builder", Wrench, "#A78BFA", () => openTab("builder", "Config builder", Wrench, "#A78BFA")], ["ai", "AI Config", Sparkles, "#22D3EE", () => setModal("ai")],
       ["guide", "Setup guide", BookOpen, "#22D3EE", () => openTab("guide", "Setup guide", BookOpen, "#22D3EE")], ["vault", "Vault", KeyRound, "#A78BFA", () => openTab("vault", "Vault", KeyRound, "#A78BFA")],
       ["bulk", "Run on many", Layers, "#FBBF24", () => openTab("bulk", "Run on many", Layers, "#FBBF24")],
+      ["sched", "Schedules and alerts", CalendarClock, "#F472B6", () => openSched()],
       ["audit", "Audit log", ShieldCheck, "#34D399", () => openTab("audit", "Audit log", ShieldCheck, "#34D399")],
       ["workspaces", "Workspaces", LayoutGrid, "#60A5FA", () => setModal("workspaces")],
       ["import", "Import sessions", FileInput, "#94A3B8", () => setModal("import")], ["export", "Export sessions", FileOutput, "#94A3B8", () => exportSessions()],
@@ -195,7 +202,7 @@ export function NetConfig() {
     {t.k === "ports" && <CommonPorts />}
     {t.k === "password" && <PasswordGen setNote={setNote} />}
     {t.k === "ipscan" && <IpScanner live={live} setNote={setNote} addScan={addScan} prefixes={prefixes} ips={ips} />}
-    {t.k === "backups" && <Backups devices={devices} configs={configs} setNote={setNote} live={live} sendTo={sendTo} />}
+    {t.k === "backups" && <Backups devices={devices} configs={configs} setNote={setNote} live={live} sendTo={sendTo} onRollback={(p) => { setBulkPreset(p); openTab("bulk", "Run on many", Layers, "#FBBF24"); }} openSchedules={openSched} />}
     {t.k === "builder" && <Builder vlans={vlans} prefixes={prefixes} sendTo={sendTo} setNote={setNote} devices={devices || []} />}
     {t.k === "guide" && <Guide start={S.ncGuide} vlans={vlans} prefixes={prefixes} sendTo={sendTo} setNote={setNote} onConsole={(name, baud) => setEdit({ kind: "session", v: { proto: "serial", baud, name, hotel: S.adminScope ?? 0, port: null } })}
       onAsk={(m) => { setAiPreset(m); setModal("ai"); }} onDownloadConsole={(name, baud) => getConsole(name, baud, setNote)} />}
@@ -205,7 +212,8 @@ export function NetConfig() {
     {t.k === "heatmap" && <FloorHeatmap setNote={setNote} />}
     {t.k === "servers" && <div className="px-6 pb-6 space-y-4 text-xs text-slate-300" id="ncfServers"><Tftp key={svc} firmware={firmware} cfg={cfg} saveCfg={saveCfg} setNote={setNote} sendTo={sendTo} svc={svc} /></div>}
     {t.k === "audit" && <AuditLog setNote={setNote} />}
-    {t.k === "bulk" && <Bulk live={live} setNote={setNote} />}
+    {t.k === "bulk" && <Bulk live={live} setNote={setNote} preset={bulkPreset} />}
+    {t.k === "sched" && <Schedules devices={devices} sessions={sessions} vault={vault} vkey={vkey} setNote={setNote} />}
     {t.k === "vault" && <Vault vault={vault} setVault={setVault} vkey={vkey} setVkey={setVkey} setNote={setNote} />}</>;
   const rowBtn = "w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-left hover:bg-[#1f2328]";
   return <div className="shell fixed inset-0 z-50 flex flex-col overflow-hidden select-none" id="netConfig" style={{ background: P.bg, color: P.text, fontFamily: "Inter, system-ui, sans-serif" }}>
