@@ -3,6 +3,7 @@ import { LANGS, getLang, setLang } from "../../lib/i18n";
 import { AiKeySettings } from "./AiHelper";
 import { DataAndUpdates } from "./DataBox";
 import { LicenseSettings } from "./License";
+import { McpSettings } from "./McpSettings";
 import { P, inp } from "../shared";
 
 export function SettingsBox({ cfg, saveCfg }) {
@@ -19,6 +20,7 @@ export function SettingsBox({ cfg, saveCfg }) {
     <p className="text-slate-500">Kept on this computer. New terminal tabs use them.</p>
     <LicenseSettings />
     <AiKeySettings />
+    <McpSettings />
     <DataAndUpdates /></div>;
 }
 export function Help() {
@@ -28,6 +30,7 @@ export function Help() {
         <li><b className="text-slate-200">The box at the top</b> (Ctrl K): admin@10.0.0.1, telnet 10.0.0.1 23, com3:9600, ping 10.0.0.1, trace 10.0.0.1, ports 10.0.0.1, subnet 10.0.0.0/22, or the name of a tool or session.</li>
         <li><b className="text-slate-200">Broadcast, Snippets and Run on many</b>: the same commands to several devices, saved commands with {"{values}"} to fill in, and a dry run with checks before and after.</li>
         <li><b className="text-slate-200">Devices, IP plan and Backups</b>: VLANs and subnets with the next free address, and config versions with what changed and the security rules.</li>
+        <li><b className="text-slate-200">AI change jobs</b> (More): the AI writes a change from the device's facts and saved config; you run the dry run, approve it, and it is sent with checks after and a rollback ready. <b className="text-slate-200">Agent</b> in a session's Ask AI runs one approved command at a time. Settings › Local MCP server lets AI agents on this computer read your devices and propose changes.</li>
         <li><b className="text-slate-200">Config builder and AI Config</b>: commands for Cisco, Aruba, Juniper, Huawei, MikroTik, FortiGate and more, step by step.</li>
         <li><b className="text-slate-200">Tools</b>: ping, traceroute, port check, IP scanner, subnet and VLSM, MAC lookup, tunnels, the Wi-Fi analyzer and speed tests. They run from this computer.</li>
         <li><b className="text-slate-200">Servers</b>: TFTP, Syslog, DHCP, DNS and SNTP on this computer, for firmware upgrades and config backups.</li>

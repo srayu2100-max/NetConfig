@@ -6,7 +6,7 @@ import { ShieldCheck, ShieldAlert, Download, FolderOpen, RefreshCw } from "lucid
 import { desktop } from "../../lib/desktop";
 import { P, btn, inp } from "../theme";
 
-const KC = { connect: "text-emerald-400", disconnect: "text-slate-400", command: "text-slate-200", send: "text-amber-300", transfer: "text-sky-300", change: "text-fuchsia-300" };
+const KC = { connect: "text-emerald-400", disconnect: "text-slate-400", command: "text-slate-200", send: "text-amber-300", transfer: "text-sky-300", change: "text-fuchsia-300", mcp: "text-cyan-300" };
 
 export function AuditLog({ setNote }) {
   const A = desktop() && desktop().audit;

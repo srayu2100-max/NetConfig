@@ -47,6 +47,10 @@ ipcRenderer.on("tun:event", (_e, ev) => { for (const f of tunL) { try { f(ev); }
 const sftpL = new Set();
 ipcRenderer.on("sftp:event", (_e, ev) => { for (const f of sftpL) { try { f(ev); } catch (e) {} } });
 
+// The local MCP server (mcp.js): a change an outside AI agent proposed, kept until the page listens.
+const proposals = []; let onProposal = null;
+ipcRenderer.on("mcp:propose", (_e, job) => { if (onProposal) { try { onProposal(job); } catch (e) {} } else proposals.push(job); });
+
 let n = 0;
 let aiNow = null;   // the AI answer being written, so Stop can end it
 contextBridge.exposeInMainWorld("netconfigDesktop", {
@@ -97,6 +101,14 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
       try { return await ipcRenderer.invoke("ai:ask", id, String(prompt || "")); } finally { ipcRenderer.removeListener("ai:text", h); if (aiNow === id) aiNow = null; }
     },
     stop: () => (aiNow ? ipcRenderer.invoke("ai:stop", aiNow) : Promise.resolve({ ok: true })),
+  },
+  // The local MCP server: status() answers { on, running, port, url, token, claudeCode, json, error }; set({ on, port });
+  // newToken(); onPropose(job => …) gets each change an outside AI agent proposes (as a draft job to keep).
+  mcp: {
+    status: () => ipcRenderer.invoke("mcp:status"),
+    set: (o) => ipcRenderer.invoke("mcp:set", o || {}),
+    newToken: () => ipcRenderer.invoke("mcp:newToken"),
+    onPropose: (f) => { onProposal = typeof f === "function" ? f : null; while (onProposal && proposals.length) { try { onProposal(proposals.shift()); } catch (e) {} } },
   },
   files: {
     // name, bytes (Uint8Array) -> { ok, name, path } or { ok: false } when the person cancelled
