@@ -5,7 +5,7 @@
 // the WiFi analyzer (Wifi.tsx). Every card keeps its data-tool name, so a tool is found the same way it always was.
 import { useEffect, useMemo, useState } from "react";
 import { Search, Radar, Copy, Activity, SearchCheck, Calculator, HardDriveDownload, Table2, Gauge, ScrollText, Wifi, Split, PlugZap, Route, Network, KeyRound,
-  ListOrdered, CalendarClock, Clock, Globe, Timer, Grid3x3, ScanSearch, Map as MapIcon, Server, BookOpen, LayoutGrid, Sparkles, ArrowRight, ArrowLeft, Play, Laptop, HeartPulse, AtSign, MailCheck, ShieldCheck, LockKeyhole, Layers, FileClock, HardDrive, Waypoints, HardDriveUpload, MonitorPlay } from "lucide-react";
+  ListOrdered, CalendarClock, Clock, Globe, Timer, Grid3x3, ScanSearch, Cable, Power, ShieldAlert, FileSearch, Workflow, Map as MapIcon, Server, BookOpen, LayoutGrid, Sparkles, ArrowRight, ArrowLeft, Play, Laptop, HeartPulse, AtSign, MailCheck, ShieldCheck, LockKeyhole, Layers, FileClock, HardDrive, Waypoints, HardDriveUpload, MonitorPlay } from "lucide-react";
 import { MtrView } from "./Mtr";
 import * as C from "../nc";
 import { parseScan, scanCmds } from "./References";
@@ -46,13 +46,21 @@ export const TOOLS: [string, string, string, string, number, string, string][] =
   ["audit", "Audit log", "Every connection and every command sent to a device, with who sent it and when.", "manage", 10, "Desktop", "audit log history commands sent who when compliance export csv"],
   ["recordings", "Session recordings", "Play a recorded session again as it happened, at any speed, from any command. Encrypted, with the passwords NetConfig recognises taken out.", "manage", 10.2, "New", "record recording replay playback session video asciinema audit terminal history"],
   ["transfer", "Transfer time", "How long a file takes at a given speed.", "ref", 19, "", "transfer time speed file size"],
+  // The packet listener (market report, 20 Dec 2026, Must 9 and 21; owner: "Ok"): PortFinder.tsx and electron/listener.js.
+  ["switchport", "Switch port finder", "Which switch, port and VLAN this computer is plugged into, from the switch's own LLDP or CDP announcements.", "find", 3.5, "New", "lldp cdp neighbor neighbour switch port vlan voice vlan which port am i on wall jack patch linkrunner"],
+  ["jacktest", "Network jack test", "One press at a wall jack: link speed, DHCP (and any rogue DHCP server), gateway, DNS, the internet and the switch port.", "test", 2.5, "New", "autotest linkrunner jack port test cable drop dhcp rogue dhcp server gateway dns link speed duplex"],
+  ["netwatch", "Rogue DHCP and IP conflict watch", "Keeps watch while open: a DHCP server that shouldn't be there, two devices on one IP, or the gateway's MAC changing (ARP spoofing).", "sec", 13, "New", "rogue dhcp server watch monitor duplicate ip conflict arp spoofing gateway mac change security alarm"],
+  ["topology", "Topology map", "How the switches, routers, access points and phones connect, port to port, from their CDP and LLDP neighbour tables.", "find", 7.5, "New", "topology map diagram lldp cdp neighbors neighbours network map uplink trunk auvik netbrain"],
+  ["qcapture", "Quick capture", "Capture a minute of traffic to a Wireshark file, see what is on the wire at a glance, and ask the AI to explain it.", "test", 11.5, "New", "packet capture pcap pcapng wireshark tcpdump pktmon sniff traffic analyze ai explain dns sni top talkers"],
+  ["wol", "Wake-on-LAN", "Wakes a sleeping computer with a magic packet to its MAC address, from a saved list or the IP plan.", "test", 9.5, "New", "wol wake on lan magic packet power on boot remote wake sleeping computer secureon"],
 ];
 export const TOP = ["ipscan", "check", "find", "subnet", "tftp", "ipam"];
 // Tools redesign (owner, 20 Dec 2026: "make the icon, make more attractive"): every tool has an icon, and its tile takes
 // the colour of its group, so the colour says what kind of tool it is.
 export const TICON: Record<string, any> = { ipscan: Radar, check: Activity, find: SearchCheck, subnet: Calculator, tftp: HardDriveDownload, ipam: Table2, wifi: Gauge, heatmap: Grid3x3,
   syslog: ScrollText, wifian: Wifi, vlsm: Split, poe: PlugZap, tunnel: Route, dhcp: Network, password: KeyRound, ports: ListOrdered, sntp: Clock, dns: Globe, transfer: Timer,
-  dnslookup: AtSign, smtp: MailCheck, thispc: Laptop, monitor: HeartPulse, ssl: LockKeyhole, bulk: Layers, sched: CalendarClock, audit: FileClock, recordings: MonitorPlay, files: HardDriveUpload };
+  dnslookup: AtSign, smtp: MailCheck, thispc: Laptop, monitor: HeartPulse, ssl: LockKeyhole, bulk: Layers, sched: CalendarClock, audit: FileClock, recordings: MonitorPlay, files: HardDriveUpload,
+  switchport: Network, jacktest: Cable, wol: Power, netwatch: ShieldAlert, qcapture: FileSearch, topology: Workflow };
 // [key, name, what the group is for, colour, icon, short name for its filter chip]
 // Categories (owner, 20 Dec 2026: "organise the tools by category also"), like the sections of an online tools site.
 export const GROUPS: [string, string, string, string, any, string][] = [["find", "Find devices", "Who is on the network, and where", "#60A5FA", ScanSearch, "Find devices"],
