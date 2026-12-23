@@ -30,13 +30,15 @@ function diff(prev, cur) {
 }
 function dups(rows) { const m = new Map(); for (const r of rows) { if (!r.ip || !r.mac) continue; if (!m.has(r.ip)) m.set(r.ip, new Set()); m.get(r.ip).add(r.mac); } return [...m].filter(([, s]) => s.size > 1).map(([ip, s]) => ({ ip, macs: [...s] })); }
 const who = (r) => `${r.ip}${r.host ? ` (${r.host})` : ""}`;
-function message(d, dup, want, where) {
+function message(d, dup, want, where, known = []) {
+  // An unknown device (its MAC isn't in the IP plan, Devices or the scanner's known list) that joined is a warning.
+  const K = new Set((known || []).map(normMac).filter(Boolean)), unk = K.size && want.unknown !== false ? d.joined.filter((r) => r.mac && !K.has(r.mac)) : [];
   const pick = { joined: want.joined !== false ? d.joined : [], left: want.left !== false ? d.left : [], macChanged: want.mac !== false ? d.macChanged : [], moved: want.mac !== false ? d.moved : [] };
-  const lines = [...pick.joined.map((r) => `Joined: ${who(r)}${r.mac ? ` ${r.mac}` : ""}`), ...pick.left.map((r) => `Left: ${who(r)}`),
+  const lines = [...unk.map((r) => `Unknown device joined: ${who(r)} ${r.mac}`), ...pick.joined.filter((r) => !unk.includes(r)).map((r) => `Joined: ${who(r)}${r.mac ? ` ${r.mac}` : ""}`), ...pick.left.map((r) => `Left: ${who(r)}`),
     ...pick.macChanged.map((r) => `MAC changed: ${r.ip} was ${r.was}, now ${r.mac}`), ...pick.moved.map((r) => `Moved: ${r.mac} from ${r.from} to ${r.ip}`), ...dup.map((x) => `Duplicate IP: ${x.ip} answered from ${x.macs.join(" and ")}`)];
   if (!lines.length) return null;
-  const part = [pick.joined.length && `${pick.joined.length} joined`, pick.left.length && `${pick.left.length} left`, pick.macChanged.length && `${pick.macChanged.length} MAC changed`, pick.moved.length && `${pick.moved.length} moved`, dup.length && `${dup.length} duplicate IP`].filter(Boolean).join(", ");
-  return { title: `${where}: ${part}`, body: lines.slice(0, 40).join("\n") + (lines.length > 40 ? `\n…and ${lines.length - 40} more` : ""), severity: dup.length || pick.macChanged.length ? "warning" : "info" };
+  const part = [unk.length && `${unk.length} unknown`, pick.joined.length && `${pick.joined.length} joined`, pick.left.length && `${pick.left.length} left`, pick.macChanged.length && `${pick.macChanged.length} MAC changed`, pick.moved.length && `${pick.moved.length} moved`, dup.length && `${dup.length} duplicate IP`].filter(Boolean).join(", ");
+  return { title: `${where}: ${part}`, body: lines.slice(0, 40).join("\n") + (lines.length > 40 ? `\n…and ${lines.length - 40} more` : ""), severity: dup.length || pick.macChanged.length || unk.length ? "warning" : "info" };
 }
 
 // One run: params { ranges: ["10.10.0.0/24", …] (empty: this computer's networks), ports, alerts: { joined, left, mac } }.
@@ -50,7 +52,7 @@ async function run(job, ctx = {}) {
   const cur = slim(rows), prev = history(job.id)[0], where = job.name || `IP scan ${ranges.map((r) => r.cidr).join(", ")}`;
   keep(job.id, { at: new Date().toISOString(), from: ranges.map((r) => r.cidr).join(", "), rows: cur });
   const d = prev ? diff(prev.rows || [], cur) : { joined: [], left: [], macChanged: [], moved: [] }, dup = dups(cur);
-  const msg = prev ? message(d, dup, p.alerts || {}, where) : dup.length ? message(d, dup, {}, where) : null;
+  const msg = prev ? message(d, dup, p.alerts || {}, where, p.known) : dup.length ? message(d, dup, {}, where) : null;
   if (msg && ctx.notify) { try { await ctx.notify({ severity: msg.severity, title: msg.title, body: msg.body, key: `ip-rescan:${job.id}:${msg.body.length}:${msg.title}` }); } catch (e) { log(`Alert not sent: ${e.message}`); } }
   const summary = `${cur.length} device${cur.length === 1 ? "" : "s"} found${prev ? `; ${d.joined.length} joined, ${d.left.length} left, ${d.macChanged.length + d.moved.length} changed` : " (first scan, kept to compare with the next)"}${dup.length ? `; ${dup.length} duplicate IP` : ""}${fails.length ? `. Not scanned: ${fails.join(" ")}` : ""}`;
   log(summary);
