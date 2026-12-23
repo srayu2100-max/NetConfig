@@ -84,7 +84,7 @@ await p.locator('#ncfPrefixes tr[data-prefix="10.10.0.0/24"] button:has-text("Fi
 if ((await p.locator('#ncfPrefixes tr[data-prefix="10.10.0.0/24"]').innerText()).includes("10.10.0.2")) ok("Next free in 10.10.0.0/24 is 10.10.0.2 (the gateway has .1)"); else bad("next free");
 
 console.log("\nBackups");
-await p.click('[data-rib="backups"]'); await W();
+await p.click('[data-rib="backups"]'); await W(); await p.click('[data-nccm-tab="history"]'); await W(300);
 await p.selectOption('#ncfBackups [aria-label="Device"]', { index: 1 }); await W();
 const cfg1 = "hostname Core-SW-01\n! Last configuration change at 10:00\nvlan 10\n name STAFF\ninterface Gi1/0/1\n switchport access vlan 10\n";
 await p.fill("#ncfConfig", cfg1); await p.click("#ncfKeep"); await W(500);
