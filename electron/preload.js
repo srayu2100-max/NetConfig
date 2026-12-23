@@ -58,6 +58,16 @@ ipcRenderer.on("tun:event", (_e, ev) => { for (const f of tunL) { try { f(ev); }
 const sftpL = new Set();
 ipcRenderer.on("sftp:event", (_e, ev) => { for (const f of sftpL) { try { f(ev); } catch (e) {} } });
 
+// The packet listener (listener.js): switch neighbours (LLDP / CDP) and the network jack test report as they go.
+const lis = new Map();   // job id -> { found, step, line, end }
+const lon = (ch, key) => ipcRenderer.on(ch, (_e, id, x) => { const h = lis.get(id); if (h && h[key]) { try { h[key](x); } catch (e) {} } if (key === "end") lis.delete(id); });
+lon("lis:found", "found"); lon("lis:step", "step"); lon("lis:line", "line"); lon("lis:end", "end");
+const lisJob = (ch) => async (opts, handlers) => {
+  const id = `l${Date.now().toString(36)}${(j++).toString(36)}`; lis.set(id, handlers || {});
+  const r = await ipcRenderer.invoke(ch, id, opts || {});
+  if (!r || !r.ok) lis.delete(id);
+  return { ...(r || { ok: false }), id };
+};
 // The scheduler, the alert hub and scheduled config backups (scheduler.js, alerts.js, cfgbackup.js).
 const schedL = new Set(), alertL = new Set(), cfgL = new Set();
 ipcRenderer.on("sched:event", (_e, ev) => { for (const f of schedL) { try { f(ev); } catch (e) {} } });
@@ -255,6 +265,23 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
     stop: (id) => ipcRenderer.invoke("snmp:stop", id),
     traps: { start: (o) => ipcRenderer.invoke("snmp:trapStart", o), stop: () => ipcRenderer.invoke("snmp:trapStop"), status: () => ipcRenderer.invoke("snmp:trapStatus"), send: (o) => ipcRenderer.invoke("snmp:sendTrap", o),
       onTrap: (f) => { trapL.add(f); return () => trapL.delete(f); } },
+  // Switch port finder, network jack test and its DHCP check (listener.js).
+  //   ifaces() answers { ok, platform, ifaces: [{ name, mac, ip, mask, wifi }] } (wired first)
+  //   neighbours({ iface, seconds }, { found(n), line, end({ count, why }) }) answers { ok, id, live, seconds }; n is
+  //     { proto: "LLDP" | "CDP", name, portId, portDesc, vlan, voiceVlan, mgmt, desc, platform, caps, poe, from, at, first }
+  //   jack({ iface, targets, dnsName, expectDhcp }, { step({ k, state, ... }), end }) runs Link, DHCP, Gateway, DNS, Targets
+  //   dhcp({ iface, expect, seconds }) answers { ok, servers: [{ server, ip, router, dns, ms }], rogue: [server], firstMs }
+  //   watch({ iface, allowed, dhcpMinutes }, { found({ kind, level, text, ... }), end }) watches for rogue DHCP and IP conflicts
+  //   stop(id) ends a listen, a jack test or a watch
+  listen: {
+    ifaces: () => ipcRenderer.invoke("lis:ifaces"),
+    neighbours: lisJob("lis:neighbours"), jack: lisJob("lis:jack"), watch: lisJob("lis:watch"),
+    dhcp: (o) => ipcRenderer.invoke("lis:dhcp", o || {}),
+    stop: (id) => ipcRenderer.invoke("lis:stop", id),
+    // Quick capture: capture({ iface, filter, seconds }, { end({ ok, file, size, seconds, summary, message }) }) answers
+    // { ok, id, file }; stop(id) ends it early; show(file) opens its folder.
+    capture: lisJob("lis:capStart"), show: (f) => ipcRenderer.invoke("lis:capShow", f),
+  },
   // Diagnostics and servers, part two (diag.js): MTR, TLS grade, the SFTP/SCP/HTTP file server, syslog rules and the
   // uptime monitor's status page. mtr(opts, onEvent) and tlsGrade(opts, onStep) answer { ok, id, ... }; stop(id) ends one.
   diag: {
@@ -272,6 +299,8 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
   },
   net: {
     interfaces: () => ipcRenderer.invoke("net:interfaces"),
+    // Wake-on-LAN: wol({ mac, ip, broadcast, port, password }) answers { ok, sent: ["192.168.1.255:9", ...] } or { ok: false, message }.
+    wol: (o) => ipcRenderer.invoke("net:wol", o || {}),
     // each of these: (opts, { line, port, host, progress, end }) answers { ok, id } or { ok: false, message }
     ping: job("net:ping"), trace: job("net:trace"), ports: job("net:ports"), scan: job("net:scan"),
     stop: (id) => ipcRenderer.invoke("net:stop", id),
