@@ -61,9 +61,31 @@ cloud (a licence key with online activation checks in with the Talio Enterprise 
   writes and explains the steps for any device and reads the errors you paste; Settings › AI Config chooses Claude with
   your own Anthropic API key, kept encrypted on the computer, or a free local model in Ollama; with neither, NetConfig's
   own commands for the job, step by step), and the Setup guide for each model.
+- **AI grounded in device facts** (Tools › Manage devices › AI change jobs): NetConfig reads each device's facts (model, software
+  version, serial, modules) from show version and show inventory or the vendor's own commands, pasted output, a config
+  backup or SNMP sysDescr. The AI is given those facts, the newest config (passwords and keys hidden) and what changed
+  since the one before. Whatever it writes becomes a change job: a dry run marks each line against the saved config
+  (new, already there, removes something, risky), a person approves it (typing the device's name when the risk is
+  high), it is sent on the device's connected session with checks after, and the rollback is one press away. Every
+  step is in the audit log.
+- **Terminal agent mode** (Ask AI › Agent, in SSH, Telnet and console sessions): give a goal and the AI asks for one
+  command at a time, written for that device. Nothing runs until you press Run; a command that changes the config, or
+  anything typed in configuration mode, waits for "Allow config changes", and a risky one for a second press. Explain
+  selection (Ctrl+Shift+E) explains the text you selected in the terminal.
+- **Local MCP server** (Settings › Local MCP server, off until turned on): AI agents on the same computer, such as
+  Claude Code, Claude Desktop, Cursor or VS Code, can list devices and their facts, read configs and their differences
+  (secrets hidden), search all configs, read the change jobs and the audit log, and propose a change, which arrives as a
+  draft job for a person to dry-run and approve. It listens on 127.0.0.1 only, needs a token, speaks MCP 2026-07-28
+  and the older initialize handshake, and logs every call.
 - **Tools:** IP plan, IP scanner, ping, traceroute, port scan, LAN scan, MAC vendor lookup, subnet and VLSM
   calculators, TFTP (choose the network card, a folder for received files, what to do with a name already there,
   stop after 15 idle minutes, and the device's copy commands with Send to console), Syslog, DHCP, DNS and SNTP servers.
+- **SNMP:** v1, v2c and v3 (MD5, SHA-1, SHA-2; DES, AES-128/192/256): a MIB browser with get, get next and set, and
+  MIB files you load; SNMP walk as a list or a table, with CSV export; a trap receiver for v1, v2c and v3 traps and
+  informs; and live graphs of every port's traffic, errors and status, plus CPU and memory (Cisco, Juniper, Huawei,
+  Fortinet, HP / Aruba, Net-SNMP and HOST-RESOURCES); and a switch-port map that reads each switch's MAC and ARP
+  tables on a timer and keeps where every device is plugged in, its IP and VLAN, first and last seen, its moves, and
+  which devices aren't known yet.
 - **WiFi:** the WiFi analyzer (the networks this computer hears), a WiFi survey on a floor plan, and the Wi-Fi and
   LAN speed test with PDF reports. The installers carry iperf3 for the speed test. The survey map shows signal,
   second access point, SNR, 5/6 GHz, speed, ping, jitter, overlap and pass/fail against a requirement (voice, data,
@@ -149,6 +171,7 @@ shows the days left; Settings › Licence and About show who it is licensed to. 
 npm run build
 node tests/run-all.mjs            # the screens, in Chromium (Playwright)
 node scripts/test-nettools.cjs    # ping, scans, TFTP, WiFi parsing
+node scripts/test-snmp.cjs        # SNMP v1/v2c/v3, walks, sets, traps (and against Net-SNMP when it is installed)
 node scripts/test-terminal.cjs    # SSH, jump host, old SSH methods, key files, SSH agent
 node scripts/test-tunnels.cjs     # tunnels: -L, -R and SOCKS (-D)
 node scripts/test-sftp.cjs        # the SFTP file browser
@@ -168,9 +191,10 @@ node scripts/test-services.cjs    # DHCP, DNS, SNTP (as administrator / root: po
   - `screens/` — one file per screen: a session tab, Devices, Config backups, Vault, Settings and Help,
     the session window, AI Config, Run on many, the Setup guide and the others.
   - `tools/` — one file per tool in Tools: the Tools page (`Hub.tsx`), IP Scanner, Subnet tools, IP plan, Tunneling,
-    the servers, the references, and Wi-Fi and LAN with the Floor heatmap.
+    the servers, the references, Wi-Fi and LAN with the Floor heatmap, and the SNMP tools (`Snmp.tsx`, with the MIB
+    tree and MIB file reader in `mib.ts`, and the switch-port map in `PortMap.tsx`).
 - `electron/` — the desktop app: the window, the data file and its backups (`main.js`), what the screens may use
-  (`preload.js`), SSH and Telnet (`terminal.js`), tunnels (`tunnels.js`), the SFTP browser (`sftp.js`), the network tools (`nettools.js`) and automatic updates (`updater.js`).
+  (`preload.js`), SSH and Telnet (`terminal.js`), tunnels (`tunnels.js`), the SFTP browser (`sftp.js`), the network tools (`nettools.js`), the SNMP engine (`snmp.js`) and automatic updates (`updater.js`).
 - `build/` — the app icon (`icon.svg`, drawn into `icon.png`) and the Mac signing entitlements.
 - `server/speedtest-worker.js` — an optional test server for the Wi-Fi and LAN test, free on your own Cloudflare
   account (Workers, free plan). The test also works without it.

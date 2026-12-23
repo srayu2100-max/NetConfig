@@ -99,6 +99,11 @@ const X: Record<string, [string, string, string, string]> = {
   // Wi-Fi
   "Networks": ["เครือข่าย", "ເຄືອຂ່າຍ", "Réseaux", "网络"],
   "Floor heatmap": ["แผนที่ความแรงสัญญาณ", "ແຜນທີ່ຄວາມແຮງສັນຍານ", "Carte de chaleur", "楼层热力图"],
+  "Auto-place": ["วางอัตโนมัติ", "ວາງອັດຕະໂນມັດ", "Placement auto", "自动布放"],
+  "Plan channels": ["วางแผนช่องสัญญาณ", "ວາງແຜນຊ່ອງສັນຍານ", "Planifier les canaux", "规划信道"],
+  "Capacity zone": ["โซนความจุ", "ໂຊນຄວາມຈຸ", "Zone de capacité", "容量区域"],
+  "Calibrate from walk survey": ["ปรับเทียบจากการเดินสำรวจ", "ປັບທຽບຈາກການຍ່າງສຳຫຼວດ", "Calibrer avec le relevé", "用实测校准"],
+  "Approved access points": ["แอคเซสพอยต์ที่อนุมัติ", "ແອັກເຊສພອຍທີ່ອະນຸມັດ", "Points d'accès approuvés", "已批准的接入点"],
   "Beacon details": ["รายละเอียดบีคอน", "ລາຍລະອຽດບີຄອນ", "Détails des balises", "信标详情"],
   "Read beacons": ["อ่านบีคอน", "ອ່ານບີຄອນ", "Lire les balises", "读取信标"],
   "Open capture": ["เปิดไฟล์ดักจับ", "ເປີດໄຟລ໌ດັກຈັບ", "Ouvrir une capture", "打开抓包文件"],

@@ -163,6 +163,6 @@ WHAT: what it does, in one short plain sentence`);
         <span>Type <b style={{ color: AI_C }}># a question</b> then Tab to get a command · Ctrl+I asks the AI</span>
         <span className="ml-auto">Select to copy · right-click or Ctrl+Shift+V to paste</span></div>
     </div>
-    {aiOpen && <AskAiPanel context={aiContext} put={put} setNote={setNote} onClose={() => setAiOpen(false)} openSettings={openSettings} api={aiApi} />}
+    {aiOpen && <AskAiPanel context={aiContext} selection={() => (term.current ? term.current.getSelection() : "")} put={put} setNote={setNote} onClose={() => setAiOpen(false)} openSettings={openSettings} api={aiApi} />}
   </div>;
 }

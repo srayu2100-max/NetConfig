@@ -43,6 +43,13 @@ ipcRenderer.on("diag:tls", (_e, id, x) => { const f = diagL.get(id); if (f) { tr
 ipcRenderer.on("diag:fs", (_e, ev) => { for (const f of fsL) { try { f(ev); } catch (e) {} } });
 ipcRenderer.on("look:smtp", (_e, id, x) => { const f = smtpL.get(id); if (f) { try { f(x); } catch (e) {} } });
 
+// SNMP (snmp.js): a walk sends its rows in batches, then its end; the trap receiver sends each trap it hears.
+const snmpW = new Map();   // walk id -> { rows, end }
+ipcRenderer.on("snmp:rows", (_e, id, rows) => { const h = snmpW.get(id); if (h && h.rows) { try { h.rows(rows); } catch (e) {} } });
+ipcRenderer.on("snmp:end", (_e, id, x) => { const h = snmpW.get(id); snmpW.delete(id); if (h && h.end) { try { h.end(x); } catch (e) {} } });
+const trapL = new Set();
+ipcRenderer.on("snmp:trap", (_e, ev) => { for (const f of trapL) { try { f(ev); } catch (e) {} } });
+
 // Tunnels: events { id, kind: "conn" | "end" | "error", conns, message } for every running tunnel.
 const tunL = new Set();
 ipcRenderer.on("tun:event", (_e, ev) => { for (const f of tunL) { try { f(ev); } catch (e) {} } });
@@ -51,6 +58,9 @@ ipcRenderer.on("tun:event", (_e, ev) => { for (const f of tunL) { try { f(ev); }
 const sftpL = new Set();
 ipcRenderer.on("sftp:event", (_e, ev) => { for (const f of sftpL) { try { f(ev); } catch (e) {} } });
 
+// The local MCP server (mcp.js): a change an outside AI agent proposed, kept until the page listens.
+const proposals = []; let onProposal = null;
+ipcRenderer.on("mcp:propose", (_e, job) => { if (onProposal) { try { onProposal(job); } catch (e) {} } else proposals.push(job); });
 // The packet listener (listener.js): switch neighbours (LLDP / CDP) and the network jack test report as they go.
 const lis = new Map();   // job id -> { found, step, line, end }
 const lon = (ch, key) => ipcRenderer.on(ch, (_e, id, x) => { const h = lis.get(id); if (h && h[key]) { try { h[key](x); } catch (e) {} } if (key === "end") lis.delete(id); });
@@ -121,6 +131,14 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
       try { return await ipcRenderer.invoke("ai:ask", id, String(prompt || "")); } finally { ipcRenderer.removeListener("ai:text", h); if (aiNow === id) aiNow = null; }
     },
     stop: () => (aiNow ? ipcRenderer.invoke("ai:stop", aiNow) : Promise.resolve({ ok: true })),
+  },
+  // The local MCP server: status() answers { on, running, port, url, token, claudeCode, json, error }; set({ on, port });
+  // newToken(); onPropose(job => …) gets each change an outside AI agent proposes (as a draft job to keep).
+  mcp: {
+    status: () => ipcRenderer.invoke("mcp:status"),
+    set: (o) => ipcRenderer.invoke("mcp:set", o || {}),
+    newToken: () => ipcRenderer.invoke("mcp:newToken"),
+    onPropose: (f) => { onProposal = typeof f === "function" ? f : null; while (onProposal && proposals.length) { try { onProposal(proposals.shift()); } catch (e) {} } },
   },
   // Jobs that run by themselves (scheduler.js): list(kind) answers { ok, jobs, kinds }; save({ id, kind, name,
   // everyMinutes | dailyAt "HH:MM" + days, params, enabled, secrets: { name: value | null } }) answers { ok, job };
@@ -260,6 +278,19 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
     smtpStop: (id) => ipcRenderer.invoke("look:smtpStop", id),
     thisPc: () => ipcRenderer.invoke("look:thisPc"), probe: (o) => ipcRenderer.invoke("look:probe", o), snmp: (o) => ipcRenderer.invoke("look:snmp", o),
   },
+  // SNMP v1, v2c and v3 (snmp.js). target: { host, port, version: "1" | "2c" | "3", community, timeout, retries,
+  // v3: { user, level, authProto, authPass, privProto, privPass, context } }. Each answers { ok, rows | tables } or
+  // { ok: false, message }; a row is { oid, type, value, hex? }.
+  snmp: {
+    get: (t, oids) => ipcRenderer.invoke("snmp:get", t, oids), next: (t, oids) => ipcRenderer.invoke("snmp:next", t, oids),
+    bulk: (t, oids, nonRep, maxRep) => ipcRenderer.invoke("snmp:bulk", t, oids, nonRep, maxRep),
+    set: (t, items) => ipcRenderer.invoke("snmp:set", t, items), table: (t, roots) => ipcRenderer.invoke("snmp:table", t, roots),
+    // walk(target, root, { rows(list), end({ ok, count, ms, limited, stopped, message }) }) answers { ok, id }; stop(id) ends it.
+    walk: async (t, root, h) => { const id = `w${Date.now().toString(36)}${(j++).toString(36)}`; snmpW.set(id, h || {});
+      const r = await ipcRenderer.invoke("snmp:walk", id, t, root); if (!r || !r.ok) snmpW.delete(id); return { ...(r || { ok: false }), id }; },
+    stop: (id) => ipcRenderer.invoke("snmp:stop", id),
+    traps: { start: (o) => ipcRenderer.invoke("snmp:trapStart", o), stop: () => ipcRenderer.invoke("snmp:trapStop"), status: () => ipcRenderer.invoke("snmp:trapStatus"), send: (o) => ipcRenderer.invoke("snmp:sendTrap", o),
+      onTrap: (f) => { trapL.add(f); return () => trapL.delete(f); } },
   // Switch port finder, network jack test and its DHCP check (listener.js).
   //   ifaces() answers { ok, platform, ifaces: [{ name, mac, ip, mask, wifi }] } (wired first)
   //   neighbours({ iface, seconds }, { found(n), line, end({ count, why }) }) answers { ok, id, live, seconds }; n is

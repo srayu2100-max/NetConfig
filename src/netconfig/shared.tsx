@@ -12,7 +12,7 @@ export const closeNetConfig = () => { try { const d = desktop(); if (d && d.clos
 // A console cable still waits for its button: choosing the port needs a click.
 export const AUTO = new Set<string>();
 export const autoConnect = (s) => { if (s && s.id && s.proto !== "serial" && desktopTerm()) AUTO.add(`s:${s.id}`); };
-export const COL = { sessions: "netconfig/d/sessions", devices: "netconfig/d/devices", vlans: "netconfig/d/vlans", prefixes: "netconfig/d/prefixes", ips: "netconfig/d/ips", configs: "netconfig/d/configs", firmware: "netconfig/d/firmware" };
+export const COL = { sessions: "netconfig/d/sessions", devices: "netconfig/d/devices", vlans: "netconfig/d/vlans", prefixes: "netconfig/d/prefixes", ips: "netconfig/d/ips", configs: "netconfig/d/configs", firmware: "netconfig/d/firmware", facts: "netconfig/d/facts", jobs: "netconfig/d/aijobs" };
 export const hotelName = (i) => (S.HOTELS || [])[i] || "My network";
 export const ago = (iso) => { if (!iso) return "never"; const h = (Date.now() - new Date(iso).getTime()) / 36e5; return h < 1 ? "within the hour" : h < 48 ? `${Math.round(h)} h ago` : `${Math.round(h / 24)} days ago`; };
 export const ROLES = ["Core switch", "Access switch", "Router", "Firewall", "Wi-Fi controller", "Access point", "Server", "UPS", "Other"];
