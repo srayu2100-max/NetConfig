@@ -265,7 +265,7 @@ export function parsePlanet(text: string, fallbackName = "Imported antenna"): An
   // Fill any missing degree from the nearest one given.
   for (let d = 0; d < 360; d++) if (isNaN(table[d])) { for (let k = 1; k < 180; k++) { const a = table[(d + k) % 360], b = table[(d - k + 360) % 360]; if (!isNaN(a) || !isNaN(b)) { table[d] = isNaN(a) ? b : a; break; } } }
   const min = Math.min(...table), norm = table.map(v => v - min);
-  const half = norm.findIndex(v => v >= 3), hpbw = half > 0 ? Math.min(360, 2 * half) : 360;
+  const half = norm.findIndex(v => v >= 3), edge = half > 0 ? half - 1 + (3 - norm[half - 1]) / Math.max(1e-9, norm[half] - norm[half - 1]) : 180, hpbw = half > 0 ? Math.min(360, Math.round(2 * edge)) : 360;
   return { name: name || fallbackName, gain: Math.round(((isNaN(gain) ? BUILTIN_DBI : gain) - BUILTIN_DBI) * 10) / 10, hpbw, fbr: Math.round(norm[180]), table: norm, custom: true };
 }
 export const LOSS1M: Record<string, number> = { "2.4 GHz": 40, "5 GHz": 47, "6 GHz": 48 };

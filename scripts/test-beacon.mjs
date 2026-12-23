@@ -59,6 +59,7 @@ const hdr = [0x80, 0, 0, 0, ...macb("ff:ff:ff:ff:ff:ff"), ...macb("aa:bb:cc:00:0
 const frame = Uint8Array.from([...rt, ...hdr, ...ies]);
 const u32 = (n) => [n & 255, (n >> 8) & 255, (n >> 16) & 255, (n >>> 24) & 255];
 const pcap = Uint8Array.from([...u32(0xa1b2c3d4), ...le16(2), ...le16(4), ...u32(0), ...u32(0), ...u32(65535), ...u32(127), ...u32(0), ...u32(0), ...u32(frame.length), ...u32(frame.length), ...frame]);
+if (process.env.WRITE_FIXTURE) (await import("fs")).writeFileSync(new URL("../tests/fixtures/wifi7-beacon.pcap", import.meta.url), pcap);
 const c = B.fromCapture(pcap);
 ok(c.frames === 1 && c.beacons.length === 1 && c.beacons[0].dbm === -48 && c.beacons[0].beaconMs === 102 && c.beacons[0].gen === "Wi-Fi 7" && c.beacons[0].channel === 37, `.pcap: ${c.frames} beacon, ${c.beacons[0] && c.beacons[0].dbm} dBm, ${c.beacons[0] && c.beacons[0].beaconMs} ms`);
 const pad = (a) => [...a, ...new Array((4 - (a.length % 4)) % 4).fill(0)];
