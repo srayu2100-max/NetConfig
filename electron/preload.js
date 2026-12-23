@@ -37,7 +37,18 @@ const job = (ch) => async (opts, handlers) => {
 
 // Lookups (lookups.js): the SMTP test reports each line { at, dir: "c" | "s" | "info" | "err", text } as it goes.
 const smtpL = new Map();   // job id -> onLine
+const diagL = new Map(), fsL = new Set();   // MTR / TLS grade job id -> handler; file server log listeners
+ipcRenderer.on("diag:mtr", (_e, id, x) => { const f = diagL.get(id); if (f) { try { f(x); } catch (e) {} } if (x && x.kind === "end") diagL.delete(id); });
+ipcRenderer.on("diag:tls", (_e, id, x) => { const f = diagL.get(id); if (f) { try { f(x); } catch (e) {} } });
+ipcRenderer.on("diag:fs", (_e, ev) => { for (const f of fsL) { try { f(ev); } catch (e) {} } });
 ipcRenderer.on("look:smtp", (_e, id, x) => { const f = smtpL.get(id); if (f) { try { f(x); } catch (e) {} } });
+
+// SNMP (snmp.js): a walk sends its rows in batches, then its end; the trap receiver sends each trap it hears.
+const snmpW = new Map();   // walk id -> { rows, end }
+ipcRenderer.on("snmp:rows", (_e, id, rows) => { const h = snmpW.get(id); if (h && h.rows) { try { h.rows(rows); } catch (e) {} } });
+ipcRenderer.on("snmp:end", (_e, id, x) => { const h = snmpW.get(id); snmpW.delete(id); if (h && h.end) { try { h.end(x); } catch (e) {} } });
+const trapL = new Set();
+ipcRenderer.on("snmp:trap", (_e, ev) => { for (const f of trapL) { try { f(ev); } catch (e) {} } });
 
 // Tunnels: events { id, kind: "conn" | "end" | "error", conns, message } for every running tunnel.
 const tunL = new Set();
@@ -46,6 +57,25 @@ ipcRenderer.on("tun:event", (_e, ev) => { for (const f of tunL) { try { f(ev); }
 // SFTP: events { id, kind: "progress" | "end", name, got, total, message }.
 const sftpL = new Set();
 ipcRenderer.on("sftp:event", (_e, ev) => { for (const f of sftpL) { try { f(ev); } catch (e) {} } });
+
+// The local MCP server (mcp.js): a change an outside AI agent proposed, kept until the page listens.
+const proposals = []; let onProposal = null;
+ipcRenderer.on("mcp:propose", (_e, job) => { if (onProposal) { try { onProposal(job); } catch (e) {} } else proposals.push(job); });
+// The packet listener (listener.js): switch neighbours (LLDP / CDP) and the network jack test report as they go.
+const lis = new Map();   // job id -> { found, step, line, end }
+const lon = (ch, key) => ipcRenderer.on(ch, (_e, id, x) => { const h = lis.get(id); if (h && h[key]) { try { h[key](x); } catch (e) {} } if (key === "end") lis.delete(id); });
+lon("lis:found", "found"); lon("lis:step", "step"); lon("lis:line", "line"); lon("lis:end", "end");
+const lisJob = (ch) => async (opts, handlers) => {
+  const id = `l${Date.now().toString(36)}${(j++).toString(36)}`; lis.set(id, handlers || {});
+  const r = await ipcRenderer.invoke(ch, id, opts || {});
+  if (!r || !r.ok) lis.delete(id);
+  return { ...(r || { ok: false }), id };
+};
+// The scheduler, the alert hub and scheduled config backups (scheduler.js, alerts.js, cfgbackup.js).
+const schedL = new Set(), alertL = new Set(), cfgL = new Set();
+ipcRenderer.on("sched:event", (_e, ev) => { for (const f of schedL) { try { f(ev); } catch (e) {} } });
+ipcRenderer.on("alerts:event", (_e, ev) => { for (const f of alertL) { try { f(ev); } catch (e) {} } });
+ipcRenderer.on("cfg:new", (_e, ev) => { for (const f of cfgL) { try { f(ev); } catch (e) {} } });
 
 let n = 0;
 let aiNow = null;   // the AI answer being written, so Stop can end it
@@ -98,6 +128,53 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
     },
     stop: () => (aiNow ? ipcRenderer.invoke("ai:stop", aiNow) : Promise.resolve({ ok: true })),
   },
+  // The local MCP server: status() answers { on, running, port, url, token, claudeCode, json, error }; set({ on, port });
+  // newToken(); onPropose(job => …) gets each change an outside AI agent proposes (as a draft job to keep).
+  mcp: {
+    status: () => ipcRenderer.invoke("mcp:status"),
+    set: (o) => ipcRenderer.invoke("mcp:set", o || {}),
+    newToken: () => ipcRenderer.invoke("mcp:newToken"),
+    onPropose: (f) => { onProposal = typeof f === "function" ? f : null; while (onProposal && proposals.length) { try { onProposal(proposals.shift()); } catch (e) {} } },
+  },
+  // Jobs that run by themselves (scheduler.js): list(kind) answers { ok, jobs, kinds }; save({ id, kind, name,
+  // everyMinutes | dailyAt "HH:MM" + days, params, enabled, secrets: { name: value | null } }) answers { ok, job };
+  // remove(id); runNow(id) answers the run { at, ok, summary, ms, log }; onEvent(f) hears started/finished/saved/removed.
+  scheduler: {
+    list: (kind) => ipcRenderer.invoke("sched:list", kind || ""),
+    save: (o) => ipcRenderer.invoke("sched:save", o || {}),
+    remove: (id) => ipcRenderer.invoke("sched:remove", String(id)),
+    runNow: (id) => ipcRenderer.invoke("sched:runNow", String(id)),
+    onEvent: (f) => { schedL.add(f); return () => schedL.delete(f); },
+    // Keep running in the background (the tray) and start with the computer: get() / set({ keep, atLogin }).
+    background: () => ipcRenderer.invoke("bg:get"),
+    setBackground: (o) => ipcRenderer.invoke("bg:set", o || {}),
+  },
+  // The alert hub (alerts.js): notify({ source, severity: "info" | "warning" | "critical", title, body, key, link }) answers
+  // { ok, sent, failed, skipped }; settings() answers { desktop, desktopMin, repeatMinutes, channels, types } (no secrets);
+  // saveChannel({ id, type, name, enabled, min, sources, settings, secret }); test(id) sends a test alert to one channel.
+  alerts: {
+    notify: (o) => ipcRenderer.invoke("alerts:notify", o || {}),
+    settings: () => ipcRenderer.invoke("alerts:settings"),
+    saveChannel: (o) => ipcRenderer.invoke("alerts:saveChannel", o || {}),
+    removeChannel: (id) => ipcRenderer.invoke("alerts:removeChannel", String(id)),
+    general: (o) => ipcRenderer.invoke("alerts:general", o || {}),
+    test: (id) => ipcRenderer.invoke("alerts:test", String(id)),
+    history: (max) => ipcRenderer.invoke("alerts:history", max || 100),
+    onAlert: (f) => { alertL.add(f); return () => alertL.delete(f); },
+  },
+  // Config versions read by a scheduled backup, waiting for the page to keep them: inbox() answers the list; ack(ids)
+  // takes them out once kept; onNew(f) hears each new one as it is read.
+  cfgInbox: {
+    list: () => ipcRenderer.invoke("cfg:inbox"),
+    ack: (ids) => ipcRenderer.invoke("cfg:ack", ids || []),
+    onNew: (f) => { cfgL.add(f); return () => cfgL.delete(f); },
+    // Config history as a Git repository (cfggit.js): pickGit() chooses the folder; exportGit(folder, versions) adds
+    // the versions not yet there as commits and answers { ok, added, total, head } or { ok: false, message }.
+    pickGit: () => ipcRenderer.invoke("cfg:gitPick"),
+    exportGit: (folder, versions) => ipcRenderer.invoke("cfg:gitExport", String(folder || ""), versions || []),
+  },
+  // Devices from NetBox or Nautobot (netbox.js): devices({ url, token, site, status }) answers { ok, rows } or { ok: false, message }.
+  netbox: { devices: (o) => ipcRenderer.invoke("nb:devices", o || {}) },
   files: {
     // name, bytes (Uint8Array) -> { ok, name, path } or { ok: false } when the person cancelled
     save: (name, bytes) => ipcRenderer.invoke("file:save", name, bytes),
@@ -113,7 +190,8 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
   },
   term: {
     // opts: { proto: "ssh" | "telnet", host, port, user, password, cols, rows, oldSsh, jump: { host, port, user, password },
-    //         auth: "password" | "key" | "agent", keyPath, passphrase }.
+    //         auth: "password" | "key" | "agent" | "fido" | "cert" | "pkcs11" | "kerberos", keyPath, passphrase,
+    //         certPath (an OpenSSH certificate), pkcs11 (a smart card's library), delegate (pass the Kerberos ticket on) }.
     // Answers { ok, id } or { ok: false, code, host, message } (host: which key changed, the device or the jump host;
     // code "need_passphrase" / "bad_passphrase": ask for the key's passphrase). onEnd gets { message, lost } (lost: the link dropped).
     // onPrompt({ instructions, prompts: [{ prompt, echo }] }) answers a sign-in question (a one-time code): a list of answers, or null.
@@ -133,6 +211,11 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
     forgetHost: (host, port) => ipcRenderer.invoke("term:forget", host, port),
     // Choose a private key file: answers { ok, path, locked } (locked: it has a passphrase), { ok: false, message } or null.
     pickKey: () => ipcRenderer.invoke("term:pickKey"),
+    // Choose an SSH certificate (kind "cert") or a PKCS#11 library (kind "pkcs11"): { ok, path }, { ok: false, message } or null.
+    pickFile: (kind) => ipcRenderer.invoke("term:pickFile", kind === "pkcs11" ? "pkcs11" : "cert"),
+    // The smart card library found on this computer { path }, and the Kerberos tickets { ok, principal, text, missing }.
+    pkcs11: () => ipcRenderer.invoke("term:pkcs11"),
+    kerberos: () => ipcRenderer.invoke("term:kerberos"),
     // Is an SSH agent running on this computer? { ok, path }
     agent: () => ipcRenderer.invoke("term:agent"),
     // A terminal on this computer: open({ proto: "local", shell, cwd, cols, rows }, …) answers { ok, id, mode, shell }
@@ -180,8 +263,55 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
     smtpStop: (id) => ipcRenderer.invoke("look:smtpStop", id),
     thisPc: () => ipcRenderer.invoke("look:thisPc"), probe: (o) => ipcRenderer.invoke("look:probe", o), snmp: (o) => ipcRenderer.invoke("look:snmp", o),
   },
+  // SNMP v1, v2c and v3 (snmp.js). target: { host, port, version: "1" | "2c" | "3", community, timeout, retries,
+  // v3: { user, level, authProto, authPass, privProto, privPass, context } }. Each answers { ok, rows | tables } or
+  // { ok: false, message }; a row is { oid, type, value, hex? }.
+  snmp: {
+    get: (t, oids) => ipcRenderer.invoke("snmp:get", t, oids), next: (t, oids) => ipcRenderer.invoke("snmp:next", t, oids),
+    bulk: (t, oids, nonRep, maxRep) => ipcRenderer.invoke("snmp:bulk", t, oids, nonRep, maxRep),
+    set: (t, items) => ipcRenderer.invoke("snmp:set", t, items), table: (t, roots) => ipcRenderer.invoke("snmp:table", t, roots),
+    // walk(target, root, { rows(list), end({ ok, count, ms, limited, stopped, message }) }) answers { ok, id }; stop(id) ends it.
+    walk: async (t, root, h) => { const id = `w${Date.now().toString(36)}${(j++).toString(36)}`; snmpW.set(id, h || {});
+      const r = await ipcRenderer.invoke("snmp:walk", id, t, root); if (!r || !r.ok) snmpW.delete(id); return { ...(r || { ok: false }), id }; },
+    stop: (id) => ipcRenderer.invoke("snmp:stop", id),
+    traps: { start: (o) => ipcRenderer.invoke("snmp:trapStart", o), stop: () => ipcRenderer.invoke("snmp:trapStop"), status: () => ipcRenderer.invoke("snmp:trapStatus"), send: (o) => ipcRenderer.invoke("snmp:sendTrap", o),
+      onTrap: (f) => { trapL.add(f); return () => trapL.delete(f); } },
+  // Switch port finder, network jack test and its DHCP check (listener.js).
+  //   ifaces() answers { ok, platform, ifaces: [{ name, mac, ip, mask, wifi }] } (wired first)
+  //   neighbours({ iface, seconds }, { found(n), line, end({ count, why }) }) answers { ok, id, live, seconds }; n is
+  //     { proto: "LLDP" | "CDP", name, portId, portDesc, vlan, voiceVlan, mgmt, desc, platform, caps, poe, from, at, first }
+  //   jack({ iface, targets, dnsName, expectDhcp }, { step({ k, state, ... }), end }) runs Link, DHCP, Gateway, DNS, Targets
+  //   dhcp({ iface, expect, seconds }) answers { ok, servers: [{ server, ip, router, dns, ms }], rogue: [server], firstMs }
+  //   watch({ iface, allowed, dhcpMinutes }, { found({ kind, level, text, ... }), end }) watches for rogue DHCP and IP conflicts
+  //   stop(id) ends a listen, a jack test or a watch
+  listen: {
+    ifaces: () => ipcRenderer.invoke("lis:ifaces"),
+    neighbours: lisJob("lis:neighbours"), jack: lisJob("lis:jack"), watch: lisJob("lis:watch"),
+    dhcp: (o) => ipcRenderer.invoke("lis:dhcp", o || {}),
+    stop: (id) => ipcRenderer.invoke("lis:stop", id),
+    // Quick capture: capture({ iface, filter, seconds }, { end({ ok, file, size, seconds, summary, message }) }) answers
+    // { ok, id, file }; stop(id) ends it early; show(file) opens its folder.
+    capture: lisJob("lis:capStart"), show: (f) => ipcRenderer.invoke("lis:capShow", f),
+  },
+  // Diagnostics and servers, part two (diag.js): MTR, TLS grade, the SFTP/SCP/HTTP file server, syslog rules and the
+  // uptime monitor's status page. mtr(opts, onEvent) and tlsGrade(opts, onStep) answer { ok, id, ... }; stop(id) ends one.
+  diag: {
+    mtr: async (o, onEvent) => { const id = `d${Date.now().toString(36)}${(j++).toString(36)}`; diagL.set(id, onEvent || (() => {})); const r = await ipcRenderer.invoke("diag:mtr", id, o || {}); if (!r || !r.ok) diagL.delete(id); return { ...(r || { ok: false }), id }; },
+    tlsGrade: async (o, onStep) => { const id = `d${Date.now().toString(36)}${(j++).toString(36)}`; diagL.set(id, onStep || (() => {})); try { return { ...(await ipcRenderer.invoke("diag:tlsGrade", id, o || {})), id }; } finally { diagL.delete(id); } },
+    stop: (id) => { diagL.delete(id); return ipcRenderer.invoke("diag:stop", id); },
+    files: {
+      start: (o) => ipcRenderer.invoke("diag:fsStart", o), stop: () => ipcRenderer.invoke("diag:fsStop"), status: () => ipcRenderer.invoke("diag:fsStatus"),
+      onEvent: (f) => { fsL.add(f); return () => fsL.delete(f); },
+    },
+    syslogConfig: (o) => ipcRenderer.invoke("diag:syslogConfig", o),
+    status: { start: (o) => ipcRenderer.invoke("diag:statusStart", o), stop: () => ipcRenderer.invoke("diag:statusStop"), update: (s) => ipcRenderer.invoke("diag:statusUpdate", s), state: () => ipcRenderer.invoke("diag:statusState") },
+    // notify({ source, severity, title, body, key, repeatMinutes }): through the alert hub (alerts.js) when it is there.
+    notify: (o) => ipcRenderer.invoke("diag:notify", o),
+  },
   net: {
     interfaces: () => ipcRenderer.invoke("net:interfaces"),
+    // Wake-on-LAN: wol({ mac, ip, broadcast, port, password }) answers { ok, sent: ["192.168.1.255:9", ...] } or { ok: false, message }.
+    wol: (o) => ipcRenderer.invoke("net:wol", o || {}),
     // each of these: (opts, { line, port, host, progress, end }) answers { ok, id } or { ok: false, message }
     ping: job("net:ping"), trace: job("net:trace"), ports: job("net:ports"), scan: job("net:scan"),
     stop: (id) => ipcRenderer.invoke("net:stop", id),
@@ -207,6 +337,8 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
       scan: () => ipcRenderer.invoke("net:wifiScan"),
       // link(): the access point joined now, as the computer's own text { ok, os, text } (the page reads it).
       link: () => ipcRenderer.invoke("net:wifiLink"),
+      // beacons(): every access point's raw beacon elements { ok, os, list: [{ bssid, rssi, freq, ie | ie64 }] } or { ok, os, text } (wpa_cli).
+      beacons: () => ipcRenderer.invoke("net:wifiBeacons"),
       // capture: start({ iface, monitor }) answers { ok, file }; stop() answers { ok, file, size, seconds }.
       capture: { start: (o) => ipcRenderer.invoke("net:captureStart", o), stop: () => ipcRenderer.invoke("net:captureStop"), show: (f) => ipcRenderer.invoke("net:showFile", f) },
       speed: (o) => ipcRenderer.invoke("net:speed", o),

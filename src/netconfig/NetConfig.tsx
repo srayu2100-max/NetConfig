@@ -18,16 +18,21 @@ import { serialAllowed } from "./console";
 import { AuditLog } from "./screens/Audit";
 import { Workspaces } from "./screens/Workspaces";
 import { VncView } from "./screens/Vnc";
-import { SquareTerminal, LayoutGrid, TerminalSquare, Server, Folder, FolderOpen, Plus, Search, X, Calculator, Wrench, KeyRound, Lock, LockOpen, History, HardDrive, Sparkles, Toolbox, Radio, ListChecks, FileInput, Columns2, Settings, CircleHelp, Power, ChevronDown, ChevronRight, FileOutput, House, Pencil, BookOpen, Wifi, DatabaseBackup } from "lucide-react";
+import { SquareTerminal, LayoutGrid, TerminalSquare, Server, Folder, FolderOpen, Plus, Search, X, Calculator, Wrench, KeyRound, Lock, LockOpen, History, HardDrive, Sparkles, Toolbox, Radio, ListChecks, FileInput, Columns2, Settings, CircleHelp, Power, ChevronDown, ChevronRight, FileOutput, House, Pencil, BookOpen, Wifi, DatabaseBackup, CalendarClock } from "lucide-react";
 import { Bulk } from "./screens/Bulk";
+import { Schedules } from "./screens/Schedules";
+import { watchScheduled } from "./schedIngest";
 import { Guide } from "./screens/Guide";
 import { PoeBudget, TransferTime, CommonPorts, PasswordGen } from "./tools/References";
 import { ToolsHub, CheckHost, FindDevice, TOOLS, presetCheck, ToolHeader, TICON, toolColor, TOOL_CSS } from "./tools/Hub";
 import { WifiAnalyzer, FloorHeatmap } from "./tools/Wifi";
 import { IpScanner } from "./tools/IpScanner";
 import { DnsTool, MailTool, ThisPc, Monitor as UptimeMonitor, CertTool } from "./tools/NetTools";
+import { SnmpTool } from "./tools/Snmp";
+import { TopologyMap } from "./tools/Topology";
+import { SwitchPort, JackTest, WakeOnLan, NetWatch, QuickCapture } from "./tools/PortFinder";
 import { desktopNet } from "./tools/DesktopNet";
-import { desktopTerm } from "../lib/desktop";
+import { desktop, desktopTerm } from "../lib/desktop";
 import { AiHelper } from "./screens/AiHelper";
 import { LocalTerm } from "./screens/LocalTerm";
 import { BroadcastBar, Snippets, ButtonBar, ImportSessions } from "./screens/Workbench";
@@ -41,6 +46,7 @@ import { SessionModal } from "./screens/SessionModal";
 import { Devices } from "./screens/Devices";
 import { Ipam } from "./tools/IpPlan";
 import { Backups } from "./screens/Backups";
+import { AiJobs, keepProposal } from "./screens/AiJobs";
 import { presetSubnet, Tools, Vlsm } from "./tools/Subnet";
 import { Vault } from "./screens/Vault";
 import { Editor } from "./screens/Editor";
@@ -48,12 +54,17 @@ import { Tunnel } from "./tools/Tunnel";
 
 export function NetConfig() {
   const lic = useLicense();
-  const sessions = useCol(COL.sessions), devices = useCol(COL.devices), vlans = useCol(COL.vlans), prefixes = useCol(COL.prefixes), ips = useCol(COL.ips), configs = useCol(COL.configs), firmware = useCol(COL.firmware);
+  const sessions = useCol(COL.sessions), devices = useCol(COL.devices), vlans = useCol(COL.vlans), prefixes = useCol(COL.prefixes), ips = useCol(COL.ips), configs = useCol(COL.configs), firmware = useCol(COL.firmware), facts = useCol(COL.facts), jobs = useCol(COL.jobs);
   // Opened from a NetCraft device's "How to set up" (S.ncGuide): start on the Setup guide for its model.
   const [tabs, setTabs] = useState(() => [{ k: "home", t: "Home", I: House, c: "#60A5FA" }, ...(S.ncGuide ? [{ k: "guide", t: "Setup guide", I: BookOpen, c: "#22D3EE" }] : [])]), [cur, setCur] = useState(() => S.ncGuide ? "guide" : "home"), [q, setQ] = useState(""), [qc, setQc] = useState(""), [shut, setShut] = useState<any>({}), [note, setNote] = useState(""), [edit, setEdit] = useState(null);
   const [vault, setVault] = useState(undefined), [vkey, setVkey] = useState(null), [modal, setModal] = useState(null), [aiPreset, setAiPreset] = useState(""), [side, setSide] = useState(true), [sideW, setSideW] = useState(sideWidth), [split, setSplit] = useState(null), [multi, setMulti] = useState(false), [now, setNow] = useState(clock()), [cfg, setCfg] = useState(settings);
+  // Config versions read by a scheduled backup while this page was closed, or just now (schedIngest.ts).
+  const [bulkPreset, setBulkPreset] = useState(null);
+  useEffect(() => watchScheduled((n) => setNote(`${n} new config version${n === 1 ? "" : "s"} from a scheduled backup ${n === 1 ? "is" : "are"} kept (Config backups).`)), []);
   useEffect(() => { C.vaultLoad().then(v => setVault(v || null)).catch(() => setVault(null)); }, []);
   useEffect(() => { const t = setInterval(() => setNow(clock()), 1000); return () => clearInterval(t); }, []);
+  // Changes proposed by outside AI agents through the local MCP server arrive as draft jobs (AiJobs.tsx).
+  useEffect(() => { const M = desktop() && desktop().mcp; if (!M) return; M.onPropose((j) => { keepProposal(j).then(() => setNote(`An outside AI agent proposed "${j.title}" for ${j.deviceName}: it waits in AI change jobs for your dry run and approval.`)); }); return () => M.onPropose(null); }, []);
   // Time open (owner, 17 Nov 2026): starts at 00:00:00 when NetConfig opens and stops when it's closed.
   const opened = useRef(Date.now()), up = Math.max(0, Math.floor((Date.now() - opened.current) / 1000)), upTxt = [Math.floor(up / 3600), Math.floor(up / 60) % 60, up % 60].map(n => String(n).padStart(2, "0")).join(":");
   // Esc belongs to the terminal (editors and pagers on the device use it), so it doesn't close NetConfig; Esc closes a window.
@@ -84,14 +95,14 @@ export function NetConfig() {
   const toggleBc = () => setMulti(m => { if (!m) setBcKeys(new Set(live().map(([k]) => k))); return !m; });
   const sendTo = (text) => { const c = consoles.current[cur] && consoles.current[cur].live() ? consoles.current[cur] : (live()[0] || [])[1]; if (!c) return setNote("Connect a console cable session first, then send commands to it."); c.write(text, "Send to console"); setNote("Sent to the console."); };
   const [quickS, setQuickS] = useState({});
-  const [wifiGo, setWifiGo] = useState({ v: "test", n: 0 });
+  const [wifiGo, setWifiGo] = useState({ v: "test", n: 0 }), [snmpGo, setSnmpGo] = useState({ v: "snmpmib", n: 0 });
   const sessOf = (id) => sessions.find(s => s.id === id) || quickS[id];
   const launch = (s) => openTab(`s:${s.id}`, s.name, PROTO[s.proto || "ssh"][1], PROTO[s.proto || "ssh"][2]);
   const quick = (val) => { const v = val.trim(); if (!v) return; const com = v.match(/^(com\d+|\/dev\/\S+)(?::(\d+))?$/i);
     // Commands (test, 6 Dec 2026: "ping 10.0.0.1" and "subnet 10.0.0.0/22" did nothing): ping, trace, ports, subnet.
-    const cmd = v.match(/^(ping|trace|traceroute|tracert|ports?|portscan|scan|nmap|subnet|calc|cidr)\s+(.+)$/i), cidr = v.match(/^\d{1,3}(\.\d{1,3}){3}\s*(\/\d{1,2}|\s+\d{1,3}(\.\d{1,3}){3})$/);
+    const cmd = v.match(/^(ping|trace|traceroute|tracert|mtr|pathping|ports?|portscan|scan|nmap|subnet|calc|cidr)\s+(.+)$/i), cidr = v.match(/^\d{1,3}(\.\d{1,3}){3}\s*(\/\d{1,2}|\s+\d{1,3}(\.\d{1,3}){3})$/);
     if (cidr || (cmd && /^(subnet|calc|cidr)$/i.test(cmd[1]))) { presetSubnet(cidr ? v : cmd[2].trim()); openTool("subnet"); setQc(""); return; }
-    if (cmd) { const k = /^ping$/i.test(cmd[1]) ? "ping" : /^trace/i.test(cmd[1]) ? "traceroute" : "portscanner"; presetCheck(k, cmd[2].trim()); openTool("check"); setQc(""); return; }
+    if (cmd) { const k = /^ping$/i.test(cmd[1]) ? "ping" : /^(mtr|pathping)$/i.test(cmd[1]) ? "mtr" : /^trace/i.test(cmd[1]) ? "traceroute" : "portscanner"; presetCheck(k, cmd[2].trim()); openTool("check"); setQc(""); return; }
     const s = com ? { id: `q-${newId()}`, name: `${com[1].toUpperCase()} console`, proto: "serial", baud: +(com[2] || cfg.baud) }
       : (() => { const m = v.match(/^(?:(ssh|telnet|sftp|ftp|rdp)(?::\/\/|\s+))?(?:([^@\s]+)@)?([\w.-]+|\[[0-9a-f:]+\])(?:(?::|\s+)(\d+))?$/i); if (!m) return null;
         // A plain word is a search, not a device (test: "zzzz" opened an SSH tab): a device needs an address, a dotted
@@ -107,30 +118,33 @@ export function NetConfig() {
     try { const r = await saveDocAsk(new File([data], name, { type: "application/json" }), { tool: "NetConfig" }); return r ? `${r.name} is saved (passwords are never exported).` : `${name} wasn't saved.`; } catch (e) { return (e && e.message) || "That couldn't be exported."; } };
   const saveCfg = (c) => { setCfg(c); try { localStorage.setItem(SET, JSON.stringify(c)); } catch (e) {} };
   // A terminal on this computer, straight away (top bar, Home): the usual shell, Ask AI closed until asked for.
-  const openTerminal = () => { if (!desktopTerm()) return setNote("A terminal on this computer needs the NetConfig desktop app (Windows, Mac or Linux).");
+  const openTerminal = () => { if (!desktopTerm()) return setNote("A terminal on this computer needs the NetConfig desktop app for macOS.");
     const n = Object.values(quickS).filter((x: any) => x.proto === "local").length, s = { id: `q-${newId()}`, name: n ? `Terminal ${n + 1}` : "Terminal", proto: "local" };
     setQuickS(x => ({ ...x, [s.id]: s })); launch(s); };
   const newSession = () => setEdit({ kind: "session", v: { proto: "ssh", port: 22, baud: cfg.baud, hotel: S.adminScope ?? 0, user: "" } });
   // The icon of a tab opened from the rail (the old toolbar list, no longer shown, only gave these; clean-up 20 Dec 2026).
   const TB = [["devices", "", HardDrive], ["backups", "", History], ["guide", "", BookOpen], ["vault", "", KeyRound], ["tools", "", Toolbox]];
   // A tool card on the Tools page: its own tab, or the servers' window.
-  const TAB = { bulk: "Run on many", audit: "Audit log", dnslookup: "DNS lookup", smtp: "Mail server test", thispc: "This computer", monitor: "Uptime monitor", ssl: "Certificate check", ipscan: "IP Scanner", check: "Check a host", find: "Find a device", wifian: "Wi-Fi and LAN", wifi: "Wi-Fi and LAN", heatmap: "Floor heatmap", tunnel: "Tunneling", subnet: "Subnet calculator", vlsm: "VLSM planner", ipam: "IP plan", poe: "PoE budget", password: "Password generator", ports: "Common ports", transfer: "Transfer time" };
-  const KEY = { wifian: "wifi" };
+  const TAB = { snmpmib: "SNMP tools", snmpwalk: "SNMP tools", snmptrap: "SNMP tools", snmpgraph: "SNMP tools", snmpports: "SNMP tools", bulk: "Run on many", sched: "Schedules and alerts", jobs: "AI change jobs", audit: "Audit log", dnslookup: "DNS lookup", smtp: "Mail server test", thispc: "This computer", monitor: "Uptime monitor", ssl: "Certificate check", switchport: "Switch port finder", jacktest: "Network jack test", wol: "Wake-on-LAN", netwatch: "Rogue DHCP and IP conflict watch", qcapture: "Quick capture", topology: "Topology map", ipscan: "IP Scanner", check: "Check a host", find: "Find a device", wifian: "Wi-Fi and LAN", wifi: "Wi-Fi and LAN", heatmap: "Floor heatmap", tunnel: "Tunneling", subnet: "Subnet calculator", vlsm: "VLSM planner", ipam: "IP plan", poe: "PoE budget", password: "Password generator", ports: "Common ports", transfer: "Transfer time" };
+  const KEY = { wifian: "wifi", snmpmib: "snmp", snmpwalk: "snmp", snmptrap: "snmp", snmpgraph: "snmp", snmpports: "snmp" };
   // The header of each tool's tab: [tool for its icon and colour, title, what it does, icon]; empty parts come from Tools.
-  const HEAD: Record<string, any[]> = { bulk: ["bulk"], audit: ["audit"], dnslookup: ["dnslookup"], smtp: ["smtp"], thispc: ["thispc"], monitor: ["monitor"], ssl: ["ssl"], ipscan: ["ipscan"], check: ["check"], find: ["find"], tunnel: ["tunnel"], ipam: ["ipam"],
+  const HEAD: Record<string, any[]> = { bulk: ["bulk"], sched: ["sched"], jobs: ["jobs"], audit: ["audit"], dnslookup: ["dnslookup"], smtp: ["smtp"], thispc: ["thispc"], monitor: ["monitor"], ssl: ["ssl"], switchport: ["switchport"], jacktest: ["jacktest"], wol: ["wol"], netwatch: ["netwatch"], qcapture: ["qcapture"], topology: ["topology"], ipscan: ["ipscan"], check: ["check"], find: ["find"], tunnel: ["tunnel"], ipam: ["ipam"],
     subnet: ["subnet"], vlsm: ["vlsm"], password: ["password"], poe: ["poe"], transfer: ["transfer"], ports: ["ports"],
     refs: ["poe"], // a workspace saved before the split reopens its Handy references tab as PoE budget
     heatmap: ["heatmap"],
+    snmp: ["snmpmib", "SNMP tools", "MIB browser, SNMP walk, trap receiver, live graphs and a switch-port map, over SNMP v1, v2c and v3.", TICON.snmpmib],
     wifi: ["wifi", "Wi-Fi and LAN", "Speed, websites and video at each location with PDF reports, plus the networks and channels around you.", Wifi],
-    servers: ["tftp", desktopNet() ? "Servers on this computer" : "TFTP server", desktopNet() ? "TFTP, Syslog, DHCP, SNTP and DNS, started and stopped from here." : "Firmware upgrades and config backups for switches and phones.", Server] };
+    servers: ["tftp", desktopNet() ? "Servers on this computer" : "TFTP server", desktopNet() ? "TFTP, SFTP / SCP / HTTP, Syslog, DHCP, SNTP and DNS, started and stopped from here." : "Firmware upgrades and config backups for switches and phones.", Server] };
   // Wi-Fi and LAN is one tool: the room test card opens its Room test, the analyzer card its Networks.
-  const openTool = (k) => { if (k === "wifi" || k === "wifian") setWifiGo(g => ({ v: k === "wifi" ? "test" : "networks", n: g.n + 1 }));
+  const openTool = (k) => { if (/^snmp(mib|walk|trap|graph|ports)$/.test(k)) setSnmpGo(g => ({ v: k, n: g.n + 1 }));
+    if (k === "wifi" || k === "wifian") setWifiGo(g => ({ v: k === "wifi" ? "test" : "networks", n: g.n + 1 }));
     const hk = HEAD[KEY[k] || k] ? HEAD[KEY[k] || k][0] : k;
     if (TAB[k]) return openTab(KEY[k] || k, TAB[k], TICON[hk] || Calculator, toolColor(hk));
     if (k === "tftp") { setSvc("tftp"); return openServers("tftp"); }
     if (!desktopNet()) return setNote("The Syslog, DHCP, DNS and SNTP servers run in the NetConfig desktop app, from that computer.");
     setSvc(k); openServers(k); };
   // TFTP and the other servers were a pop-up window; since the tools redesign (owner, 20 Dec 2026) they are a tab like every tool.
+  const openSched = () => openTool("sched");
   const openServers = (k) => { setSvc(k); openTab("servers", desktopNet() ? "Servers" : "TFTP server", Server, toolColor("tftp")); };
   // Actions the box at the top (Ctrl+K) also finds; each has its own place on screen too. There is no More menu any more
   // (owner, 23 Dec 2026): AI Config and the Setup guide are in the menu, Run on many and the Audit log in Tools,
@@ -186,14 +200,21 @@ export function NetConfig() {
     {t.k === "thispc" && <ThisPc />}
     {t.k === "monitor" && <UptimeMonitor devices={devices || []} />}
     {t.k === "ssl" && <CertTool />}
+    {t.k === "snmp" && <SnmpTool go={snmpGo} devices={devices || []} />}
+    {t.k === "switchport" && <SwitchPort />}
+    {t.k === "jacktest" && <JackTest />}
+    {t.k === "wol" && <WakeOnLan ips={ips} />}
+    {t.k === "netwatch" && <NetWatch />}
+    {t.k === "qcapture" && <QuickCapture />}
+    {t.k === "topology" && <TopologyMap live={live} setNote={setNote} />}
     {t.k === "find" && <FindDevice live={live} setNote={setNote} ips={ips} devices={devices} openScanner={() => openTool("ipscan")} />}
     {t.k === "tunnel" && <div className="px-6 pb-6"><Tunnel setNote={setNote} vault={vault} vkey={vkey} /></div>}
     {(t.k === "poe" || t.k === "refs") && <PoeBudget />}
     {t.k === "transfer" && <TransferTime />}
     {t.k === "ports" && <CommonPorts />}
     {t.k === "password" && <PasswordGen setNote={setNote} />}
-    {t.k === "ipscan" && <IpScanner live={live} setNote={setNote} addScan={addScan} prefixes={prefixes} ips={ips} connect={quick} />}
-    {t.k === "backups" && <Backups devices={devices} configs={configs} setNote={setNote} live={live} sendTo={sendTo} />}
+    {t.k === "ipscan" && <IpScanner live={live} setNote={setNote} addScan={addScan} prefixes={prefixes} ips={ips} connect={quick} devices={devices || []} />}
+    {t.k === "backups" && <Backups devices={devices} configs={configs} setNote={setNote} live={live} sendTo={sendTo} onRollback={(p) => { setBulkPreset(p); openTool("bulk"); }} openSchedules={openSched} />}
     {t.k === "guide" && <Guide start={S.ncGuide} vlans={vlans} prefixes={prefixes} sendTo={sendTo} setNote={setNote} onConsole={(name, baud) => setEdit({ kind: "session", v: { proto: "serial", baud, name, hotel: S.adminScope ?? 0, port: null } })}
       onAsk={(m) => { setAiPreset(m); setModal("ai"); }} onDownloadConsole={(name, baud) => getConsole(name, baud, setNote)} />}
     {t.k === "subnet" && <Tools />}
@@ -202,7 +223,9 @@ export function NetConfig() {
     {t.k === "heatmap" && <FloorHeatmap setNote={setNote} />}
     {t.k === "servers" && <div className="px-6 pb-6 space-y-4 text-xs text-slate-300" id="ncfServers"><Tftp key={svc} firmware={firmware} cfg={cfg} saveCfg={saveCfg} setNote={setNote} sendTo={sendTo} svc={svc} /></div>}
     {t.k === "audit" && <AuditLog setNote={setNote} />}
-    {t.k === "bulk" && <Bulk live={live} setNote={setNote} />}
+    {t.k === "jobs" && <AiJobs devices={devices} configs={configs} facts={facts} jobs={jobs} live={live} setNote={setNote} openSettings={() => setModal("settings")} />}
+    {t.k === "bulk" && <Bulk live={live} setNote={setNote} preset={bulkPreset} />}
+    {t.k === "sched" && <Schedules devices={devices} sessions={sessions} vault={vault} vkey={vkey} setNote={setNote} />}
     {t.k === "vault" && <Vault vault={vault} setVault={setVault} vkey={vkey} setVkey={setVkey} setNote={setNote} />}</>;
   const rowBtn = "w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-left hover:bg-[#1f2328]";
   return <div className="shell fixed inset-0 z-50 flex flex-col overflow-hidden select-none" id="netConfig" style={{ background: P.bg, color: P.text, fontFamily: "Inter, system-ui, sans-serif" }}>

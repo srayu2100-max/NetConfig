@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
@@ -7,6 +7,7 @@ import { aiReady, aiWhyNot, askAi } from "../../lib/ai";
 import { Sparkles, X, RotateCcw } from "lucide-react";
 import { AskAiPanel, AskAiButton, AI_C, plainText as plain, FAILED, type AskApi } from "./AskAi";
 import { P } from "../shared";
+import { makeHighlighter, optionsFor } from "../highlight";
 
 // A terminal on this computer (owner, 20 Dec 2026: "can add terminal in ?", "and lest AI Assistance helping",
 // "terminal with AI"; design approved the same day): PowerShell, Command Prompt, Git Bash or WSL on Windows, zsh or
@@ -31,8 +32,10 @@ export function LocalTerm({ s, tk, reg, setNote, cfg, onClose, openSettings }) {
   const [aiOpen, setAiOpen] = useState(!!s.aiSide), aiApi = useRef<AskApi | null>(null);
   const shellName = () => (info && info.shell && info.shell.name) || (shells.find(x => x.id === shell) || {}).name || "Terminal";
 
+  // Coloured words (../highlight.ts), like a device session: IP addresses in ping and ipconfig, errors, your rules.
+  const hl = useMemo(() => makeHighlighter(optionsFor(cfg, s)), [cfg, s.hlSet]), hlR = useRef(hl); hlR.current = hl;
   // What the shell sends: shown, kept (plain text, for the AI), and watched for a command that failed.
-  const got = (d: string) => { const t = term.current; if (!t) return; t.write(d); const p = plain(d); logR.current = (logR.current + p).slice(-60000);
+  const got = (d: string) => { const t = term.current; if (!t) return; t.write(hlR.current(d)); const p = plain(d); logR.current = (logR.current + p).slice(-60000);
     const c = cmdR.current; if (c) { c.out = (c.out + p).slice(-6000); clearTimeout(c.t); c.t = setTimeout(() => { if (cmdR.current !== c) return; cmdR.current = null; const body = c.out.split(c.cmd).join("");
       if (FAILED.test(body)) setFail({ cmd: c.cmd, out: body.slice(-3000) }); }, 700); } };
   const write = (d: string) => { if (idR.current && DT) DT.write(idR.current, d); };
@@ -105,7 +108,7 @@ WHAT: what it does, in one short plain sentence`);
     t.onData((d) => { if (!idR.current) { if (d === "\r" && stateR.current === "ended") restartR.current(); return; } if (modeR.current === "lines") return lineEdit(d); follow(d); write(d); });
     const cm = (e) => { e.preventDefault(); pasteR.current(); }; box.current!.addEventListener("contextmenu", cm);
     DT && DT.shells && DT.shells().then((r) => { if (!r) return; setShells(r.shells || []); setHome(r.home || ""); setPlatform(r.platform || ""); setShell((x) => x && (r.shells || []).some((y) => y.id === x) ? x : ((r.shells || [])[0] || {}).id || ""); }).catch(() => {});
-    if (!DT) { t.writeln("\x1b[36mTerminal\x1b[0m: a terminal on this computer needs the NetConfig desktop app (Windows, Mac or Linux)."); }
+    if (!DT) { t.writeln("\x1b[36mTerminal\x1b[0m: a terminal on this computer needs the NetConfig desktop app for macOS."); }
     reg({ host: "", name: s.name, log: () => logR.current, live: () => !!idR.current, connect: () => startR.current(),
       raw: (d) => write(d), write: (text, _via) => { if (idR.current) { if (modeR.current === "lines") { term.current.write(text + "\r\n"); write(text.replace(/\n/g, "\r\n") + "\r\n"); } else write(text.replace(/\n/g, "\r") + "\r"); } else t.writeln("\r\n[the terminal isn't running: commands weren't sent]"); } });
     const el = box.current!; return () => { ro.disconnect(); el.removeEventListener("contextmenu", cm); stop(); t.dispose(); }; }, []);
@@ -155,6 +158,6 @@ WHAT: what it does, in one short plain sentence`);
         <span>Type <b style={{ color: AI_C }}># a question</b> then Tab to get a command · Ctrl+I asks the AI</span>
         <span className="ml-auto">Select to copy · right-click or Ctrl+Shift+V to paste</span></div>
     </div>
-    {aiOpen && <AskAiPanel context={aiContext} put={put} setNote={setNote} onClose={() => setAiOpen(false)} openSettings={openSettings} api={aiApi} />}
+    {aiOpen && <AskAiPanel context={aiContext} selection={() => (term.current ? term.current.getSelection() : "")} put={put} setNote={setNote} onClose={() => setAiOpen(false)} openSettings={openSettings} api={aiApi} />}
   </div>;
 }

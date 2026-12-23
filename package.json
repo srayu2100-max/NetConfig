@@ -2,7 +2,7 @@
   "name": "netconfig",
   "productName": "NetConfig",
   "version": "1.0.0",
-  "description": "NetConfig: network devices, SSH/Telnet/console sessions, configs and network tools, as a desktop app for Windows, Mac and Linux",
+  "description": "NetConfig: network devices, SSH/Telnet/console sessions, configs and network tools, as a desktop app for the Mac",
   "author": "Aitthiphol Kamolsatian (Talio Enterprise Suite)",
   "license": "MIT",
   "private": true,
@@ -12,13 +12,10 @@
     "build": "vite build",
     "start": "electron .",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "npm run build && node tests/run-all.mjs && node scripts/test-nettools.cjs && node scripts/test-ipwatch.cjs && node scripts/test-measure.mjs && node scripts/test-nccm.mjs && node scripts/test-commands.mjs && node scripts/test-lookups.cjs && node scripts/test-services.cjs && node scripts/test-terminal.cjs && node scripts/test-localterm.cjs && node scripts/test-tunnels.cjs && node scripts/test-sftp.cjs && node scripts/test-audit.cjs && node scripts/test-license.cjs && node scripts/test-ai.cjs && node scripts/test-xmodem.mjs && node scripts/test-vnc.cjs",
-    "dist:win": "vite build && electron-builder --win --publish never",
+    "test": "npm run build && node tests/run-all.mjs && node scripts/test-nettools.cjs && node scripts/test-ipwatch.cjs && node scripts/test-measure.mjs && node scripts/test-nccm.mjs && node scripts/test-topology.mjs && node scripts/test-commands.mjs && node scripts/test-beacon.mjs && node --import ./scripts/_ts-resolve.mjs scripts/test-wifiplan.mjs && node scripts/test-lookups.cjs && node scripts/test-snmp.cjs && node scripts/test-listener.cjs && node scripts/test-services.cjs && node scripts/test-diag.cjs && node scripts/test-terminal.cjs && node scripts/test-highlight.mjs && node scripts/test-openssh-cert.cjs && node scripts/test-localterm.cjs && node scripts/test-tunnels.cjs && node scripts/test-sftp.cjs && node scripts/test-audit.cjs && node scripts/test-scheduler.cjs && node scripts/test-history.cjs && node scripts/test-license.cjs && node scripts/test-ai.cjs && node scripts/test-facts.mjs && node scripts/test-mcp.cjs && node scripts/test-xmodem.mjs && node scripts/test-vnc.cjs",
     "dist:mac": "vite build && electron-builder --mac --publish never",
-    "dist:linux": "vite build && electron-builder --linux --publish never",
     "iperf3": "bash scripts/get-iperf3.sh",
-    "postinstall": "patch-package && node scripts/fix-pty.cjs",
-    "dist:store": "vite build && electron-builder --win appx --publish never"
+    "postinstall": "patch-package && node scripts/fix-pty.cjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.23.0",
@@ -67,8 +64,8 @@
       "!**/node_modules/cpu-features/**",
       "!**/node_modules/**/*.node",
       "!**/node_modules/**/build/**",
-      "node_modules/node-pty/prebuilds/**",
-      "!node_modules/node-pty/prebuilds/**/*.pdb",
+      "node_modules/node-pty/prebuilds/darwin-*/**",
+      "!node_modules/node-pty/prebuilds/win32-*/**",
       "!node_modules/node-pty/{src,deps,third_party,scripts}/**"
     ],
     "asarUnpack": [
@@ -81,36 +78,6 @@
       "enableNodeCliInspectArguments": false,
       "enableEmbeddedAsarIntegrityValidation": true,
       "onlyLoadAppFromAsar": true
-    },
-    "win": {
-      "target": [
-        {
-          "target": "nsis",
-          "arch": [
-            "x64"
-          ]
-        }
-      ],
-      "artifactName": "${productName}-Setup-${version}.${ext}"
-    },
-    "nsis": {
-      "oneClick": false,
-      "perMachine": false,
-      "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true,
-      "shortcutName": "NetConfig"
-    },
-    "appx": {
-      "applicationId": "NetConfig",
-      "identityName": "NetConfig.Test",
-      "publisher": "CN=NetConfig-Test",
-      "publisherDisplayName": "MAX-Aitthiphol",
-      "displayName": "NetConfig",
-      "backgroundColor": "transparent",
-      "languages": [
-        "en-US"
-      ],
-      "artifactName": "${productName}-${version}-Store.${ext}"
     },
     "mac": {
       "target": [
@@ -135,14 +102,6 @@
     },
     "dmg": {
       "title": "NetConfig"
-    },
-    "linux": {
-      "target": [
-        "AppImage"
-      ],
-      "category": "Network",
-      "synopsis": "Network devices, sessions and configs",
-      "artifactName": "${productName}-${version}.${ext}"
     },
     "npmRebuild": false,
     "icon": "build/icon.png",

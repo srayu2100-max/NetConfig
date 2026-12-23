@@ -40,13 +40,13 @@ const tool = async (p, k) => { await p.click('#netConfig [data-rib="tools"]'); a
 let p = await page(true);
 await p.click('#netConfig [data-rib="tools"]'); await W(p, 500);
 const secs = await p.locator("#ncfRestTools [data-groupsec]").evaluateAll(l => l.map(e => e.getAttribute("data-groupsec")));
-if (secs.join() === "find,test,wifi,manage,dns,sec,plan,serve,ref") ok("Tools front page: the rest of the tools sit under 8 categories, in order"); else bad("sections " + secs);
+if (secs.join() === "find,test,snmp,wifi,manage,dns,sec,plan,serve,ref") ok("Tools front page: the rest of the tools sit under 10 categories, in order"); else bad("sections " + secs);
 for (const k of ["dnslookup", "smtp", "thispc", "monitor", "ssl"]) if (!(await p.locator(`#ncfToolbox [data-tool="${k}"]`).count())) bad("no card " + k);
 ok("the 5 new tools each have a card");
 if (await p.locator('#ncfRestTools [data-groupsec="dns"] [data-tool]').evaluateAll(l => l.map(e => e.getAttribute("data-tool")).join()) === "dnslookup,smtp") ok("DNS and email: DNS lookup, then Mail server test"); else bad("dns group");
 await shot(p, "1-tools-by-category");
 await p.click('#ncfToolbox [data-group="sec"]'); await W(p, 200);
-if ((await p.locator("#ncfToolbox [data-tool]").evaluateAll(l => l.map(e => e.getAttribute("data-tool")).sort().join())) === "password,ssl") ok("the Security chip shows Certificate check and Password generator"); else bad("sec chip");
+if ((await p.locator("#ncfToolbox [data-tool]").evaluateAll(l => l.map(e => e.getAttribute("data-tool")).sort().join())) === "netwatch,password,ssl") ok("the Security chip shows Certificate check, Password generator and the rogue DHCP watch"); else bad("sec chip");
 await p.click('#ncfToolbox [data-group="all"]'); await p.fill("#ncfToolSearch", "netstat"); await W(p, 200);
 if ((await p.locator("#ncfToolbox [data-tool]").first().getAttribute("data-tool")) === "thispc") ok('searching "netstat" finds This computer'); else bad("search netstat");
 await p.fill("#ncfToolSearch", "");

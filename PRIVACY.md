@@ -10,8 +10,7 @@ NetConfig has no accounts and no analytics. It does not collect, sell or share y
   you pick, such as Cloudflare's speed test (speed.cloudflare.com) or an iperf3 server.
 - **The Wi-Fi and LAN video test** streams a public test video (by default Akamai's test stream at
   dash.akamaized.net, or a stream address you type), as a video app would. NetConfig sends it nothing else.
-- **Updates.** A copy downloaded from GitHub looks for new versions on NetConfig's GitHub Releases page. A copy from the
-  Microsoft Store is updated by the Store. Neither sends your data.
+- **Updates.** NetConfig looks for new versions on its GitHub Releases page. This doesn't send your data.
 - **Licence.** The licensee name and licence key you enter are kept on your computer. A licence key that needs online
   activation is sent, when you activate it and about once a week after, to the Talio Enterprise licence server with a
   one-way hash of your computer's id (not the id itself) and the computer's name, so the server can count the computers
@@ -20,4 +19,4 @@ NetConfig has no accounts and no analytics. It does not collect, sell or share y
 
 Questions: open an issue at https://github.com/srayu2100-max/NetConfig/issues.
 
-Last changed: 20 December 2026.
+Last changed: 23 December 2026.

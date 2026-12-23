@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
@@ -10,7 +10,8 @@ import { desktop, desktopTerm } from "../../lib/desktop";
 import { XSend, XRecv, hexLines, parseHex } from "../xmodem";
 import { totp } from "../totp";
 import * as Zmodem from "zmodem.js";
-import { highlight, stamper, findInTerm, pasteRisk } from "./Workbench";
+import { stamper, findInTerm, pasteRisk } from "./Workbench";
+import { makeHighlighter, optionsFor } from "../highlight";
 import { Usb, Folder, X, Copy, KeyRound, Plug, Unplug, Monitor, Download } from "lucide-react";
 import { AUTO, P, PROTO, PORT, parseJump, loadMacros, saveMacros, PWPROMPT, parseLogon, cmdOf, BLOCKED, getConsole, urlOf } from "../shared";
 import { Files } from "./Files";
@@ -21,6 +22,8 @@ import { Sparkles } from "lucide-react";
 // The serial terminal in NetConfig (owner, 17 Nov 2026): the same features as Talio Terminal — port settings, what Enter
 // sends, local echo, break, clear, save log, text size, copy on select and paste, and a status line with the time
 // connected, bytes in and out and the USB adapter.
+// The sign-ins done by this computer's OpenSSH, for the terminal and the audit log.
+const AUTHS = { fido: "the security key (FIDO2)", cert: "the SSH certificate", pkcs11: "the smart card (PKCS#11)", kerberos: "Kerberos (GSSAPI)" };
 export const EOL = { cr: "\r", crlf: "\r\n", lf: "\n" };
 export const fmtB = (n) => n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(1)} MB`;
 export const hms = (x) => [Math.floor(x / 3600), Math.floor(x / 60) % 60, x % 60].map(n => String(n).padStart(2, "0")).join(":");
@@ -29,9 +32,14 @@ export function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
   const [opt, setOpt] = useState({ dbits: 8, parity: "none", sbits: 1, flow: "none", eol: "cr", echo: false }), optR = useRef(opt); optR.current = opt;
   const stat = useRef({ inB: 0, outB: 0, since: 0, adapter: "", log: "", tlog: "" }), stampR = useRef(stamper()),
     [pend, setPend] = useState(null), [find, setFind] = useState(null), findRow = useRef(-1), cfgR = useRef(cfg); cfgR.current = cfg;
+  // Coloured words (../highlight.ts): the built-in kinds, the session's rule set, and an ad hoc word typed in the
+  // Highlight bar (this tab only). A new ad hoc word also recolours what is already on the screen.
+  const [adhoc, setAdhoc] = useState<string | null>(null), hl = useMemo(() => makeHighlighter(optionsFor(cfg, s, adhoc || "")), [cfg, s.hlSet, adhoc]), hlR = useRef(hl); hlR.current = hl;
+  const repaint = () => { const t = term.current; if (!t || t.buffer.active.type !== "normal") return; const log = stat.current.log.slice(-400000); t.reset(); t.write(hlR.current(log)); };
+  useEffect(() => { if (adhoc != null) { const k = setTimeout(repaint, 250); return () => clearTimeout(k); } }, [adhoc]);
   // Everything the device sends: kept for the log (and the log with the time on each line), shown with coloured words.
   const got = (text) => { tailR.current = (tailR.current + text).slice(-160); stat.current.log += text; stat.current.tlog += stampR.current(text); if (stat.current.log.length > 4e6) stat.current.log = stat.current.log.slice(-3e6); if (stat.current.tlog.length > 5e6) stat.current.tlog = stat.current.tlog.slice(-4e6);
-    term.current.write(cfgR.current.hl !== false ? highlight(text) : text); if (logonR.current) stepLogon(text); watch(text); };
+    term.current.write(hlR.current(text)); if (logonR.current) stepLogon(text); watch(text); };
   // Ask AI (owner, 20 Dec 2026: "all AI need to suppoert all session"): the panel beside the terminal, and an "Ask AI
   // why" line when a command's answer looks like an error (% Invalid input, timed out…). Ctrl+I asks.
   const [aiOpen, setAiOpen] = useState(false), aiApi = useRef<AskApi | null>(null), [fail, setFail] = useState<{ cmd: string } | null>(null), failR = useRef(fail); failR.current = fail;
@@ -45,9 +53,18 @@ export function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
     if (ch === "\x7f" || ch === "\b") { lineR.current = lineR.current.slice(0, -1); continue; }
     if (ch === "\x15" || ch === "\x03") { lineR.current = ""; continue; }
     if (ch >= " ") lineR.current += ch; } };
+  // Agent mode (AskAi.tsx): one approved command typed and sent, then what the device answers until it is quiet
+  // (--More-- is answered with a space). It goes through out(), so the audit log has it, marked "AI agent".
+  const agentRun = async (cmd) => { if (!writer.current) throw { message: "Connect first: the agent sends its commands on this session." };
+    if (lineR.current) out("\x15"); const start = stat.current.log.length; out(cmd + EOL[optR.current.eol], { via: "AI agent" }); let len = -1, still = 0; const t0 = Date.now();
+    while (Date.now() - t0 < 60000) { await new Promise(r => setTimeout(r, 250)); const L = stat.current.log;
+      if (/(--\s?More\s?--|---- More ----)\s*$/.test(plainText(L.slice(-60)))) { out(" ", { via: "AI agent" }); still = 0; continue; }
+      if (L.length === len) { still += 250; if (still >= 1200) break; } else { still = 0; len = L.length; } }
+    return plainText(stat.current.log.slice(start)).slice(-8000); };
   const askAi = (q) => { setAiOpen(true); setTimeout(() => aiApi.current && aiApi.current.ask(q), 0); };
   const whyFailed = () => { const f = failR.current; askAi(f ? `Why did "${f.cmd}" fail, and how do I fix it?` : "Explain the last output."); };
   const whyR = useRef(whyFailed); whyR.current = whyFailed;
+  const explainR = useRef(() => {}); explainR.current = () => { setAiOpen(true); setTimeout(() => aiApi.current && aiApi.current.explainSel && aiApi.current.explainSel(), 0); };
   const [font, setFont] = useState(cfg.fontSize || 13), [, tick] = useState(0);
   useEffect(() => { if (!live) return; const t = setInterval(() => tick(x => x + 1), 1000); return () => clearInterval(t); }, [live]);
   useEffect(() => { if (term.current) { term.current.options.fontSize = font; try { fitR.current.fit(); } catch (e) {} } }, [font]);
@@ -157,7 +174,7 @@ export function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
   useEffect(() => { const t = new Terminal({ fontSize: cfg.fontSize || 13, fontFamily: "JetBrains Mono, Menlo, Consolas, monospace", cursorBlink: true, scrollback: 20000, theme: { background: P.term } }), fit = new FitAddon(); t.loadAddon(fit); t.open(box.current); term.current = t; fitR.current = fit;
     const ro = new ResizeObserver(() => { try { fit.fit(); } catch (e) {} if (remote.current) DT.resize(remote.current, t.cols, t.rows); }); ro.observe(box.current);
     t.onSelectionChange(() => { const x = t.getSelection(); if (x && navigator.clipboard) navigator.clipboard.writeText(x).catch(() => {}); });
-    t.attachCustomKeyEventHandler(e => { if (e.type !== "keydown") return true; if (e.ctrlKey && e.shiftKey && e.code === "KeyC") { const x = t.getSelection(); if (x && navigator.clipboard) navigator.clipboard.writeText(x); return false; } if (e.ctrlKey && e.shiftKey && e.code === "KeyV") { paste(); return false; } if (e.ctrlKey && !e.shiftKey && !e.altKey && e.code === "KeyI") { e.preventDefault(); whyR.current(); return false; } return true; });
+    t.attachCustomKeyEventHandler(e => { if (e.type !== "keydown") return true; if (e.ctrlKey && e.shiftKey && e.code === "KeyC") { const x = t.getSelection(); if (x && navigator.clipboard) navigator.clipboard.writeText(x); return false; } if (e.ctrlKey && e.shiftKey && e.code === "KeyV") { paste(); return false; } if (e.ctrlKey && !e.shiftKey && !e.altKey && e.code === "KeyI") { e.preventDefault(); whyR.current(); return false; } if (e.ctrlKey && e.shiftKey && e.code === "KeyE") { e.preventDefault(); explainR.current(); return false; } return true; });
     const cm = (e) => { if (!writer.current) return; e.preventDefault(); paste(); }; box.current.addEventListener("contextmenu", cm);
     if (serial) t.writeln(`\x1b[33m${s.name}\x1b[0m — console cable. Press Connect USB Hardware and choose the USB serial port.`);
     else if (remoteOk) { t.writeln(`\x1b[36m${s.name}\x1b[0m — ${(PROTO[s.proto] || PROTO.ssh)[0]} to ${s.host}${s.port ? `:${s.port}` : ""}`); t.writeln("Press Connect."); }
@@ -230,13 +247,13 @@ export function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
   const connectRemote = async (again = false) => { if (busyR.current) return; busyR.current = true; setDialing(true); try { return await connectRemote0(again); } finally { busyR.current = false; setDialing(false); } };
   const connectRemote0 = async (again = false) => { if (!DT || live || askR.current || remote.current) return; setErr(""); setKeyChanged(false); const t = term.current, port = +(s.port || PORT[s.proto]);
     userEnd.current = false; if (!again) stopRetry();
-    const auth = s.proto === "ssh" ? (s.auth === "key" || s.auth === "agent" || s.auth === "fido" ? s.auth : "password") : "password";
+    const auth = s.proto === "ssh" ? (["key", "agent", "fido", "cert", "pkcs11", "kerberos"].includes(s.auth) ? s.auth : "password") : "password", sys = ["fido", "cert", "pkcs11", "kerberos"].includes(auth);
     let user = s.user || "", password = null, jump = null, passphrase = "";
     if (again && credsR.current) ({ user, password, jump, passphrase } = credsR.current);
     else if (s.proto === "ssh") {
       // Jump host (like ssh -J user@bastion:port): its password comes from the vault, or is asked here.
       const jh = parseJump(s.jump); if (s.jump && !jh) { t.writeln("\x1b[31m[The jump host should look like user@bastion or user@bastion:2222.]\x1b[0m"); return; }
-      if (jh && auth !== "agent" && auth !== "fido") { let jpw = null; const jc = s.jumpCred && vault && (vault.items || {})[s.jumpCred];
+      if (jh && auth !== "agent" && !sys) { let jpw = null; const jc = s.jumpCred && vault && (vault.items || {})[s.jumpCred];
         if (jc) { if (!vkey) { setNote("Unlock the vault first (Vault)."); return; } try { jpw = await C.open(vkey, jc); } catch (e) { setNote("That password couldn't be read."); } }
         if (jpw == null) { jpw = await ask(`${jh.user}@${jh.host}'s password (jump host): `, true); if (jpw == null) return; }
         jump = { ...jh, password: jpw }; } else if (jh) jump = { ...jh, password: "" };
@@ -244,13 +261,13 @@ export function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
       if (auth === "key") { if (!s.keyPath) { t.writeln("\x1b[31m[Choose the key file in the session settings.]\x1b[0m"); return; } if (cred) passphrase = (await secret()) || ""; }
       else if (auth === "password") { if (cred) password = await secret();
         if (password == null) { password = await ask(`${user}@${s.host}'s password: `, true); if (password == null) return; } } }
-    t.writeln(`[connecting to ${s.host}:${port}${jump ? ` through ${jump.host}:${jump.port}` : ""}${auth === "key" ? " with the key file" : auth === "agent" ? " with the SSH agent" : auth === "fido" ? " with the security key" : ""}…]`);
+    t.writeln(`[connecting to ${s.host}:${port}${jump ? ` through ${jump.host}:${jump.port}` : ""}${auth === "key" ? " with the key file" : auth === "agent" ? " with the SSH agent" : sys ? ` with ${AUTHS[auth]}` : ""}…]`);
     const onEnd = (end) => { if (!remote.current || remote.current !== (end && end.id)) return; audit("disconnect", (end && end.message) || "disconnected"); remote.current = null; writer.current = null; logonR.current = null; setLive(false);
       t.writeln(`\r\n[${(end && end.message) || "disconnected"}]`); if (end && end.code === "hostkey_changed") setKeyChanged(end.host || true); if (cfgR.current.autoLog) saveLog();
       if (end && end.lost && s.reconnect && !userEnd.current) retry(); };
     let r = null;
     for (let tries = 0; ; tries++) {
-      r = await DT.open({ proto: s.proto, host: s.host, port, user, password, cols: t.cols, rows: t.rows, oldSsh: s.oldSsh !== false, pqOnly: !!s.pqOnly, x11: !!s.x11, display: s.display || "", auth, keyPath: s.keyPath || "", passphrase, ...(jump ? { jump } : {}) },
+      r = await DT.open({ proto: s.proto, host: s.host, port, user, password, cols: t.cols, rows: t.rows, oldSsh: s.oldSsh !== false, pqOnly: !!s.pqOnly, x11: !!s.x11, display: s.display || "", auth, keyPath: s.keyPath || "", passphrase, certPath: s.certPath || "", pkcs11: s.pkcs11 || "", delegate: !!s.delegate, ...(jump ? { jump } : {}) },
         (data) => { stat.current.inB += data.length; if (typeof data !== "string") { if (xferR.current) xferR.current.feed(data); else got(new TextDecoder().decode(data)); return; }
           if (!xferR.current && zseen(data)) return; got(data); }, onEnd, onPrompt);
       if (r && !r.ok && (r.code === "need_passphrase" || r.code === "bad_passphrase") && tries < 3 && !again) {
@@ -262,7 +279,7 @@ export function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
     credsR.current = { user, password, jump, passphrase }; retryR.current.n = 0;
     remote.current = r.id; writer.current = { write: async (b) => DT.write(r.id, new TextDecoder().decode(b)), releaseLock() {} };
     stat.current = { ...stat.current, since: Date.now(), adapter: (PROTO[s.proto] || PROTO.ssh)[0] }; setLive(true); DT.resize(r.id, t.cols, t.rows); t.focus(); startLogon();
-    audit("connect", `${again ? "reconnected" : "connected"} as ${user || "(no user)"}${auth !== "password" ? ` with the ${auth === "key" ? "key file" : "SSH agent"}` : ""}${jump ? ` through ${jump.host}` : ""}`); };
+    audit("connect", `${again ? "reconnected" : "connected"} as ${user || "(no user)"}${auth !== "password" ? ` with ${auth === "key" ? "the key file" : auth === "agent" ? "the SSH agent" : AUTHS[auth]}` : ""}${jump ? ` through ${jump.host}` : ""}`); };
   const retry = () => { const R = retryR.current; if (R.n >= 5) { term.current.writeln("\x1b[33m[gave up reconnecting after 5 tries; press Connect]\x1b[0m"); stopRetry(); return; }
     const wait = 3000 * 2 ** R.n; R.n++; term.current.writeln(`\x1b[33m[reconnecting in ${wait / 1000} s (try ${R.n} of 5)…]\x1b[0m`);
     R.timer = setTimeout(() => { R.timer = null; if (!userEnd.current) connectRemote(true); }, wait); };
@@ -290,15 +307,17 @@ export function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
           <button type="button" data-brk disabled={!live} onClick={brk} title="Send a break (ROMMON, password recovery)" className="px-2 py-0.5 rounded text-[10px] bg-slate-700 disabled:opacity-50">Break</button>
           <button type="button" data-clear onClick={() => { term.current && term.current.clear(); }} className="px-2 py-0.5 rounded text-[10px] bg-slate-700">Clear</button>
           {xferBar}{macroBar}<button type="button" data-find onClick={() => setFind(f => f == null ? "" : null)} className="px-2 py-0.5 rounded text-[10px] bg-slate-700">Find</button>
+          <button type="button" data-hlbtn onClick={() => setAdhoc(a => a == null ? "" : null)} title="Mark a word in this session's output (ad hoc highlight)" className={`px-2 py-0.5 rounded text-[10px] ${adhoc != null ? "bg-yellow-500 text-black" : "bg-slate-700"}`}>Highlight</button>
           <button type="button" data-log onClick={saveLog} title="Download everything the device sent" className="px-2 py-0.5 rounded text-[10px] bg-slate-700">Save log</button>
           <button type="button" aria-label="Smaller text" onClick={() => setFont(f => Math.max(9, f - 1))} className="px-1.5 py-0.5 rounded text-[10px] bg-slate-700">A−</button><button type="button" aria-label="Larger text" onClick={() => setFont(f => Math.min(28, f + 1))} className="px-1.5 py-0.5 rounded text-[10px] bg-slate-700">A+</button></>
         : <>{fileOnly && <button type="button" data-connect data-openfiles onClick={openFiles} className="px-2 py-0.5 rounded text-[10px] text-white bg-emerald-600 hover:bg-emerald-500 flex items-center gap-1"><Folder className="w-3 h-3" />{files ? "Close the files" : "Open the files"}</button>}
           {remoteOk && <>{dialing && !live ? <span className="px-2 py-0.5 text-[10px] text-emerald-300" data-dialing>Connecting…</span> : !live ? <button type="button" data-connect onClick={() => connectRemote()} className="px-2 py-0.5 rounded text-[10px] text-white bg-emerald-600 hover:bg-emerald-500 flex items-center gap-1"><Plug className="w-3 h-3" />Connect</button> : <button type="button" onClick={disconnect} className="px-2 py-0.5 rounded text-[10px] bg-slate-700 flex items-center gap-1"><Unplug className="w-3 h-3" />Disconnect</button>}
-          {s.proto === "ssh" && desktop() && desktop().sftp && <button type="button" data-files disabled={!live && !files} onClick={() => setFiles(f => !f)} title="Browse, download and upload files on the device (SFTP)" className={`px-2 py-0.5 rounded text-[10px] flex items-center gap-1 disabled:opacity-50 ${files ? "bg-blue-600 text-white" : "bg-slate-700"}`}><Folder className="w-3 h-3" />Files</button>}
+          {s.proto === "ssh" && desktop() && desktop().sftp && !["fido", "cert", "pkcs11", "kerberos"].includes(s.auth) && <button type="button" data-files disabled={!live && !files} onClick={() => setFiles(f => !f)} title="Browse, download and upload files on the device (SFTP)" className={`px-2 py-0.5 rounded text-[10px] flex items-center gap-1 disabled:opacity-50 ${files ? "bg-blue-600 text-white" : "bg-slate-700"}`}><Folder className="w-3 h-3" />Files</button>}
           {keyChanged && <button type="button" onClick={trustNewKey} title="The device's SSH key is not the one saved before. Only trust it if you know the device was replaced or reset." className="px-2 py-0.5 rounded text-[10px] text-white bg-red-700 hover:bg-red-600">Trust the new key</button>}
           {cred && <button type="button" disabled={!live} onClick={async () => { const p = await secret(); if (p && writer.current) out(p + "\r", { hidden: "[hidden: the vault password]", via: "Type password" }); }} className="px-2 py-0.5 rounded text-[10px] bg-slate-700 flex items-center gap-1 disabled:opacity-50"><KeyRound className="w-3 h-3" />Type password</button>}
           <button type="button" onClick={() => { term.current && term.current.clear(); }} className="px-2 py-0.5 rounded text-[10px] bg-slate-700">Clear</button>
           {xferBar}{macroBar}<button type="button" data-find onClick={() => setFind(f => f == null ? "" : null)} className="px-2 py-0.5 rounded text-[10px] bg-slate-700">Find</button>
+          <button type="button" data-hlbtn onClick={() => setAdhoc(a => a == null ? "" : null)} title="Mark a word in this session's output (ad hoc highlight)" className={`px-2 py-0.5 rounded text-[10px] ${adhoc != null ? "bg-yellow-500 text-black" : "bg-slate-700"}`}>Highlight</button>
           <button type="button" data-log onClick={saveLog} title="Download everything the device sent" className="px-2 py-0.5 rounded text-[10px] bg-slate-700">Save log</button>
           <button type="button" aria-label="Smaller text" onClick={() => setFont(f => Math.max(9, f - 1))} className="px-1.5 py-0.5 rounded text-[10px] bg-slate-700">A−</button><button type="button" aria-label="Larger text" onClick={() => setFont(f => Math.min(28, f + 1))} className="px-1.5 py-0.5 rounded text-[10px] bg-slate-700">A+</button></>}
           {s.proto === "rdp" && desktop() && desktop().rdp && <button type="button" data-connect data-rdpopen onClick={async () => { const r = await desktop().rdp.open({ host: s.host, port: +(s.port || 3389), user: s.user || "", session: s.name }); if (r && r.ok) { setNote(`Remote Desktop to ${s.host} is open in ${r.client}.`); term.current && term.current.writeln(`[Remote Desktop opened in ${r.client}]`); } else setErr((r && r.message) || "Remote Desktop couldn't be opened."); }} className="px-2 py-0.5 rounded text-[10px] text-white bg-emerald-600 hover:bg-emerald-500 flex items-center gap-1"><Monitor className="w-3 h-3" />Open Remote Desktop</button>}
@@ -313,6 +332,11 @@ export function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
       <input autoFocus aria-label="Find in the scrollback" className="nc2-in rounded px-2 py-0.5 w-56" value={find} placeholder="Find in everything above" onChange={(e) => setFind(e.target.value)}
         onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setFind(null); return; } if (e.key === "Enter") { const t = term.current, r = findInTerm(t, find, findRow.current < 0 ? t.buffer.active.length : findRow.current, !e.shiftKey); findRow.current = r; if (r < 0) setNote(`"${find}" isn't in this session.`); } }} />
       <span className="text-slate-500">Enter: earlier · Shift+Enter: later</span><button type="button" aria-label="Close find" onClick={() => setFind(null)} className="ml-auto text-slate-400 hover:text-white"><X className="w-3 h-3" /></button></div>}
+    {adhoc != null && <div className="shrink-0 flex items-center gap-2 px-3 py-1 text-[11px]" style={{ background: P.panel, borderBottom: `1px solid ${P.line}` }} data-hlbar>
+      <span className="text-yellow-300 font-semibold">Highlight</span>
+      <input autoFocus aria-label="Highlight in this session" className="nc2-in rounded px-2 py-0.5 w-56" value={adhoc} placeholder="A word, e.g. Gi1/0/24 or 10.20.30.1" onChange={(e) => setAdhoc(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setAdhoc(null); } }} />
+      <span className="text-slate-500">Marked in yellow in this tab, on the screen and in what comes next. Your saved rules are in Settings › Highlight rules.</span>
+      <button type="button" aria-label="Close highlight" onClick={() => setAdhoc(null)} className="ml-auto text-slate-400 hover:text-white"><X className="w-3 h-3" /></button></div>}
     {pend && <div role="alertdialog" aria-label="Paste" data-pastebar className="shrink-0 flex flex-wrap items-center gap-2 px-3 py-1.5 text-[11px]" style={{ background: "#3a2c12", borderBottom: "1px solid #6b4f1a", color: "#ffd48a" }}>
       <b>Paste {pend.lines.length} line{pend.lines.length === 1 ? "" : "s"} into {s.name}?</b>{pend.why && <span className="text-red-300 font-semibold">{pend.why}</span>}
       <span className="truncate max-w-[40%] opacity-80">{pend.lines[0]}{pend.lines.length > 1 ? " …" : ""}</span>
@@ -328,7 +352,8 @@ export function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
         <button type="button" aria-label="Hide" onClick={() => setFail(null)} className="text-slate-400 hover:text-white"><X className="w-3 h-3" /></button></div></div>}</div>
       {files && <Files key={s.id} name={s.name} setNote={setNote} onClose={() => setFiles(false)} open={() => { const c = credsR.current || {}; return desktop().sftp.open({ session: s.name, host: s.host, port: +(s.port || PORT[s.proto] || 22), user: c.user || s.user, ...(s.proto === "ftp" ? { proto: "ftp" } : {}),
         password: c.password, passphrase: c.passphrase, auth: s.auth || "password", keyPath: s.keyPath || "", oldSsh: s.oldSsh !== false, pqOnly: !!s.pqOnly, ...(c.jump ? { jump: c.jump } : {}) }); }} />}
-      {aiOpen && <div className="font-sans flex"><AskAiPanel device setNote={setNote} onClose={() => setAiOpen(false)} api={aiApi}
+      {aiOpen && <div className="font-sans flex"><AskAiPanel device setNote={setNote} onClose={() => setAiOpen(false)} api={aiApi} host={serial ? "" : s.host}
+        selection={() => (term.current ? term.current.getSelection() : "")} run={agentRun}
         put={(c) => { if (!writer.current) return setNote("Connect first, then put the command in."); if (lineR.current) out("\x15"); out(c, { via: "Ask AI" }); term.current && term.current.focus(); setNote("The command is in the terminal: press Enter to send it to the device."); }}
         context={() => ({ where: serial ? `a console cable session to a network device (${baud} baud)` : `a ${(PROTO[s.proto] || PROTO.ssh)[0]} session to the network device ${s.host}${s.name && s.name !== s.host ? ` ("${s.name}")` : ""}`,
           forWhat: "this device's own command line (work out the brand and its software from the prompt and the output: Cisco IOS or NX-OS, Aruba, HPE, Juniper, Fortinet, MikroTik, Huawei, Ruijie, Linux and so on; if it isn't clear, say which brand you assumed)",
