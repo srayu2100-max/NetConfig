@@ -40,7 +40,7 @@ const tool = async (p, k) => { await p.click('#netConfig [data-rib="tools"]'); a
 let p = await page(true);
 await p.click('#netConfig [data-rib="tools"]'); await W(p, 500);
 const secs = await p.locator("#ncfRestTools [data-groupsec]").evaluateAll(l => l.map(e => e.getAttribute("data-groupsec")));
-if (secs.join() === "find,test,wifi,dns,sec,plan,serve,ref") ok("Tools front page: the rest of the tools sit under 8 categories, in order"); else bad("sections " + secs);
+if (secs.join() === "find,test,wifi,manage,dns,sec,plan,serve,ref") ok("Tools front page: the rest of the tools sit under 8 categories, in order"); else bad("sections " + secs);
 for (const k of ["dnslookup", "smtp", "thispc", "monitor", "ssl"]) if (!(await p.locator(`#ncfToolbox [data-tool="${k}"]`).count())) bad("no card " + k);
 ok("the 5 new tools each have a card");
 if (await p.locator('#ncfRestTools [data-groupsec="dns"] [data-tool]').evaluateAll(l => l.map(e => e.getAttribute("data-tool")).join()) === "dnslookup,smtp") ok("DNS and email: DNS lookup, then Mail server test"); else bad("dns group");

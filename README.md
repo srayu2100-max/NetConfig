@@ -13,12 +13,12 @@ cloud (a licence key with online activation checks in with the Talio Enterprise 
   The box at the top (Ctrl+K) connects (`admin@10.0.0.1`, `telnet 10.0.0.1 23`, `com3:9600`), runs a tool (`ping 10.0.0.1`,
   `trace 10.0.0.1`, `ports 10.0.0.1`, `subnet 10.0.0.0/22`) or finds a tool or session by name. Exit asks first while
   sessions, tunnels or servers are still running. A sessions list with folders, split view, and Import sessions from PuTTY, MobaXterm, SecureCRT or CSV.
-- **Audit log** (More): every connection, every line sent to a device (typed, broadcast, snippet, logon action, Send
+- **Audit log** (Tools): every connection, every line sent to a device (typed, broadcast, snippet, logon action, Send
   to console) and every SFTP file moved, with the computer's user. Passwords are logged hidden. Each entry is chained
   to the one before by its SHA-256 hash, so Check the log finds an entry changed or removed; Export CSV for an audit.
 - **Tunnels:** SSH port forwarding (-L, -R and a SOCKS proxy, -D) runs inside the app and keeps running until Stop.
 - **Run on many:** Broadcast sends the same keys to several sessions. Snippets are saved commands with fill-in values.
-  More › Run on many sends a template or script to many devices, with a dry run and checks before and after.
+  Tools › Run on many sends a template or script to many devices, with a dry run and checks before and after.
 - **Sign-in security:** SSH uses the post-quantum hybrid key exchange (ML-KEM-768 with X25519, as OpenSSH 9.9+)
   first whenever the device offers it, and a session can refuse anything else. X11 forwarding opens the device's
   graphical programs on this computer's X server (XQuartz, VcXsrv, X410, Xorg). A one-time code (MFA) the device or jump
@@ -31,13 +31,13 @@ cloud (a licence key with online activation checks in with the Talio Enterprise 
   over the console cable, or rz/sz on a server) and receives with Xmodem or Zmodem; sz on the device is noticed by
   itself. The console cable has a Hex view that shows the bytes and sends bytes typed in hex.
 - **Macros and workspaces:** ● Rec in a session records what you type; keep it under a name and play it from Macros in
-  any session (a vault password is kept as {password}, never the password). More › Workspaces saves the open tabs and
+  any session (a vault password is kept as {password}, never the password). Workspaces, beside the tabs, saves the open tabs and
   the split view under a name and opens them again, connecting the sessions.
-- **Network:** Devices, config Backups with the differences between versions, the config Builder, AI Config (an AI
+- **Network:** Devices, config Backups with the differences between versions, AI Config (an AI
   writes and explains the steps for any device and reads the errors you paste; Settings › AI Config chooses Claude with
   your own Anthropic API key, kept encrypted on the computer, or a free local model in Ollama; with neither, NetConfig's
   own commands for the job, step by step), and the Setup guide for each model.
-- **AI grounded in device facts** (More › AI change jobs): NetConfig reads each device's facts (model, software
+- **AI grounded in device facts** (AI jobs in the side menu, or Tools › Manage devices): NetConfig reads each device's facts (model, software
   version, serial, modules) from show version and show inventory or the vendor's own commands, pasted output, a config
   backup or SNMP sysDescr. The AI is given those facts, the newest config (passwords and keys hidden) and what changed
   since the one before. Whatever it writes becomes a change job: a dry run marks each line against the saved config
@@ -77,10 +77,10 @@ In one file, `netconfig-data.json`, in the app's own folder:
 | Mac     | `~/Library/Application Support/NetConfig` |
 | Linux   | `~/.config/NetConfig` |
 
-**Back up all data** (Settings › Your data, or More) saves every record and setting in one file; **Restore from
+**Back up all data** (Settings › Your data) saves every record and setting in one file; **Restore from
 backup** puts it back, on this computer or another one. NetConfig also keeps a copy of its data by itself once a day
 (the newest 14) and one just before each restore, in the `backups` folder beside the data file (Settings › Open the
-copies folder). Export sessions (More › Export sessions) saves only the sessions, without their passwords.
+copies folder). Export sessions (Settings › Your data) saves only the sessions, without their passwords.
 
 ## Install
 
@@ -95,7 +95,7 @@ Installers are made on GitHub's free build machines (Actions › **Build install
   on any web server. It has no server part and no sign-in: its records stay in that browser (Settings › Your data backs
   them up to a file). A web page can't open SSH or Telnet, ping, scan, run the TFTP, Syslog, DHCP, DNS or SNTP servers,
   or read this computer's WiFi, so those screens say they need the desktop app. The console cable works in Chrome and
-  Edge (Web Serial), and the calculators, IP plan, Devices, Backups, the config Builder, the AI Config and guides,
+  Edge (Web Serial), and the calculators, IP plan, Devices, Backups, the AI Config and guides,
   and the vault work as in the desktop app. Looking up a MAC's maker needs the folder served from a web server
   (`npx serve`, for example) rather than opened as a file.
 
@@ -171,7 +171,7 @@ node scripts/test-services.cjs    # DHCP, DNS, SNTP (as administrator / root: po
   computer; `src/lib/files.ts` saves files with the computer's own Save dialog. Inside `src/netconfig/`:
   - `NetConfig.tsx` — the window: menu, tabs, the box at the top and the status bar. `shared.tsx` holds what several
     screens use (records, sessions, the pop-up window), and `theme.ts` the colours and the button and box styles.
-  - `screens/` — one file per screen: a session tab, Devices, Config backups, Config builder, Vault, Settings and Help,
+  - `screens/` — one file per screen: a session tab, Devices, Config backups, Vault, Settings and Help,
     the session window, AI Config, Run on many, the Setup guide and the others.
   - `tools/` — one file per tool in Tools: the Tools page (`Hub.tsx`), IP Scanner, Subnet tools, IP plan, Tunneling,
     the servers, the references, and Wi-Fi and LAN with the Floor heatmap.

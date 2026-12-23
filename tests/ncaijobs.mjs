@@ -43,7 +43,7 @@ await p.click("#ncfSave"); await W(800); { const c = p.locator('[data-term="Core
 await p.evaluate(() => window.__h.onData("SW-CORE-1#")); await W(200);
 
 console.log("\nDevice facts");
-await p.click('[data-rib="more"]'); await p.click('#ncfMore [data-rib="jobs"]'); await W(500);
+await p.click('[data-rib="jobs"]'); await W(500);
 if (await p.locator("#ncfJobs [data-nofacts]").count()) ok("no facts yet: it says how to get them"); else bad("facts shown before any were read");
 await p.click("#ncfFacts >> text=Paste output"); await p.fill("#ncfFactsPaste", "Cisco IOS XE Software, Version 17.09.04a\nSW-CORE-1 uptime is 3 weeks\nModel Number : C9300-48P\nSystem Serial Number : FCW2233L0AB\n");
 await p.click("#ncfFactsKeep"); await W(500);
