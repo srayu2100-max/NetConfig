@@ -5,7 +5,7 @@
 // the WiFi analyzer (Wifi.tsx). Every card keeps its data-tool name, so a tool is found the same way it always was.
 import { useEffect, useMemo, useState } from "react";
 import { Search, Radar, Copy, Activity, SearchCheck, Calculator, HardDriveDownload, Table2, Gauge, ScrollText, Wifi, Split, PlugZap, Route, Network, KeyRound,
-  ListOrdered, ListChecks, CalendarClock, Clock, Globe, Timer, FolderTree, ListTree, BellRing, ChartLine, Antenna, Grid3x3, ScanSearch, Cable, Power, ShieldAlert, FileSearch, Workflow, Map as MapIcon, Server, BookOpen, LayoutGrid, Sparkles, ArrowRight, ArrowLeft, Play, Laptop, HeartPulse, AtSign, MailCheck, ShieldCheck, LockKeyhole, Layers, FileClock, HardDrive, Waypoints, HardDriveUpload, MonitorPlay } from "lucide-react";
+  ListOrdered, ListChecks, CalendarClock, Clock, Globe, Timer, FolderTree, ListTree, BellRing, ChartLine, Antenna, Grid3x3, ScanSearch, Cable, Power, ShieldAlert, FileSearch, Workflow, Map as MapIcon, Server, BookOpen, LayoutGrid, Sparkles, ArrowRight, ArrowLeft, Play, Laptop, HeartPulse, AtSign, MailCheck, ShieldCheck, LockKeyhole, Layers, FileClock, HardDrive, Waypoints, HardDriveUpload, Send, Webhook, ChartNoAxesColumn, MonitorPlay } from "lucide-react";
 import { MtrView } from "./Mtr";
 import * as C from "../nc";
 import { parseScan, scanCmds } from "./References";
@@ -24,6 +24,11 @@ export const TOOLS: [string, string, string, string, number, string, string][] =
   ["ipam", "IP plan", "Your VLANs and subnets, with every planned address.", "plan", 7, "", "ipam vlan subnet addresses"],
   ["wifi", "Wi-Fi and LAN", "Speed, websites and video at each location with PDF reports, plus the networks and channels around you.", "wifi", 8, "New", "speed test wifi wi-fi lan bandwidth latency jitter video website report room wireless wlan ssid bssid channel analyzer netspot iperf roaming"],
   ["syslog", "Syslog server", "Collects the log messages switches and firewalls send, over UDP, TCP or TLS, with rules that highlight, alert or hide, and a file per device.", "serve", 9, "Desktop", "logs syslog kiwi rules regex alert forward tcp tls 6514 per host"],
+  // Toolkit, the report's Should and Nice items (owner, 23 Dec 2026): Toolkit.tsx, electron/toolkit.js.
+  ["packet", "Packet sender", "Send text or hex over TCP, UDP or TLS and see the answer, or listen on a port to see what devices send.", "test", 13.5, "New", "packet sender tcp udp tls raw socket netcat nc listener hex banner test firewall"],
+  ["http", "HTTP / REST tester", "Any request to a device's API: method, headers, body, sign-in, with DNS, connect, TLS and first-byte times.", "test", 13.6, "New", "http rest api postman curl restconf json request get post put patch delete header token"],
+  ["flow", "Flow collector", "NetFlow, IPFIX and sFlow from routers and firewalls: top talkers, conversations and applications.", "test", 13.7, "New", "netflow ipfix sflow flow collector top talkers bandwidth usage conversation application jflow"],
+  ["iperf", "iperf3 server", "The other end for a speed test, on this computer.", "serve", 17.5, "New", "iperf iperf3 server speed test bandwidth throughput"],
   ["files", "SFTP / SCP / HTTP server", "Firmware too big for TFTP: switches copy with SCP or HTTP, people with SFTP or a browser, from one folder.", "serve", 5.5, "New", "sftp scp http https file server firmware upload download copy large image"],
   ["heatmap", "Floor heatmap", "Load a floor plan and walk it: a map of Wi-Fi signal and speed, with planned access points and a PDF report.", "wifi", 8.5, "New", "wifi wireless heatmap heat map floor plan survey walk coverage signal dead spot netspot ekahau access point ap planning"],
   ["vlsm", "VLSM planner", "Splits one network into right-sized subnets, each with its gateway.", "plan", 11, "", "vlsm subnetting split"],
@@ -69,7 +74,7 @@ export const TICON: Record<string, any> = { ipscan: Radar, check: Activity, find
   syslog: ScrollText, wifian: Wifi, vlsm: Split, poe: PlugZap, tunnel: Route, dhcp: Network, password: KeyRound, ports: ListOrdered, sntp: Clock, dns: Globe, transfer: Timer,
   dnslookup: AtSign, smtp: MailCheck, thispc: Laptop, monitor: HeartPulse, ssl: LockKeyhole, bulk: Layers, sched: CalendarClock, audit: FileClock, recordings: MonitorPlay, files: HardDriveUpload,
   switchport: Network, jacktest: Cable, wol: Power, netwatch: ShieldAlert, qcapture: FileSearch, topology: Workflow,
-  snmpgraph: ChartLine, snmpmib: FolderTree, snmpwalk: ListTree, snmptrap: BellRing, snmpports: Cable, jobs: ListChecks };
+  snmpgraph: ChartLine, snmpmib: FolderTree, snmpwalk: ListTree, snmptrap: BellRing, snmpports: Cable, jobs: ListChecks, packet: Send, http: Webhook, flow: ChartNoAxesColumn, iperf: Gauge };
 // [key, name, what the group is for, colour, icon, short name for its filter chip]
 // Categories (owner, 20 Dec 2026: "organise the tools by category also"), like the sections of an online tools site.
 export const GROUPS: [string, string, string, string, any, string][] = [["find", "Find devices", "Who is on the network, and where", "#60A5FA", ScanSearch, "Find devices"],
