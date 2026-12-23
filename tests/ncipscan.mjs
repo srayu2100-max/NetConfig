@@ -60,8 +60,27 @@ if (/arp -a/.test(box) && /nmap -sn 10\.10\.0\.0\/24/.test(box)) ok("B: Paste a 
 await p.fill("#ncfIpScanText", "Starting Nmap 7.94\nNmap scan report for 10.10.0.1\nHost is up (0.0010s latency).\nMAC Address: 00:AA:BB:00:00:01 (Unknown)\nNmap scan report for printer.lan (10.10.0.60)\nHost is up (0.0020s latency).\nMAC Address: 00:1B:21:00:00:09 (Intel Corporate)\nNmap scan report for 10.10.0.77\nHost is up.\nNmap done: 256 IP addresses (3 hosts up)\n");
 await p.click("#ncfIpScanRead"); await W(900);
 if (/^3 found · 1 new · 1 in the plan did not answer$/.test((await sum()).trim())) ok("B: nmap output is read: 3 found, 1 new, and the device added before is now the one with no answer"); else bad("B summary " + await sum());
-if (/00:1b:21:00:00:09[\s\S]*Front desk printer\s+Yes\s*$/.test((await row("10.10.0.60")).trim()) && /–\s+–\s+–\s+No\s+NEW/.test(await row("10.10.0.77")) && /NO ANSWER/.test(await row("10.10.0.25"))) ok("B: address and MAC on two lines are joined; a host with no MAC shown still counts as found"); else bad("B rows: " + await row("10.10.0.60") + " / " + await row("10.10.0.77") + " / " + await row("10.10.0.25"));
+if (/00:1b:21:00:00:09[\s\S]*Front desk printer\s+Yes\s*(JOINED)?$/.test((await row("10.10.0.60")).trim()) && /–\s+–\s+–\s+No\s+NEW/.test(await row("10.10.0.77")) && /NO ANSWER/.test(await row("10.10.0.25"))) ok("B: address and MAC on two lines are joined; a host with no MAC shown still counts as found"); else bad("B rows: " + await row("10.10.0.60") + " / " + await row("10.10.0.77") + " / " + await row("10.10.0.25"));
 await p.fill("#ncfIpScanText", "Interface: 10.10.0.10 --- 0x6\n  Internet Address      Physical Address      Type\n  10.10.0.1             00-aa-bb-00-00-01     dynamic\n  10.10.0.88            00-11-22-33-44-66     dynamic\n  10.10.0.255           ff-ff-ff-ff-ff-ff     static\n");
 await p.click("#ncfIpScanRead"); await W(900);
 if (/^2 found · 1 new · 2 in the plan did not answer$/.test((await sum()).trim()) && /NEW/.test(await row("10.10.0.88"))) ok("B: Windows arp -a output is read too (broadcast left out)"); else bad("arp: " + await sum());
+// Scan history and what changed (roadmap Must 10): every finished scan is kept; the table compares with the one before.
+{ const sum = await p.locator("#ncfIpScanDiffSum").innerText().catch(() => "");
+  if (/^1 joined · 2 left · 0 MAC changed$/.test(sum.trim()) && /JOINED/.test(await row("10.10.0.88"))) ok("compared with the scan before: 1 joined (marked JOINED), 2 left"); else bad("diff " + sum + " / " + await row("10.10.0.88"));
+  if (/Left since then: 10\.10\.0\.60, 10\.10\.0\.77/.test(await p.locator("#ncfIpScanLeft").innerText().catch(() => ""))) ok("the devices that left are listed"); else bad("left " + await p.locator("#ncfIpScanLeft").innerText().catch(() => ""));
+  const opts = await p.locator("#ncfIpScanCmp option").count(); if (opts >= 3) ok(`earlier scans can be chosen to compare with (${opts - 1})`); else bad("cmp options " + opts);
+  const hist = await p.evaluate(() => JSON.parse(localStorage.getItem("netconfig.scanHistory.0") || "[]").length); if (hist >= 3) ok(`scan history kept on this computer (${hist} scans)`); else bad("hist " + hist);
+  // A MAC change and a duplicate address.
+  await p.fill("#ncfIpScanText", "  10.10.0.1             00-aa-bb-00-00-99     dynamic\n  10.10.0.88            00-11-22-33-44-66     dynamic\n  10.10.0.88            00-11-22-33-44-77     dynamic\n");
+  await p.click("#ncfIpScanRead"); await W(900);
+  if (/MAC CHANGED/.test(await row("10.10.0.1")) && /0 joined · 0 left · 1 MAC changed/.test(await p.locator("#ncfIpScanDiffSum").innerText().catch(() => ""))) ok("a new MAC on the same address is marked MAC CHANGED"); else bad("mac changed " + await row("10.10.0.1"));
+  if (/Duplicate IP: 10\.10\.0\.88 answered from 00:11:22:33:44:66 and 00:11:22:33:44:77/.test(await p.locator("#ncfIpScanDup").innerText().catch(() => ""))) ok("one address answered by two MACs is reported as a duplicate IP"); else bad("dup " + await p.locator("#ncfIpScanDiff").innerText().catch(() => ""));
+  // Row actions: copy is there for every found device; SSH and RDP open through the connect box.
+  const acts = await p.locator('#ncfIpScanTable tr[data-ip="10.10.0.1"] [data-act]').evaluateAll(xs => xs.map(x => x.getAttribute("data-act")));
+  if (acts.includes("copy") && acts.includes("ping") && acts.includes("ssh")) ok("row actions: " + acts.join(", ")); else bad("acts " + acts);
+  await p.click('#ncfIpScanTable tr[data-ip="10.10.0.1"] [data-act="copy"]'); await W(200);
+  if ((await p.evaluate(() => navigator.clipboard.readText())) === "10.10.0.1") ok("Copy puts the address on the clipboard"); else bad("copy");
+  await p.click('#ncfIpScanTable tr[data-ip="10.10.0.1"] [data-act="ssh"]'); await W(600);
+  if (await p.locator('[role="tab"]', { hasText: "10.10.0.1" }).count()) ok("SSH opens a session tab to the address"); else bad("ssh tab");
+}
 await b.close(); console.log(errors.length ? `\nFAIL ncipscan (${errors.length})` : "\nPASS ncipscan"); process.exit(errors.length ? 1 : 0);

@@ -15,12 +15,11 @@ export function AuditLog({ setNote }) {
   const load = async () => { if (!A) return; setBusy(true); try { setRows(await A.list(query())); } finally { setBusy(false); } };
   useEffect(() => { load(); if (A) A.verify().then(setChk); }, []);
   useEffect(() => { const t = setTimeout(load, 250); return () => clearTimeout(t); }, [q, from, to]);
-  if (!A) return <div className="p-4 text-xs text-slate-400" id="ncfAudit">The audit log is kept by the NetConfig desktop app.</div>;
+  if (!A) return <div className="px-6 pb-6 text-xs text-slate-400" id="ncfAudit">The audit log is kept by the NetConfig desktop app.</div>;
   const check = async () => { const r = await A.verify(); setChk(r); setNote(r.ok ? `The audit log is complete: ${r.count} entries, none changed or removed.` : `The audit log was changed: ${r.message}`); };
   const exp = async () => { const r = await A.export(query()); if (r && r.ok) setNote(`${r.count} entries exported to ${r.path}.`); };
-  return <div className="p-4 space-y-3 text-xs" id="ncfAudit">
-    <div className="flex flex-wrap items-center gap-2"><h2 className="font-bold text-sm">Audit log</h2>
-      {chk && <span id="ncfAuditChain" className={`px-2 py-0.5 rounded text-[10px] inline-flex items-center gap-1 ${chk.ok ? "bg-emerald-900 text-emerald-300" : "bg-red-900 text-red-200"}`}>
+  return <div className="px-6 pb-6 space-y-3 text-xs" id="ncfAudit">
+    <div className="flex flex-wrap items-center gap-2">      {chk && <span id="ncfAuditChain" className={`px-2 py-0.5 rounded text-[10px] inline-flex items-center gap-1 ${chk.ok ? "bg-emerald-900 text-emerald-300" : "bg-red-900 text-red-200"}`}>
         {chk.ok ? <ShieldCheck className="w-3 h-3" /> : <ShieldAlert className="w-3 h-3" />}{chk.ok ? `${chk.count} entries, unchanged` : chk.message}</span>}
       <span className="ml-auto flex flex-wrap gap-2"><button type="button" id="ncfAuditCheck" className={btn} onClick={check}><ShieldCheck className="w-3.5 h-3.5" />Check the log</button>
         <button type="button" id="ncfAuditExport" className={btn} onClick={exp}><Download className="w-3.5 h-3.5" />Export CSV</button>
