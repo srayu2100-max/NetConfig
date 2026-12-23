@@ -25,6 +25,8 @@ const license = require("./license");
 const alerts = require("./alerts");
 const scheduler = require("./scheduler");
 const cfgbackup = require("./cfgbackup");
+const cfggit = require("./cfggit");
+const netbox = require("./netbox");
 
 const HOST = "netconfig.invalid";
 const START = `https://${HOST}/index.html`;
@@ -259,6 +261,8 @@ app.whenReady().then(() => {
   alerts.register(isApp);
   scheduler.register(isApp, alerts);
   cfgbackup.setup({ scheduler, dial: terminal.dial, loadData, isApp });
+  cfggit.register(isApp);
+  netbox.register(isApp);
   if (bgGet().keep) makeTray();
   // The app's own address is answered from the files inside the app; every other https address goes out as usual.
   protocol.handle("https", (req) => {

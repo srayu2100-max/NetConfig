@@ -136,7 +136,13 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
     list: () => ipcRenderer.invoke("cfg:inbox"),
     ack: (ids) => ipcRenderer.invoke("cfg:ack", ids || []),
     onNew: (f) => { cfgL.add(f); return () => cfgL.delete(f); },
+    // Config history as a Git repository (cfggit.js): pickGit() chooses the folder; exportGit(folder, versions) adds
+    // the versions not yet there as commits and answers { ok, added, total, head } or { ok: false, message }.
+    pickGit: () => ipcRenderer.invoke("cfg:gitPick"),
+    exportGit: (folder, versions) => ipcRenderer.invoke("cfg:gitExport", String(folder || ""), versions || []),
   },
+  // Devices from NetBox or Nautobot (netbox.js): devices({ url, token, site, status }) answers { ok, rows } or { ok: false, message }.
+  netbox: { devices: (o) => ipcRenderer.invoke("nb:devices", o || {}) },
   files: {
     // name, bytes (Uint8Array) -> { ok, name, path } or { ok: false } when the person cancelled
     save: (name, bytes) => ipcRenderer.invoke("file:save", name, bytes),
