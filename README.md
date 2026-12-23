@@ -29,6 +29,10 @@ cloud (a licence key with online activation checks in with the Talio Enterprise 
   session, one folder or one session.
 - **Send to chosen sessions** (Broadcast, Snippets and Scripts): this session, the ones on screen, a folder, a saved
   group or all of them. Save group keeps the ticked sessions under a name.
+- **Team folder** (Settings): sessions, snippets, scripts, devices and the IP plan shared through a file share or cloud
+  drive, encrypted with the team's passphrase (AES-256-GCM). The newest change to each record wins. Vault passwords, key
+  files and logon actions are never shared, and a session whose address someone else changes loses its saved password
+  here. Everyone with the passphrase can change what is shared; there are no roles.
 - **Mosh** (session settings, SSH): the session goes on when the network changes or the computer sleeps. For servers with
   the mosh package and UDP 60000 to 61000 open; not through a jump host.
 - **Autocomplete**: the rest of a command in grey while you type, from the commands you sent before on that kind of
@@ -195,6 +199,7 @@ node scripts/test-terminal.cjs    # SSH, jump host, old SSH methods, key files, 
 node scripts/test-tunnels.cjs     # tunnels: -L, -R and SOCKS (-D)
 node scripts/test-sftp.cjs        # the SFTP file browser
 node scripts/test-recording.cjs   # session recordings: secrets taken out, encryption, the audit log link
+node scripts/test-team.mjs         # the team folder: its merge and its encrypted files
 node scripts/test-rdp.mjs          # Remote Desktop, against FreeRDP's server (apt install xvfb xterm freerdp3-shadow-x11)
 node scripts/test-mosh.cjs        # Mosh, against the real mosh-server (apt install mosh), over a link that loses packets
 node scripts/test-audit.cjs       # the audit log and its hash chain

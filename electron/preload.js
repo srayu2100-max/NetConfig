@@ -179,6 +179,12 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
   },
   // Config versions read by a scheduled backup, waiting for the page to keep them: inbox() answers the list; ack(ids)
   // takes them out once kept; onNew(f) hears each new one as it is read.
+  // The team folder (team.js). read() answers { ok, mine, others: [{ name, at, recs }], skipped, restored, kinds }.
+  team: {
+    status: () => ipcRenderer.invoke("team:status"), pick: () => ipcRenderer.invoke("team:pick"), start: (o) => ipcRenderer.invoke("team:start", o), leave: () => ipcRenderer.invoke("team:leave"), set: (o) => ipcRenderer.invoke("team:set", o),
+    read: () => ipcRenderer.invoke("team:read"), write: (recs) => ipcRenderer.invoke("team:write", recs), done: () => ipcRenderer.invoke("team:done"),
+    onChange: (f) => { const g = () => f(); ipcRenderer.on("team:changed", g); return () => ipcRenderer.removeListener("team:changed", g); },
+  },
   cfgInbox: {
     list: () => ipcRenderer.invoke("cfg:inbox"),
     ack: (ids) => ipcRenderer.invoke("cfg:ack", ids || []),

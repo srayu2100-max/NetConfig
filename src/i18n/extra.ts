@@ -152,6 +152,14 @@ const X: Record<string, [string, string, string, string]> = {
   "Back up or restore…": ["สำรองหรือกู้คืน…", "ສຳຮອງ ຫຼື ກູ້ຄືນ…", "Sauvegarder ou restaurer…", "备份或恢复…"],
   "Got it": ["เข้าใจแล้ว", "ເຂົ້າໃຈແລ້ວ", "Compris", "知道了"],
   // Settings › AI Config: Gemini and ChatGPT
+  // Team folder
+  "Team folder": ["โฟลเดอร์ทีม", "ໂຟນເດີທີມ", "Dossier d'équipe", "团队文件夹"],
+  "Choose the team folder…": ["เลือกโฟลเดอร์ทีม…", "ເລືອກໂຟນເດີທີມ…", "Choisir le dossier d'équipe…", "选择团队文件夹…"],
+  "Make the team": ["สร้างทีม", "ສ້າງທີມ", "Créer l'équipe", "创建团队"],
+  "Join the team": ["เข้าร่วมทีม", "ເຂົ້າຮ່ວມທີມ", "Rejoindre l'équipe", "加入团队"],
+  "Leave the team": ["ออกจากทีม", "ອອກຈາກທີມ", "Quitter l'équipe", "退出团队"],
+  "Sync now": ["ซิงค์ตอนนี้", "ຊິງຄ໌ດຽວນີ້", "Synchroniser", "立即同步"],
+  "Nobody else has joined yet.": ["ยังไม่มีใครเข้าร่วม", "ຍັງບໍ່ມີໃຜເຂົ້າຮ່ວມ", "Personne d'autre n'a encore rejoint.", "还没有其他人加入。"],
   // Remote Desktop in the tab
   "Share clipboard": ["แชร์คลิปบอร์ด", "ແບ່ງປັນຄລິບບອດ", "Partager le presse-papiers", "共享剪贴板"],
   "Windows key": ["ปุ่ม Windows", "ປຸ່ມ Windows", "Touche Windows", "Windows 键"],

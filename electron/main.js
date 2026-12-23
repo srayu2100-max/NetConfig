@@ -15,6 +15,7 @@ const terminal = require("./terminal");
 const tunnels = require("./tunnels");
 const sftp = require("./sftp");
 const vnc = require("./vnc");
+const team = require("./team");
 const rdp = require("./rdp");
 const audit = require("./audit");
 const recording = require("./recording");
@@ -135,7 +136,7 @@ async function restore(e) {
     detail: `${path.basename(r.filePaths[0])}${when ? `, made ${when}` : ""}: ${n} record${n === 1 ? "" : "s"}.\nWhat NetConfig holds now is saved first in its backups folder, so this can be undone. Open sessions are closed.` });
   if (ask.response !== 0) return { ok: false };
   const before = await copyNow("before-restore");
-  await saveData(data);
+  await saveData(data); team.afterRestore();
   return { ok: true, records: n, local, before: before ? path.basename(before) : "" };
 }
 
@@ -266,6 +267,7 @@ app.whenReady().then(() => {
   rdp.register(isApp);
   audit.register(isApp);
   recording.register(isApp);
+  team.register(isApp);
   nettools.register(isApp);
   snmp.register(isApp);
   lookups.register(isApp);

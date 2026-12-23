@@ -1,0 +1,35 @@
+// The team folder on screen (23 Dec 2026): two computers, each with its own page and its own electron/team.js, share one real folder.
+import { chromium } from "playwright"; import { createRequire } from "module"; import { APP } from "./_serve.mjs"; import fs from "fs"; import os from "os"; import path from "path";
+const require = createRequire(import.meta.url), Module = require("module"), DIR = import.meta.dirname, TMP = fs.mkdtempSync(path.join(os.tmpdir(), "ncteam-")), FOLDER = path.join(TMP, "share"); fs.mkdirSync(FOLDER);
+const errors = [], ok = (c, m, x) => { console.log((c ? "  ✓ " : "  ✗ ") + m + (c || x === undefined ? "" : `: ${JSON.stringify(x)}`)); if (!c) errors.push(m); };
+const load = Module._load, b = await chromium.launch({ executablePath: process.env.CHROME || undefined });
+async function computer(name, seed) {
+  const DATA = path.join(TMP, name), h = {}; fs.mkdirSync(DATA); let page = null;
+  const fake = { ipcMain: { handle: (c, f) => { h[c] = f; } }, app: { getPath: () => DATA }, dialog: { showOpenDialog: async () => ({ filePaths: [FOLDER] }) }, BrowserWindow: { fromWebContents: () => null, getAllWindows: () => [{ isDestroyed: () => !page, webContents: { send: () => page.evaluate(() => window.__teamF && window.__teamF()).catch(() => {}) } }] }, safeStorage: { isEncryptionAvailable: () => true, encryptString: (s) => Buffer.from(s), decryptString: (x) => x.toString() } };
+  Module._load = function (r, ...a) { return r === "electron" ? fake : /audit/.test(r) ? { _test: { add() {} } } : load.call(this, r, ...a); }; delete require.cache[require.resolve("../electron/team.js")]; require("../electron/team.js").register(() => true); Module._load = load;
+  const p = page = await (await b.newContext({ viewport: { width: 1400, height: 950 } })).newPage(); p.on("pageerror", (e) => ok(false, "pageerror " + e.message)); await p.route(/cdnjs|jsdelivr|fonts\.(googleapis|gstatic)/, (r) => r.abort());
+  await p.exposeFunction("__team", (c, a) => h[`team:${c}`]({ senderFrame: { url: "x" }, sender: {} }, a));
+  const stub = `window.netconfigDesktop={app:"netconfig",user:${JSON.stringify(name)},term:{open:async()=>({ok:false}),write:async()=>{},resize:async()=>{},close:async()=>{}},team:{${["status", "pick", "start", "leave", "set", "read", "write", "done"].map((c) => `${c}:(a)=>window.__team("${c}",a)`).join()},onChange:(f)=>{window.__teamF=f;return()=>{};}},net:{interfaces:async()=>[],tftp:{status:async()=>({ok:true,running:false,files:[]}),files:async()=>[],onEvent:()=>()=>{}},services:{status:async()=>({}),onEvent:()=>()=>{}},syslog:{status:async()=>({}),onEvent:()=>()=>{}}}};`;
+  await p.addInitScript(`window.__SEED=${JSON.stringify(seed)};window.__EDIT=true;window.__UID="uid-admin";${stub}` + fs.readFileSync(`${DIR}/mock.js`, "utf8")); await p.goto(APP); await p.waitForSelector('[data-rib="settings"]'); await p.waitForTimeout(600);
+  p.names = () => p.evaluate(() => [...window.__store.entries()].filter(([k]) => k.startsWith("netconfig/d/sessions/")).map(([, v]) => v.name).sort());
+  p.join = async (pass, again) => { await p.click('[data-rib="settings"]'); await p.click("[data-teampick]"); await p.fill('[aria-label="Team passphrase"]', pass); if (again) await p.fill('[aria-label="Team passphrase again"]', again); await p.click("[data-teamgo]"); };
+  return p;
+}
+const until = async (f, ms = 9000) => { const t = Date.now(); for (;;) { const v = await f(); if (v || Date.now() - t > ms) return v; await new Promise((r) => setTimeout(r, 100)); } };
+const ses = (n, name, x = {}) => ({ [`netconfig/d/sessions/${n}`]: { name, proto: "ssh", host: `10.0.0.${n.length}`, port: 22, updatedAt: "2026-12-01T00:00:00.000Z", ...x } });
+const [a, c] = await Promise.all([computer("Ann", { ...ses("a", "Core switch", { cred: "vault1", logon: "x => topsecret" }), "netconfig/d/snippets/s1": { name: "Show version", text: "show version" } }), computer("Ben", ses("bb", "Edge router"))]);
+await a.join("correct horse battery", "something else!"); ok(/aren't the same/.test(await a.locator("#ncfTeam").innerText()), "two different passphrases are noticed");
+await a.fill('[aria-label="Team passphrase again"]', "correct horse battery"); await a.click("[data-teamgo]"); await a.waitForSelector('#ncfTeam[data-team="on"]'); ok(true, "Ann makes the team");
+await c.join("not the passphrase"); ok(await until(async () => /isn't this team's passphrase/.test(await c.locator("#ncfTeam").innerText())), "a wrong passphrase is refused"); ok(/Join the team/.test(await c.locator("#ncfTeam").innerText()), "Ben is asked to join, not to make a team");
+await c.fill('[aria-label="Team passphrase"]', "correct horse battery"); await c.click("[data-teamgo]"); await c.waitForSelector('#ncfTeam[data-team="on"]');
+ok(await until(async () => (await c.names()).join() === "Core switch,Edge router" && (await a.names()).join() === "Core switch,Edge router"), "both have both sessions", [await a.names(), await c.names()]);
+ok(await c.evaluate(() => window.__store.has("netconfig/d/snippets/s1") && !JSON.stringify([...window.__store]).match(/vault1|topsecret/)), "the snippet came too, the password and logon actions didn't");
+ok(await until(async () => /Ben/.test(await a.locator("[data-teammembers]").innerText().catch(() => ""))), "Ann sees that Ben is in the team");
+if (process.env.SHOT) { await a.locator("#ncfTeam").scrollIntoViewIfNeeded(); await a.screenshot({ path: process.env.SHOT }); }
+await c.evaluate(() => { const k = "netconfig/d/sessions/a"; window.__store.set(k, { ...window.__store.get(k), name: "Core switch 1", updatedAt: new Date().toISOString() }); });
+ok(await until(async () => (await a.names()).includes("Core switch 1")), "a change on Ben's computer reaches Ann's by itself", await a.names()); ok(await a.evaluate(() => window.__store.get("netconfig/d/sessions/a").cred === "vault1"), "and Ann's password stays with it");
+await a.evaluate(() => { for (let i = 0; i < 12; i++) window.__store.set(`netconfig/d/devices/d${i}`, { name: `D${i}` }); }); ok(await until(async () => c.evaluate(() => window.__store.has("netconfig/d/devices/d11"))), "twelve new devices go round");
+await a.evaluate(() => { for (const k of [...window.__store.keys()]) if (k.startsWith("netconfig/d/")) window.__store.delete(k); window.__store.set("netconfig/d/devices/new", { name: "N" }); }); await a.click("[data-teamsync]"); await a.waitForSelector("[data-teamheld]"); ok((await c.names()).length === 2, "losing the data on one computer deletes nothing: it asks");
+await a.click("[data-teamback]"); ok(await until(async () => (await a.names()).length === 2 && !(await a.locator("[data-teamheld]").count())), "and brings everything back");
+await a.click("[data-teamleave]"); await a.click("[data-teamleave2]"); await a.waitForSelector('#ncfTeam[data-team="off"]'); ok((await a.names()).length === 2, "leaving keeps the records here");
+await b.close(); fs.rmSync(TMP, { recursive: true, force: true }); console.log(errors.length ? `\nFAIL — ${errors.length} problem(s)` : "\nPASS"); process.exit(errors.length ? 1 : 0);

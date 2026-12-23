@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { newId, put, del } from "../../suite/data";
 import { serialAllowed } from "../console";
-import { desktopTerm } from "../../lib/desktop";
+import { desktop, desktopTerm } from "../../lib/desktop";
 import { Usb, X, Trash2, Monitor, Cpu, Download } from "lucide-react";
 import { COL, P, PROTO, PORT, BLOCKED, getConsole, btn, pri } from "../shared";
 
@@ -78,6 +78,7 @@ export function SessionModal({ v, vault, cfg, onClose, setNote }) {
             <textarea aria-label="Logon actions" rows={3} className="w-full nc2-in rounded px-3 py-1.5 mono" value={s.logon || ""} placeholder={"Username: => admin\nPassword: => {password}\n> => enable\nPassword: => {password}\n# => terminal length 0"} onChange={(e) => setS({ ...s, logon: e.target.value })} />
             <p className="text-slate-500 mt-1">After connecting, NetConfig waits for each text, then types the answer and Enter. <span className="mono">{"{password}"}</span> types the vault password. A line without =&gt; is typed straight away.</p></div></div>}
         {err && <p role="alert" className="font-semibold text-red-400">{err}</p>}
+        {!local && desktop() && desktop().team && <label className="flex items-center gap-2 text-slate-300" title="Only matters when a team folder is set up in Settings"><input type="checkbox" aria-label="Keep out of the team folder" checked={!!s.teamOut} onChange={(e) => setS({ ...s, teamOut: e.target.checked })} /><span>Keep this session out of the team folder</span></label>}
         {s.proto === "serial" && blocked && <button type="button" id="ncfGetConsole" onClick={() => getConsole(String(s.name || "").trim() || "Console", s.baud || 9600, setNote)} className="px-3 py-1.5 rounded text-white font-semibold bg-emerald-700 hover:bg-emerald-600 inline-flex items-center gap-1.5"><Download className="w-3.5 h-3.5" />Install the terminal app (Windows or Mac)</button>}
         <div className="pt-3 flex justify-between gap-2" style={{ borderTop: `1px solid ${P.line}` }}>{!isNew ? <button type="button" className={btn} onClick={async () => { await del(COL.sessions, s.id, `NetConfig session ${s.name}`); onClose(null); }}><Trash2 className="w-3.5 h-3.5" />Remove</button> : <span />}
           <span className="flex gap-2"><button type="button" className={btn} onClick={() => onClose(null)}>Cancel</button>{!isNew && <button type="button" className={btn} onClick={() => save(false)}>Save</button>}<button type="submit" id="ncfSave" className={pri}>Save & Launch</button></span></div>

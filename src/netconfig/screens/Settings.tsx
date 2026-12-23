@@ -5,6 +5,7 @@ import { DataAndUpdates } from "./DataBox";
 import { LicenseSettings } from "./License";
 import { McpSettings } from "./McpSettings";
 import { HighlightSettings } from "./Highlight";
+import { TeamSettings } from "./Team";
 import { P, inp } from "../shared";
 import { btnSm } from "../theme";
 import { commandCount, forgetCommands } from "../suggest";
@@ -16,7 +17,7 @@ function SuggestSettings({ cfg, saveCfg }: any) { const [n, setN] = useState(com
     <label className={`flex items-center gap-2 pl-5 ${on ? "" : "opacity-50"}`}><input type="checkbox" aria-label="Suggest with AI" disabled={!on} checked={on && !!cfg.suggestAi} onChange={(e) => saveCfg({ ...cfg, suggestAi: e.target.checked })} /><span>Also ask the AI when you haven't used a command before</span></label>
     <p className="text-slate-500 pl-5">With AI on, the last lines on the screen go to the AI chosen in AI Config each time you pause, with the passwords and keys NetConfig recognises taken out. This uses your API key's credit.</p>
     <div className="pl-5 flex items-center gap-2 text-slate-400"><span data-cmdcount>{n} command{n === 1 ? "" : "s"} kept on this computer.</span>{n > 0 && <button type="button" data-cmdforget className={btnSm} onClick={() => { forgetCommands(); setN(0); }}>Forget them</button>}</div></div>; }
-export function SettingsBox({ cfg, saveCfg, onImport, onExport }: { cfg: any; saveCfg: (c: any) => void; onImport: () => void; onExport: () => Promise<string> }) {
+export function SettingsBox({ cfg, saveCfg, onImport, onExport, team }: { cfg: any; saveCfg: (c: any) => void; onImport: () => void; onExport: () => Promise<string>; team?: any }) {
   const [lang, setL] = useState(getLang());
   return <div className="space-y-3" id="ncfSettings">
     {/* The screen language (owner, 6 Dec 2026). Its heading stays in English, so it can be found in any language. */}
@@ -32,6 +33,7 @@ export function SettingsBox({ cfg, saveCfg, onImport, onExport }: { cfg: any; sa
     <LicenseSettings />
     <AiKeySettings />
     <McpSettings />
+    {team && <TeamSettings team={team} />}
     <DataAndUpdates onImport={onImport} onExport={onExport} /></div>;
 }
 export function Help() {
@@ -50,6 +52,6 @@ export function Help() {
         <li><b className="text-slate-200">Servers</b>: TFTP, Syslog, DHCP, DNS and SNTP on this computer, for firmware upgrades and config backups.</li>
         <li><b className="text-slate-200">Import sessions</b> (Settings › Your data): from PuTTY, MobaXterm, SecureCRT or a CSV file, without passwords.</li></ul></div>
     <div className="rounded p-4 border border-slate-700" style={{ background: P.bg }}><h4 className="font-bold text-amber-400 mb-1">Your data</h4>
-      <p className="text-slate-400">Everything is kept in one file on this computer. There is no account and no cloud. Settings › Your data backs it all up into one file and restores it; NetConfig also keeps a copy by itself each day.</p></div>
+      <p className="text-slate-400">Everything is kept in one file on this computer. There is no account and no cloud. A team can share its sessions, snippets, scripts, devices and IP plan through a folder of its own, encrypted (Settings › Team folder). Settings › Your data backs it all up into one file and restores it; NetConfig also keeps a copy by itself each day.</p></div>
     <p className="text-slate-500">Layout after the classic remote-session managers; NetConfig isn't related to any of them.</p></div>;
 }
