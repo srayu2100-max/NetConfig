@@ -173,7 +173,8 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
   },
   term: {
     // opts: { proto: "ssh" | "telnet", host, port, user, password, cols, rows, oldSsh, jump: { host, port, user, password },
-    //         auth: "password" | "key" | "agent", keyPath, passphrase }.
+    //         auth: "password" | "key" | "agent" | "fido" | "cert" | "pkcs11" | "kerberos", keyPath, passphrase,
+    //         certPath (an OpenSSH certificate), pkcs11 (a smart card's library), delegate (pass the Kerberos ticket on) }.
     // Answers { ok, id } or { ok: false, code, host, message } (host: which key changed, the device or the jump host;
     // code "need_passphrase" / "bad_passphrase": ask for the key's passphrase). onEnd gets { message, lost } (lost: the link dropped).
     // onPrompt({ instructions, prompts: [{ prompt, echo }] }) answers a sign-in question (a one-time code): a list of answers, or null.
@@ -193,6 +194,11 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
     forgetHost: (host, port) => ipcRenderer.invoke("term:forget", host, port),
     // Choose a private key file: answers { ok, path, locked } (locked: it has a passphrase), { ok: false, message } or null.
     pickKey: () => ipcRenderer.invoke("term:pickKey"),
+    // Choose an SSH certificate (kind "cert") or a PKCS#11 library (kind "pkcs11"): { ok, path }, { ok: false, message } or null.
+    pickFile: (kind) => ipcRenderer.invoke("term:pickFile", kind === "pkcs11" ? "pkcs11" : "cert"),
+    // The smart card library found on this computer { path }, and the Kerberos tickets { ok, principal, text, missing }.
+    pkcs11: () => ipcRenderer.invoke("term:pkcs11"),
+    kerberos: () => ipcRenderer.invoke("term:kerberos"),
     // Is an SSH agent running on this computer? { ok, path }
     agent: () => ipcRenderer.invoke("term:agent"),
     // A terminal on this computer: open({ proto: "local", shell, cwd, cols, rows }, …) answers { ok, id, mode, shell }
