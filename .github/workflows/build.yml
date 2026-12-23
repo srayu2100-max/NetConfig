@@ -1,4 +1,5 @@
-# Makes the NetConfig installers for Windows (.exe), Mac (.dmg) and Linux (.AppImage), and the web version (.zip), on GitHub's build machines.
+# Makes the NetConfig installer for the Mac (.dmg) on GitHub's build machines. NetConfig is released for macOS only;
+# earlier releases also had Windows, Linux and web files.
 #   - A pull request is built too, so a change is checked before it is merged (each build checks the app's files
 #     are inside it). Its installers are kept under the run's "Artifacts" when the account has room for them.
 #   - Each merge (push) into main makes a new release by itself: the last release's number plus one (v1.0.0, then
@@ -69,14 +70,24 @@ jobs:
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             if [ "$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true ]; then
               gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA"
+              # Files the failed build left (an old draft may still hold Windows, Linux and web ones) are not part of this one.
+              gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | while read -r f; do
+                gh release delete-asset "$TAG" "$f" --repo "$GITHUB_REPOSITORY" --yes </dev/null
+              done
+              body=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body)
+              case "$body" in "Windows: the .exe installer"*)
+                { echo "$NOTES"; tail -n +2 <<< "$body"; } > notes.md
+                gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file notes.md;;
+              esac
             fi
           else
             gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft $pre --title "NetConfig $TAG" --generate-notes \
-              --notes "Windows: the .exe installer (or NetConfig from the Microsoft Store, which updates itself there; the -Store.appx file is for that). Mac: the .dmg (Intel and Apple silicon). Linux: the .AppImage (make it executable, then open it). Web: the NetConfig-Web .zip (unzip, open index.html in Chrome or Edge). Installed copies update themselves from this page (a Mac from 1.0.1 on); the .yml, .zip and .blockmap files are for that."
+              --notes "$NOTES"
           fi
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.name.outputs.tag }}
+          NOTES: "Mac: the .dmg (Intel and Apple silicon). NetConfig is made for macOS only from this version on. Installed Mac copies update themselves from this page (from 1.0.1 on); the .yml, .blockmap and -mac.zip files are for that."
   build:
     needs: prepare
     # A pull request, or a run by hand without a release name, builds without releasing; a push into main builds only
@@ -84,34 +95,7 @@ jobs:
     if: always() && (needs.prepare.result == 'success' || (needs.prepare.result == 'skipped' && github.event_name != 'push'))
     permissions:
       contents: write
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-latest
-            cmd: dist:win
-            files: |
-              release/*.exe
-              release/*.exe.blockmap
-              release/latest.yml
-              release/*.appx
-            name: windows
-          - os: macos-latest
-            cmd: dist:mac
-            files: |
-              release/*.dmg
-              release/*.zip
-              release/*.blockmap
-              release/latest-mac.yml
-            name: mac
-          - os: ubuntu-latest
-            cmd: dist:linux
-            files: |
-              release/*.AppImage
-              release/latest-linux.yml
-              release/NetConfig-Web-*.zip
-            name: linux
-    runs-on: ${{ matrix.os }}
+    runs-on: macos-latest
     env:
       TAG: ${{ needs.prepare.outputs.tag }}
     steps:
@@ -142,55 +126,29 @@ jobs:
         run: npm run iperf3
         env:
           GH_TOKEN: ${{ github.token }}
-      # Signing (SIGNING.md). Without these secrets the installers are made unsigned, as before.
+      # Signing (SIGNING.md). Without these secrets the installer is made unsigned.
       - name: Signing setup
         shell: bash
         run: |
           echo "CSC_IDENTITY_AUTO_DISCOVERY=false" >> "$GITHUB_ENV"
-          if [ "$RUNNER_OS" = "macOS" ] && [ -n "$MAC_CSC_LINK" ]; then
+          if [ -n "$MAC_CSC_LINK" ]; then
             echo "Signing the Mac app with the Developer ID certificate, and notarizing it"
             npm pkg delete build.mac.identity
             npm pkg set build.mac.hardenedRuntime=true --json
             npm pkg set build.mac.entitlements=build/entitlements.mac.plist build.mac.entitlementsInherit=build/entitlements.mac.plist
             npm pkg set build.mac.notarize=true --json
             { echo "CSC_IDENTITY_AUTO_DISCOVERY=true"; echo "CSC_LINK=$MAC_CSC_LINK"; echo "CSC_KEY_PASSWORD=$MAC_CSC_KEY_PASSWORD"; } >> "$GITHUB_ENV"
-          elif [ "$RUNNER_OS" = "Windows" ] && [ -n "$AZURE_CLIENT_ID" ]; then
-            echo "Signing the Windows installer with Azure Artifact Signing"
-            npm pkg set "build.win.azureSignOptions.publisherName=$AZURE_PUBLISHER_NAME" "build.win.azureSignOptions.endpoint=$AZURE_ENDPOINT" \
-              "build.win.azureSignOptions.codeSigningAccountName=$AZURE_ACCOUNT" "build.win.azureSignOptions.certificateProfileName=$AZURE_PROFILE"
-          elif [ "$RUNNER_OS" = "Windows" ] && [ -n "$WIN_CSC_LINK" ]; then
-            echo "Signing the Windows installer with the code-signing certificate file"
-            { echo "CSC_LINK=$WIN_CSC_LINK"; echo "CSC_KEY_PASSWORD=$WIN_CSC_KEY_PASSWORD"; } >> "$GITHUB_ENV"
           else
-            echo "No signing secrets for $RUNNER_OS: the installer is made unsigned"
+            echo "No signing secrets: the installer is made unsigned"
           fi
         env:
           MAC_CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
           MAC_CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
-          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
-          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
-          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
-          AZURE_PUBLISHER_NAME: ${{ vars.AZURE_PUBLISHER_NAME }}
-          AZURE_ENDPOINT: ${{ vars.AZURE_ENDPOINT }}
-          AZURE_ACCOUNT: ${{ vars.AZURE_ACCOUNT }}
-          AZURE_PROFILE: ${{ vars.AZURE_PROFILE }}
-      - run: npm run ${{ matrix.cmd }}
+      - run: npm run dist:mac
         env:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
-          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
-          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
-      # The web version: the same screens as one page (dist/) for a browser, zipped. It keeps its data in that browser.
-      - name: Zip the web version
-        if: matrix.name == 'linux'
-        shell: bash
-        run: |
-          v=$(node -p 'require("./package.json").version')
-          rm -rf "web/NetConfig-Web-$v"; mkdir -p "web/NetConfig-Web-$v"; cp -R dist/. "web/NetConfig-Web-$v/"
-          (cd web && zip -qr "../release/NetConfig-Web-$v.zip" "NetConfig-Web-$v")
-          ls -la release/NetConfig-Web-*.zip
       # The app must carry its own files: without them it can't start.
       - name: Check the app's files are inside it
         shell: bash
@@ -202,72 +160,34 @@ jobs:
           done
           # iperf3 and the update settings sit beside the app's files.
           res=$(dirname "$asar")
-          ip=""; for c in "$res/iperf3/iperf3" "$res/iperf3/iperf3.exe"; do [ -f "$c" ] && ip="$c"; done
-          [ -n "$ip" ] && echo "found $ip" || { echo "MISSING iperf3 in $res/iperf3"; exit 1; }
-          if [ "$RUNNER_OS" != "Windows" ]; then "$ip" --version; fi
+          [ -f "$res/iperf3/iperf3" ] && echo "found iperf3" || { echo "MISSING iperf3 in $res/iperf3"; exit 1; }
+          "$res/iperf3/iperf3" --version
           [ -f "$res/app-update.yml" ] && echo "found app-update.yml" || { echo "MISSING app-update.yml"; exit 1; }
-          # The terminal's pseudo-terminal (node-pty, electron/localterm.js) sits beside app.asar on Windows and the Mac;
-          # Linux uses the computer's own `script` command instead.
+          # The terminal's pseudo-terminal (node-pty, electron/localterm.js) sits beside app.asar.
           pty="$res/app.asar.unpacked/node_modules/node-pty"
-          case "$RUNNER_OS" in
-            Windows) need="prebuilds/win32-x64/pty.node prebuilds/win32-x64/conpty.node prebuilds/win32-x64/conpty/OpenConsole.exe lib/index.js lib/worker/conoutSocketWorker.js";;
-            macOS) need="prebuilds/darwin-arm64/pty.node prebuilds/darwin-x64/pty.node prebuilds/darwin-arm64/spawn-helper lib/index.js";;
-            *) need="";;
-          esac
-          for f in $need; do [ -f "$pty/$f" ] && echo "found node-pty/$f" || { echo "MISSING node-pty/$f"; exit 1; }; done
-          if [ "$RUNNER_OS" = "macOS" ]; then [ -x "$pty/prebuilds/darwin-arm64/spawn-helper" ] && echo "spawn-helper can run" || { echo "spawn-helper is not executable"; exit 1; }; fi
+          for f in prebuilds/darwin-arm64/pty.node prebuilds/darwin-x64/pty.node prebuilds/darwin-arm64/spawn-helper lib/index.js; do
+            [ -f "$pty/$f" ] && echo "found node-pty/$f" || { echo "MISSING node-pty/$f"; exit 1; }
+          done
+          [ -x "$pty/prebuilds/darwin-arm64/spawn-helper" ] && echo "spawn-helper can run" || { echo "spawn-helper is not executable"; exit 1; }
           # The built app runs a shell in node-pty's pseudo-terminal, loaded from inside app.asar as the app does it
           # (a Mac once fell back to `script` because node-pty looked for spawn-helper in the wrong folder).
-          case "$RUNNER_OS" in
-            Windows) ELECTRON_RUN_AS_NODE=1 "$res/../NetConfig.exe" scripts/check-packaged-terminal.cjs "$asar";;
-            macOS) ELECTRON_RUN_AS_NODE=1 "$res/../MacOS/NetConfig" scripts/check-packaged-terminal.cjs "$asar";;
-          esac
-      # The Microsoft Store package (.appx), made from the same app (STORE.md). The Store signs it, so Windows' Smart App
-      # Control lets it run with no paid certificate. It carries the identity Partner Center gives NetConfig, from the
-      # repository variables STORE_IDENTITY_NAME, STORE_PUBLISHER and STORE_PUBLISHER_NAME. Without them it is made with a
-      # test identity, only to check it builds, and is left off the release.
-      - name: Make the Microsoft Store package
-        if: runner.os == 'Windows'
-        shell: bash
-        run: |
-          if [ -n "$STORE_IDENTITY_NAME" ] && [ -n "$STORE_PUBLISHER" ]; then
-            echo "Store identity: $STORE_IDENTITY_NAME ($STORE_PUBLISHER)"
-            npm pkg set "build.appx.identityName=$STORE_IDENTITY_NAME" "build.appx.publisher=$STORE_PUBLISHER"
-            [ -n "$STORE_PUBLISHER_NAME" ] && npm pkg set "build.appx.publisherDisplayName=$STORE_PUBLISHER_NAME"
-          else
-            echo "No Store identity yet (STORE.md): making a test package to check it builds"
-          fi
-          npm pkg delete build.win.azureSignOptions
-          npx electron-builder --win appx --prepackaged release/win-unpacked --publish never
-          ls -la release/*.appx
-          if [ -z "$STORE_IDENTITY_NAME" ] || [ -z "$STORE_PUBLISHER" ]; then
-            if [ -n "$TAG" ]; then rm -f release/*.appx; fi
-          fi
-        env:
-          STORE_IDENTITY_NAME: ${{ vars.STORE_IDENTITY_NAME }}
-          STORE_PUBLISHER: ${{ vars.STORE_PUBLISHER }}
-          STORE_PUBLISHER_NAME: ${{ vars.STORE_PUBLISHER_NAME }}
-          # The Store signs the package itself: it is made unsigned whatever signing the installer used.
-          CSC_LINK: ""
-          CSC_IDENTITY_AUTO_DISCOVERY: "false"
-          AZURE_CLIENT_ID: ""
+          ELECTRON_RUN_AS_NODE=1 "$res/../MacOS/NetConfig" scripts/check-packaged-terminal.cjs "$asar"
       - name: Put the installer on the release
         if: env.TAG != ''
         shell: bash
-        # FILES holds one pattern per line; left unquoted, the shell splits it and finds the files for each pattern.
-        # nullglob: a pattern with no file (the Store package before Partner Center's identity is set) is skipped.
-        run: |
-          shopt -s nullglob
-          gh release upload "$TAG" $FILES --repo "$GITHUB_REPOSITORY" --clobber
+        run: gh release upload "$TAG" release/*.dmg release/*.zip release/*.blockmap release/latest-mac.yml --repo "$GITHUB_REPOSITORY" --clobber
         env:
           GH_TOKEN: ${{ github.token }}
-          FILES: ${{ matrix.files }}
       - uses: actions/upload-artifact@v4
         if: env.TAG == ''
         continue-on-error: true
         with:
-          name: netconfig-${{ matrix.name }}
-          path: ${{ matrix.files }}
+          name: netconfig-mac
+          path: |
+            release/*.dmg
+            release/*.zip
+            release/*.blockmap
+            release/latest-mac.yml
           if-no-files-found: error
           retention-days: 7
   release:
