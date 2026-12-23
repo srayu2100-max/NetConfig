@@ -122,7 +122,9 @@ cloud (a licence key with online activation checks in with the Talio Enterprise 
   LAN speed test with PDF reports. The installers carry iperf3 for the speed test. The survey map shows signal,
   second access point, SNR, 5/6 GHz, speed, ping, jitter, overlap and pass/fail against a requirement (voice, data,
   basic, IoT), and the PDF report says which points fail and why. Plan mode places access points and walls on the plan
-  and shows the predicted signal. Roaming and capture watches the access point you are joined to while you walk (every
+  and shows the predicted signal. The Floor heatmap also has a 3D view of all floors (drag to turn), GPS for outdoors
+  (a USB or Bluetooth receiver, a phone that sends NMEA over the Wi-Fi, or a phone's GPX track; Google Earth file), and
+  Bluetooth at each point (beacons, locks and sensors, one device or all; macOS asks once for permission). Roaming and capture watches the access point you are joined to while you walk (every
   roam and drop, with the gap) and saves a packet capture for Wireshark (monitor mode on a Mac).
 - **Languages:** English, Lao, Thai, French and Chinese (Settings › Select System Language), remembered on this computer.
 - **Vault:** device passwords kept encrypted with a master password (PBKDF2, AES-256-GCM), on this computer only.

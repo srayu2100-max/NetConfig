@@ -32,6 +32,8 @@ const listeners = { tftp: new Set(), syslog: new Set(), svc: new Set() };
 ipcRenderer.on("net:tftp", (_e, ev) => { for (const f of listeners.tftp) { try { f(ev); } catch (e) {} } });
 ipcRenderer.on("net:svc", (_e, ev) => { for (const f of listeners.svc) { try { f(ev); } catch (e) {} } });
 ipcRenderer.on("net:syslog", (_e, ev) => { for (const f of listeners.syslog) { try { f(ev); } catch (e) {} } });
+const gpsL = new Set();
+ipcRenderer.on("net:gps", (_e, x) => { for (const f of gpsL) { try { f(x); } catch (e) {} } });
 let j = 0;
 const job = (ch) => async (opts, handlers) => {
   const id = `n${Date.now().toString(36)}${(j++).toString(36)}`; nets.set(id, handlers || {});
@@ -404,6 +406,10 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
       link: () => ipcRenderer.invoke("net:wifiLink"),
       // beacons(): every access point's raw beacon elements { ok, os, list: [{ bssid, rssi, freq, ie | ie64 }] } or { ok, os, text } (wpa_cli).
       beacons: () => ipcRenderer.invoke("net:wifiBeacons"),
+      // ble({ seconds }): the Bluetooth LE devices heard { ok, list: [{ id, name, rssi, n, mfr (hex), services, tx }] } (survey.js).
+      ble: (o) => ipcRenderer.invoke("net:bleScan", o || {}),
+      // gps: NMEA text from a phone app: start({ host, port }) answers { ok }; onEvent hears { text } and { end: why }.
+      gps: { start: (o) => ipcRenderer.invoke("net:gpsStart", o || {}), stop: () => ipcRenderer.invoke("net:gpsStop"), onEvent: (f) => { gpsL.add(f); return () => gpsL.delete(f); } },
       // capture: start({ iface, monitor }) answers { ok, file }; stop() answers { ok, file, size, seconds }.
       capture: { start: (o) => ipcRenderer.invoke("net:captureStart", o), stop: () => ipcRenderer.invoke("net:captureStop"), show: (f) => ipcRenderer.invoke("net:showFile", f) },
       speed: (o) => ipcRenderer.invoke("net:speed", o),

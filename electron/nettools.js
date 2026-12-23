@@ -21,6 +21,7 @@ const os = require("os");
 const fs = require("fs");
 const path = require("path");
 const diag = require("./diag");
+const survey = require("./survey");
 
 const WIN = process.platform === "win32", MAC = process.platform === "darwin";
 const send = (wc, ch, ...a) => { if (wc && !wc.isDestroyed()) wc.send(ch, ...a); };
@@ -748,6 +749,8 @@ function register(isApp) {
   h("net:wifiScan", () => wifiScan());
   h("net:wifiLink", () => wifiLink());
   h("net:wifiBeacons", () => wifiBeacons());
+  h("net:bleScan", (wc, o) => survey.bleScan(o || {}));
+  h("net:gpsStart", (wc, o) => survey.gpsStart(wc, o || {})); h("net:gpsStop", () => survey.gpsStop());
   h("net:captureStart", (wc, o) => captureStart(o || {}));
   h("net:captureStop", () => captureStop());
   h("net:showFile", (wc, f) => { if (typeof f === "string" && f.startsWith(app.getPath("downloads"))) shell.showItemInFolder(f); });
@@ -756,7 +759,7 @@ function register(isApp) {
   h("net:whoami", () => whoami());
   h("net:svcStatus", () => ({ ok: true, sntp: !!sntp.sock, dns: !!dnsSrv.sock, dhcp: !!dhcp.sock, leases: dhcpLeases(), sntpPort: sntp.port, dnsPort: dnsSrv.port }));
 }
-function closeFor(wc) { for (const [, j] of jobs) { try { j.stop(); } catch (e) {} } if (tftp.wc === wc) tftpStop(); if (syslog.wc === wc) syslogStop(); if (sntp.wc === wc) sntpStop(); if (dnsSrv.wc === wc) dnsStop(); if (dhcp.wc === wc) dhcpStop(); }
+function closeFor(wc) { survey.closeFor(wc); for (const [, j] of jobs) { try { j.stop(); } catch (e) {} } if (tftp.wc === wc) tftpStop(); if (syslog.wc === wc) syslogStop(); if (sntp.wc === wc) sntpStop(); if (dnsSrv.wc === wc) dnsStop(); if (dhcp.wc === wc) dhcpStop(); }
 
 // What is running now, for the question before NetConfig closes (main.js).
 const busy = () => [tftp.sock && (tftp.active > 0 ? `TFTP server with ${tftp.active} transfer${tftp.active === 1 ? "" : "s"} in progress` : "TFTP server"),
