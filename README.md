@@ -16,6 +16,18 @@ cloud (a licence key with online activation checks in with the Talio Enterprise 
 - **Audit log** (More): every connection, every line sent to a device (typed, broadcast, snippet, logon action, Send
   to console) and every SFTP file moved, with the computer's user. Passwords are logged hidden. Each entry is chained
   to the one before by its SHA-256 hash, so Check the log finds an entry changed or removed; Export CSV for an audit.
+- **Schedules and alerts** (More): jobs that run by themselves while NetConfig is open or kept in the tray ("Keep
+  running in the background", optionally started with the computer). **Scheduled config backups** sign in to each
+  device over SSH or Telnet each night or every few hours, keep a version only when the config changed (with the
+  number of versions to keep), and raise an alert when a config changed or a device couldn't be read. Alerts go to
+  email (SMTP), a webhook, Slack, Microsoft Teams (Workflows), Telegram, Discord, LINE (Messaging API) and ntfy, each
+  with the lowest severity it gets and the sources it takes, plus a notification on this computer. Other parts of
+  NetConfig use the same hub (`electron/alerts.js`, `notify({ source, severity, title, body, key })`) and scheduler
+  (`electron/scheduler.js`, `define(kind, { run })` and `upsert({ kind, everyMinutes | dailyAt, params })`).
+- **Config search and rollback:** Config backups searches every device's config (a word or a regular expression, the
+  newest versions or every version). **Roll back to this** on a kept version fills Run on many with the lines that
+  undo what changed (Cisco IOS/Catalyst, Aruba, Comware, Huawei, Junos), shows the dry run with the device's session
+  chosen, and sends only after Run is confirmed, written to the audit log.
 - **Tunnels:** SSH port forwarding (-L, -R and a SOCKS proxy, -D) runs inside the app and keeps running until Stop.
 - **Run on many:** Broadcast sends the same keys to several sessions. Snippets are saved commands with fill-in values.
   More › Run on many sends a template or script to many devices, with a dry run and checks before and after.
