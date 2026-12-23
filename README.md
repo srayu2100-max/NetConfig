@@ -67,15 +67,20 @@ cloud (a licence key with online activation checks in with the Talio Enterprise 
   since the one before. Whatever it writes becomes a change job: a dry run marks each line against the saved config
   (new, already there, removes something, risky), a person approves it (typing the device's name when the risk is
   high), it is sent on the device's connected session with checks after, and the rollback is one press away. Every
-  step is in the audit log.
+  step is in the audit log. Turn on "Two people approve" and each change needs a first approval and then a second one
+  under another name; both names go into the audit log.
+- **Explain a config change** (Config backups › What changed): the lines that take away sign-in, access control,
+  routing or monitoring, turn a port off or open a rule to everything are flagged with a risk level at once, without
+  the AI; Explain with AI says what changed, what users will notice, how risky it is and what to check after.
 - **Terminal agent mode** (Ask AI › Agent, in SSH, Telnet and console sessions): give a goal and the AI asks for one
   command at a time, written for that device. Nothing runs until you press Run; a command that changes the config, or
   anything typed in configuration mode, waits for "Allow config changes", and a risky one for a second press. Explain
   selection (Ctrl+Shift+E) explains the text you selected in the terminal.
 - **Local MCP server** (Settings › Local MCP server, off until turned on): AI agents on the same computer, such as
   Claude Code, Claude Desktop, Cursor or VS Code, can list devices and their facts, read configs and their differences
-  (secrets hidden), search all configs, read the change jobs and the audit log, and propose a change, which arrives as a
-  draft job for a person to dry-run and approve. It listens on 127.0.0.1 only, needs a token, speaks MCP 2026-07-28
+  (secrets hidden), search all configs, read the IP plan with free addresses per subnet, read the change jobs and the
+  audit log, and propose a change, which arrives as a draft job for a person to dry-run and approve. The agent can
+  follow its job afterwards: the dry run, who approved it and what the device answered. It listens on 127.0.0.1 only, needs a token, speaks MCP 2026-07-28
   and the older initialize handshake, and logs every call.
 - **Tools:** IP plan, IP scanner, ping, traceroute, port scan, LAN scan, MAC vendor lookup, subnet and VLSM
   calculators, TFTP (choose the network card, a folder for received files, what to do with a name already there,

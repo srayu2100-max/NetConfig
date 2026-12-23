@@ -145,5 +145,15 @@ eq(G.riskOf(plan), "low", "low stays low"); eq(G.riskOf({ ...plan, commands: [..
 const gt = G.groundingText({ name: "SW1", vendor: "ios", facts: ios, config: cfg, previous: cfg.replace("ntp", "x") });
 ok(/C9300-48P/.test(gt) && /<config>/.test(gt) && !/S3cr3tRO/.test(gt), "grounding has facts and config, no secret");
 
+console.log("How risky a config change was (diffRisk)");
+{ const r0 = G.diffRisk([" description old"], [" description new", "banner motd ^Hi^"]); eq(r0.level, "low", "descriptions and banners are low"); eq(r0.flags.length, 0, "and flag nothing");
+  const r1 = G.diffRisk([], ["vlan 50", " name CCTV", "interface Gi1/0/48", " switchport trunk allowed vlan add 50"]); eq(r1.level, "medium", "a new VLAN on a trunk is medium"); eq(r1.flags.length, 2, "two lines flagged");
+  const r2 = G.diffRisk(["username admin privilege 15 secret 9 x", " ip access-group MGMT in", "ip route 0.0.0.0 0.0.0.0 10.0.0.1"], [" shutdown", " permit ip any any"]);
+  eq(r2.level, "high", "removing sign-in, an ACL and a route, a shutdown and permit any any is high");
+  eq(r2.flags.map(f => f.sign + f.why.split(" ")[0]).join(","), "-Takes,-Takes,-Takes,+Turns,+Opens", "each line flagged with its reason");
+  ok(r2.flags.every(f => f.level === "high"), "all of them high");
+  const r3 = G.diffRisk(["set system login user ops class super-user"], ["set interfaces ge-0/0/1 unit 0 family inet address 10.1.1.1/24"]); eq(r3.level, "high", "Junos set lines are read too");
+  eq(r3.flags[1].level, "medium", "a Junos address change is medium"); }
+
 console.log(bad ? `FAIL: ${bad} checks failed` : "PASS: device facts and grounding");
 process.exit(bad ? 1 : 0);

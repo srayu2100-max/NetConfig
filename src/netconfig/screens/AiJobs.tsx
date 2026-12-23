@@ -18,9 +18,13 @@ import { P, btn, btnSm, pri, inpWide as inp } from "../theme";
 
 export type Job = { id: string; device: string; deviceName: string; title: string; request: string; summary: string; commands: string[]; verify: string[]; rollback: string[];
   risk: "low" | "medium" | "high"; status: "draft" | "dryrun" | "approved" | "running" | "done" | "failed" | "rejected"; source: "ai" | "mcp" | "person" | "rollback";
-  basedOn?: { configId?: string; configHash?: string; factsAt?: string }; dry?: Predicted[]; dryAt?: string; approvedBy?: string; approvedAt?: string;
+  basedOn?: { configId?: string; configHash?: string; factsAt?: string }; dry?: Predicted[]; dryAt?: string; approvedBy?: string; approvedAt?: string; firstBy?: string; firstAt?: string; secondBy?: string;
   output?: string; ranAt?: string; history: { at: string; by: string; what: string }[]; createdAt: string; of?: string };
 
+const TWO_KEY = "netconfig.jobs.twoPerson";
+const twoPerson = () => { try { return localStorage.getItem(TWO_KEY) === "1"; } catch (e) { return false; } };
+const setTwoPerson = (on: boolean) => { try { localStorage.setItem(TWO_KEY, on ? "1" : "0"); } catch (e) {} };
+const sameName = (a: string, b: string) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
 const STATUS: Record<string, [string, string]> = { draft: ["Draft", "#94A3B8"], dryrun: ["Dry run done", "#60A5FA"], approved: ["Approved", "#FBBF24"], running: ["Sending…", "#FBBF24"], done: ["Done", "#34D399"], failed: ["Failed", "#F87171"], rejected: ["Rejected", "#64748B"] };
 const RISK: Record<string, string> = { low: "#34D399", medium: "#FBBF24", high: "#F87171" };
 const EFFECT: Record<string, [string, string]> = { new: ["new", "#34D399"], present: ["already there", "#64748B"], removes: ["removes", "#F87171"], "nothing-to-remove": ["nothing to remove", "#94A3B8"], context: ["mode", "#94A3B8"], reads: ["reads", "#60A5FA"], unknown: ["can't check", "#FBBF24"] };
@@ -38,12 +42,12 @@ export const factsFor = (facts: any[], configs: any[], d: any): Facts | null => 
 
 export function AiJobs({ devices, configs, facts, jobs, live, setNote, openSettings = () => {} }: { devices: any[]; configs: any[]; facts: any[]; jobs: Job[]; live: () => any[]; setNote: (s: string) => void; openSettings?: () => void }) {
   const [dev, setDev] = useState(devices[0] ? devices[0].id : ""), [sel, setSel] = useState(""), [ask, setAsk] = useState(""), [busy, setBusy] = useState(""), [draftText, setDraftText] = useState("");
-  const [paste, setPaste] = useState(""), [showPaste, setShowPaste] = useState(false), [ack, setAck] = useState(false), [typed, setTyped] = useState(""), stopR = useMemo(() => ({ stop: false }), []);
+  const [paste, setPaste] = useState(""), [showPaste, setShowPaste] = useState(false), [ack, setAck] = useState(false), [typed, setTyped] = useState(""), [second, setSecond] = useState(""), [two, setTwo] = useState(twoPerson), stopR = useMemo(() => ({ stop: false }), []);
   const D = devices.find(d => d.id === dev), F = factsFor(facts, configs, D), vers = D ? configsOf(configs, D.id) : [];
   const mine = jobs.filter(j => !dev || j.device === dev).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
   const J = jobs.find(j => j.id === sel) || null, JD = J ? devices.find(d => d.id === J.device) : null, Jcfg = JD ? configsOf(configs, JD.id)[0] : null;
   const stale = !!(J && J.basedOn && J.basedOn.configHash && Jcfg && Jcfg.hash !== J.basedOn.configHash);
-  useEffect(() => { setAck(false); setTyped(""); }, [sel, J && J.status]);
+  useEffect(() => { setAck(false); setTyped(""); setSecond(""); }, [sel, J && J.status, J && J.firstBy]);
   const save = (j: Job) => put(COL.jobs, j.id, j, `NetConfig job ${j.title}`);
 
   // ---- facts ----
@@ -99,12 +103,19 @@ Anything the person must check first. Say "None" if nothing.`, (t) => setDraftTe
 
   // ---- the job's steps ----
   const edit = (k: "commands" | "verify" | "rollback", t: string) => { if (!J) return; const n = { ...J, [k]: lines(t) } as Job; if (k === "commands") n.risk = riskOf({ commands: n.commands, risk: J.risk });
-    if (J.status !== "draft") { n.status = "draft"; n.dry = undefined; n.history = step(J, "Edited: back to draft"); } save(n); };
+    if (J.status !== "draft") { n.status = "draft"; n.dry = undefined; n.firstBy = ""; n.firstAt = ""; n.history = step(J, "Edited: back to draft"); } save(n); };
   // What the boxes hold now (an edit not yet saved when Dry run is pressed counts).
   const cur = (k: "commands" | "verify" | "rollback") => { const el = document.querySelector(`#ncfJob [data-edit="${k}"]`) as HTMLTextAreaElement | null; return el ? lines(el.value) : J ? J[k] : []; };
   const dryRun = async () => { if (!J || !JD) return; const cmds = cur("commands"); if (!cmds.length) return setNote("Write the commands first."); const c = configsOf(configs, JD.id)[0], dry = predict(c ? c.text : "", cmds, JD.vendor);
-    const n: Job = { ...J, commands: cmds, verify: cur("verify"), rollback: cur("rollback"), dry, dryAt: new Date().toISOString(), status: "dryrun", risk: riskOf({ commands: cmds, risk: J.risk }), basedOn: { ...(J.basedOn || {}), configId: c && c.id, configHash: c && c.hash }, history: step(J, `Dry run against the backup of ${c ? new Date(c.at).toLocaleString() : "(none)"}`) };
+    const n: Job = { ...J, commands: cmds, verify: cur("verify"), rollback: cur("rollback"), dry, dryAt: new Date().toISOString(), status: "dryrun", firstBy: "", firstAt: "", risk: riskOf({ commands: cmds, risk: J.risk }), basedOn: { ...(J.basedOn || {}), configId: c && c.id, configHash: c && c.hash }, history: step(J, `Dry run against the backup of ${c ? new Date(c.at).toLocaleString() : "(none)"}`) };
     await save(n); audit(n, `dry run: ${dry.filter(p => p.effect === "new").length} new, ${dry.filter(p => p.effect === "removes").length} removing, ${dry.filter(p => p.effect === "present").length} already there`, JD.ip); };
+  // Two people approve (the market report's Nice #46): the first approval keeps the job waiting; a second person, with
+  // another name, approves it after reading the same dry run. NetConfig can't tell who is at the keyboard, so both
+  // names go into the job's history and the audit log.
+  const approveFirst = async () => { if (!J || J.status !== "dryrun") return; const n: Job = { ...J, firstBy: me(), firstAt: new Date().toISOString(), history: step(J, "First approval (a second person must approve)") }; await save(n); audit(n, `first approval by ${me()}; waiting for a second person`, JD && JD.ip); setNote("First approval kept. A second person now reads the dry run and approves."); };
+  const approveSecond = async () => { const who = second.trim(); if (!J || J.status !== "dryrun" || !J.firstBy || !okSecond) return;
+    const n: Job = { ...J, status: "approved", approvedBy: J.firstBy, approvedAt: new Date().toISOString(), secondBy: who, history: [...step(J, `Second approval by ${who}`)].map((h, i, a) => (i === a.length - 1 ? { ...h, by: who } : h)) };
+    await save(n); audit(n, `approved by ${J.firstBy} and ${who}`, JD && JD.ip); setNote("Approved by two people. Connect a session to the device and press Send to device."); };
   const approve = async () => { if (!J || J.status !== "dryrun") return; const n: Job = { ...J, status: "approved", approvedBy: me(), approvedAt: new Date().toISOString(), history: step(J, "Approved") }; await save(n); audit(n, `approved by ${me()}`, JD && JD.ip); setNote("Approved. Connect a session to the device and press Send to device."); };
   const reject = async () => { if (!J) return; const n: Job = { ...J, status: "rejected", history: step(J, "Rejected") }; await save(n); audit(n, "rejected", JD && JD.ip); };
   const run = async () => { if (!J || !JD || J.status !== "approved") return; const hit = sessionOf(live, JD); if (!hit) return setNote(`Connect a session to ${JD.name} (${JD.ip || "its address"}) first.`);
@@ -121,10 +132,11 @@ Anything the person must check first. Say "None" if nothing.`, (t) => setDraftTe
   const card = { background: P.panel, border: `1px solid ${P.line}` };
   const chip = (t: string, c: string) => <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold" style={{ color: c, border: `1px solid ${c}55`, background: `${c}14` }}>{t}</span>;
   const risky = J ? J.commands.filter(c => kindOf(c) === "risky") : [];
-  const needType = !!J && J.risk === "high";
+  const needType = !!J && J.risk === "high", waiting2 = two && !!J && !!J.firstBy, okSecond = !!second.trim() && !!J && !sameName(second, J.firstBy || "") && !sameName(second, (J.history || [])[0] ? J.history[0].by : "");
   return <div className="p-4 grid gap-4 lg:grid-cols-[22rem_1fr] text-xs" id="ncfJobs">
     <div className="space-y-3 min-w-0">
-      <div className="flex items-center gap-2"><h2 className="font-bold text-sm flex-1">AI change jobs</h2></div>
+      <div className="flex items-center gap-2"><h2 className="font-bold text-sm flex-1">AI change jobs</h2>
+        <label className="flex items-center gap-1.5" title="Each change needs a first approval and then a second one under another name"><input type="checkbox" id="ncfJobsTwo" checked={two} onChange={(e) => { setTwo(e.target.checked); setTwoPerson(e.target.checked); setNote(e.target.checked ? "From now on, two people approve each change." : "One approval is enough again."); }} />Two people approve</label></div>
       <p style={{ color: P.muted }}>The AI writes the change from what is true about the device: its facts, its saved config and what changed lately. Nothing is sent until you run the dry run and approve it, and every step goes into the audit log.</p>
       <select aria-label="Device" id="ncfJobsDev" className={inp} value={dev} onChange={(e) => { setDev(e.target.value); setSel(""); }}><option value="">Every device</option>{devices.map(d => <option key={d.id} value={d.id}>{d.name}{d.ip ? ` · ${d.ip}` : ""}</option>)}</select>
       {!devices.length && <p style={{ color: P.muted }}>Add devices first (Devices).</p>}
@@ -172,8 +184,12 @@ Anything the person must check first. Say "None" if nothing.`, (t) => setDraftTe
       {J.status === "dryrun" && <div className="rounded-lg p-3 space-y-2" id="ncfJobApprove" style={{ background: "#3a2c12", border: "1px solid #6b4f1a", color: "#ffd48a" }}>
         <label className="flex items-center gap-2"><input type="checkbox" id="ncfJobAck" checked={ack} onChange={(e) => setAck(e.target.checked)} />I've read every command, the checks and the rollback, and the config is backed up.</label>
         {needType && <label className="block space-y-1"><span>High risk: type the device's name, <b>{J.deviceName}</b>, to approve.</span><input aria-label="Device name" id="ncfJobType" className={inp} value={typed} onChange={(e) => setTyped(e.target.value)} /></label>}
-        <button type="button" id="ncfJobApproveGo" className="px-3 h-8 rounded bg-amber-500 text-black font-semibold inline-flex items-center gap-1.5 disabled:opacity-50" disabled={!ack || (needType && typed.trim() !== J.deviceName)} onClick={approve}><ShieldCheck className="w-3.5 h-3.5" />Approve</button></div>}
-      {J.status === "approved" && <div className="rounded-lg p-3 space-y-2" style={card} id="ncfJobSend"><p><Check className="inline w-3.5 h-3.5 text-emerald-400" /> Approved by {J.approvedBy} {J.approvedAt ? ago(J.approvedAt) : ""}. {JD && sessionOf(live, JD) ? `It goes on the connected session ${sessionOf(live, JD)[1].name}.` : `Connect a session to ${J.deviceName} to send it.`}</p>
+        {waiting2 && <div className="space-y-1" id="ncfJobSecondBox"><p><Check className="inline w-3.5 h-3.5" /> First approval by <b>{J.firstBy}</b> {J.firstAt ? ago(J.firstAt) : ""}. A second person reads the dry run above and approves under their own name.</p>
+          <label className="block space-y-1"><span>Second approver's name</span><input aria-label="Second approver's name" id="ncfJobSecond" className={inp} value={second} onChange={(e) => setSecond(e.target.value.slice(0, 80))} /></label>
+          {!!second.trim() && !okSecond && <p data-samename>That's the same person who drafted or first approved it. Another person must approve.</p>}
+          <p className="opacity-80">NetConfig can't tell who is at the keyboard; both names go into the audit log.</p></div>}
+        <button type="button" id="ncfJobApproveGo" className="px-3 h-8 rounded bg-amber-500 text-black font-semibold inline-flex items-center gap-1.5 disabled:opacity-50" disabled={!ack || (needType && typed.trim() !== J.deviceName) || (waiting2 && !okSecond)} onClick={!two ? approve : waiting2 ? approveSecond : approveFirst}><ShieldCheck className="w-3.5 h-3.5" />{!two ? "Approve" : waiting2 ? "Approve as the second person" : "Approve (first of two)"}</button></div>}
+      {J.status === "approved" && <div className="rounded-lg p-3 space-y-2" style={card} id="ncfJobSend"><p><Check className="inline w-3.5 h-3.5 text-emerald-400" /> Approved by {J.approvedBy}{J.secondBy ? ` and ${J.secondBy}` : ""} {J.approvedAt ? ago(J.approvedAt) : ""}. {JD && sessionOf(live, JD) ? `It goes on the connected session ${sessionOf(live, JD)[1].name}.` : `Connect a session to ${J.deviceName} to send it.`}</p>
         <button type="button" id="ncfJobRun" className={pri} disabled={!!busy || !JD || !sessionOf(live, JD)} onClick={run}><Play className="w-3.5 h-3.5" />Send to device</button></div>}
       {J.output && <details open className="rounded-lg p-2" style={card}><summary className="cursor-pointer font-semibold">What the device answered {J.ranAt ? `· ${new Date(J.ranAt).toLocaleString()}` : ""}</summary><pre className="mono text-[11px] whitespace-pre-wrap max-h-72 overflow-y-auto" data-jobout>{J.output}</pre></details>}
       <div className="space-y-0.5" id="ncfJobHistory"><b>History</b>{(J.history || []).map((h, i) => <p key={i} style={{ color: P.muted }}>{new Date(h.at).toLocaleString()} · {h.by} · {h.what}</p>)}</div></>}</div>
