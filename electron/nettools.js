@@ -20,6 +20,7 @@ const dns = require("dns");
 const os = require("os");
 const fs = require("fs");
 const path = require("path");
+const diag = require("./diag");
 
 const WIN = process.platform === "win32", MAC = process.platform === "darwin";
 const send = (wc, ch, ...a) => { if (wc && !wc.isDestroyed()) wc.send(ch, ...a); };
@@ -380,13 +381,15 @@ function syslogStart(wc, o) {
   return new Promise((resolve) => {
     syslogStop(); syslog.wc = wc; syslog.port = +o.port || 514;
     const s = dgram.createSocket("udp4");
-    s.on("message", (m, r) => { const t = m.toString("utf8").replace(/[\r\n]+$/, ""); const pri = t.match(/^<(\d{1,3})>/); const p = pri ? +pri[1] : null;
-      send(syslog.wc, "net:syslog", { at: Date.now(), from: r.address, facility: p == null ? null : p >> 3, severity: p == null ? null : SEV[p & 7], text: pri ? t.slice(pri[0].length) : t }); });
+    // Rules, one file per device and forwarding (diag.js) see every message; a rule can also drop it.
+    s.on("message", (m, r) => { const ev = diag.syslogIn(m.toString("utf8"), r.address, "udp"); if (ev) send(syslog.wc, "net:syslog", ev); });
     s.once("error", (e) => { syslog.sock = null; resolve({ ok: false, message: e.code === "EADDRINUSE" ? `Port ${syslog.port} is already used by another program. Close it, or choose another port.` : e.code === "EACCES" ? `This computer didn't allow port ${syslog.port}. Run the app as administrator, or choose a port above 1024.` : e.message }); });
-    s.bind(syslog.port, () => { syslog.sock = s; resolve({ ok: true, port: syslog.port, addresses: interfaces().map((i) => i.ip) }); });
+    // TCP and TLS input next to UDP (RFC 6587 / RFC 5425), when asked for.
+    s.bind(syslog.port, async () => { syslog.sock = s; const x = await diag.syslogExtrasStart(o, (ev) => send(syslog.wc, "net:syslog", ev));
+      resolve({ ok: true, port: syslog.port, addresses: interfaces().map((i) => i.ip), tcp: x.tcp, tls: x.tls, certSha256: x.certSha256 || "", errors: x.errors }); });
   });
 }
-function syslogStop() { if (syslog.sock) { try { syslog.sock.close(); } catch (e) {} syslog.sock = null; } return { ok: true }; }
+function syslogStop() { diag.syslogExtrasStop(); if (syslog.sock) { try { syslog.sock.close(); } catch (e) {} syslog.sock = null; } return { ok: true }; }
 
 // ---------- SNTP server (like Tftpd64's): answers time requests with this computer's clock ----------
 const sntp = { sock: null, wc: null, port: 123, served: 0 };
@@ -453,15 +456,30 @@ function dhcpPick(mac, want) {
   for (let n = lo; n <= hi; n++) { const ip = numIp(n); if (!taken.has(ip) && !c.exclude.has(ip)) return ip; }
   return null;
 }
+// Provisioning (owner, 20 Dec 2026, market report item 17): extra options as hex (option 43 for access points and
+// phones, 150, 66, ZTP URLs), a boot file by PXE client architecture (option 93) and reservations with their own boot
+// file. An extra option can be only for devices whose vendor class (option 60) contains some text, like "Cisco AP".
+const hexBytes = (h) => { const x = String(h || "").replace(/[^0-9a-f]/gi, ""); return x.length % 2 ? [] : (x.match(/../g) || []).map((v) => parseInt(v, 16)); };
+function dhcpExtras(req) {
+  const c = dhcp.cfg, op = req ? dhcpOptions(req) : {}, vc = op[60] ? op[60].toString("latin1") : "", arch = op[93] && op[93].length >= 2 ? op[93].readUInt16BE(0) : null;
+  const mac = req ? [...req.slice(28, 34)].map((x) => x.toString(16).padStart(2, "0")).join(":") : "", res = c.reservations[mac];
+  const extra = []; for (const x of c.extra) { if (x.vc && !vc.toLowerCase().includes(String(x.vc).toLowerCase())) continue; const bytes = hexBytes(x.hex); if (x.code > 0 && x.code < 255 && bytes.length && bytes.length < 256 && !extra.some((e) => e.code === x.code)) extra.push({ code: x.code, bytes }); }
+  const boot = (res && res.bootfile) || (arch != null && c.archBoot[String(arch)]) || c.bootfile;
+  return { extra, boot, vc, arch };
+}
 function dhcpReply(req, type, ip) {
-  const c = dhcp.cfg, b = Buffer.alloc(576); b[0] = 2; b[1] = 1; b[2] = 6; req.copy(b, 4, 4, 8); b.writeUInt16BE(req.readUInt16BE(10), 10);   // xid, flags
+  const c = dhcp.cfg, b = Buffer.alloc(1024), x = dhcpExtras(req); b[0] = 2; b[1] = 1; b[2] = 6; req.copy(b, 4, 4, 8); b.writeUInt16BE(req.readUInt16BE(10), 10);   // xid, flags
   ip && ip.split(".").forEach((x, i) => { b[16 + i] = +x; }); c.server.split(".").forEach((x, i) => { b[20 + i] = +x; }); req.copy(b, 24, 24, 28); req.copy(b, 28, 28, 44);
   b.writeUInt32BE(DHCP_MAGIC, 236); let i = 240;
   const opt = (code, bytes) => { b[i++] = code; b[i++] = bytes.length; for (const x of bytes) b[i++] = x; };
   const ipb = (s) => s.split(".").map(Number);
   opt(53, [type]); opt(54, ipb(c.server));
   if (type !== 6) { const lt = c.leaseSec; opt(51, [lt >>> 24 & 255, lt >>> 16 & 255, lt >>> 8 & 255, lt & 255]); opt(1, ipb(c.mask)); if (c.router) opt(3, ipb(c.router));
-    if (c.dns.length) opt(6, c.dns.flatMap(ipb)); if (c.domain) opt(15, [...Buffer.from(c.domain)]); if (c.tftp) opt(66, [...Buffer.from(c.tftp)]); if (c.bootfile) opt(67, [...Buffer.from(c.bootfile)]); }
+    const has = (code) => x.extra.some((e) => e.code === code);
+    if (c.dns.length && !has(6)) opt(6, c.dns.flatMap(ipb)); if (c.domain && !has(15)) opt(15, [...Buffer.from(c.domain)]); if (c.tftp && !has(66)) opt(66, [...Buffer.from(c.tftp)]); if (x.boot && !has(67)) opt(67, [...Buffer.from(x.boot)]);
+    if (x.boot && c.tftp && isIp(c.tftp)) c.tftp.split(".").forEach((v, k) => { b[20 + k] = +v; });   // siaddr: the PXE "next server"
+    if (x.boot) Buffer.from(x.boot).copy(b, 108, 0, 127);                                              // file: older PXE ROMs read it here
+    for (const e of x.extra) if (i + e.bytes.length + 3 < b.length) opt(e.code, e.bytes); }
   b[i++] = 255; return b.slice(0, Math.max(i, 300));
 }
 function dhcpStart(wc, o) {
@@ -470,11 +488,14 @@ function dhcpStart(wc, o) {
     const iface = interfaces().find((x) => x.ip === o.server) || interfaces()[0];
     const c = { start: String(o.start || "").trim(), count: Math.min(Math.max(+o.count || 0, 1), 1000), mask: String(o.mask || "255.255.255.0").trim(), router: String(o.router || "").trim(),
       dns: String(o.dns || "").split(/[\s,]+/).filter(isIp), domain: String(o.domain || "").trim(), leaseSec: Math.max(60, Math.round((+o.leaseHours || 24) * 3600)), server: isIp(o.server) ? o.server : iface ? iface.ip : "",
-      tftp: String(o.tftp || "").trim(), bootfile: String(o.bootfile || "").trim(), exclude: new Set(), reserved: {} };
+      tftp: String(o.tftp || "").trim(), bootfile: String(o.bootfile || "").trim(), exclude: new Set(), reserved: {}, reservations: {},
+      extra: (Array.isArray(o.extra) ? o.extra : []).map((e) => ({ code: +e.code, hex: String(e.hex || ""), vc: String(e.vc || "").trim() })).filter((e) => e.code > 0 && e.code < 255 && hexBytes(e.hex).length),
+      archBoot: Object.fromEntries(Object.entries(o.archBoot || {}).filter(([k, v]) => /^\d+$/.test(k) && String(v || "").trim()).map(([k, v]) => [k, String(v).trim()])) };
+    for (const r of Array.isArray(o.reservations) ? o.reservations : []) { const mac = normMac(r.mac); if (mac && isIp(r.ip)) { c.reserved[mac] = r.ip; c.reservations[mac] = { ip: r.ip, host: String(r.host || ""), bootfile: String(r.bootfile || "").trim() }; } }
     if (!isIp(c.start) || !isIp(c.mask) || (c.router && !isIp(c.router)) || !isIp(c.server)) return resolve({ ok: false, message: "Type the first address of the pool, the mask, the gateway and this computer's address as addresses like 192.168.10.100." });
     if (!interfaces().some((x) => x.ip === c.server)) return resolve({ ok: false, message: `This computer doesn't have the address ${c.server}. Choose one of its own addresses.` });
     if ((ipNum(c.start) & ipNum(c.mask)) >>> 0 !== (ipNum(c.server) & ipNum(c.mask)) >>> 0) return resolve({ ok: false, message: `The pool (${c.start}) is not in this computer's network (${c.server} / ${c.mask}). DHCP only reaches the network this computer is on.` });
-    c.exclude.add(c.server); if (c.router) c.exclude.add(c.router);
+    c.exclude.add(c.server); if (c.router) c.exclude.add(c.router); for (const ip of Object.values(c.reserved)) c.exclude.add(ip);
     dhcp.cfg = c;
     const s = dgram.createSocket({ type: "udp4", reuseAddr: true });
     s.on("message", (m) => {
@@ -562,6 +583,62 @@ async function wifiScan() {
   if (a.e && !a.out) return { ok: false, message: "This computer has no nmcli (NetworkManager), so its WiFi can't be read." };
   const c = await runCmd("nmcli", ["-t", "-f", "ACTIVE,SSID", "dev", "wifi"]);
   return { ok: true, os: "linux", text: a.out, connected: (c.out.split(/\r?\n/).find((l) => l.startsWith("yes:")) || "").slice(4) };
+}
+// Beacon details (roadmap Must 19, 21 Dec 2026): each access point's raw information elements (the beacon's body),
+// decoded by the page (src/netconfig/tools/beacon.ts). Windows: WlanGetNetworkBssList (wlanapi.dll, through PowerShell),
+// which gives every BSS with its elements, RSSI and centre frequency. macOS: CoreWLAN's informationElementData (base64).
+// Linux: wpa_supplicant (wpa_cli bss RANGE=ALL), then its D-Bus BSS objects (busctl) when wpa_cli is not allowed.
+// Answers { ok, os, list: [{ bssid, rssi, freq (MHz), ie (hex) | ie64 (base64), cap, bi }] }.
+const WLANBSS = `$s=@'
+using System; using System.Text; using System.Runtime.InteropServices;
+public static class NcBss {
+  [DllImport("wlanapi.dll")] static extern int WlanOpenHandle(uint v, IntPtr r, out uint nv, out IntPtr h);
+  [DllImport("wlanapi.dll")] static extern int WlanEnumInterfaces(IntPtr h, IntPtr r, out IntPtr list);
+  [DllImport("wlanapi.dll")] static extern int WlanGetNetworkBssList(IntPtr h, ref Guid g, IntPtr ssid, int type, bool sec, IntPtr r, out IntPtr list);
+  [DllImport("wlanapi.dll")] static extern void WlanFreeMemory(IntPtr p);
+  [DllImport("wlanapi.dll")] static extern int WlanCloseHandle(IntPtr h, IntPtr r);
+  public static string Read() { uint nv; IntPtr h; var sb = new StringBuilder("["); bool first = true;
+    if (WlanOpenHandle(2, IntPtr.Zero, out nv, out h) != 0) return "[]"; IntPtr il;
+    if (WlanEnumInterfaces(h, IntPtr.Zero, out il) == 0) { int n = Marshal.ReadInt32(il);
+      for (int i = 0; i < n; i++) { Guid g = (Guid)Marshal.PtrToStructure(new IntPtr(il.ToInt64() + 8 + i * 532), typeof(Guid)); IntPtr bl;
+        if (WlanGetNetworkBssList(h, ref g, IntPtr.Zero, 3, false, IntPtr.Zero, out bl) != 0) continue; int m = Marshal.ReadInt32(bl, 4);
+        for (int k = 0; k < m; k++) { long e = bl.ToInt64() + 8 + (long)k * 360; byte[] mac = new byte[6]; Marshal.Copy(new IntPtr(e + 40), mac, 0, 6);
+          int rssi = Marshal.ReadInt32(new IntPtr(e + 56)); int bi = Marshal.ReadInt16(new IntPtr(e + 66)) & 0xffff; int cap = Marshal.ReadInt16(new IntPtr(e + 88)) & 0xffff; uint khz = (uint)Marshal.ReadInt32(new IntPtr(e + 92));
+          int off = Marshal.ReadInt32(new IntPtr(e + 352)), size = Marshal.ReadInt32(new IntPtr(e + 356)); byte[] ie = new byte[Math.Max(0, size)]; if (size > 0) Marshal.Copy(new IntPtr(e + off), ie, 0, size);
+          if (!first) sb.Append(","); first = false;
+          sb.Append("{\\"bssid\\":\\"" + BitConverter.ToString(mac).Replace("-", ":").ToLower() + "\\",\\"rssi\\":" + rssi + ",\\"freq\\":" + (khz / 1000) + ",\\"bi\\":" + bi + ",\\"cap\\":" + cap + ",\\"ie\\":\\"" + BitConverter.ToString(ie).Replace("-", "") + "\\"}"); }
+        WlanFreeMemory(bl); }
+      WlanFreeMemory(il); }
+    WlanCloseHandle(h, IntPtr.Zero); return sb.Append("]").ToString(); } }
+'@
+Add-Type -TypeDefinition $s; [NcBss]::Read()`;
+const COREWLAN_IE = `ObjC.import('CoreWLAN');
+var itf = $.CWWiFiClient.sharedWiFiClient.interface, out = [];
+if (itf && !itf.isNil()) { var set = itf.scanForNetworksWithSSIDError($(), $()); var arr = set && !set.isNil() ? set.allObjects : null;
+  for (var i = 0; arr && i < arr.count; i++) { var n = arr.objectAtIndex(i), d = n.informationElementData, ch = n.wlanChannel, num = ch && !ch.isNil() ? ch.channelNumber : 0, band = ch && !ch.isNil() ? ch.channelBand : 0;
+    var f = band === 3 ? 5950 + 5 * num : band === 2 ? 5000 + 5 * num : num === 14 ? 2484 : num ? 2407 + 5 * num : 0;
+    if (d && !d.isNil()) out.push({ bssid: ObjC.unwrap(n.bssid) || "", rssi: n.rssiValue, freq: f, bi: n.beaconInterval, ie64: ObjC.unwrap(d.base64EncodedStringWithOptions(0)) }); } }
+JSON.stringify(out);`;
+async function linuxWifiIface() {
+  const r = await runCmd("nmcli", ["-t", "-f", "DEVICE,TYPE", "dev"]); const l = r.out.split(/\r?\n/).find((x) => /:wifi$/.test(x)); if (l) return l.split(":")[0];
+  const i = await runCmd("iw", ["dev"]); return ((i.out.match(/Interface\s+(\S+)/) || [])[1]) || "wlan0";
+}
+async function wifiBeacons() {
+  if (WIN) { winRescan(); const r = await runCmd("powershell", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", WLANBSS], 30000);
+    try { const list = JSON.parse(r.out.trim() || "[]"); return { ok: true, os: "windows", list }; } catch (e) { return { ok: false, message: `Windows didn't give the beacons: ${(r.err || r.out || "").trim().slice(0, 200)}` }; } }
+  if (MAC) { const r = await runCmd("osascript", ["-l", "JavaScript", "-e", COREWLAN_IE], 20000);
+    try { const list = JSON.parse(r.out.trim()); if (list.length) return { ok: true, os: "mac", list }; } catch (e) { /* not JSON */ }
+    return { ok: false, message: "macOS gives the beacon details only to apps with Location permission: System Settings › Privacy & Security › Location Services › NetConfig. Or capture in monitor mode (Roaming and capture) and open the file here." }; }
+  const ifc = (await linuxWifiIface()).replace(/[^\w.-]/g, "");
+  const w = await runCmd("wpa_cli", ["-i", ifc, "bss", "RANGE=ALL"], 15000);
+  if (/^id=/m.test(w.out)) return { ok: true, os: "linux", text: w.out };
+  const t = await runCmd("busctl", ["--system", "--list", "tree", "fi.w1.wpa_supplicant1"], 10000), paths = (t.out.match(/\/fi\/w1\/wpa_supplicant1\/Interfaces\/\d+\/BSSs\/\d+/g) || []).slice(0, 80);
+  const list = [];
+  for (const p of paths) { const r = await runCmd("busctl", ["--system", "--json=short", "call", "fi.w1.wpa_supplicant1", p, "org.freedesktop.DBus.Properties", "GetAll", "s", "fi.w1.wpa_supplicant1.BSS"], 5000);
+    try { const v = JSON.parse(r.out).data[0], g = (k) => v[k] && v[k].data; const ie = g("IEs"), bs = g("BSSID"); if (!ie || !bs) continue;
+      list.push({ bssid: bs.map((x) => x.toString(16).padStart(2, "0")).join(":"), rssi: g("Signal"), freq: g("Frequency"), ie: ie.map((x) => x.toString(16).padStart(2, "0")).join("") }); } catch (e) { /* skip this one */ } }
+  if (list.length) return { ok: true, os: "linux", list };
+  return { ok: false, message: `wpa_supplicant didn't answer on ${ifc}. Allow it once: sudo usermod -aG netdev $USER (then log in again), or run NetConfig with sudo. Or capture in monitor mode and open the file here.` };
 }
 // The access point this computer is joined to right now (for the roaming history); the page reads the text.
 async function wifiLink() {
@@ -661,6 +738,7 @@ function register(isApp) {
   h("net:dhcpStart", (wc, o) => dhcpStart(wc, o || {})); h("net:dhcpStop", () => dhcpStop());
   h("net:wifiScan", () => wifiScan());
   h("net:wifiLink", () => wifiLink());
+  h("net:wifiBeacons", () => wifiBeacons());
   h("net:captureStart", (wc, o) => captureStart(o || {}));
   h("net:captureStop", () => captureStop());
   h("net:showFile", (wc, f) => { if (typeof f === "string" && f.startsWith(app.getPath("downloads"))) shell.showItemInFolder(f); });
@@ -675,4 +753,4 @@ function closeFor(wc) { for (const [, j] of jobs) { try { j.stop(); } catch (e) 
 const busy = () => [tftp.sock && (tftp.active > 0 ? `TFTP server with ${tftp.active} transfer${tftp.active === 1 ? "" : "s"} in progress` : "TFTP server"),
   syslog.sock && "Syslog server", sntp.sock && "SNTP server", dnsSrv.sock && "DNS server", dhcp.sock && "DHCP server", (cap.p || cap.win) && "Packet capture"].filter(Boolean);
 
-module.exports = { register, closeFor, busy, scanRange, interfaces, _test: { rangeOf, xmlTag, captureCmd, captureStart, captureStop, sntpStart, sntpStop, dnsStart, dnsStop, dhcpStart, dhcpStop, dhcpLeases, parseArp, interfaces, parsePorts, pingTime, pingAlive, normMac, dnsName, tftpStart, tftpStop, syslogStart, syslogStop, tftp, connectedOf } };
+module.exports = { register, closeFor, busy, scanRange, interfaces, _test: { dhcp, dhcpExtras, dhcpReply, dhcpOptions, hexBytes, rangeOf, xmlTag, captureCmd, captureStart, captureStop, sntpStart, sntpStop, dnsStart, dnsStop, dhcpStart, dhcpStop, dhcpLeases, parseArp, interfaces, parsePorts, pingTime, pingAlive, normMac, dnsName, tftpStart, tftpStop, syslogStart, syslogStop, tftp, connectedOf } };

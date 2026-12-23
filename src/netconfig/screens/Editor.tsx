@@ -3,6 +3,7 @@ import { newId, put, del } from "../../suite/data";
 import * as C from "../nc";
 import { TerminalSquare, Usb, Globe, Trash2 } from "lucide-react";
 import { COL, ROLES, P, btn, inp } from "../shared";
+import { parse6 } from "../ipplan";
 
 // ---------- add / edit dialog ----------
 export function Editor({ edit, setEdit, vault, sessions, setNote }) {
@@ -14,7 +15,12 @@ export function Editor({ edit, setEdit, vault, sessions, setNote }) {
     if (k === "device" && !String(v.name || "").trim()) return setErr("Give the device a name.");
     if (k === "device" && v.ip && !C.subnet(`${v.ip}/32`)) return setErr("The management IP isn't a valid address.");
     if (k === "vlan") { const n = Number(v.vid); if (!(n >= 1 && n <= 4094)) return setErr("A VLAN ID is 1 to 4094."); v.vid = n; }
-    if (k === "prefix") { const s = C.subnet(v.cidr); if (!s) return setErr("Type the subnet as 10.10.0.0/24."); v.cidr = s.cidr; if (v.vlan) v.vlan = Number(v.vlan); if (!v.gateway) v.gateway = s.first; }
+    if (k === "prefix") { const s = C.subnet(v.cidr); if (!s) return setErr("Type the subnet as 10.10.0.0/24."); v.cidr = s.cidr; if (v.vlan) v.vlan = Number(v.vlan); if (!v.gateway) v.gateway = s.first;
+      // The DHCP range (report Should 34): both ends inside the subnet, or neither.
+      const ds = String(v.dhcpStart || "").trim(), de = String(v.dhcpEnd || "").trim(); v.dhcpStart = ds; v.dhcpEnd = de;
+      if ((ds || de) && (!C.contains(s.cidr, ds) || !C.contains(s.cidr, de))) return setErr(`The DHCP range must be two addresses inside ${s.cidr}, like ${s.first} to ${s.last}.`);
+      if (ds && de && (C.subnet(`${ds}/32`).netInt > C.subnet(`${de}/32`).netInt)) return setErr("The DHCP range starts after it ends.");
+      if (v.ipv6 && !parse6(v.ipv6)) return setErr("The IPv6 prefix isn't valid. Type it like 2001:db8:1200:10::/64."); }
     if (k === "ip" && !C.subnet(`${v.ip}/32`)) return setErr("Type a valid IP address.");
     const { id, ...data } = v; await put(col, id || newId(), { ...data, name: String(data.name || "").trim(), updatedAt: new Date().toISOString() }, `NetConfig ${k} ${data.name || data.cidr || data.ip || data.vid}`); setNote("Saved."); setEdit(null); };
   const remove = async () => { await del(col, v.id, `NetConfig ${k} ${v.name || v.cidr || v.ip || v.vid}`); setEdit(null); };
@@ -33,8 +39,10 @@ export function Editor({ edit, setEdit, vault, sessions, setNote }) {
         <label className="block space-y-1"><span>Vendor</span><select className={inp} value={v.vendor} onChange={(e) => setV({ ...v, vendor: e.target.value })}>{Object.entries(C.VENDORS).map(([a, b]) => <option key={a} value={a}>{b}</option>)}<option value="other">Other</option></select></label>
         {F("model", "Model", "C9300-24P")}{F("ip", "Management IP", "10.99.0.11")}{F("location", "Location", "Server room, rack 1")}{F("serial", "Serial number")}{F("firmware", "Firmware version", "17.09.04a")}</>}
       {k === "vlan" && <>{F("vid", "VLAN ID", "10", "number")}{F("name", "Name", "Staff")}</>}
-      {k === "prefix" && <>{F("cidr", "Subnet", "10.10.0.0/24")}{F("vlan", "VLAN", "10", "number")}{F("name", "Name", "Staff")}{F("gateway", "Gateway", "first address if empty")}</>}
-      {k === "ip" && <>{F("ip", "IP address", "10.10.0.20")}{F("name", "Name", "Front desk printer")}{F("mac", "MAC address", "00:1A:2B:3C:4D:5E")}</>}
+      {k === "prefix" && <>{F("cidr", "Subnet", "10.10.0.0/24")}{F("vlan", "VLAN", "10", "number")}{F("name", "Name", "Staff")}{F("gateway", "Gateway", "first address if empty")}
+        <div className="grid grid-cols-2 gap-2">{F("dhcpStart", "DHCP range from", "10.10.0.100")}{F("dhcpEnd", "DHCP range to", "10.10.0.199")}</div>
+        {F("vrf", "VRF", "empty: the global table")}{F("ipv6", "IPv6 prefix", "2001:db8:1200:10::/64")}{F("note", "Notes", "Who it's for, when it was asked for")}</>}
+      {k === "ip" && <>{F("ip", "IP address", "10.10.0.20")}{F("name", "Name", "Front desk printer")}{F("mac", "MAC address", "00:1A:2B:3C:4D:5E")}{F("note", "Notes", "Requested by, ticket, until when")}</>}
       {err && <p role="alert" className="font-semibold" style={{ color: "#DC2626" }}>{err}</p>}
       <div className="flex justify-between gap-2">{!isNew ? <button type="button" className={btn} onClick={remove}><Trash2 className="w-4 h-4" />Remove</button> : <span />}
         <span className="flex gap-2"><button type="button" className={btn} onClick={() => setEdit(null)}>Cancel</button><button type="submit" id="ncfSave" className={btn} style={{ background: "#4F6BF5", color: "#fff", borderColor: "#4F6BF5" }}>Save</button></span></div>

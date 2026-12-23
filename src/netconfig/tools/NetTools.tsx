@@ -11,6 +11,7 @@ import { Search, Play, Square, Copy, Check, X, TriangleAlert, CircleCheck, Circl
 import { look, dnsQuery, TYPES, checkSpf, checkDmarc, checkDkim, SELECTORS, whois, asnOf, blacklist, isIp, type DnsResult, type Spf, type Dmarc, type Dkim, type BlRow } from "./lookups";
 import { desktop } from "../../lib/desktop";
 import { toolColor } from "./Hub";
+import { TlsGrade } from "./TlsGrade";
 
 // ---------- shared look ----------
 const a = (c, x) => c + Math.round(x * 255).toString(16).padStart(2, "0");
@@ -44,7 +45,7 @@ const Rows = ({ rows }) => <table className="w-full text-[12.5px]"><tbody>{rows.
 function CopyBtn({ text, label = "Copy" }) { const [d, setD] = useState(false);
   return <button type="button" className="nc2-btn inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md text-[11.5px]" onClick={() => { copy(text); setD(true); setTimeout(() => setD(false), 1200); }}>{d ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}{d ? "Copied" : label}</button>; }
 export const DesktopOnly = ({ what }) => <div className={`${panel} flex gap-3 items-start`} id="ncfDesktopOnly"><Laptop className="w-5 h-5 flex-none" style={{ color: G.warn }} />
-  <div><div className="font-semibold text-slate-100">{what} runs in the NetConfig desktop app</div><div style={muted} className="mt-1">A web page isn't allowed to open connections like this. Open NetConfig on Windows, Mac or Linux to use it.</div></div></div>;
+  <div><div className="font-semibold text-slate-100">{what} runs in the NetConfig desktop app</div><div style={muted} className="mt-1">A web page isn't allowed to open connections like this. Open NetConfig on a Mac to use it.</div></div></div>;
 
 // ======================================================================================================================
 // DNS lookup
@@ -237,9 +238,10 @@ function Blacklist() {
 // ======================================================================================================================
 const CERT_C = toolColor("ssl");
 export function CertTool() {
-  const [q, setQ] = useState(""), [busy, setBusy] = useState(false), [r, setR] = useState(null);
+  const [q, setQ] = useState(""), [busy, setBusy] = useState(false), [r, setR] = useState(null), [graded, setGraded] = useState(""), [run, setRun] = useState(0);
   if (!look()) return <div className="px-6 pb-6 text-[13px]"><DesktopOnly what="The certificate check" /></div>;
-  const go = async () => { if (!q.trim()) return; setBusy(true); setR(null); setR(await look().tls({ host: q.trim() })); setBusy(false); };
+  // The TLS grade follows every certificate check of a new target (it takes a little longer, so it shows its own steps).
+  const go = async () => { if (!q.trim()) return; setBusy(true); setR(null); const x = await look().tls({ host: q.trim() }); setR(x); setBusy(false); if (x && x.ok) { setGraded(q.trim()); setRun((n) => n + 1); } };
   const s = r && r.ok ? (r.days < 0 ? "bad" : r.days < 14 ? "bad" : r.days < 30 ? "warn" : r.trusted ? "ok" : "warn") : "";
   const sc = s === "ok" ? G.ok : s === "warn" ? G.warn : G.bad, fmt = (d) => { const x = new Date(d); return isNaN(+x) ? d : x.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }); };
   return <div className="px-6 pb-6 space-y-3 text-[13px]" id="ncfCert">
@@ -253,6 +255,7 @@ export function CertTool() {
           <div className="flex flex-wrap gap-1.5"><Pill s={r.days < 0 ? "bad" : r.days < 30 ? "warn" : "ok"}>{r.days < 0 ? `Expired ${-r.days} days ago` : `Valid until ${fmt(r.to)}`}</Pill>
             <Pill s={r.trusted ? "ok" : "warn"}>{r.trusted ? "Trusted" : r.selfSigned ? "Self-signed: not trusted" : "Not trusted"}</Pill><Pill s="">{r.protocol}</Pill></div>
           {!r.trusted && r.why && <div style={{ color: "#fde68a" }}>Why: {r.why}{r.selfSigned ? ". Normal for a switch, printer or controller's own page; browsers will warn." : ""}</div>}</div></div>
+      {graded && <TlsGrade host={graded} run={run} />}
       <div className={panel}><Rows rows={[["Issued by", `${r.issuer}${r.issuerOrg && r.issuerOrg !== r.issuer ? ` (${r.issuerOrg})` : ""}`], ["Valid from", fmt(r.from)], ["Valid until", fmt(r.to)], ["Names it covers", r.names.join(", ") || "-"],
         ["Key", r.bits ? `${r.keyType || "RSA"} ${r.bits}-bit` : r.keyType || "-"], ["TLS", `${r.protocol} · ${r.cipher}`], ["Serial number", r.serial], ["SHA-256 fingerprint", r.sha256], ["Answered in", `${r.ms} ms`]]} /></div>
       {r.chain.length > 1 && <div className={`${panel} space-y-2`}><h3 className="m-0 text-[14px] font-semibold text-slate-100">Certificate chain</h3>
@@ -297,18 +300,44 @@ export function ThisPc() {
 // Uptime monitor
 // ======================================================================================================================
 const MON_C = toolColor("monitor"), MON_KEY = "netconfig.monitor";
-type Check = { id: string; name: string; kind: "ping" | "tcp" | "http" | "snmp"; host: string; port?: number; community?: string; every: number };
+// Uptime Kuma parity (market report item 13): a check can depend on another (an access point behind its switch): when
+// the parent is down the child shows "unreachable" and sends no alert of its own. Alerts go through the alert hub
+// (Settings › Alerts: email, Slack, Teams, Telegram, …) and the checks can be published as a status page on the network.
+type Check = { id: string; name: string; kind: "ping" | "tcp" | "http" | "snmp" | "cert"; host: string; port?: number; community?: string; every: number; parent?: string; warnDays?: number; keyword?: string };
 type Hist = { at: number; ok: boolean; ms: number | null; detail: string };
-const KINDS = [["ping", "Ping"], ["tcp", "Port"], ["http", "Web page"], ["snmp", "SNMP"]];
+const KINDS = [["ping", "Ping"], ["tcp", "Port"], ["http", "Web page"], ["snmp", "SNMP"], ["cert", "Certificate expiry"]];
 // The monitor keeps running when its tab is closed, while NetConfig is open.
-const M = { checks: [] as Check[], hist: {} as Record<string, Hist[]>, events: [] as { at: number; id: string; name: string; up: boolean; detail: string }[], on: true, alerts: true, sound: true, timers: {} as Record<string, any>, subs: new Set<() => void>() };
-const emit = () => { for (const f of M.subs) f(); };
-const saveM = () => { try { localStorage.setItem(MON_KEY, JSON.stringify({ checks: M.checks, on: M.on, alerts: M.alerts, sound: M.sound })); } catch (e) {} };
-const loadM = (() => { let done = false; return () => { if (done) return; done = true; try { const j = JSON.parse(localStorage.getItem(MON_KEY) || "{}"); M.checks = j.checks || []; M.on = j.on !== false; M.alerts = j.alerts !== false; M.sound = j.sound !== false; } catch (e) {} for (const c of M.checks) arm(c); }; })();
+const M = { checks: [] as Check[], hist: {} as Record<string, Hist[]>, events: [] as { at: number; id: string; name: string; up: boolean; detail: string; blocked?: boolean }[], on: true, alerts: true, sound: true, timers: {} as Record<string, any>, subs: new Set<() => void>(),
+  page: { on: false, port: 8099, title: "Network status", urls: [] as string[] } };
+let pushT: any = null;
+// The status page (electron/diag.js) gets the checks a moment after each change.
+const pushStatus = () => { const D = desktop(); if (!M.page.on || !D || !D.diag) return; clearTimeout(pushT); pushT = setTimeout(() => D.diag.status.update({ title: M.page.title, checks: M.checks.map(c => { const l = M.hist[c.id] || [], p = M.checks.find(x => x.id === c.parent);
+  return { name: c.name, state: M.on ? eff(c) : "paused", detail: l.length ? l[l.length - 1].detail : "", uptime: uptime(l), parent: p ? p.name : "", hist: l.slice(-60).map(h => h.ok) }; }) }).catch(() => {}), 300); };
+const emit = () => { for (const f of M.subs) f(); pushStatus(); };
+const saveM = () => { try { localStorage.setItem(MON_KEY, JSON.stringify({ checks: M.checks, on: M.on, alerts: M.alerts, sound: M.sound, page: { on: M.page.on, port: M.page.port, title: M.page.title } })); } catch (e) {} };
+const loadM = (() => { let done = false; return () => { if (done) return; done = true; try { const j = JSON.parse(localStorage.getItem(MON_KEY) || "{}"); M.checks = j.checks || []; M.on = j.on !== false; M.alerts = j.alerts !== false; M.sound = j.sound !== false; if (j.page) M.page = { ...M.page, ...j.page, urls: [] }; } catch (e) {} for (const c of M.checks) arm(c);
+  if (M.page.on) startPage(); }; })();
+async function startPage() { const D = desktop(); if (!D || !D.diag) return { ok: false, message: "The status page runs in the NetConfig desktop app." };
+  const r = await D.diag.status.start({ port: M.page.port, title: M.page.title }); if (r.ok) { M.page.on = true; M.page.urls = r.urls || []; } else M.page.on = false; saveM(); emit(); return r; }
+async function stopPage() { const D = desktop(); M.page.on = false; M.page.urls = []; if (D && D.diag) await D.diag.status.stop(); saveM(); emit(); }
+// The effective state: a check whose parent (or the parent's parent) is down is "blocked", not down.
+const eff = (c: Check, seen = new Set<string>()): string => { const own = state(M.hist[c.id]); if (own !== "down" && own !== "flaky") return own;
+  const p = c.parent && !seen.has(c.parent) ? M.checks.find(x => x.id === c.parent) : null; if (!p) return own; seen.add(c.id); const ps = eff(p, seen); return ps === "down" || ps === "blocked" ? "blocked" : own; };
+function alertOut(c: Check, up: boolean, detail: string) {
+  const D = desktop(), title = `${c.name} is ${up ? "back up" : "DOWN"}`, body = `${c.kind === "http" ? c.host : `${c.host}${c.port ? `:${c.port}` : ""}`} · ${detail}`;
+  if (D && D.diag) { D.diag.notify({ source: "uptime", severity: up ? "info" : "critical", title, body, key: `uptime:${c.id}:${up ? "up" : "down"}`, repeatMinutes: 0 }).catch(() => {}); return; }
+  try { if ("Notification" in window && Notification.permission === "granted") new Notification(title, { body }); } catch (e) {}
+}
 const beep = () => { try { const A = new AudioContext(), o = A.createOscillator(), g = A.createGain(); o.frequency.value = 880; o.connect(g); g.connect(A.destination); g.gain.setValueAtTime(.15, A.currentTime); g.gain.exponentialRampToValueAtTime(.001, A.currentTime + .5); o.start(); o.stop(A.currentTime + .5); } catch (e) {} };
 async function probe(c: Check): Promise<Hist> {
   const L = look(), t0 = performance.now();
-  if (L) { const r = await L.probe({ kind: c.kind, host: c.host, port: c.port, community: c.community }).catch(e => ({ ok: false, ms: null, detail: e.message })); return { at: Date.now(), ok: !!r.ok, ms: r.ms, detail: r.detail || "" }; }
+  if (L && c.kind === "cert") { const r = await L.tls({ host: c.host }).catch(e => ({ ok: false, message: e.message })); const warn = c.warnDays || 14;
+    if (!r.ok) return { at: Date.now(), ok: false, ms: null, detail: r.message || "no answer" };
+    return { at: Date.now(), ok: r.days >= warn && r.trusted !== false, ms: r.ms, detail: r.days < 0 ? `expired ${-r.days} days ago` : `${r.days} days left${r.trusted === false ? ", not trusted" : ""}${r.days < warn ? ` (under ${warn})` : ""}` }; }
+  if (L) { const r = await L.probe({ kind: c.kind, host: c.host, port: c.port, community: c.community }).catch(e => ({ ok: false, ms: null, detail: e.message }));
+    // Keyword: the web page must contain this text (a portal that answers 200 with an error page counts as down).
+    if (c.kind === "http" && c.keyword && r.ok) { try { const t = await fetch(/^https?:/i.test(c.host) ? c.host : `http://${c.host}`, { cache: "no-store", signal: AbortSignal.timeout(8000) }).then(x => x.text()); if (!t.includes(c.keyword)) return { at: Date.now(), ok: false, ms: r.ms, detail: `"${c.keyword}" not on the page` }; } catch (e) {} }
+    return { at: Date.now(), ok: !!r.ok, ms: r.ms, detail: r.detail || "" }; }
   if (c.kind !== "http") return { at: Date.now(), ok: false, ms: null, detail: "needs the desktop app" };
   try { await fetch(/^https?:/i.test(c.host) ? c.host : `https://${c.host}`, { mode: "no-cors", cache: "no-store", signal: AbortSignal.timeout(8000) }); return { at: Date.now(), ok: true, ms: Math.round(performance.now() - t0), detail: "answered" }; }
   catch (e) { return { at: Date.now(), ok: false, ms: null, detail: "no answer" }; }
@@ -317,8 +346,9 @@ async function tick(c: Check) {
   if (!M.on || !M.checks.some(x => x.id === c.id)) return; const h = await probe(c), list = (M.hist[c.id] = M.hist[c.id] || []), prev = list[list.length - 1];
   // A device is "down" after two failed checks in a row, so one lost ping doesn't raise an alarm.
   const wasUp = prev ? state(list) !== "down" : true; list.push(h); if (list.length > 500) list.shift(); const nowUp = state(list) !== "down";
-  if (prev && wasUp !== nowUp) { M.events.unshift({ at: h.at, id: c.id, name: c.name, up: nowUp, detail: h.detail }); M.events = M.events.slice(0, 200);
-    if (M.alerts) { try { if ("Notification" in window && Notification.permission === "granted") new Notification(`${c.name} is ${nowUp ? "back up" : "DOWN"}`, { body: `${c.host}${c.port ? `:${c.port}` : ""} · ${h.detail}` }); } catch (e) {} if (M.sound && !nowUp) beep(); } }
+  if (prev && wasUp !== nowUp) { const blocked = !nowUp && eff(c) === "blocked", p = blocked ? M.checks.find(x => x.id === c.parent) : null;
+    M.events.unshift({ at: h.at, id: c.id, name: c.name, up: nowUp, detail: blocked ? `unreachable: ${p ? p.name : "its parent"} is down` : h.detail, blocked }); M.events = M.events.slice(0, 200);
+    if (M.alerts && !blocked) { alertOut(c, nowUp, h.detail); if (M.sound && !nowUp) beep(); } }
   emit();
 }
 const state = (l: Hist[]) => !l || !l.length ? "wait" : l[l.length - 1].ok ? "up" : l.length >= 2 && !l[l.length - 2].ok ? "down" : "flaky";
@@ -330,21 +360,24 @@ function Spark({ l }) { const xs = (l || []).slice(-40); return <span className=
 export function Monitor({ devices = [] }: { devices?: any[] }) {
   const [, re] = useState(0), app = !!look();
   useEffect(() => { loadM(); const f = () => re(n => n + 1); M.subs.add(f); const t = setInterval(f, 5000); return () => { M.subs.delete(f); clearInterval(t); }; }, []);
-  const blank = { name: "", kind: (app ? "ping" : "http") as Check["kind"], host: "", port: 443, community: "public", every: 60 }, [f, setF] = useState(blank), [adding, setAdding] = useState(false), [err, setErr] = useState("");
+  const blank = { name: "", kind: (app ? "ping" : "http") as Check["kind"], host: "", port: 443, community: "public", every: 60, parent: "", warnDays: 14, keyword: "" }, [f, setF] = useState(blank), [adding, setAdding] = useState(false), [err, setErr] = useState("");
   const add = (c?: Partial<Check>) => { const x = { ...f, ...(c || {}) }; if (!String(x.host).trim()) return setErr("Type the address to watch.");
-    const ck: Check = { id: Math.random().toString(36).slice(2, 10), name: String(x.name || x.host).trim(), kind: x.kind, host: String(x.host).trim(), port: x.kind === "tcp" ? +x.port || 80 : undefined, community: x.kind === "snmp" ? x.community || "public" : undefined, every: +x.every || 60 };
+    const ck: Check = { id: Math.random().toString(36).slice(2, 10), name: String(x.name || x.host).trim(), kind: x.kind, host: String(x.host).trim(), port: x.kind === "tcp" ? +x.port || 80 : undefined, community: x.kind === "snmp" ? x.community || "public" : undefined, every: x.kind === "cert" ? Math.max(+x.every || 60, 3600) : +x.every || 60,
+      parent: x.parent || undefined, warnDays: x.kind === "cert" ? +x.warnDays || 14 : undefined, keyword: x.kind === "http" && x.keyword ? String(x.keyword) : undefined };
     M.checks.push(ck); saveM(); arm(ck); setF(blank); setAdding(false); setErr("");
     if (M.alerts && "Notification" in window && Notification.permission === "default") Notification.requestPermission().catch(() => {}); emit(); };
-  const remove = (id) => { clearInterval(M.timers[id]); M.checks = M.checks.filter(c => c.id !== id); delete M.hist[id]; saveM(); emit(); };
+  const remove = (id) => { clearInterval(M.timers[id]); M.checks = M.checks.filter(c => c.id !== id).map(c => c.parent === id ? { ...c, parent: undefined } : c); delete M.hist[id]; saveM(); emit(); };
+  const setParent = (id, parent) => { if (parent === id) return; M.checks = M.checks.map(c => c.id === id ? { ...c, parent: parent || undefined } : c); saveM(); emit(); };
+  const [pageErr, setPageErr] = useState(""), [pagePort, setPagePort] = useState(String(M.page.port));
   const toggle = () => { M.on = !M.on; saveM(); if (M.on) M.checks.forEach(arm); else Object.values(M.timers).forEach(clearInterval); emit(); };
   const fromDevices = () => { const have = new Set(M.checks.map(c => c.host)); const list = (devices || []).filter(d => (d.ip || d.host) && !have.has(d.ip || d.host)).slice(0, 50);
     for (const d of list) add({ name: d.name || d.ip, kind: "ping", host: d.ip || d.host, every: 60 }); if (!list.length) setErr("Every device with an IP address is already watched, or Devices has none."); };
-  const n = { up: 0, down: 0, flaky: 0, wait: 0 }; for (const c of M.checks) n[state(M.hist[c.id])]++;
+  const n = { up: 0, down: 0, flaky: 0, wait: 0, blocked: 0 }; for (const c of M.checks) n[eff(c)]++;
   const fld = "nc2-in h-10 rounded-[10px] px-3 text-[13px]";
   return <div className="px-6 pb-6 space-y-3 text-[13px]" id="ncfMonitor">
     {!app && <div className={`${panel} flex gap-3 items-start`}><Laptop className="w-5 h-5 flex-none" style={{ color: G.warn }} /><div style={muted}>In a web page only web pages can be watched. Ping, port and SNMP checks run in the NetConfig desktop app.</div></div>}
     <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(150px,1fr))" }}>
-      {[["up", "Up", G.ok], ["down", "Down", G.bad], ["flaky", "Missed one check", G.warn], ["all", "Watched", G.blue]].map(([k, l, c]) => <div key={k} className="nct-stat" data-mon={k}><div className="text-[11px] uppercase tracking-wide" style={muted}>{l}</div><div className="text-[24px] font-bold" style={{ color: c }}>{k === "all" ? M.checks.length : n[k]}</div></div>)}</div>
+      {[["up", "Up", G.ok], ["down", "Down", G.bad], ["flaky", "Missed one check", G.warn], ...(n.blocked ? [["blocked", "Unreachable (parent down)", G.off]] : []), ["all", "Watched", G.blue]].map(([k, l, c]) => <div key={k} className="nct-stat" data-mon={k}><div className="text-[11px] uppercase tracking-wide" style={muted}>{l}</div><div className="text-[24px] font-bold" style={{ color: c }}>{k === "all" ? M.checks.length : n[k]}</div></div>)}</div>
     <div className="flex flex-wrap items-center gap-2">
       <button type="button" id="ncfMonAdd" onClick={() => setAdding(x => !x)} className="nct-go h-9 px-4 rounded-[10px] inline-flex items-center gap-2" style={vars(MON_C)}><Plus className="w-4 h-4" />Add a check</button>
       {devices && devices.length > 0 && <button type="button" id="ncfMonDevices" onClick={fromDevices} className="nc2-btn h-9 px-3.5 rounded-[10px]">Watch all my devices (ping)</button>}
@@ -358,15 +391,19 @@ export function Monitor({ devices = [] }: { devices?: any[] }) {
       <label className="flex flex-col gap-1.5 text-[12px] flex-1 min-w-[180px]" style={{ color: "#9aa3ad" }}>{f.kind === "http" ? "Web address" : "Address"}<input id="ncfMonHost" className={`${fld} mono`} value={f.host} onChange={(e) => setF({ ...f, host: e.target.value })} placeholder={f.kind === "http" ? "https://portal.hotel.com" : "10.0.0.1"} /></label>
       {f.kind === "tcp" && <label className="flex flex-col gap-1.5 text-[12px] w-24" style={{ color: "#9aa3ad" }}>Port<input className={`${fld} mono`} value={f.port} onChange={(e) => setF({ ...f, port: +e.target.value.replace(/\D/g, "") })} /></label>}
       {f.kind === "snmp" && <label className="flex flex-col gap-1.5 text-[12px] w-32" style={{ color: "#9aa3ad" }}>Community<input className={`${fld} mono`} value={f.community} onChange={(e) => setF({ ...f, community: e.target.value })} /></label>}
+      {f.kind === "cert" && <label className="flex flex-col gap-1.5 text-[12px] w-36" style={{ color: "#9aa3ad" }}>Alert under (days)<input aria-label="Alert under days" className={`${fld} mono`} value={f.warnDays} onChange={(e) => setF({ ...f, warnDays: +e.target.value.replace(/\D/g, "") })} /></label>}
+      {f.kind === "http" && app && <label className="flex flex-col gap-1.5 text-[12px] w-40" style={{ color: "#9aa3ad" }}>Page must contain<input aria-label="Keyword" className={fld} value={f.keyword} onChange={(e) => setF({ ...f, keyword: e.target.value })} placeholder="optional: Welcome" /></label>}
+      {M.checks.length > 0 && <label className="flex flex-col gap-1.5 text-[12px]" style={{ color: "#9aa3ad" }}>Depends on<select aria-label="Depends on" id="ncfMonParent" className={fld} value={f.parent} onChange={(e) => setF({ ...f, parent: e.target.value })}><option value="">nothing</option>{M.checks.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>}
       <label className="flex flex-col gap-1.5 text-[12px] flex-1 min-w-[140px]" style={{ color: "#9aa3ad" }}>Name<input id="ncfMonName" className={fld} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Core switch" /></label>
       <label className="flex flex-col gap-1.5 text-[12px]" style={{ color: "#9aa3ad" }}>Every<select aria-label="Every" className={fld} value={f.every} onChange={(e) => setF({ ...f, every: +e.target.value })}>{[[30, "30 seconds"], [60, "1 minute"], [300, "5 minutes"], [900, "15 minutes"]].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
       <button type="button" id="ncfMonSave" onClick={() => add()} className="nct-go h-10 px-4 rounded-[10px]" style={vars(MON_C)}>Start watching</button>
       {err && <div className="w-full" style={{ color: G.bad }}>{err}</div>}</div>}
     {!adding && err && <div style={{ color: G.bad }}>{err}</div>}
     <div className="nct-panel rounded-[14px] border border-[#2a2e34] bg-[#1a1d21] overflow-x-auto"><table className="w-full text-[12.5px]" id="ncfMonTable"><thead><tr style={muted}><th></th><th>Name</th><th>Check</th><th>Last result</th><th>Response</th><th>Uptime</th><th>History</th><th></th></tr></thead>
-      <tbody>{M.checks.map(c => { const l = M.hist[c.id] || [], s = state(l), last = l[l.length - 1], sc = s === "up" ? G.ok : s === "down" ? G.bad : s === "flaky" ? G.warn : G.off, t = since(l);
+      <tbody>{M.checks.map(c => { const l = M.hist[c.id] || [], s = eff(c), last = l[l.length - 1], sc = s === "up" ? G.ok : s === "down" ? G.bad : s === "flaky" ? G.warn : G.off, t = since(l), par = M.checks.find(x => x.id === c.parent);
         return <tr key={c.id} data-check={c.name}><td className="w-6"><span className={`block w-2.5 h-2.5 rounded-full ${s === "down" ? "animate-pulse" : ""}`} style={{ background: sc, boxShadow: `0 0 0 4px ${a(sc, .18)}` }} /></td>
-          <td><div className="font-semibold text-slate-100">{c.name}</div><div style={muted}>{s === "up" ? "Up" : s === "down" ? "Down" : s === "flaky" ? "Missed a check" : "Checking…"}{t ? ` for ${ago(t)}` : ""}</div></td>
+          <td><div className="font-semibold text-slate-100">{c.name}</div><div style={muted}>{s === "up" ? "Up" : s === "down" ? "Down" : s === "flaky" ? "Missed a check" : s === "blocked" ? `Unreachable: ${par ? par.name : "parent"} is down` : "Checking…"}{t ? ` for ${ago(t)}` : ""}</div>
+            {M.checks.length > 1 && <select aria-label={`${c.name} depends on`} data-parent-of={c.name} className="mt-1 bg-transparent text-[11px] border border-[#2a2e34] rounded px-1" style={muted} value={c.parent || ""} onChange={(e) => setParent(c.id, e.target.value)}><option value="">depends on nothing</option>{M.checks.filter(x => x.id !== c.id).map(x => <option key={x.id} value={x.id}>depends on {x.name}</option>)}</select>}</td>
           <td className="mono">{(KINDS.find(k => k[0] === c.kind) || [])[1]} {c.host}{c.port ? `:${c.port}` : ""}<div style={muted}>every {c.every < 60 ? `${c.every}s` : `${c.every / 60} min`}</div></td>
           <td style={{ color: last && !last.ok ? "#fecaca" : undefined }}>{last ? last.detail : "-"}</td><td className="mono">{last && last.ms != null ? `${last.ms} ms` : "-"}</td>
           <td className="mono" style={{ color: uptime(l) == null ? undefined : uptime(l) >= 99 ? G.ok : uptime(l) >= 95 ? G.warn : G.bad }}>{uptime(l) == null ? "-" : `${uptime(l)}%`}</td><td><Spark l={l} /></td>
@@ -374,7 +411,13 @@ export function Monitor({ devices = [] }: { devices?: any[] }) {
       {!M.checks.length && <div className="p-6 text-center" style={muted}>Nothing is watched yet. Add a switch, the firewall, the PMS server or the guest portal, and NetConfig tells you when one goes down.</div>}</div>
     {M.events.length > 0 && <div className={`${panel} space-y-1.5`} id="ncfMonEvents"><h3 className="m-0 text-[14px] font-semibold text-slate-100">What happened</h3>
       {M.events.slice(0, 30).map((e, i) => <div key={i} className="flex items-center gap-2"><Icon s={e.up ? "ok" : "bad"} /><span className="mono" style={muted}>{new Date(e.at).toLocaleTimeString()}</span><span className="font-semibold">{e.name}</span><span>{e.up ? "came back up" : "went down"}</span><span style={muted}>· {e.detail}</span></div>)}</div>}
-    <p className="m-0" style={muted}>A check counts as down after two misses in a row. The monitor keeps running while NetConfig is open, even with this tab closed.</p>
+    {app && desktop() && desktop().diag && <div className={`${panel} flex flex-wrap items-center gap-2.5`} id="ncfMonPage"><Globe className="w-4 h-4" style={{ color: MON_C }} /><span className="font-semibold text-slate-100">Status page</span><span style={muted}>for the front desk or the team, on this network</span>
+      <input aria-label="Status page title" className="nc2-in h-8 rounded-md px-2.5 text-[12.5px] w-48" value={M.page.title} disabled={M.page.on} onChange={(e) => { M.page.title = e.target.value; saveM(); emit(); }} />
+      <input aria-label="Status page port" className="nc2-in h-8 rounded-md px-2.5 text-[12.5px] w-20 mono" value={pagePort} disabled={M.page.on} onChange={(e) => setPagePort(e.target.value.replace(/\D/g, ""))} />
+      {!M.page.on ? <button type="button" id="ncfMonPageStart" className="nc2-btn h-8 px-3 rounded-md text-[12px]" onClick={async () => { M.page.port = +pagePort || 8099; const r = await startPage(); setPageErr(r.ok ? "" : r.message); }}>Publish</button>
+        : <button type="button" id="ncfMonPageStop" className="nc2-btn h-8 px-3 rounded-md text-[12px]" onClick={() => stopPage()}>Stop publishing</button>}
+      {M.page.on && M.page.urls.map(u => <a key={u} className="mono text-[12px]" style={{ color: G.blue }} href={u} target="_blank" rel="noreferrer">{u}</a>)}{pageErr && <span style={{ color: G.bad }}>{pageErr}</span>}</div>}
+    <p className="m-0" style={muted}>A check counts as down after two misses in a row. A check that depends on one that is down shows "unreachable" and sends no alert of its own. Alerts go to the channels in Settings › Alerts. The monitor keeps running while NetConfig is open, even with this tab closed.</p>
   </div>;
 }
-export const _monitorTest = { M, state, uptime, tick }
+export const _monitorTest = { M, state, uptime, tick, eff }

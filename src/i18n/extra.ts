@@ -99,6 +99,13 @@ const X: Record<string, [string, string, string, string]> = {
   // Wi-Fi
   "Networks": ["เครือข่าย", "ເຄືອຂ່າຍ", "Réseaux", "网络"],
   "Floor heatmap": ["แผนที่ความแรงสัญญาณ", "ແຜນທີ່ຄວາມແຮງສັນຍານ", "Carte de chaleur", "楼层热力图"],
+  "Beacon details": ["รายละเอียดบีคอน", "ລາຍລະອຽດບີຄອນ", "Détails des balises", "信标详情"],
+  "Read beacons": ["อ่านบีคอน", "ອ່ານບີຄອນ", "Lire les balises", "读取信标"],
+  "Open capture": ["เปิดไฟล์ดักจับ", "ເປີດໄຟລ໌ດັກຈັບ", "Ouvrir une capture", "打开抓包文件"],
+  "Floors": ["ชั้น", "ຊັ້ນ", "Étages", "楼层"],
+  "Add floor": ["เพิ่มชั้น", "ເພີ່ມຊັ້ນ", "Ajouter un étage", "添加楼层"],
+  "Wall materials": ["วัสดุผนัง", "ວັດສະດຸຝາ", "Matériaux des murs", "墙体材料"],
+  "Antenna": ["เสาอากาศ", "ເສົາອາກາດ", "Antenne", "天线"],
   "Roaming and capture": ["โรมมิ่งและดักจับแพ็กเก็ต", "ໂຣມມິງ ແລະ ດັກຈັບແພັກເກັດ", "Itinérance et capture", "漫游与抓包"],
   "Scan now": ["สแกนเดี๋ยวนี้", "ສະແກນດຽວນີ້", "Scanner", "立即扫描"],
   "What to fix": ["สิ่งที่ควรแก้", "ສິ່ງທີ່ຄວນແກ້", "À corriger", "需要修复"],

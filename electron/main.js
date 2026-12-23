@@ -1,4 +1,4 @@
-// NetConfig for Windows, Mac and Linux.
+// NetConfig for macOS.
 //
 // The window shows NetConfig (dist/, built from src/ by `vite build`). Its files are served at
 // https://netconfig.invalid/ from inside the app, so the page has a fixed secure address (the console cable and the
@@ -7,7 +7,7 @@
 // folder (owner, 5 Dec 2026: "No cloud, keep data on each PC"). SSH and Telnet sessions connect for real
 // (terminal.js), and the network tools (ping, traceroute, port and LAN scans, TFTP, Syslog, DHCP, DNS and SNTP
 // servers, the WiFi analyzer) run from this computer (nettools.js).
-const { app, BrowserWindow, protocol, net, session, shell, dialog, ipcMain } = require("electron");
+const { app, BrowserWindow, protocol, net, session, shell, dialog, ipcMain, Tray, Menu, nativeImage } = require("electron");
 const path = require("path");
 const fs = require("fs");
 const os = require("os");
@@ -19,9 +19,15 @@ const rdp = require("./rdp");
 const audit = require("./audit");
 const nettools = require("./nettools");
 const lookups = require("./lookups");
+const diag = require("./diag");
 const updater = require("./updater");
 const ai = require("./ai");
 const license = require("./license");
+const alerts = require("./alerts");
+const scheduler = require("./scheduler");
+const cfgbackup = require("./cfgbackup");
+const cfggit = require("./cfggit");
+const netbox = require("./netbox");
 
 const HOST = "netconfig.invalid";
 const START = `https://${HOST}/index.html`;
@@ -127,10 +133,39 @@ async function restore(e) {
   return { ok: true, records: n, local, before: before ? path.basename(before) : "" };
 }
 
+// ---- Keep running in the background (the scheduler, 21 Dec 2026) ----
+// With "Keep running in the background" on, closing the window hides it and NetConfig stays in the tray (the menu bar
+// on a Mac), so scheduled backups, rescans and alerts go on; Quit in the tray menu ends it. "Start with the computer"
+// opens it hidden in the tray when the person signs in.
+const BG = () => path.join(app.getPath("userData"), "background.json");
+const bgGet = () => { try { const v = JSON.parse(fs.readFileSync(BG(), "utf8")); return { keep: !!v.keep, atLogin: !!v.atLogin }; } catch (e) { return { keep: false, atLogin: false }; } };
+let tray = null;
+function bgSet(o) {
+  const v = { ...bgGet(), ...(o && typeof o === "object" ? { ...(typeof o.keep === "boolean" ? { keep: o.keep } : {}), ...(typeof o.atLogin === "boolean" ? { atLogin: o.atLogin } : {}) } : {}) };
+  try { fs.writeFileSync(BG(), JSON.stringify(v)); } catch (e) {}
+  try { if (process.platform !== "linux") app.setLoginItemSettings({ openAtLogin: v.atLogin, openAsHidden: true, args: ["--hidden"] }); } catch (e) {}
+  if (v.keep) makeTray(); else if (tray) { tray.destroy(); tray = null; }
+  return { ok: true, ...v, jobs: scheduler.count(), loginSupported: process.platform !== "linux" };
+}
+const showWin = () => { if (!win || win.isDestroyed()) createWindow(); else { win.show(); if (win.isMinimized()) win.restore(); win.focus(); } };
+function makeTray() {
+  if (tray) return;
+  try {
+    let img = nativeImage.createFromPath(path.join(ROOT, "icon.png"));
+    if (img.isEmpty()) img = nativeImage.createFromPath(path.join(__dirname, "..", "build", "icon.png"));
+    tray = new Tray(img.isEmpty() ? img : img.resize({ width: 18, height: 18 }));
+    tray.setToolTip("NetConfig: scheduled jobs and alerts keep running");
+    const menu = () => Menu.buildFromTemplate([{ label: "Open NetConfig", click: showWin },
+      { label: `${scheduler.count()} scheduled job${scheduler.count() === 1 ? "" : "s"} on`, enabled: false }, { type: "separator" },
+      { label: "Quit NetConfig", click: () => { quitting = true; app.quit(); } }]);
+    tray.setContextMenu(menu()); tray.on("click", showWin); tray.on("right-click", () => tray.setContextMenu(menu()));
+  } catch (e) { tray = null; }
+}
+
 // Only one copy of the app runs; opening it again brings the open window forward.
 if (!app.requestSingleInstanceLock()) app.quit();
 let win = null;
-app.on("second-instance", () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+app.on("second-instance", () => showWin());
 
 function isApp(u) { try { return new URL(u).hostname === HOST; } catch (e) { return false; } }
 
@@ -155,6 +190,8 @@ function register() {
   ipcMain.handle("store:restore", (e) => (fromApp(e) ? restore(e) : { ok: false }));
   ipcMain.handle("store:openBackups", async (e) => { if (!fromApp(e)) return { ok: false }; await fs.promises.mkdir(BACKUPS(), { recursive: true }); return { ok: !(await shell.openPath(BACKUPS())) }; });
   ai.setup(fromApp);
+  ipcMain.handle("bg:get", (e) => (fromApp(e) ? { ok: true, ...bgGet(), jobs: scheduler.count(), loginSupported: process.platform !== "linux" } : { ok: false }));
+  ipcMain.handle("bg:set", (e, o) => (fromApp(e) ? bgSet(o) : { ok: false }));
   ipcMain.handle("app:close", (e) => { if (!fromApp(e)) return { ok: false }; const w = BrowserWindow.fromWebContents(e.sender); if (w) w.close(); return { ok: true }; });
   ipcMain.on("app:user", (e) => { let u = ""; try { u = os.userInfo().username; } catch (x) {} e.returnValue = u; });
 }
@@ -166,7 +203,7 @@ async function busyNow(wc) {
   if (wc && !wc.isDestroyed()) {
     try { page = await Promise.race([wc.executeJavaScript("window.__ncBusy ? window.__ncBusy() : []"), new Promise((r) => setTimeout(() => r([]), 500))]); } catch (x) {}
   }
-  return [...(Array.isArray(page) ? page.map(String) : []), ...terminal.busy(), ...tunnels.busy(), ...sftp.busy(), ...nettools.busy()];
+  return [...(Array.isArray(page) ? page.map(String) : []), ...terminal.busy(), ...tunnels.busy(), ...sftp.busy(), ...nettools.busy(), ...diag.busy()];
 }
 let quitting = false;   // Cmd+Q / Quit: once the window may close, the app quits too (also on a Mac)
 app.on("before-quit", () => { quitting = true; });
@@ -186,12 +223,14 @@ function createWindow() {
   win.on("close", async (e) => {
     if (asked) return;
     e.preventDefault();   // at once: the answer below comes later
+    // Kept running in the background: the window only hides; sessions and servers go on too.
+    if (!quitting && bgGet().keep) { makeTray(); win.hide(); return; }
     const list = await busyNow(wc);
     if (!list.length) return done();
     const { response } = await dialog.showMessageBox(win, { type: "warning", message: "Close NetConfig?", detail: `Still running:\n• ${list.join("\n• ")}\n\nClosing NetConfig stops all of them.`, buttons: ["Keep NetConfig open", "Close NetConfig"], defaultId: 0, cancelId: 0, noLink: true });
     if (response === 1) done(); else quitting = false;
   });
-  wc.on("destroyed", () => { terminal.closeFor(wc); tunnels.closeFor(wc); sftp.closeFor(wc); vnc.closeFor(wc); nettools.closeFor(wc); lookups.closeFor(wc); });
+  wc.on("destroyed", () => { terminal.closeFor(wc); tunnels.closeFor(wc); sftp.closeFor(wc); vnc.closeFor(wc); nettools.closeFor(wc); lookups.closeFor(wc); diag.closeFor(wc); });
   // Pages of the app, print previews (about:blank) and opened files (blob:) stay inside the app;
   // any other address (help links, vendor pages) opens in the computer's own browser.
   wc.setWindowOpenHandler(({ url }) => {
@@ -213,6 +252,7 @@ app.whenReady().then(() => {
   audit.register(isApp);
   nettools.register(isApp);
   lookups.register(isApp);
+  diag.register(isApp);
   // IP Scanner rescans on a schedule (ipwatch.js) run on the scheduler and alert hub (scheduler.js, alerts.js). Until
   // those are in the app, the job kind isn't defined and the IP Scanner says scheduled rescans need them.
   { let sch = null; try { sch = require("./scheduler"); } catch (e) { sch = null; } try { require("./ipwatch").register(isApp, sch); } catch (e) { console.error("ipwatch", e); } }
@@ -222,6 +262,13 @@ app.whenReady().then(() => {
     return [...new Set(list)];
   });
   autoCopy();
+  // The alert hub and the scheduler (roadmap E1): jobs run here in the main process, also with the window hidden.
+  alerts.register(isApp);
+  scheduler.register(isApp, alerts);
+  cfgbackup.setup({ scheduler, dial: terminal.dial, loadData, isApp });
+  cfggit.register(isApp);
+  netbox.register(isApp);
+  if (bgGet().keep) makeTray();
   // The app's own address is answered from the files inside the app; every other https address goes out as usual.
   protocol.handle("https", (req) => {
     const u = new URL(req.url);
@@ -242,7 +289,9 @@ app.whenReady().then(() => {
       .then(({ response }) => done(response < ports.length ? ports[response].portId : ""));
   });
   createWindow();
+  if (process.argv.includes("--hidden") && bgGet().keep && win) win.once("ready-to-show", () => win.hide());
   app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
 
-app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });
+app.on("window-all-closed", () => { if (process.platform !== "darwin" && !(bgGet().keep && !quitting)) app.quit(); });
+app.on("will-quit", () => scheduler.stop());

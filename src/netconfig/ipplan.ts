@@ -22,7 +22,8 @@ export function utilization(cidr, planIps, seenIps = null) {
 export function overlaps(prefixes) {
   const L = (prefixes || []).map(p => ({ p, s: subnet(p.cidr) })).filter(x => x.s).sort((a, b) => a.s.netInt - b.s.netInt || a.s.prefix - b.s.prefix);
   const out = [];
-  for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length && L[j].s.netInt <= L[i].s.bcInt; j++)
+  const vrf = (p) => String(p.vrf || "").trim().toLowerCase();   // the same range in two VRFs is allowed
+  for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length && L[j].s.netInt <= L[i].s.bcInt; j++) if (vrf(L[i].p) === vrf(L[j].p))
     out.push({ a: L[i].p, b: L[j].p, same: L[i].s.cidr === L[j].s.cidr, inside: L[j].s.bcInt <= L[i].s.bcInt });
   return out;
 }
@@ -42,17 +43,17 @@ export function nextFreeBlock(within, bits, prefixes) {
 
 // ---------- CSV and JSON ----------
 const cell = (x) => { const s = String(x ?? ""); return /[",\r\n]/.test(s) || /^[=+\-@]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-export const CSV_HEAD = ["Type", "Address", "Name", "VLAN", "Gateway", "MAC", "Description"];
+export const CSV_HEAD = ["Type", "Address", "Name", "VLAN", "Gateway", "MAC", "Description", "VRF", "DHCP start", "DHCP end", "IPv6"];
 export function planToCsv(vlans, prefixes, ips) {
   const rows = [CSV_HEAD];
   for (const v of [...(vlans || [])].sort((a, b) => a.vid - b.vid)) rows.push(["vlan", "", v.name || "", v.vid, "", "", v.note || ""]);
-  for (const p of [...(prefixes || [])].sort((a, b) => ipNum(String(a.cidr).split("/")[0]) - ipNum(String(b.cidr).split("/")[0]))) rows.push(["subnet", p.cidr, p.name || "", p.vlan ?? "", p.gateway || "", "", p.note || ""]);
-  for (const i of [...(ips || [])].sort((a, b) => ipNum(a.ip) - ipNum(b.ip))) rows.push(["ip", i.ip, i.name || "", "", "", i.mac || "", i.note || ""]);
+  for (const p of [...(prefixes || [])].sort((a, b) => ipNum(String(a.cidr).split("/")[0]) - ipNum(String(b.cidr).split("/")[0]))) rows.push(["subnet", p.cidr, p.name || "", p.vlan ?? "", p.gateway || "", "", p.note || "", p.vrf || "", p.dhcpStart || "", p.dhcpEnd || "", p.ipv6 || ""]);
+  for (const i of [...(ips || [])].sort((a, b) => ipNum(a.ip) - ipNum(b.ip))) rows.push(["ip", i.ip, i.name || "", "", "", i.mac || "", i.note || "", i.vrf || ""]);
   return rows.map(r => r.map(cell).join(",")).join("\r\n") + "\r\n";
 }
 export const planToJson = (vlans, prefixes, ips) => JSON.stringify({ format: "netconfig-ip-plan", version: 1, exported: new Date().toISOString(),
-  vlans: (vlans || []).map(v => ({ vid: v.vid, name: v.name || "" })), subnets: (prefixes || []).map(p => ({ cidr: p.cidr, name: p.name || "", vlan: p.vlan ?? null, gateway: p.gateway || "" })),
-  addresses: (ips || []).map(i => ({ ip: i.ip, name: i.name || "", mac: i.mac || "" })) }, null, 2);
+  vlans: (vlans || []).map(v => ({ vid: v.vid, name: v.name || "" })), subnets: (prefixes || []).map(p => ({ cidr: p.cidr, name: p.name || "", vlan: p.vlan ?? null, gateway: p.gateway || "", vrf: p.vrf || "", dhcpStart: p.dhcpStart || "", dhcpEnd: p.dhcpEnd || "", ipv6: p.ipv6 || "", note: p.note || "" })),
+  addresses: (ips || []).map(i => ({ ip: i.ip, name: i.name || "", mac: i.mac || "", note: i.note || "" })) }, null, 2);
 
 export function parseCsv(text) {   // RFC 4180: quoted cells, "" for a quote, commas, semicolons or tabs between cells
   const t = String(text || "").replace(/^\uFEFF/, ""), first = t.split(/\r?\n/)[0] || "";
@@ -67,13 +68,14 @@ export function parseCsv(text) {   // RFC 4180: quoted cells, "" for a quote, co
 // Reads NetConfig's own CSV, and the exports of phpIPAM and NetBox (Prefix / IP Address / Hostname / DNS name /
 // MAC Address / Description / VLAN columns), or the JSON this app exports. Answers what to add; nothing is saved here.
 const COLS = { type: /^(type|kind|object)$/, addr: /^(address|ip ?address|ip|prefix|subnet|network|cidr)$/, mask: /^(mask|netmask|subnet ?mask)$/, name: /^(name|hostname|host ?name|dns ?name|description of host)$/,
-  vlan: /^(vlan|vlan ?id|vid|vlan number)$/, gw: /^(gateway|gw|default ?gateway)$/, mac: /^(mac|mac ?address)$/, desc: /^(description|note|notes|comment)$/ };
+  vlan: /^(vlan|vlan ?id|vid|vlan number)$/, gw: /^(gateway|gw|default ?gateway)$/, mac: /^(mac|mac ?address)$/, desc: /^(description|note|notes|comment)$/,
+  vrf: /^(vrf|vrf name)$/, ds: /^(dhcp ?start|dhcp from|pool start)$/, de: /^(dhcp ?end|dhcp to|pool end)$/, v6: /^(ipv6|ipv6 prefix|v6)$/ };
 export function importPlan(text) {
   const out = { vlans: [], prefixes: [], ips: [], errors: [] }, s = String(text || "").trim();
   if (s.startsWith("{")) { try { const j = JSON.parse(s);
     for (const v of j.vlans || []) if (+v.vid >= 1 && +v.vid <= 4094) out.vlans.push({ vid: +v.vid, name: String(v.name || "") });
-    for (const p of j.subnets || []) { const x = subnet(p.cidr); if (x && String(p.cidr).includes("/")) out.prefixes.push({ cidr: x.cidr, name: String(p.name || ""), vlan: p.vlan == null || p.vlan === "" ? null : +p.vlan, gateway: p.gateway || x.first }); else out.errors.push(`Not a subnet: ${p.cidr}`); }
-    for (const i of j.addresses || []) { if (ipInt(i.ip) != null) out.ips.push({ ip: i.ip, name: String(i.name || ""), mac: normMac(i.mac) }); else out.errors.push(`Not an address: ${i.ip}`); }
+    for (const p of j.subnets || []) { const x = subnet(p.cidr); if (x && String(p.cidr).includes("/")) out.prefixes.push(extras({ cidr: x.cidr, name: String(p.name || ""), vlan: p.vlan == null || p.vlan === "" ? null : +p.vlan, gateway: p.gateway || x.first }, p.vrf, p.dhcpStart, p.dhcpEnd, p.ipv6, p.note)); else out.errors.push(`Not a subnet: ${p.cidr}`); }
+    for (const i of j.addresses || []) { if (ipInt(i.ip) != null) out.ips.push(extras({ ip: i.ip, name: String(i.name || ""), mac: normMac(i.mac) }, "", "", "", "", i.note)); else out.errors.push(`Not an address: ${i.ip}`); }
     return out; } catch (e) { out.errors.push("The JSON file could not be read."); return out; } }
   const rows = parseCsv(s); if (!rows.length) return out;
   const head = rows[0].map(h => String(h).trim().toLowerCase().replace(/[_-]+/g, " ")), at = {};
@@ -89,11 +91,15 @@ export function importPlan(text) {
     if (mask && !addr.includes("/")) addr = `${addr} ${mask}`;
     const isNet = type ? /subnet|prefix|network/.test(type) : addr.includes("/") && !/\/32$/.test(addr) || /\s/.test(addr);
     if (isNet) { const x = subnet(addr); if (!x) { out.errors.push(`Line ${line}: "${addr}" is not a subnet.`); return; }
-      out.prefixes.push({ cidr: x.cidr, name: name || desc, vlan: vl && +vl >= 1 && +vl <= 4094 ? +vl : null, gateway: ipInt(get(r, "gw")) != null ? get(r, "gw") : x.first }); return; }
+      out.prefixes.push(extras({ cidr: x.cidr, name: name || desc, vlan: vl && +vl >= 1 && +vl <= 4094 ? +vl : null, gateway: ipInt(get(r, "gw")) != null ? get(r, "gw") : x.first }, get(r, "vrf"), get(r, "ds"), get(r, "de"), get(r, "v6"), name && desc !== name ? desc : "")); return; }
     const ip = addr.replace(/\/\d+$/, ""); if (ipInt(ip) == null) { out.errors.push(`Line ${line}: "${addr}" is not an IPv4 address.`); return; }
-    out.ips.push({ ip, name: name || desc, mac: normMac(get(r, "mac")) }); });
+    out.ips.push(extras({ ip, name: name || desc, mac: normMac(get(r, "mac")) }, get(r, "vrf"), "", "", "", name && desc !== name ? desc : "")); });
   return out;
 }
+// The optional fields, kept only when they are given (and valid).
+function extras(o, vrf, ds, de, v6, note) {
+  if (vrf) o.vrf = String(vrf).slice(0, 40); if (ipInt(ds) != null && ipInt(de) != null) { o.dhcpStart = ds; o.dhcpEnd = de; }
+  if (v6 && parse6(v6)) o.ipv6 = String(v6).trim(); if (note) o.note = String(note).slice(0, 500); return o; }
 // What an import would add next to what is already in the plan (an address, subnet or VLAN that exists is left alone).
 export function importPreview(parsed, vlans, prefixes, ips) {
   const V = new Set((vlans || []).map(v => +v.vid)), P = new Set((prefixes || []).map(p => (subnet(p.cidr) || {}).cidr)), I = new Set((ips || []).map(i => i.ip));
@@ -165,3 +171,89 @@ export const clearHistory = (hotel) => { try { localStorage.removeItem(HKEY(hote
 // The IP plan listens for this to show the newest scan against the plan.
 export const SCAN_EVENT = "netconfig:scan";
 const scanChanged = () => { try { window.dispatchEvent(new Event(SCAN_EVENT)); } catch (e) {} };
+
+// ---------- known devices, unknown (rogue) devices and last seen (report Should 33) ----------
+// Known: every MAC in the IP plan or Devices, plus those marked known in the scanner (kept on this computer).
+const KKEY = (hotel) => `netconfig.knownMacs.${hotel}`;
+export function loadKnown(hotel): string[] { try { const v = JSON.parse(localStorage.getItem(KKEY(hotel)) || "[]"); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
+export function markKnown(hotel, macs, known = true) {
+  const set = new Set(loadKnown(hotel)); for (const m of macs) { const x = normMac(m); if (!x) continue; if (known) set.add(x); else set.delete(x); }
+  try { localStorage.setItem(KKEY(hotel), JSON.stringify([...set])); } catch (e) {} return [...set];
+}
+export const knownSet = (hotel, ips, devices) => new Set([...loadKnown(hotel), ...(ips || []).map(i => normMac(i.mac)), ...(devices || []).map(d => normMac(d.mac))].filter(Boolean));
+// When each address and each MAC was first and last seen, over the kept scans (newest first, as kept).
+export function seenTimes(history) {
+  const ip = new Map(), mac = new Map();
+  for (const h of [...(history || [])].reverse()) for (const r of h.rows || []) {
+    for (const [m, k] of [[ip, r.ip], [mac, normMac(r.mac)]] as any) { if (!k) continue; const o = m.get(k) || { first: h.at, last: h.at, count: 0 }; o.last = h.at; o.count++; m.set(k, o); } }
+  return { ip, mac };
+}
+export const ago = (iso, now = Date.now()) => { if (!iso) return ""; const m = Math.round((now - new Date(iso).getTime()) / 60000);
+  return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 48 * 60 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
+
+// ---------- DHCP pool use (report Should 34) ----------
+// A subnet's DHCP range (dhcpStart to dhcpEnd): how many of its addresses are taken, by the plan or by the last scan.
+export function dhcpUse(p, planIps, seenIps = null) {
+  const a = ipInt(p && p.dhcpStart), b = ipInt(p && p.dhcpEnd); if (a == null || b == null || b < a) return null;
+  const inside = (ip) => { const n = ipNum(ip); return n >= a && n <= b; }, size = b - a + 1;
+  const used = new Set([...(planIps || []), ...(seenIps || [])].filter(inside)).size, pct = Math.round(100 * used / size);
+  return { size, used, free: size - used, pct, level: pct >= 90 ? "full" : pct >= 80 ? "high" : "ok", from: p.dhcpStart, to: p.dhcpEnd };
+}
+
+// ---------- summarize (supernet) (report Should 35) ----------
+// The shortest list of CIDRs that covers exactly the same addresses (route summarization), and the one smallest
+// supernet that covers them all (which can include addresses that are not in the list).
+export function summarize(cidrs) {
+  const L = (cidrs || []).map(c => subnet(c)).filter(Boolean).map(s => [s.netInt, s.bcInt]).sort((x, y) => x[0] - y[0] || y[1] - x[1]);
+  if (!L.length) return { exact: [], supernet: null, addresses: 0 };
+  const merged = []; for (const [lo, hi] of L) { const last = merged[merged.length - 1]; if (last && lo <= last[1] + 1) last[1] = Math.max(last[1], hi); else merged.push([lo, hi]); }
+  const exact = [];
+  for (let [lo, hi] of merged) while (lo <= hi) { let bits = 32; while (bits > 0) { const size = 2 ** (32 - (bits - 1)); if (lo % size !== 0 || lo + size - 1 > hi) break; bits--; } exact.push(`${intIp(lo)}/${bits}`); lo += 2 ** (32 - bits); }
+  const lo = merged[0][0], hi = merged[merged.length - 1][1]; let b = 32; while (b > 0 && (Math.floor(lo / 2 ** (32 - b)) !== Math.floor(hi / 2 ** (32 - b)))) b--;
+  const sn = subnet(`${intIp(lo)}/${b}`), addresses = merged.reduce((n, [x, y]) => n + (y - x + 1), 0);
+  return { exact, supernet: sn.cidr, addresses, extra: sn.size - addresses };
+}
+
+// ---------- IPv6 plan (report Should 35) ----------
+// Nibble-aligned (every split on a 4-bit boundary, so each subnet reads as whole hex digits and its reverse DNS zone is
+// clean). Built with BigInt.
+export function parse6(text) {
+  const m = String(text || "").trim().toLowerCase().match(/^([0-9a-f:]+)(?:\/(\d{1,3}))?$/); if (!m || !m[1].includes(":")) return null;
+  const [l, r] = m[1].split("::"); if (m[1].split("::").length > 2) return null;
+  const L = l ? l.split(":") : [], R = r != null && r ? r.split(":") : [], fill = m[1].includes("::") ? 8 - L.length - R.length : 0;
+  const all = [...L, ...Array(Math.max(0, fill)).fill("0"), ...R]; if (all.length !== 8 || all.some(x => !/^[0-9a-f]{1,4}$/.test(x))) return null;
+  const n = all.reduce((acc, x) => (acc << 16n) + BigInt(parseInt(x, 16)), 0n), bits = m[2] != null ? +m[2] : 128; if (bits > 128) return null;
+  const mask = bits === 0 ? 0n : ((1n << 128n) - 1n) ^ ((1n << BigInt(128 - bits)) - 1n);
+  return { n: n & mask, bits };
+}
+export function fmt6(n: bigint, bits = 128) {
+  const g = []; for (let i = 7; i >= 0; i--) g.push(Number((n >> BigInt(i * 16)) & 0xffffn).toString(16));
+  let best = [-1, 0], cur = [-1, 0]; g.forEach((x, i) => { if (x === "0") { if (cur[0] < 0) cur = [i, 0]; cur[1]++; if (cur[1] > best[1]) best = [...cur]; } else cur = [-1, 0]; });
+  let s = best[1] > 1 ? `${g.slice(0, best[0]).join(":")}::${g.slice(best[0] + best[1]).join(":")}` : g.join(":");
+  return bits < 128 ? `${s}/${bits}` : s;
+}
+// count subnets of /size inside base, from index start. byVlan: one /64 per VLAN, the VLAN ID written in the subnet's
+// own hex digits as decimal (VLAN 120 → …:0120::/64), the common "readable" scheme.
+export function plan6(base, size, opts: { count?: number, start?: number, vlans?: number[] } = {}) {
+  const b = parse6(base); if (!b) return { err: "Type the IPv6 prefix you were given, like 2001:db8:1200::/48." };
+  const s = Number(String(size).replace("/", "")); if (!(s > b.bits && s <= 128)) return { err: `The subnet size must be longer than /${b.bits}.` };
+  const nib = s % 4 !== 0 || b.bits % 4 !== 0, avail = 2n ** BigInt(s - b.bits), step = 1n << BigInt(128 - s), out = [];
+  if (opts.vlans) { for (const v of opts.vlans) { const idx = BigInt(parseInt(String(v), 16)); if (s - b.bits < 16 && idx >= avail) return { err: `VLAN ${v} doesn't fit: /${b.bits} to /${s} leaves ${s - b.bits} bits.` };
+      out.push({ vlan: v, cidr: fmt6(b.n + idx * step, s) }); } return { out, avail, nibble: !nib }; }
+  const start = BigInt(opts.start || 0), count = BigInt(Math.min(opts.count || 16, 4096));
+  for (let i = start; i < start + count && i < avail; i++) out.push({ index: Number(i), cidr: fmt6(b.n + i * step, s) });
+  return { out, avail, nibble: !nib };
+}
+
+// ---------- DNS forward and reverse (report Nice 53) ----------
+// For each address: its PTR name, and (when the plan's name is a full DNS name) the A record of that name. answers
+// { ip, name, ptr, a, ok, problem }. lookup(name, type) answers string[] (dnsQuery's answers' values).
+export async function dnsCheck(ips, lookup, limit = 256, conc = 6) {
+  const list = (ips || []).filter(i => i.ip).slice(0, limit), out = []; let k = 0;
+  await Promise.all(Array.from({ length: Math.min(conc, list.length) }, async () => { while (k < list.length) { const i = list[k++];
+    const name = String(i.name || "").trim().toLowerCase().replace(/\.$/, ""), fq = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(name);
+    const ptr = (await lookup(i.ip, "PTR").catch(() => [])).map(x => String(x).toLowerCase().replace(/\.$/, "")), a = fq ? await lookup(name, "A").catch(() => []) : [];
+    const problem = !ptr.length ? "No PTR record" : fq && !ptr.includes(name) ? `PTR is ${ptr[0]}, not ${name}` : fq && !a.length ? `${name} has no A record` : fq && !a.includes(i.ip) ? `${name} points to ${a.join(", ")}` : "";
+    out.push({ ip: i.ip, name: i.name || "", ptr: ptr[0] || "", a: a.join(", "), ok: !problem, problem }); } }));
+  return out.sort((x, y) => ipNum(x.ip) - ipNum(y.ip));
+}
