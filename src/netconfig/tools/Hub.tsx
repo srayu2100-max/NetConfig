@@ -5,7 +5,8 @@
 // the WiFi analyzer (Wifi.tsx). Every card keeps its data-tool name, so a tool is found the same way it always was.
 import { useEffect, useMemo, useState } from "react";
 import { Search, Radar, Copy, Activity, SearchCheck, Calculator, HardDriveDownload, Table2, Gauge, ScrollText, Wifi, Split, PlugZap, Route, Network, KeyRound,
-  ListOrdered, ListChecks, Clock, Globe, Timer, Grid3x3, ScanSearch, Map as MapIcon, Server, BookOpen, LayoutGrid, Sparkles, ArrowRight, ArrowLeft, Play, Laptop, HeartPulse, AtSign, MailCheck, ShieldCheck, LockKeyhole, Layers, FileClock, HardDrive } from "lucide-react";
+  ListOrdered, ListChecks, Clock, Globe, Timer, Grid3x3, ScanSearch, Map as MapIcon, Server, BookOpen, LayoutGrid, Sparkles, ArrowRight, ArrowLeft, Play, Laptop, HeartPulse, AtSign, MailCheck, ShieldCheck, LockKeyhole, Layers, FileClock, HardDrive, Waypoints, HardDriveUpload } from "lucide-react";
+import { MtrView } from "./Mtr";
 import * as C from "../nc";
 import { parseScan, scanCmds } from "./References";
 import { desktopNet, RealTool } from "./DesktopNet";
@@ -16,18 +17,19 @@ const P = { ...T, panel: T.card };
 // [data-tool, name, what it does, group, rank, tag, search words]
 export const TOOLS: [string, string, string, string, number, string, string][] = [
   ["ipscan", "IP Scanner", "Every device on a network: IP, MAC, maker, name, open ports, in the IP plan or not.", "find", 1, "Merged", "lan scan network scanner arp nmap devices"],
-  ["check", "Check a host", "Ping, Traceroute and Port check on one screen, with the same target.", "test", 2, "Merged", "ping traceroute tracert port scan nmap reachable"],
+  ["check", "Check a host", "Ping, Traceroute, Port check and a continuous MTR path view on one screen, with the same target.", "test", 2, "Merged", "ping traceroute tracert port scan nmap reachable mtr pathping pingplotter winmtr jitter mos packet loss path"],
   ["find", "Find a device", "Type a MAC or IP: the maker, the switch port and the VLAN it is on.", "find", 3, "Merged", "mac address vendor oui maker port vlan where plugged"],
   ["subnet", "Subnet calculator", "Network, mask, wildcard, first and last host, broadcast, hosts.", "plan", 4, "", "ip calculator cidr mask wildcard"],
   ["tftp", "TFTP server", "Firmware upgrades and config backups for switches and phones.", "serve", 5, "Desktop", "firmware upgrade backup tftpd64 ftp"],
   ["ipam", "IP plan", "Your VLANs and subnets, with every planned address.", "plan", 7, "", "ipam vlan subnet addresses"],
   ["wifi", "Wi-Fi and LAN", "Speed, websites and video at each location with PDF reports, plus the networks and channels around you.", "wifi", 8, "New", "speed test wifi wi-fi lan bandwidth latency jitter video website report room wireless wlan ssid bssid channel analyzer netspot iperf roaming"],
-  ["syslog", "Syslog server", "Collects the log messages switches and firewalls send.", "serve", 9, "Desktop", "logs syslog"],
+  ["syslog", "Syslog server", "Collects the log messages switches and firewalls send, over UDP, TCP or TLS, with rules that highlight, alert or hide, and a file per device.", "serve", 9, "Desktop", "logs syslog kiwi rules regex alert forward tcp tls 6514 per host"],
+  ["files", "SFTP / SCP / HTTP server", "Firmware too big for TFTP: switches copy with SCP or HTTP, people with SFTP or a browser, from one folder.", "serve", 5.5, "New", "sftp scp http https file server firmware upload download copy large image"],
   ["heatmap", "Floor heatmap", "Load a floor plan and walk it: a map of Wi-Fi signal and speed, with planned access points and a PDF report.", "wifi", 8.5, "New", "wifi wireless heatmap heat map floor plan survey walk coverage signal dead spot netspot ekahau access point ap planning"],
   ["vlsm", "VLSM planner", "Splits one network into right-sized subnets, each with its gateway.", "plan", 11, "", "vlsm subnetting split"],
   ["poe", "PoE budget", "Can the switch power all its phones, access points and cameras?", "ref", 12, "", "poe power watts budget"],
   ["tunnel", "Tunneling", "SSH port forwarding, to reach a device behind another.", "test", 13, "", "ssh tunnel port forward socks jump"],
-  ["dhcp", "DHCP server", "Gives addresses on a bench or a new switch with no DHCP yet.", "serve", 14, "Desktop", "dhcp addresses pool"],
+  ["dhcp", "DHCP server", "Gives addresses on a bench or a new switch, with option 43 for access points, phone and PXE boot options, ZTP and reservations.", "serve", 14, "Desktop", "dhcp addresses pool option 43 66 150 pxe ztp zero touch provisioning wlc controller reservation boot"],
   ["password", "Password generator", "Strong passwords for devices and Wi-Fi.", "sec", 15, "", "password generator"],
   ["ports", "Common ports", "Which port each service uses.", "ref", 16, "", "ports services well known"],
   ["sntp", "SNTP server", "The time for devices that cannot reach the internet.", "serve", 17, "Desktop", "ntp sntp time clock"],
@@ -37,7 +39,7 @@ export const TOOLS: [string, string, string, string, number, string, string][] =
   ["smtp", "Mail server test", "An SMTP session line by line: TLS, login and a test email, plus a spam blacklist check of your IP.", "dns", 10.5, "New", "smtp email mail server tls starttls 25 465 587 send test blacklist dnsbl spamhaus spam bounce"],
   ["thispc", "This computer", "IP settings, gateway, DNS servers, routes, listening ports and the ARP table (ipconfig, netstat).", "find", 6.5, "New", "ipconfig ifconfig route print ip route netstat ss listening open ports arp adapter gateway mac my ip public ip"],
   ["monitor", "Uptime monitor", "Watches switches, servers and websites with ping, port, web or SNMP checks, and alerts you when one goes down.", "test", 6.8, "New", "monitor uptime down alert dude prtg solarwinds snmp ping watch availability"],
-  ["ssl", "Certificate check", "When an HTTPS certificate expires, who issued it, the names it covers and whether it is trusted.", "sec", 12.5, "New", "ssl tls https certificate cert expiry expire issuer chain"],
+  ["ssl", "Certificate check", "When an HTTPS certificate expires, who issued it, whether it is trusted, and a TLS grade like SSL Labs (protocols, ciphers, HSTS, OCSP, chain).", "sec", 12.5, "New", "ssl tls https certificate cert expiry expire issuer chain grade ssllabs cipher hsts ocsp stapling forward secrecy ct transparency"],
   // Moved here from the More menu (owner, 23 Dec 2026).
   ["bulk", "Run on many", "One set of commands sent to many connected devices, with a dry run first and checks before and after.", "manage", 6.2, "", "bulk mass push template script many devices multiple commands batch config vlan"],
   // AI change jobs (21 Dec 2026): the AI writes a change from the device's facts and saved config, a person dry-runs and approves it.
@@ -50,7 +52,7 @@ export const TOP = ["ipscan", "check", "find", "subnet", "tftp", "ipam"];
 // the colour of its group, so the colour says what kind of tool it is.
 export const TICON: Record<string, any> = { ipscan: Radar, check: Activity, find: SearchCheck, subnet: Calculator, tftp: HardDriveDownload, ipam: Table2, wifi: Gauge, heatmap: Grid3x3,
   syslog: ScrollText, wifian: Wifi, vlsm: Split, poe: PlugZap, tunnel: Route, dhcp: Network, password: KeyRound, ports: ListOrdered, sntp: Clock, dns: Globe, transfer: Timer,
-  dnslookup: AtSign, smtp: MailCheck, thispc: Laptop, monitor: HeartPulse, ssl: LockKeyhole, bulk: Layers, audit: FileClock, jobs: ListChecks };
+  dnslookup: AtSign, smtp: MailCheck, thispc: Laptop, monitor: HeartPulse, ssl: LockKeyhole, bulk: Layers, audit: FileClock, files: HardDriveUpload, jobs: ListChecks };
 // [key, name, what the group is for, colour, icon, short name for its filter chip]
 // Categories (owner, 20 Dec 2026: "organise the tools by category also"), like the sections of an online tools site.
 export const GROUPS: [string, string, string, string, any, string][] = [["find", "Find devices", "Who is on the network, and where", "#60A5FA", ScanSearch, "Find devices"],
@@ -154,12 +156,12 @@ export function CheckHost({ sendTo, live }) {
   const run = (k) => { const x = String(host || "").trim(); if (!x) return; const c = CMD[k](x);
     if (k !== "portscanner" && n) { sendTo(c); setOut({ ...out, [k]: `▸ Sent to the connected console: ${c}\n  The device answers in its session tab.` }); }
     else setOut({ ...out, [k]: `▸ A web page can't send ${k === "ping" ? "ping (ICMP)" : k === "traceroute" ? "traceroute" : "port scans"} from this computer.\n${k !== "portscanner" ? "  Connect a console cable session to run it from the switch, or run" : "  Run"} this on your computer:\n\n  ${c}${k === "ping" ? `\n  (Windows: ping -n 4 ${x})` : k === "traceroute" ? `\n  (Windows: tracert ${x})` : ""}` }); };
-  const KC = { ping: ["Ping", Activity, "Run Ping", "#34D399"], traceroute: ["Traceroute", Route, "Start Trace", "#60A5FA"], portscanner: ["Port check", ListOrdered, "Check ports", "#A78BFA"] }, kc = KC[kind];
+  const KC = { ping: ["Ping", Activity, "Run Ping", "#34D399"], traceroute: ["Traceroute", Route, "Start Trace", "#60A5FA"], portscanner: ["Port check", ListOrdered, "Check ports", "#A78BFA"], mtr: ["MTR", Waypoints, "Start MTR", "#22D3EE"] }, kc = KC[kind];
   return <div className="px-6 pb-6 space-y-3 text-[13px]" id="ncfCheck">
     <div className="inline-flex gap-1 rounded-xl p-1 border border-[#2a2e34]" role="tablist" style={{ background: "#181b1f" }}>{Object.entries(KC).map(([k, [l, I, , c]]: any) => <button key={k} type="button" role="tab" data-tool={k} aria-selected={kind === k} onClick={() => setKind(k)} className="h-9 px-3.5 rounded-lg inline-flex items-center gap-2 font-medium"
       style={kind === k ? { background: a(c, .15), color: "#fff", boxShadow: `inset 0 0 0 1px ${a(c, .45)}` } : { color: "#b9bec6" }}><I className="w-4 h-4" style={{ color: kind === k ? c : undefined }} />{l}</button>)}</div>
-    <p className="m-0" style={{ color: "#8a919b" }}>The target stays the same when you switch between Ping, Traceroute and Port check.</p>
-    {desktopNet() ? <RealTool key={kind} kind={kind} host={host} setHost={setHost} autoRun={auto === kind} onAuto={() => setAuto("")} /> : <div className="space-y-3">
+    <p className="m-0" style={{ color: "#8a919b" }}>The target stays the same when you switch between Ping, Traceroute, Port check and MTR.</p>
+    {kind === "mtr" ? <MtrView host={host} setHost={setHost} autoRun={auto === "mtr"} onAuto={() => setAuto("")} /> : desktopNet() ? <RealTool key={kind} kind={kind} host={host} setHost={setHost} autoRun={auto === kind} onAuto={() => setAuto("")} /> : <div className="space-y-3">
       <div className="nct-panel flex flex-wrap items-end gap-3 p-4" style={{ background: P.panel, border: "1px solid #2a2e34", borderRadius: 14 }}>
         <label className="flex-1 min-w-[240px] flex flex-col gap-1.5 text-[12px]" style={{ color: "#9aa3ad" }}>Target: an IP address or a name
           <span className="flex items-center gap-2.5 h-11 px-3 rounded-[10px] border border-[#343a41] focus-within:border-[#2fb36d]" style={{ background: "#0f1113" }}>{(() => { const KI = kc[1]; return <KI className="w-4 h-4 text-slate-500" />; })()}
