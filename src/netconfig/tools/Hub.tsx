@@ -5,7 +5,7 @@
 // the WiFi analyzer (Wifi.tsx). Every card keeps its data-tool name, so a tool is found the same way it always was.
 import { useEffect, useMemo, useState } from "react";
 import { Search, Radar, Copy, Activity, SearchCheck, Calculator, HardDriveDownload, Table2, Gauge, ScrollText, Wifi, Split, PlugZap, Route, Network, KeyRound,
-  ListOrdered, Clock, Globe, Timer, Grid3x3, ScanSearch, Map as MapIcon, Server, BookOpen, LayoutGrid, Sparkles, ArrowRight, ArrowLeft, Play, Laptop, HeartPulse, AtSign, MailCheck, ShieldCheck, LockKeyhole, Layers, FileClock, HardDrive, Waypoints, HardDriveUpload, Send, Webhook, ChartNoAxesColumn } from "lucide-react";
+  ListOrdered, CalendarClock, Clock, Globe, Timer, Grid3x3, ScanSearch, Map as MapIcon, Server, BookOpen, LayoutGrid, Sparkles, ArrowRight, ArrowLeft, Play, Laptop, HeartPulse, AtSign, MailCheck, ShieldCheck, LockKeyhole, Layers, FileClock, HardDrive, Waypoints, HardDriveUpload, Send, Webhook, ChartNoAxesColumn } from "lucide-react";
 import { MtrView } from "./Mtr";
 import * as C from "../nc";
 import { parseScan, scanCmds } from "./References";
@@ -47,6 +47,7 @@ export const TOOLS: [string, string, string, string, number, string, string][] =
   ["ssl", "Certificate check", "When an HTTPS certificate expires, who issued it, whether it is trusted, and a TLS grade like SSL Labs (protocols, ciphers, HSTS, OCSP, chain).", "sec", 12.5, "New", "ssl tls https certificate cert expiry expire issuer chain grade ssllabs cipher hsts ocsp stapling forward secrecy ct transparency"],
   // Moved here from the More menu (owner, 23 Dec 2026).
   ["bulk", "Run on many", "One set of commands sent to many connected devices, with a dry run first and checks before and after.", "manage", 6.2, "", "bulk mass push template script many devices multiple commands batch config vlan"],
+  ["sched", "Schedules and alerts", "Config backups that run by themselves each night, with alerts to email, Slack, Teams, Telegram, Discord, LINE or ntfy when a config changes.", "manage", 6.3, "Desktop", "schedule scheduled backup nightly cron job alert alerts notify notification email slack teams telegram discord line ntfy webhook tray background"],
   ["audit", "Audit log", "Every connection and every command sent to a device, with who sent it and when.", "manage", 10, "Desktop", "audit log history commands sent who when compliance export csv"],
   ["transfer", "Transfer time", "How long a file takes at a given speed.", "ref", 19, "", "transfer time speed file size"],
 ];
@@ -55,7 +56,7 @@ export const TOP = ["ipscan", "check", "find", "subnet", "tftp", "ipam"];
 // the colour of its group, so the colour says what kind of tool it is.
 export const TICON: Record<string, any> = { ipscan: Radar, check: Activity, find: SearchCheck, subnet: Calculator, tftp: HardDriveDownload, ipam: Table2, wifi: Gauge, heatmap: Grid3x3,
   syslog: ScrollText, wifian: Wifi, vlsm: Split, poe: PlugZap, tunnel: Route, dhcp: Network, password: KeyRound, ports: ListOrdered, sntp: Clock, dns: Globe, transfer: Timer,
-  dnslookup: AtSign, smtp: MailCheck, thispc: Laptop, monitor: HeartPulse, ssl: LockKeyhole, bulk: Layers, audit: FileClock, files: HardDriveUpload, packet: Send, http: Webhook, flow: ChartNoAxesColumn, iperf: Gauge };
+  dnslookup: AtSign, smtp: MailCheck, thispc: Laptop, monitor: HeartPulse, ssl: LockKeyhole, bulk: Layers, sched: CalendarClock, audit: FileClock, files: HardDriveUpload, packet: Send, http: Webhook, flow: ChartNoAxesColumn, iperf: Gauge };
 // [key, name, what the group is for, colour, icon, short name for its filter chip]
 // Categories (owner, 20 Dec 2026: "organise the tools by category also"), like the sections of an online tools site.
 export const GROUPS: [string, string, string, string, any, string][] = [["find", "Find devices", "Who is on the network, and where", "#60A5FA", ScanSearch, "Find devices"],

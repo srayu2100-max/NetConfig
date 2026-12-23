@@ -55,6 +55,12 @@ ipcRenderer.on("tun:event", (_e, ev) => { for (const f of tunL) { try { f(ev); }
 const sftpL = new Set();
 ipcRenderer.on("sftp:event", (_e, ev) => { for (const f of sftpL) { try { f(ev); } catch (e) {} } });
 
+// The scheduler, the alert hub and scheduled config backups (scheduler.js, alerts.js, cfgbackup.js).
+const schedL = new Set(), alertL = new Set(), cfgL = new Set();
+ipcRenderer.on("sched:event", (_e, ev) => { for (const f of schedL) { try { f(ev); } catch (e) {} } });
+ipcRenderer.on("alerts:event", (_e, ev) => { for (const f of alertL) { try { f(ev); } catch (e) {} } });
+ipcRenderer.on("cfg:new", (_e, ev) => { for (const f of cfgL) { try { f(ev); } catch (e) {} } });
+
 let n = 0;
 let aiNow = null;   // the AI answer being written, so Stop can end it
 contextBridge.exposeInMainWorld("netconfigDesktop", {
@@ -106,6 +112,45 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
     },
     stop: () => (aiNow ? ipcRenderer.invoke("ai:stop", aiNow) : Promise.resolve({ ok: true })),
   },
+  // Jobs that run by themselves (scheduler.js): list(kind) answers { ok, jobs, kinds }; save({ id, kind, name,
+  // everyMinutes | dailyAt "HH:MM" + days, params, enabled, secrets: { name: value | null } }) answers { ok, job };
+  // remove(id); runNow(id) answers the run { at, ok, summary, ms, log }; onEvent(f) hears started/finished/saved/removed.
+  scheduler: {
+    list: (kind) => ipcRenderer.invoke("sched:list", kind || ""),
+    save: (o) => ipcRenderer.invoke("sched:save", o || {}),
+    remove: (id) => ipcRenderer.invoke("sched:remove", String(id)),
+    runNow: (id) => ipcRenderer.invoke("sched:runNow", String(id)),
+    onEvent: (f) => { schedL.add(f); return () => schedL.delete(f); },
+    // Keep running in the background (the tray) and start with the computer: get() / set({ keep, atLogin }).
+    background: () => ipcRenderer.invoke("bg:get"),
+    setBackground: (o) => ipcRenderer.invoke("bg:set", o || {}),
+  },
+  // The alert hub (alerts.js): notify({ source, severity: "info" | "warning" | "critical", title, body, key, link }) answers
+  // { ok, sent, failed, skipped }; settings() answers { desktop, desktopMin, repeatMinutes, channels, types } (no secrets);
+  // saveChannel({ id, type, name, enabled, min, sources, settings, secret }); test(id) sends a test alert to one channel.
+  alerts: {
+    notify: (o) => ipcRenderer.invoke("alerts:notify", o || {}),
+    settings: () => ipcRenderer.invoke("alerts:settings"),
+    saveChannel: (o) => ipcRenderer.invoke("alerts:saveChannel", o || {}),
+    removeChannel: (id) => ipcRenderer.invoke("alerts:removeChannel", String(id)),
+    general: (o) => ipcRenderer.invoke("alerts:general", o || {}),
+    test: (id) => ipcRenderer.invoke("alerts:test", String(id)),
+    history: (max) => ipcRenderer.invoke("alerts:history", max || 100),
+    onAlert: (f) => { alertL.add(f); return () => alertL.delete(f); },
+  },
+  // Config versions read by a scheduled backup, waiting for the page to keep them: inbox() answers the list; ack(ids)
+  // takes them out once kept; onNew(f) hears each new one as it is read.
+  cfgInbox: {
+    list: () => ipcRenderer.invoke("cfg:inbox"),
+    ack: (ids) => ipcRenderer.invoke("cfg:ack", ids || []),
+    onNew: (f) => { cfgL.add(f); return () => cfgL.delete(f); },
+    // Config history as a Git repository (cfggit.js): pickGit() chooses the folder; exportGit(folder, versions) adds
+    // the versions not yet there as commits and answers { ok, added, total, head } or { ok: false, message }.
+    pickGit: () => ipcRenderer.invoke("cfg:gitPick"),
+    exportGit: (folder, versions) => ipcRenderer.invoke("cfg:gitExport", String(folder || ""), versions || []),
+  },
+  // Devices from NetBox or Nautobot (netbox.js): devices({ url, token, site, status }) answers { ok, rows } or { ok: false, message }.
+  netbox: { devices: (o) => ipcRenderer.invoke("nb:devices", o || {}) },
   files: {
     // name, bytes (Uint8Array) -> { ok, name, path } or { ok: false } when the person cancelled
     save: (name, bytes) => ipcRenderer.invoke("file:save", name, bytes),
