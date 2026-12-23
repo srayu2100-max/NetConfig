@@ -58,6 +58,9 @@ ipcRenderer.on("tun:event", (_e, ev) => { for (const f of tunL) { try { f(ev); }
 const sftpL = new Set();
 ipcRenderer.on("sftp:event", (_e, ev) => { for (const f of sftpL) { try { f(ev); } catch (e) {} } });
 
+// The local MCP server (mcp.js): a change an outside AI agent proposed, kept until the page listens.
+const proposals = []; let onProposal = null;
+ipcRenderer.on("mcp:propose", (_e, job) => { if (onProposal) { try { onProposal(job); } catch (e) {} } else proposals.push(job); });
 // The packet listener (listener.js): switch neighbours (LLDP / CDP) and the network jack test report as they go.
 const lis = new Map();   // job id -> { found, step, line, end }
 const lon = (ch, key) => ipcRenderer.on(ch, (_e, id, x) => { const h = lis.get(id); if (h && h[key]) { try { h[key](x); } catch (e) {} } if (key === "end") lis.delete(id); });
@@ -124,6 +127,14 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
       try { return await ipcRenderer.invoke("ai:ask", id, String(prompt || "")); } finally { ipcRenderer.removeListener("ai:text", h); if (aiNow === id) aiNow = null; }
     },
     stop: () => (aiNow ? ipcRenderer.invoke("ai:stop", aiNow) : Promise.resolve({ ok: true })),
+  },
+  // The local MCP server: status() answers { on, running, port, url, token, claudeCode, json, error }; set({ on, port });
+  // newToken(); onPropose(job => …) gets each change an outside AI agent proposes (as a draft job to keep).
+  mcp: {
+    status: () => ipcRenderer.invoke("mcp:status"),
+    set: (o) => ipcRenderer.invoke("mcp:set", o || {}),
+    newToken: () => ipcRenderer.invoke("mcp:newToken"),
+    onPropose: (f) => { onProposal = typeof f === "function" ? f : null; while (onProposal && proposals.length) { try { onProposal(proposals.shift()); } catch (e) {} } },
   },
   // Jobs that run by themselves (scheduler.js): list(kind) answers { ok, jobs, kinds }; save({ id, kind, name,
   // everyMinutes | dailyAt "HH:MM" + days, params, enabled, secrets: { name: value | null } }) answers { ok, job };
