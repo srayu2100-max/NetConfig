@@ -215,6 +215,8 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
     // each of these: (opts, { line, port, host, progress, end }) answers { ok, id } or { ok: false, message }
     ping: job("net:ping"), trace: job("net:trace"), ports: job("net:ports"), scan: job("net:scan"),
     stop: (id) => ipcRenderer.invoke("net:stop", id),
+    // IP Scanner rescans on a schedule (ipwatch.js): the runs kept for a job, newest first, and whether the scheduler is there.
+    watch: { history: (id) => ipcRenderer.invoke("ipwatch:history", id), available: () => ipcRenderer.invoke("ipwatch:available") },
     tftp: {
       start: (o) => ipcRenderer.invoke("net:tftpStart", o), stop: () => ipcRenderer.invoke("net:tftpStop"),
       status: () => ipcRenderer.invoke("net:tftpStatus"), files: () => ipcRenderer.invoke("net:tftpFiles"),

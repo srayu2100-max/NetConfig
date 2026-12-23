@@ -5,7 +5,7 @@
 // the WiFi analyzer (Wifi.tsx). Every card keeps its data-tool name, so a tool is found the same way it always was.
 import { useEffect, useMemo, useState } from "react";
 import { Search, Radar, Copy, Activity, SearchCheck, Calculator, HardDriveDownload, Table2, Gauge, ScrollText, Wifi, Split, PlugZap, Route, Network, KeyRound,
-  ListOrdered, Clock, Globe, Timer, Grid3x3, ScanSearch, Cable, Power, ShieldAlert, FileSearch, Workflow, Map as MapIcon, Server, BookOpen, LayoutGrid, Sparkles, ArrowRight, ArrowLeft, Play, Laptop, HeartPulse, AtSign, MailCheck, ShieldCheck, LockKeyhole } from "lucide-react";
+  ListOrdered, Clock, Globe, Timer, Grid3x3, ScanSearch, Cable, Power, ShieldAlert, FileSearch, Workflow, Map as MapIcon, Server, BookOpen, LayoutGrid, Sparkles, ArrowRight, ArrowLeft, Play, Laptop, HeartPulse, AtSign, MailCheck, ShieldCheck, LockKeyhole, Layers, FileClock, HardDrive } from "lucide-react";
 import * as C from "../nc";
 import { parseScan, scanCmds } from "./References";
 import { desktopNet, RealTool } from "./DesktopNet";
@@ -38,6 +38,9 @@ export const TOOLS: [string, string, string, string, number, string, string][] =
   ["thispc", "This computer", "IP settings, gateway, DNS servers, routes, listening ports and the ARP table (ipconfig, netstat).", "find", 6.5, "New", "ipconfig ifconfig route print ip route netstat ss listening open ports arp adapter gateway mac my ip public ip"],
   ["monitor", "Uptime monitor", "Watches switches, servers and websites with ping, port, web or SNMP checks, and alerts you when one goes down.", "test", 6.8, "New", "monitor uptime down alert dude prtg solarwinds snmp ping watch availability"],
   ["ssl", "Certificate check", "When an HTTPS certificate expires, who issued it, the names it covers and whether it is trusted.", "sec", 12.5, "New", "ssl tls https certificate cert expiry expire issuer chain"],
+  // Moved here from the More menu (owner, 23 Dec 2026).
+  ["bulk", "Run on many", "One set of commands sent to many connected devices, with a dry run first and checks before and after.", "manage", 6.2, "", "bulk mass push template script many devices multiple commands batch config vlan"],
+  ["audit", "Audit log", "Every connection and every command sent to a device, with who sent it and when.", "manage", 10, "Desktop", "audit log history commands sent who when compliance export csv"],
   ["transfer", "Transfer time", "How long a file takes at a given speed.", "ref", 19, "", "transfer time speed file size"],
   // The packet listener (market report, 20 Dec 2026, Must 9 and 21; owner: "Ok"): PortFinder.tsx and electron/listener.js.
   ["switchport", "Switch port finder", "Which switch, port and VLAN this computer is plugged into, from the switch's own LLDP or CDP announcements.", "find", 3.5, "New", "lldp cdp neighbor neighbour switch port vlan voice vlan which port am i on wall jack patch linkrunner"],
@@ -52,12 +55,13 @@ export const TOP = ["ipscan", "check", "find", "subnet", "tftp", "ipam"];
 // the colour of its group, so the colour says what kind of tool it is.
 export const TICON: Record<string, any> = { ipscan: Radar, check: Activity, find: SearchCheck, subnet: Calculator, tftp: HardDriveDownload, ipam: Table2, wifi: Gauge, heatmap: Grid3x3,
   syslog: ScrollText, wifian: Wifi, vlsm: Split, poe: PlugZap, tunnel: Route, dhcp: Network, password: KeyRound, ports: ListOrdered, sntp: Clock, dns: Globe, transfer: Timer,
-  dnslookup: AtSign, smtp: MailCheck, thispc: Laptop, monitor: HeartPulse, ssl: LockKeyhole,
+  dnslookup: AtSign, smtp: MailCheck, thispc: Laptop, monitor: HeartPulse, ssl: LockKeyhole, bulk: Layers, audit: FileClock,
   switchport: Network, jacktest: Cable, wol: Power, netwatch: ShieldAlert, qcapture: FileSearch, topology: Workflow };
 // [key, name, what the group is for, colour, icon, short name for its filter chip]
 // Categories (owner, 20 Dec 2026: "organise the tools by category also"), like the sections of an online tools site.
 export const GROUPS: [string, string, string, string, any, string][] = [["find", "Find devices", "Who is on the network, and where", "#60A5FA", ScanSearch, "Find devices"],
   ["test", "Test a connection", "Is it up, and how do we get there", "#34D399", Activity, "Test & monitor"], ["wifi", "Wi-Fi", "Speed, coverage and the networks around you", "#2DD4BF", Wifi, "Wi-Fi"],
+  ["manage", "Manage devices", "Send commands to many at once, and see what was sent", "#A3E635", HardDrive, "Manage devices"],
   ["dns", "DNS and email", "Names, mail servers and mail records", "#F472B6", AtSign, "DNS & email"], ["sec", "Security", "Certificates and passwords", "#FB923C", ShieldCheck, "Security"],
   ["plan", "Plan addresses", "Subnets and the IP plan", "#A78BFA", MapIcon, "Plan addresses"],
   ["serve", "Servers on this computer", "Start and stop from here", "#FBBF24", Server, "Servers"], ["ref", "Handy references", "Quick sums and look-ups", "#F87171", BookOpen, "References"]];

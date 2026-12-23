@@ -31,7 +31,7 @@ if (cmds.includes("show ip int brief")) ok("a typed line is logged as the device
 if (!JSON.stringify(a).includes("s3cret") && cmds.includes("[hidden: typed at a password prompt]")) ok("a line typed at a Password: prompt is logged hidden"); else bad("password leaked: " + JSON.stringify(cmds));
 await p.click('[data-term="Dist sw"] button:has-text("Disconnect")'); await W(400);
 a = await A(); if (a.at(-1).kind === "disconnect") ok("Disconnect is logged"); else bad("no disconnect");
-await p.click('[data-rib="more"]'); await W(200); await p.click('#ncfMore [data-rib="audit"]'); await W(800);
+await p.click('[data-rib="tools"]'); await W(300); await p.click('#ncfToolbox [data-tool="audit"]'); await W(800);
 if (await p.locator("#ncfAuditRows tbody tr").count() >= 4 && /unchanged/.test(await p.locator("#ncfAuditChain").innerText())) ok("the Audit log page lists the entries and says the chain is unchanged"); else bad("page: " + await p.locator("#ncfAudit").innerText());
 await p.fill('#ncfAudit [aria-label="Search the audit log"]', "brief"); await W(700);
 if (await p.locator("#ncfAuditRows tbody tr").count() === 1) ok("search narrows the list"); else bad("search: " + await p.locator("#ncfAuditRows tbody tr").count());
