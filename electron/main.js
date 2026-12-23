@@ -1,4 +1,4 @@
-// NetConfig for Windows, Mac and Linux.
+// NetConfig for macOS.
 //
 // The window shows NetConfig (dist/, built from src/ by `vite build`). Its files are served at
 // https://netconfig.invalid/ from inside the app, so the page has a fixed secure address (the console cable and the

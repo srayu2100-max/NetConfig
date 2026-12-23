@@ -105,7 +105,7 @@ WHAT: what it does, in one short plain sentence`);
     t.onData((d) => { if (!idR.current) { if (d === "\r" && stateR.current === "ended") restartR.current(); return; } if (modeR.current === "lines") return lineEdit(d); follow(d); write(d); });
     const cm = (e) => { e.preventDefault(); pasteR.current(); }; box.current!.addEventListener("contextmenu", cm);
     DT && DT.shells && DT.shells().then((r) => { if (!r) return; setShells(r.shells || []); setHome(r.home || ""); setPlatform(r.platform || ""); setShell((x) => x && (r.shells || []).some((y) => y.id === x) ? x : ((r.shells || [])[0] || {}).id || ""); }).catch(() => {});
-    if (!DT) { t.writeln("\x1b[36mTerminal\x1b[0m: a terminal on this computer needs the NetConfig desktop app (Windows, Mac or Linux)."); }
+    if (!DT) { t.writeln("\x1b[36mTerminal\x1b[0m: a terminal on this computer needs the NetConfig desktop app for macOS."); }
     reg({ host: "", name: s.name, log: () => logR.current, live: () => !!idR.current, connect: () => startR.current(),
       raw: (d) => write(d), write: (text, _via) => { if (idR.current) { if (modeR.current === "lines") { term.current.write(text + "\r\n"); write(text.replace(/\n/g, "\r\n") + "\r\n"); } else write(text.replace(/\n/g, "\r") + "\r"); } else t.writeln("\r\n[the terminal isn't running: commands weren't sent]"); } });
     const el = box.current!; return () => { ro.disconnect(); el.removeEventListener("contextmenu", cm); stop(); t.dispose(); }; }, []);
