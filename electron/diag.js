@@ -271,7 +271,7 @@ function sshFingerprint(pem) {
 function startSsh(port, address) {
   const { Server, utils } = require("ssh2"); const { STATUS_CODE: SC, OPEN_MODE: OM } = utils.sftp;
   return new Promise((resolve) => {
-    const srv = new Server({ hostKeys: [localKey()], ident: "NetConfig_FileServer" }, (client, info) => {
+    const srv = new Server({ ...(require("./fips").on() ? { algorithms: { ...require("./fips").SSH, serverHostKey: undefined } } : {}), hostKeys: [localKey()], ident: "NetConfig_FileServer" }, (client, info) => {
       const from = info && info.ip ? info.ip : "?";
       client.on("authentication", (ctx) => {
         if (ctx.method === "password" && safeEq(ctx.username, fsrv.user) && safeEq(ctx.password, fsrv.pass)) { flog({ proto: "ssh", from, text: `${ctx.username} signed in` }); return ctx.accept(); }

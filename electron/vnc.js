@@ -9,6 +9,7 @@ function register(isApp) {
   const fromApp = (e) => { try { return isApp(e.senderFrame.url); } catch (x) { return false; } };
   ipcMain.handle("vnc:open", (e, id, o) => new Promise((resolve) => {
     if (!fromApp(e) || typeof id !== "string" || conns.has(id)) return resolve({ ok: false, message: "not allowed" });
+    const not = require("./fips").refuse("vnc"); if (not) return resolve(not);
     o = o || {}; const host = String(o.host || "").trim(), port = Number(o.port) || 5900;
     if (!host || host.length > 255 || /\s/.test(host)) return resolve({ ok: false, message: "Enter the address of the computer to view." });
     if (!(port >= 1 && port <= 65535)) return resolve({ ok: false, message: "The port must be 1 to 65535." });

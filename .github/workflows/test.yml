@@ -49,6 +49,7 @@ jobs:
       - run: sudo apt-get install -y -q xvfb xterm freerdp3-shadow-x11 && node scripts/test-rdp.mjs
       - run: node scripts/test-ai.cjs
       - run: node scripts/test-team.mjs
+      - run: node scripts/test-fips.cjs
       - run: node scripts/test-xmodem.mjs
       - run: node scripts/test-commands.mjs
       - run: node scripts/test-vnc.cjs

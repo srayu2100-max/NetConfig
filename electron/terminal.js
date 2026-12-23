@@ -8,7 +8,7 @@
 // the modern ones (oldSsh, on unless the session turns it off).
 // Jump host (like ssh -J): the app signs in to the jump host first, then reaches the device through it.
 const { ipcMain, app } = require("electron");
-const { Client, utils } = require("ssh2");
+const { Client, utils } = require("ssh2"), fips = require("./fips");
 const net = require("net");
 const fs = require("fs");
 const path = require("path");
@@ -38,7 +38,7 @@ const OLD = { kex: { append: ["diffie-hellman-group14-sha1", "diffie-hellman-gro
   cipher: { append: ["aes128-cbc", "aes192-cbc", "aes256-cbc", "3des-cbc"] }, serverHostKey: { append: ["ssh-rsa", "ssh-dss"] }, hmac: { append: ["hmac-sha1"] } };
 const fingerprint = (raw) => "SHA256:" + crypto.createHash("sha256").update(raw).digest("base64").replace(/=+$/, "");
 // The first key a device shows is saved; a different one later is refused. onNew tells the terminal about a new key.
-const verifier = (key, onNew, changed) => (raw) => { const fp = fingerprint(raw), known = readKnown();
+const verifier = (key, onNew, changed, weak) => (raw) => { const bad = fips.on() && fips.weakKey(raw); if (bad) { if (weak) weak(bad); return false; } const fp = fingerprint(raw), known = readKnown();
   if (!known[key]) { known[key] = fp; writeKnown(known); onNew(fp); return true; }
   if (known[key] === fp) return true; changed(); return false; };
 // How to sign in: a password (also answers keyboard-interactive prompts), a private key file (OpenSSH, PuTTY .ppk or PEM;
@@ -59,6 +59,7 @@ function readKey(file, passphrase) {
     if (/bad decrypt|integrity|passphrase/i.test(k.message)) return { error: { code: "bad_passphrase", message: "The passphrase for the key file is not right." } };
     return { error: { code: "key_unreadable", message: `That file is not a private key NetConfig can use: ${k.message}` } };
   }
+  const bad = fips.on() && fips.weakKey((Array.isArray(k) ? k[0] : k).getPublicSSH()); if (bad) return { error: { code: "fips", message: `FIPS mode is on, and this key file can't be used: ${bad}. (Settings › FIPS mode)` } };
   return { privateKey: buf, passphrase: passphrase || undefined };
 }
 const authOf = (o) => {
@@ -67,16 +68,20 @@ const authOf = (o) => {
   return {};
 };
 // pqOnly: only the post-quantum hybrid key exchange (ML-KEM-768 with X25519, as OpenSSH 9.9+ offers); a device without it is refused.
-const PQ = "mlkem768x25519-sha256";
+const PQ = "mlkem768x25519-sha256", SHA2 = require("ssh2/lib/protocol/constants.js").COMPAT.IMPLY_RSA_SHA2_SIGALGS;
 const sshOpts = (o, extra) => ({ username: o.user, password: o.password || undefined, tryKeyboard: true, readyTimeout: 20000, keepaliveInterval: 15000,
-  ...(o.pqOnly ? { algorithms: { kex: [PQ] } } : o.oldSsh !== false ? { algorithms: OLD } : {}), ...o.authOpts, ...extra });
+  ...(fips.on() ? { algorithms: fips.SSH } : o.pqOnly ? { algorithms: { kex: [PQ] } } : o.oldSsh !== false ? { algorithms: OLD } : {}), ...o.authOpts, ...extra });
 
 // Signs in to a device (through the jump host when there is one). Answers { ok, client, endAll } or { ok: false, ... }.
 // note(text) shows progress in the terminal; onLost(message) is called when an open connection drops later.
 function dial(o, note, onLost) {
   return new Promise((resolve) => {
+    if (o.pqOnly && fips.on()) return resolve(fips.refuse("pq"));
     const c = new Client();
-    let done = false, keyChanged = "", jumpC = null;
+    let done = false, keyChanged = "", jumpC = null, weak = "";
+    // With an RSA key, ssh2 signs with SHA-1 for a server that doesn't say what it takes; in FIPS mode it is SHA-2 or nothing.
+    const sha2 = (x) => { if (fips.on() && x._protocol) x._protocol._compatFlags |= SHA2; };
+    const weakMsg = () => ({ ok: false, code: "fips", message: `FIPS mode is on, and the SSH key of ${weak}. (Settings › FIPS mode)` });
     const finish = (r) => { if (!done) { done = true; resolve(r); } };
     const key = `${o.host}:${o.port}`;
     const endAll = () => { try { c.end(); } catch (e) {} if (jumpC) try { jumpC.end(); } catch (e) {} };
@@ -95,26 +100,26 @@ function dial(o, note, onLost) {
       cb(ans.map((a) => a == null ? (prompts.length === 1 && !pwUsed ? o.password || "" : "") : a));
     });
     c.on("ready", () => finish({ ok: true, client: c, endAll }));
-    c.on("handshake", (n) => { if (!done) note(`[key exchange ${n.kex}${n.kex === PQ ? " (post-quantum)" : ""}, cipher ${n.cs && n.cs.cipher}]\r\n`); });
+    c.on("handshake", (n) => { sha2(c); if (!done) note(`[key exchange ${n.kex}${n.kex === PQ ? " (post-quantum)" : ""}, cipher ${n.cs && n.cs.cipher}]\r\n`); });
     const changedMsg = (k) => ({ ok: false, code: "hostkey_changed", host: k, message: `The SSH key of ${k} is not the one saved before. Only trust it if you know the device was replaced or reset.` });
     c.on("error", (err) => {
-      if (!done) { endAll(); finish(keyChanged ? changedMsg(keyChanged) : o.pqOnly && /key exchange|kex/i.test(err.message || "") ? { ok: false, code: "no_pq", message: "The device doesn't offer post-quantum key exchange (ML-KEM, OpenSSH 9.9 or later). Turn off \"Only post-quantum key exchange\" for this session to connect." } : { ok: false, message: friendly(err) }); }
+      if (!done) { endAll(); finish(weak ? weakMsg() : keyChanged ? changedMsg(keyChanged) : fips.on() && /no matching/i.test(err.message || "") ? { ok: false, code: "fips", message: `FIPS mode is on, and the device offers no approved SSH method: ${err.message}. (Settings › FIPS mode)` } : o.pqOnly && /key exchange|kex/i.test(err.message || "") ? { ok: false, code: "no_pq", message: "The device doesn't offer post-quantum key exchange (ML-KEM, OpenSSH 9.9 or later). Turn off \"Only post-quantum key exchange\" for this session to connect." } : { ok: false, message: friendly(err) }); }
       else onLost(friendly(err));
     });
     c.on("close", () => { if (!done) { endAll(); finish({ ok: false, message: "The device closed the connection." }); } else onLost("connection closed"); });
     const device = (sock) => c.connect(sshOpts(o, { ...(sock ? { sock } : { host: o.host, port: o.port }),
-      hostVerifier: verifier(key, (fp) => note(`[new device: its SSH key ${fp} is saved]\r\n`), () => { keyChanged = key; }) }));
+      hostVerifier: verifier(key, (fp) => note(`[new device: its SSH key ${fp} is saved]\r\n`), () => { keyChanged = key; }, (w) => { weak = `${key} isn't allowed: ${w}`; }) }));
     if (!o.jump) return device(null);
     // Through a jump host: sign in there, then open a channel from it to the device and run SSH over that channel.
     // The jump host uses the agent when the session does; otherwise its own password.
-    const j = o.jump, jkey = `${j.host}:${j.port}`; jumpC = new Client(); let jChanged = false;
+    const j = o.jump, jkey = `${j.host}:${j.port}`; jumpC = new Client(); let jChanged = false; jumpC.on("handshake", () => sha2(jumpC));
     jumpC.on("keyboard-interactive", (_n, _i, _l, prompts, cb) => cb(prompts.map(() => j.password || "")));
     jumpC.on("ready", () => { note(`[signed in to the jump host ${jkey}; connecting to ${key}…]\r\n`);
       jumpC.forwardOut("127.0.0.1", 0, o.host, o.port, (err, ch) => { if (err) { endAll(); return finish({ ok: false, message: `The jump host couldn't reach ${key}: ${err.message}` }); } device(ch); }); });
-    jumpC.on("error", (err) => { if (!done) { endAll(); finish(jChanged ? changedMsg(jkey) : { ok: false, message: `Jump host ${jkey}: ${friendly(err)}` }); } else onLost(`Jump host: ${friendly(err)}`); });
+    jumpC.on("error", (err) => { if (!done) { endAll(); finish(weak ? weakMsg() : jChanged ? changedMsg(jkey) : { ok: false, message: `Jump host ${jkey}: ${friendly(err)}` }); } else onLost(`Jump host: ${friendly(err)}`); });
     jumpC.on("close", () => { if (!done) finish({ ok: false, message: `The jump host ${jkey} closed the connection.` }); else onLost("the jump host closed the connection"); });
     jumpC.connect(sshOpts({ ...j, oldSsh: o.oldSsh, authOpts: o.auth === "agent" ? a : {} }, { host: j.host, port: j.port,
-      hostVerifier: verifier(jkey, (fp) => note(`[new jump host: its SSH key ${fp} is saved]\r\n`), () => { jChanged = true; }) }));
+      hostVerifier: verifier(jkey, (fp) => note(`[new jump host: its SSH key ${fp} is saved]\r\n`), () => { jChanged = true; }, (w) => { weak = `${jkey} isn't allowed: ${w}`; }) }));
   });
 }
 
@@ -254,6 +259,7 @@ function register(isApp) {
     const proto = o.proto === "telnet" ? "telnet" : o.proto === "ssh" ? "ssh" : null;
     const host = String(o.host || "").trim(), port = Number(o.port) || (proto === "telnet" ? 23 : 22);
     if (!proto) return { ok: false, message: "Only SSH and Telnet connect from here." };
+    const not = proto === "telnet" ? fips.refuse("telnet") : o.mosh ? fips.refuse("mosh") : null; if (not) return not;
     if (!host || host.length > 255 || /\s/.test(host)) return { ok: false, message: "Enter the device's address." };
     if (!(port >= 1 && port <= 65535)) return { ok: false, message: "The port must be 1 to 65535." };
     if (typeof id !== "string" || sessions.has(id)) return { ok: false, message: "not allowed" };

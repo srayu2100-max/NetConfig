@@ -111,6 +111,7 @@ function register(isApp) {
   const known = require("./terminal");   // known-hosts.json, where SSH keys are kept too
   ipcMain.handle("rdp:connect", (e, id, o) => {
     if (!fromApp(e) || typeof id !== "string" || conns.has(id)) return { ok: false, message: "not allowed" };
+    const not = require("./fips").refuse("rdp"); if (not) return not;
     const h = hostOf(o); if (h.message) return { ok: false, message: h.message };
     const wc = e.sender, key = keyOf(h), session = String(o.session || ""), log = (kind, text) => audit({ session, host: h.host, proto: "rdp", kind, text });
     let up = false, held = 0;

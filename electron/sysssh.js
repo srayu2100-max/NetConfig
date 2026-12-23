@@ -75,7 +75,9 @@ function open(o, dataDir, onData, onEnd, bin = "ssh") {
       const a = o.ask ? await o.ask({ instructions: "", prompts: [{ prompt: String(q.prompt || "").trim() + " ", echo: q.kind === "confirm" }] }) : null;
       c.end(JSON.stringify(a && a[0] != null ? { answer: a[0] } : { cancel: true })); }); });
     srv.listen(sock, () => {
-      const args = ["-tt", "-p", String(o.port || 22), "-o", "StrictHostKeyChecking=accept-new", "-o", `UserKnownHostsFile=${path.join(dir, "known_hosts")}`, "-o", "ServerAliveInterval=15",
+      // FIPS mode: a settings file rather than -o, because the ssh that reaches a jump host only gets the file. The first value of a setting wins, so the person's own come after.
+      const F = require("./fips"), cfg = path.join(dir, "fips_config"); if (F.on()) fs.writeFileSync(cfg, ["IgnoreUnknown RequiredRSASize,PubkeyAcceptedAlgorithms", ...F.openssh(), "Include ~/.ssh/config", "Include /etc/ssh/ssh_config", ""].join("\n"), { mode: 0o600 });
+      const args = [...(F.on() ? ["-F", cfg] : []), "-tt", "-p", String(o.port || 22), "-o", "StrictHostKeyChecking=accept-new", "-o", `UserKnownHostsFile=${path.join(dir, "known_hosts")}`, "-o", "ServerAliveInterval=15",
         ...au.args, ...(o.jump ? ["-J", `${o.jump.user}@${o.jump.host}:${o.jump.port}`] : []), "-l", o.user, o.host];
       let p, done = false;
       const finish = (r) => { if (!done) { done = true; resolve(r); } };

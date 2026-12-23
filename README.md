@@ -33,6 +33,9 @@ cloud (a licence key with online activation checks in with the Talio Enterprise 
   drive, encrypted with the team's passphrase (AES-256-GCM). The newest change to each record wins. Vault passwords, key
   files and logon actions are never shared, and a session whose address someone else changes loses its saved password
   here. Everyone with the passphrase can change what is shared; there are no roles.
+- **FIPS mode** (Settings, off by default): only algorithms NIST approves. Telnet, FTP without TLS, VNC, Mosh, Remote
+  Desktop inside the app, SNMP v1/v2c and post-quantum SSH are refused, each with its reason. NetConfig itself is not a
+  FIPS 140 validated module: Electron's encryption library has no certificate.
 - **Mosh** (session settings, SSH): the session goes on when the network changes or the computer sleeps. For servers with
   the mosh package and UDP 60000 to 61000 open; not through a jump host.
 - **Autocomplete**: the rest of a command in grey while you type, from the commands you sent before on that kind of
@@ -199,6 +202,7 @@ node scripts/test-terminal.cjs    # SSH, jump host, old SSH methods, key files, 
 node scripts/test-tunnels.cjs     # tunnels: -L, -R and SOCKS (-D)
 node scripts/test-sftp.cjs        # the SFTP file browser
 node scripts/test-recording.cjs   # session recordings: secrets taken out, encryption, the audit log link
+node scripts/test-fips.cjs         # FIPS mode, at every place that connects
 node scripts/test-team.mjs         # the team folder: its merge and its encrypted files
 node scripts/test-rdp.mjs          # Remote Desktop, against FreeRDP's server (apt install xvfb xterm freerdp3-shadow-x11)
 node scripts/test-mosh.cjs        # Mosh, against the real mosh-server (apt install mosh), over a link that loses packets

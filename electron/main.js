@@ -16,6 +16,7 @@ const tunnels = require("./tunnels");
 const sftp = require("./sftp");
 const vnc = require("./vnc");
 const team = require("./team");
+const fips = require("./fips");
 const rdp = require("./rdp");
 const audit = require("./audit");
 const recording = require("./recording");
@@ -268,6 +269,7 @@ app.whenReady().then(() => {
   audit.register(isApp);
   recording.register(isApp);
   team.register(isApp);
+  fips.register(isApp);
   nettools.register(isApp);
   snmp.register(isApp);
   lookups.register(isApp);

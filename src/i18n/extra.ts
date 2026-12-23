@@ -152,6 +152,8 @@ const X: Record<string, [string, string, string, string]> = {
   "Back up or restore…": ["สำรองหรือกู้คืน…", "ສຳຮອງ ຫຼື ກູ້ຄືນ…", "Sauvegarder ou restaurer…", "备份或恢复…"],
   "Got it": ["เข้าใจแล้ว", "ເຂົ້າໃຈແລ້ວ", "Compris", "知道了"],
   // Settings › AI Config: Gemini and ChatGPT
+  "FIPS mode": ["โหมด FIPS", "ໂໝດ FIPS", "Mode FIPS", "FIPS 模式"],
+  "Use only algorithms approved by NIST": ["ใช้เฉพาะอัลกอริทึมที่ NIST อนุมัติ", "ໃຊ້ສະເພາະອັລກໍຣິທຶມທີ່ NIST ອະນຸມັດ", "N'utiliser que les algorithmes approuvés par le NIST", "仅使用 NIST 批准的算法"],
   // Team folder
   "Team folder": ["โฟลเดอร์ทีม", "ໂຟນເດີທີມ", "Dossier d'équipe", "团队文件夹"],
   "Choose the team folder…": ["เลือกโฟลเดอร์ทีม…", "ເລືອກໂຟນເດີທີມ…", "Choisir le dossier d'équipe…", "选择团队文件夹…"],

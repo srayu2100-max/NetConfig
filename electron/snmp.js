@@ -235,6 +235,7 @@ class Session {
   constructor(o) {
     this.host = String(o.host || "").trim(); this.port = Math.max(1, Math.min(65535, +o.port || 161));
     this.version = String(o.version || "2c").replace(/^v/i, ""); if (!["1", "2c", "3"].includes(this.version)) throw new Error("The version is 1, 2c or 3.");
+    const F = require("./fips"); if (F.on()) { if (this.version !== "3") throw new Error(F.no("snmp")); const v = o.v3 || {}, a = authOf(v.authProto), p = privOf(v.privProto); if (!v.authPass || !v.privPass || !a || a[0] === "md5" || !p || p[0] === "des") throw new Error(F.no("snmp3")); }
     this.community = String(o.community == null ? "public" : o.community);
     this.v3 = o.v3 || {}; this.timeout = Math.max(200, Math.min(30000, +o.timeout || 3000)); this.retries = Math.max(0, Math.min(5, o.retries == null ? 1 : +o.retries));
     this.context = String((o.v3 && o.v3.context) || ""); this.pending = new Map(); this.sock = null; this.keys = null; this.closed = false;
