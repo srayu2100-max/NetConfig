@@ -11,11 +11,16 @@ const errors = [], ok = (m) => console.log("  ✓ " + m), bad = (m) => { errors.
 const { publicKey, privateKey } = crypto.generateKeyPairSync("ed25519"), PUB = publicKey.export({ format: "jwk" }).x;
 const make = (o) => { const d = Buffer.from(JSON.stringify({ v: 1, product: "NetConfig", issuer: "Talio Enterprise", licensee: "Acme Hotels Co., Ltd.", edition: "Enterprise", seats: 10, id: "TE-1", ...o })).toString("base64url"); return `NCL1.${d}.${crypto.sign(null, Buffer.from(d), privateKey).toString("base64url")}`; };
 const KEY = make({}), DAY = 86400000;
+// A Talio Enterprise licence file (.lic), as the Talio licence generator makes it.
+const talio = crypto.generateKeyPairSync("ec", { namedCurve: "P-256" }), TJWK = talio.publicKey.export({ format: "jwk" });
+const ymd = (t) => new Date(t).toISOString().slice(0, 10);
+const LIC = (o = {}) => { const payload = Buffer.from(JSON.stringify({ v: 1, id: "TAL-2026-000001", customer: "Lotus Hotel", kind: "hotel", plan: "enterprise", seats: 100, apps: ["netconfig", "pms"], issued: ymd(Date.now() - DAY), expires: ymd(Date.now() + 364 * DAY), type: "subscription", ...o })).toString("base64url");
+  return JSON.stringify({ talio_licence: 1, payload, sig: crypto.sign("sha256", Buffer.from(payload), { key: talio.privateKey, dsaEncoding: "ieee-p1363" }).toString("base64url") }, null, 2) + "\n"; };
 const b = await chromium.launch({ executablePath: process.env.CHROME || undefined });
 async function open(lic) {
   const p = await (await b.newContext({ viewport: { width: 1400, height: 860 } })).newPage();
   await p.route(/cdnjs|jsdelivr|fonts\.(googleapis|gstatic)/, r => r.abort());
-  await p.addInitScript(`window.__SEED=${JSON.stringify(SEED)};window.__LIC=${JSON.stringify(lic)};window.__LIC_PUB=${JSON.stringify(PUB)};` + mock);
+  await p.addInitScript(`window.__SEED=${JSON.stringify(SEED)};window.__LIC=${JSON.stringify(lic)};window.__LIC_PUB=${JSON.stringify(PUB)};window.__TALIO_JWK=${JSON.stringify(TJWK)};` + mock);
   p.on("pageerror", e => bad("pageerror: " + e.message));
   await p.goto(`http://127.0.0.1:${srv.address().port}/dist/index.html`); await p.waitForTimeout(1500); return p;
 }
@@ -51,6 +56,30 @@ await p.click('[data-rib="settings"]'); await W(p, 500);
 if (/Licensed to\s*Acme Hotels Co\., Ltd\.[\s\S]*10 seats/.test(await p.locator("#ncLicSettings").innerText())) ok("Settings › Licence: licensee, edition and seats"); else bad("settings");
 await p.click("#ncLicRemove"); await p.click("#ncLicRemoveYes"); await W(p, 800);
 if (await p.locator("#ncLicGate").count()) ok("Remove the key: the trial was used, so NetConfig asks again"); else bad("remove");
+await p.context().close();
+
+console.log("\nTalio Enterprise licence file");
+p = await open({ first: Date.now() - 40 * DAY, licensee: "" });
+await p.setInputFiles("#ncLicFileIn", { name: "TAL-2026-000001.lic", mimeType: "application/octet-stream", buffer: Buffer.from(LIC({ apps: ["pms"] })) }); await W(p);
+if (await p.inputValue("#ncLicName") === "Lotus Hotel" && /TAL-2026-000001\.lic/.test(await p.locator("#ncLicFileName").innerText())) ok("choosing the .lic file fills in its customer as the licensee"); else bad("file pick");
+await p.click("#ncLicActivate"); await W(p, 600);
+if (/doesn't include NetConfig/.test(await p.locator("#ncLicErr").innerText().catch(() => ""))) ok("a Talio licence without NetConfig is refused"); else bad("no-netconfig");
+await p.setInputFiles("#ncLicFileIn", { name: "TAL-2026-000001.lic", mimeType: "application/octet-stream", buffer: Buffer.from(LIC()) }); await W(p);
+await p.click("#ncLicActivate"); await W(p, 800);
+if (!(await p.locator("#ncLicGate").count())) ok("the right Talio licence file opens NetConfig"); else bad("talio activate " + await p.locator("#ncLicErr").innerText().catch(() => ""));
+await p.click('[data-rib="help"]'); await W(p);
+if (/Licensed to Lotus Hotel · Talio Enterprise Suite, Enterprise plan, licence TAL-2026-000001/.test(await p.locator("#aboutLicense").innerText())) ok("About: Licensed to Lotus Hotel, Talio Enterprise plan and licence id"); else bad("about talio " + await p.locator("#aboutLicense").innerText());
+await p.context().close();
+p = await open({ first: Date.now() - 400 * DAY, licensee: "Lotus Hotel", key: LIC({ expires: ymd(Date.now() + 12 * DAY) }) });
+if (/Licence: 1[23] days left/.test(await p.locator("#ncLicRenew").innerText().catch(() => ""))) ok("12 days before the end: a reminder in the top bar"); else bad("expiring chip");
+await p.context().close();
+p = await open({ first: Date.now() - 400 * DAY, licensee: "Lotus Hotel", key: LIC({ expires: ymd(Date.now() - 2 * DAY) }) });
+if (/Licence ended/.test(await p.locator("#ncLicRenew").innerText().catch(() => "")) && !(await p.locator("#ncLicGate").count())) ok("ended 2 days ago: still open in the grace days, with a red reminder"); else bad("grace chip");
+await p.click('[data-rib="settings"]'); await W(p, 500);
+if (/NetConfig locks in [56] days/.test(await p.locator("#ncLicWarn").innerText().catch(() => ""))) ok("Settings › Licence: NetConfig locks in 5 days"); else bad("grace settings");
+await p.context().close();
+p = await open({ first: Date.now() - 400 * DAY, licensee: "Lotus Hotel", key: LIC({ expires: ymd(Date.now() - 9 * DAY) }) });
+if (/ended on/.test(await p.locator("#ncLicGate").innerText().catch(() => ""))) ok("past the grace days: locked, asking for the renewed file"); else bad("expired lock");
 await p.context().close();
 
 await b.close(); srv.close();
