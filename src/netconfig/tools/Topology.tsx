@@ -1,9 +1,9 @@
 // Topology map from LLDP / CDP neighbours (market report, Nice 44): read each connected switch's neighbour table, or
 // paste one, and see how the switches, routers, access points and phones connect, with the port at each end.
-// The readers and the layout are in topology.ts (tested by scripts/test-topology.mjs).
+// The readers and the layout are in topomap.ts (tested by scripts/test-topology.mjs).
 import { useMemo, useState } from "react";
 import { Play, Trash2, Copy, ClipboardPaste, Laptop, Network, Router, Wifi, Phone, Server, Loader2 } from "lucide-react";
-import { addDevice, addLink, layout, short, ifShort, promptName, type Topo } from "./topology";
+import { addDevice, addLink, layout, short, ifShort, promptName, type Topo } from "./topomap";
 import { toolColor } from "./Hub";
 
 const a = (c, x) => c + Math.round(x * 255).toString(16).padStart(2, "0");

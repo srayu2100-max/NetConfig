@@ -1,6 +1,6 @@
-// The topology map's readers (src/netconfig/tools/topology.ts): CDP and LLDP neighbour tables as Cisco, Aruba / HPE
+// The topology map's readers (src/netconfig/tools/topomap.ts): CDP and LLDP neighbour tables as Cisco, Aruba / HPE
 // and Huawei print them, joined into one map. Run: node scripts/test-topology.mjs (Node 22.18 or newer reads the .ts file).
-import { parseNeighbours, promptName, addDevice, addLink, layout, short, ifShort } from "../src/netconfig/tools/topology.ts";
+import { parseNeighbours, promptName, addDevice, addLink, layout, short, ifShort } from "../src/netconfig/tools/topomap.ts";
 let bad = 0; const ok = (c, m) => { console.log(`${c ? "  ✓" : "  ✗"} ${m}`); if (!c) bad++; };
 
 const cdp = `CORE1#show cdp neighbors detail
