@@ -3,11 +3,11 @@
 // sessions sidebar with its footer tools, tabs, a welcome box, and a status bar; windows for AI Config, TFTP/FTP,
 // Session (SSH, Serial, SFTP, RDP, Telnet, FTP), the network Toolbox, Games and Help. Everything works for real:
 // the switch console cable over Web Serial, sessions per hotel, MultiExec to every connected console, split view,
-// devices, the IP plan, config backups, the config builder, Claude as the AI assistant and the encrypted vault.
+// devices, the IP plan, config backups, Claude as the AI assistant and the encrypted vault.
 // What a web page can't do (open SSH/Telnet/RDP connections, run a TFTP or X server, ping from this computer)
 // is said plainly, with the command or file to do it from your own computer, or run from the switch over the cable.
 // Shared records live in netconfig/d/… (administrators only); the vault is in each admin's own private records.
-import { AboutButton } from "../views/AppAbout";
+import { About } from "../views/AppAbout";
 import { useEffect, useMemo, useRef, useState } from "react";
 import "@xterm/xterm/css/xterm.css";
 import { S } from "../lib/live";
@@ -18,7 +18,7 @@ import { serialAllowed } from "./console";
 import { AuditLog } from "./screens/Audit";
 import { Workspaces } from "./screens/Workspaces";
 import { VncView } from "./screens/Vnc";
-import { SquareTerminal, ShieldCheck, Layers, LayoutGrid, TerminalSquare, Server, Folder, FolderOpen, Plus, Search, X, Calculator, Wrench, KeyRound, Lock, LockOpen, History, HardDrive, Sparkles, Toolbox, Radio, ListChecks, FileInput, Columns2, Settings, CircleHelp, Power, ChevronDown, ChevronRight, FileOutput, House, Pencil, BookOpen, MoreHorizontal, Wifi, DatabaseBackup } from "lucide-react";
+import { SquareTerminal, LayoutGrid, TerminalSquare, Server, Folder, FolderOpen, Plus, Search, X, Calculator, Wrench, KeyRound, Lock, LockOpen, History, HardDrive, Sparkles, Toolbox, Radio, ListChecks, FileInput, Columns2, Settings, CircleHelp, Power, ChevronDown, ChevronRight, FileOutput, House, Pencil, BookOpen, Wifi, DatabaseBackup } from "lucide-react";
 import { Bulk } from "./screens/Bulk";
 import { Guide } from "./screens/Guide";
 import { PoeBudget, TransferTime, CommonPorts, PasswordGen } from "./tools/References";
@@ -41,7 +41,6 @@ import { SessionModal } from "./screens/SessionModal";
 import { Devices } from "./screens/Devices";
 import { Ipam } from "./tools/IpPlan";
 import { Backups } from "./screens/Backups";
-import { Builder } from "./screens/Builder";
 import { presetSubnet, Tools, Vlsm } from "./tools/Subnet";
 import { Vault } from "./screens/Vault";
 import { Editor } from "./screens/Editor";
@@ -103,23 +102,22 @@ export function NetConfig() {
     setQuickS(x => ({ ...x, [s.id]: s })); autoConnect(s); launch(s); setQc(""); };
   const shown = sessions.filter(s => !q.trim() || `${s.name} ${s.host || ""} ${s.folder || ""}`.toLowerCase().includes(q.trim().toLowerCase()));
   const tree = useMemo(() => { const t = {}; for (const s of shown) { const h = hotelName(s.hotel), f = s.folder || ""; ((t[h] = t[h] || {})[f] = t[h][f] || []).push(s); } return t; }, [shown]);
-  const exportSessions = async () => { const data = JSON.stringify(sessions.map(({ id, cred, ...s }) => s), null, 1), name = `NetConfig sessions ${new Date().toISOString().slice(0, 10)}.json`;
-    try { const r = await saveDocAsk(new File([data], name, { type: "application/json" }), { tool: "NetConfig" }); if (!r) return setNote(`${name} wasn't saved.`); setNote(`${r.name} is saved (passwords are never exported).`); } catch (e) { setNote((e && e.message) || "That couldn't be exported."); } };
+  // Answers a line to show.
+  const exportSessions = async (): Promise<string> => { const data = JSON.stringify(sessions.map(({ id, cred, ...s }) => s), null, 1), name = `NetConfig sessions ${new Date().toISOString().slice(0, 10)}.json`;
+    try { const r = await saveDocAsk(new File([data], name, { type: "application/json" }), { tool: "NetConfig" }); return r ? `${r.name} is saved (passwords are never exported).` : `${name} wasn't saved.`; } catch (e) { return (e && e.message) || "That couldn't be exported."; } };
   const saveCfg = (c) => { setCfg(c); try { localStorage.setItem(SET, JSON.stringify(c)); } catch (e) {} };
-  // One toolbar, each action once (owner, 27 Nov 2026, draft option A): Connect, Help me, Network, then More ▾ for the
-  // rarely used ones; Settings, Help, About and Exit on the right. The menu line and the icons under Sessions are gone.
   // A terminal on this computer, straight away (top bar, Home): the usual shell, Ask AI closed until asked for.
   const openTerminal = () => { if (!desktopTerm()) return setNote("A terminal on this computer needs the NetConfig desktop app (Windows, Mac or Linux).");
     const n = Object.values(quickS).filter((x: any) => x.proto === "local").length, s = { id: `q-${newId()}`, name: n ? `Terminal ${n + 1}` : "Terminal", proto: "local" };
     setQuickS(x => ({ ...x, [s.id]: s })); launch(s); };
   const newSession = () => setEdit({ kind: "session", v: { proto: "ssh", port: 22, baud: cfg.baud, hotel: S.adminScope ?? 0, user: "" } });
   // The icon of a tab opened from the rail (the old toolbar list, no longer shown, only gave these; clean-up 20 Dec 2026).
-  const TB = [["devices", "", HardDrive], ["backups", "", History], ["builder", "", Wrench], ["tools", "", Toolbox]];
+  const TB = [["devices", "", HardDrive], ["backups", "", History], ["guide", "", BookOpen], ["vault", "", KeyRound], ["tools", "", Toolbox]];
   // A tool card on the Tools page: its own tab, or the servers' window.
-  const TAB = { dnslookup: "DNS lookup", smtp: "Mail server test", thispc: "This computer", monitor: "Uptime monitor", ssl: "Certificate check", ipscan: "IP Scanner", check: "Check a host", find: "Find a device", wifian: "Wi-Fi and LAN", wifi: "Wi-Fi and LAN", heatmap: "Floor heatmap", tunnel: "Tunneling", subnet: "Subnet calculator", vlsm: "VLSM planner", ipam: "IP plan", poe: "PoE budget", password: "Password generator", ports: "Common ports", transfer: "Transfer time" };
+  const TAB = { bulk: "Run on many", audit: "Audit log", dnslookup: "DNS lookup", smtp: "Mail server test", thispc: "This computer", monitor: "Uptime monitor", ssl: "Certificate check", ipscan: "IP Scanner", check: "Check a host", find: "Find a device", wifian: "Wi-Fi and LAN", wifi: "Wi-Fi and LAN", heatmap: "Floor heatmap", tunnel: "Tunneling", subnet: "Subnet calculator", vlsm: "VLSM planner", ipam: "IP plan", poe: "PoE budget", password: "Password generator", ports: "Common ports", transfer: "Transfer time" };
   const KEY = { wifian: "wifi" };
   // The header of each tool's tab: [tool for its icon and colour, title, what it does, icon]; empty parts come from Tools.
-  const HEAD: Record<string, any[]> = { dnslookup: ["dnslookup"], smtp: ["smtp"], thispc: ["thispc"], monitor: ["monitor"], ssl: ["ssl"], ipscan: ["ipscan"], check: ["check"], find: ["find"], tunnel: ["tunnel"], ipam: ["ipam"],
+  const HEAD: Record<string, any[]> = { bulk: ["bulk"], audit: ["audit"], dnslookup: ["dnslookup"], smtp: ["smtp"], thispc: ["thispc"], monitor: ["monitor"], ssl: ["ssl"], ipscan: ["ipscan"], check: ["check"], find: ["find"], tunnel: ["tunnel"], ipam: ["ipam"],
     subnet: ["subnet"], vlsm: ["vlsm"], password: ["password"], poe: ["poe"], transfer: ["transfer"], ports: ["ports"],
     refs: ["poe"], // a workspace saved before the split reopens its Handy references tab as PoE budget
     heatmap: ["heatmap"],
@@ -134,43 +132,43 @@ export function NetConfig() {
     setSvc(k); openServers(k); };
   // TFTP and the other servers were a pop-up window; since the tools redesign (owner, 20 Dec 2026) they are a tab like every tool.
   const openServers = (k) => { setSvc(k); openTab("servers", desktopNet() ? "Servers" : "TFTP server", Server, toolColor("tftp")); };
-    const MORE = [["builder", "Config builder", Wrench, "#A78BFA", () => openTab("builder", "Config builder", Wrench, "#A78BFA")], ["ai", "AI Config", Sparkles, "#22D3EE", () => setModal("ai")],
-      ["guide", "Setup guide", BookOpen, "#22D3EE", () => openTab("guide", "Setup guide", BookOpen, "#22D3EE")], ["vault", "Vault", KeyRound, "#A78BFA", () => openTab("vault", "Vault", KeyRound, "#A78BFA")],
-      ["bulk", "Run on many", Layers, "#FBBF24", () => openTab("bulk", "Run on many", Layers, "#FBBF24")],
-      ["audit", "Audit log", ShieldCheck, "#34D399", () => openTab("audit", "Audit log", ShieldCheck, "#34D399")],
-      ["workspaces", "Workspaces", LayoutGrid, "#60A5FA", () => setModal("workspaces")],
-      ["import", "Import sessions", FileInput, "#94A3B8", () => setModal("import")], ["export", "Export sessions", FileOutput, "#94A3B8", () => exportSessions()],
-      // Back up and Restore are in Settings › Your data (clean-up, 20 Dec 2026: they were in both places); More points there.
-      ["data", "Back up or restore…", DatabaseBackup, "#34D399", () => setModal("settings")]];
-  const [more, setMore] = useState(false), [svc, setSvc] = useState("tftp");
-  // Escape closes the window in front, or the More menu (test, 6 Dec 2026: Escape left the More menu open).
-  useEffect(() => { const k = (e) => { if (e.key !== "Escape") return; if (edit || modal) { setEdit(null); setModal(null); } else if (more) setMore(false); }; document.addEventListener("keydown", k); return () => document.removeEventListener("keydown", k); }, [edit, modal, more]);
+  // Actions the box at the top (Ctrl+K) also finds; each has its own place on screen too. There is no More menu any more
+  // (owner, 23 Dec 2026): AI Config and the Setup guide are in the menu, Run on many and the Audit log in Tools,
+  // Workspaces beside the tabs, and Import, Export, Back up and Restore in Settings › Your data.
+  const ACTIONS = [["vault", "Vault", KeyRound, () => openTab("vault", "Vault", KeyRound, P.muted)], ["workspaces", "Workspaces", LayoutGrid, () => setModal("workspaces")],
+    ["import", "Import sessions", FileInput, () => setModal("import")], ["export", "Export sessions", FileOutput, () => exportSessions().then(t => t && setNote(t))],
+    ["data", "Back up or restore…", DatabaseBackup, () => setModal("settings")]];
+  const [svc, setSvc] = useState("tftp");
+  // Escape closes the window in front.
+  useEffect(() => { const k = (e) => { if (e.key === "Escape" && (edit || modal)) { setEdit(null); setModal(null); } }; document.addEventListener("keydown", k); return () => document.removeEventListener("keydown", k); }, [edit, modal]);
   // The menu on the left (redesign): [data-rib, label, icon, open, is it the page shown]. Servers opens the TFTP and servers window.
   const RAIL = [["home", "Home", House, () => setCur("home"), cur === "home"], ["sessions", "Sessions", TerminalSquare, () => setSide(x => !x), side],
     ["devices", "Devices", HardDrive, () => openTab("devices", "Devices", HardDrive, P.muted), cur === "devices"], ["backups", "Config backups", History, () => openTab("backups", "Config backups", History, P.muted), cur === "backups"],
     ["tools", "Tools", Toolbox, () => openTab("tools", "Tools", Toolbox, P.muted), cur === "tools"], ["wifian", "Wi-Fi", Wifi, () => openTool("wifi"), cur === "wifian" || cur === "wifi"],
-    ["servers", "Servers", Server, () => openServers("tftp"), cur === "servers"], ["-", "gap"],
-    ["more", "More", MoreHorizontal, () => setMore(m => !m), more], ["settings", "Settings", Settings, () => setModal("settings"), modal === "settings"], ["help", "Help", CircleHelp, () => setModal("help"), modal === "help"]];
+    ["servers", "Servers", Server, () => openServers("tftp"), cur === "servers"],
+    ["ai", "AI Config", Sparkles, () => setModal("ai"), modal === "ai"], ["guide", "Setup guide", BookOpen, () => openTab("guide", "Setup guide", BookOpen, P.muted), cur === "guide"], ["-", "gap"],
+    ["settings", "Settings", Settings, () => setModal("settings"), modal === "settings"], ["help", "Help & About", CircleHelp, () => setModal("help"), modal === "help"]];
   // The box at the top: an address connects (Quick connect); anything else finds a place, a tool or a saved session (Ctrl+K).
   const quickRef = useRef<HTMLInputElement>(null), [qi, setQi] = useState(0);
   const looksLikeAddr = (v) => /^\s*((ssh|telnet|sftp|ftp|rdp)(:\/\/|\s+)|[^\s@]+@|com\d+|\/dev\/|\d{1,3}(\.\d{1,3}){3}|\[?[0-9a-f]*:[0-9a-f:]+\]?$)/i.test(v);
   const findHits = (v) => { const w = String(v || "").trim().toLowerCase(); if (!w) return [];
-    const all = [...RAIL.filter(r => r[0] !== "-" && r[0] !== "more").map(([k, l, I, f]: any) => ({ k: `p:${k}`, l, I, kind: "Place", go: f, w: l })),
+    const all = [...RAIL.filter(r => r[0] !== "-").map(([k, l, I, f]: any) => ({ k: `p:${k}`, l, I, kind: "Place", go: f, w: l })),
       ...TOOLS.map(([k, l, d, , , , words]) => ({ k: `t:${k}`, l, I: Toolbox, kind: "Tool", go: () => openTool(k), w: `${l} ${d} ${words}` })),
-      ...MORE.map(([k, l, I, , f]: any) => ({ k: `m:${k}`, l, I, kind: "Action", go: f, w: l })),
+      ...ACTIONS.map(([k, l, I, f]: any) => ({ k: `m:${k}`, l, I, kind: "Action", go: f, w: l })),
       ...sessions.map(x => ({ k: `s:${x.id}`, l: `Connect to ${x.name}`, I: (PROTO[x.proto] || PROTO.ssh)[1], kind: "Session", go: () => launch(x), w: `${x.name} ${x.host || ""} ${x.folder || ""}` }))];
     return all.filter(h => w.split(/\s+/).every(p => h.w.toLowerCase().includes(p))).slice(0, 8); };
   useEffect(() => { const k = (e) => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k") { e.preventDefault(); quickRef.current && quickRef.current.focus(); } };
     document.addEventListener("keydown", k); return () => document.removeEventListener("keydown", k); }, []);
-  // Workspaces: icons can't be saved, so a reopened tab takes its icon from the toolbar, More or Tools entry with the same key.
-  const keepable = (k) => k.startsWith("s:") ? sessions.some(s => s.id === k.slice(2)) : true;
+  // Workspaces: icons can't be saved, so a reopened tab takes its icon from the menu or Tools entry with the same key.
+  // The Config builder was removed (23 Dec 2026), so a workspace saved with its tab opens without it.
+  const keepable = (k) => k.startsWith("s:") ? sessions.some(s => s.id === k.slice(2)) : k !== "builder";
   const iconOf = (k) => { if (k === "home") return House; if (k.startsWith("s:")) { const s = sessOf(k.slice(2)); return PROTO[(s && s.proto) || "ssh"][1]; }
-    const e = [...TB, ...MORE].find(x => x[0] === k); return e ? e[2] : (k === "wifi" || k === "wifian") ? Wifi : k === "tools" ? Toolbox : k === "servers" ? Server : HEAD[k] ? (HEAD[k][3] || TICON[HEAD[k][0]] || Calculator) : Calculator; };
+    const e = TB.find(x => x[0] === k); return e ? e[2] : (k === "wifi" || k === "wifian") ? Wifi : k === "tools" ? Toolbox : k === "servers" ? Server : HEAD[k] ? (HEAD[k][3] || TICON[HEAD[k][0]] || Calculator) : Calculator; };
   const openWs = (w, conn) => { const have = new Set(tabs.map(t => t.k)), add = w.tabs.filter(t => !have.has(t.k) && keepable(t.k)).map(t => ({ ...t, I: iconOf(t.k) }));
     setTabs(ts => [...ts, ...add]); if (w.cur && keepable(w.cur)) setCur(w.cur); setSplit(w.split && keepable(w.split) && w.split !== w.cur ? w.split : null); setModal(null);
     const gone = w.tabs.length - w.tabs.filter(t => keepable(t.k)).length;
     if (conn) setTimeout(() => { for (const t of w.tabs) if (t.k.startsWith("s:")) { const c = consoles.current[t.k]; if (c && !c.live() && c.connect) c.connect(); } }, 700);
-    setNote(`Workspace "${w.name}" is open.${gone ? ` ${gone} tab${gone === 1 ? " was" : "s were"} for a session that no longer exists.` : ""}`); };
+    setNote(`Workspace "${w.name}" is open.${gone ? ` ${gone} tab${gone === 1 ? " was" : "s were"} for a session or page that no longer exists.` : ""}`); };
   const hk = (k) => k === "wifian" ? "wifi" : k;
   const tabView = (t) => <>
     {HEAD[hk(t.k)] && <><style>{TOOL_CSS}</style><ToolHeader k={HEAD[hk(t.k)][0]} title={HEAD[hk(t.k)][1]} desc={HEAD[hk(t.k)][2]} I={HEAD[hk(t.k)][3]} onBack={() => openTab("tools", "Tools", Toolbox, P.muted)} /></>}
@@ -196,7 +194,6 @@ export function NetConfig() {
     {t.k === "password" && <PasswordGen setNote={setNote} />}
     {t.k === "ipscan" && <IpScanner live={live} setNote={setNote} addScan={addScan} prefixes={prefixes} ips={ips} connect={quick} />}
     {t.k === "backups" && <Backups devices={devices} configs={configs} setNote={setNote} live={live} sendTo={sendTo} />}
-    {t.k === "builder" && <Builder vlans={vlans} prefixes={prefixes} sendTo={sendTo} setNote={setNote} devices={devices || []} />}
     {t.k === "guide" && <Guide start={S.ncGuide} vlans={vlans} prefixes={prefixes} sendTo={sendTo} setNote={setNote} onConsole={(name, baud) => setEdit({ kind: "session", v: { proto: "serial", baud, name, hotel: S.adminScope ?? 0, port: null } })}
       onAsk={(m) => { setAiPreset(m); setModal("ai"); }} onDownloadConsole={(name, baud) => getConsole(name, baud, setNote)} />}
     {t.k === "subnet" && <Tools />}
@@ -239,10 +236,6 @@ export function NetConfig() {
         <button type="button" data-rib="session" onClick={newSession} className="nc2-btn nc2-pri inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg text-[13px] font-semibold"><Plus className="w-4 h-4" />New session</button>
       </div>
     </header>
-    {more && <><div className="fixed inset-0 z-[60]" onClick={() => setMore(false)} aria-hidden="true" />
-      <div role="menu" id="ncfMore" aria-label="More" className="fixed z-[61] rounded-lg py-1 text-xs shadow-xl" style={{ bottom: (() => { const e = document.querySelector('#netConfig [data-rib="more"]'); return e ? Math.max(8, Math.round(window.innerHeight - e.getBoundingClientRect().bottom)) : 100; })(), left: (() => { const e = document.querySelector('#netConfig [data-rib="more"]'); return e ? Math.round(e.getBoundingClientRect().right) + 6 : 90; })(), background: P.panel, border: `1px solid ${P.line}`, minWidth: 200 }}
-        onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setMore(false); } }}>
-        {MORE.map(([k, l, I, c, f]: any) => <button key={k} type="button" role="menuitem" data-rib={k} id={k === "export" ? "ncfExport" : undefined} onClick={() => { setMore(false); f(); }} className="flex items-center gap-2.5 w-full text-left px-3 py-2 text-[13px] text-slate-200 hover:bg-[#1f2328]"><I className="w-4 h-4" style={{ color: P.muted }} />{l}</button>)}</div></>}
     {multi && <BroadcastBar consoles={live()} keys={bcKeys} setKeys={setBcKeys} onOff={() => setMulti(false)} setNote={setNote} />}
     {note && <div role="status" id="ncfNote" className="shrink-0 flex items-center justify-between px-3 py-1.5 text-xs" style={{ background: "#064E3B", color: "#A7F3D0" }}><span>{note}</span><button type="button" aria-label="Dismiss" onClick={() => setNote("")}><X className="w-3.5 h-3.5" /></button></div>}
     <div className="flex flex-1 min-h-0 overflow-hidden">
@@ -250,7 +243,6 @@ export function NetConfig() {
       <nav aria-label="Main" id="ncfRail" className="w-[80px] shrink-0 flex flex-col items-center gap-0.5 py-2 overflow-y-auto" style={{ background: P.panel, borderRight: `1px solid ${P.line}` }}>
         {RAIL.map(([k, l, I, f, on]: any) => k === "-" ? <span key={l} className="flex-1" /> : <button key={k} type="button" data-rib={k} onClick={f} aria-pressed={on} aria-current={on ? "page" : undefined}
           className="nc2-nav flex flex-col items-center gap-1 w-16 py-2 rounded-lg text-[11px]" style={{ background: on && k !== "sessions" ? "#1f2a24" : undefined, color: on ? "#fff" : P.muted }}><I className="w-5 h-5" style={{ color: on ? P.accent : undefined }} />{l}</button>)}
-        <AboutButton app="netcfg" className="nc2-nav !h-auto !gap-1 !font-normal !text-[11px] [&>svg]:!w-5 [&>svg]:!h-5 !flex-col items-center w-16 !px-0 py-2 rounded-lg text-[#A4ABB5]" />
         <button type="button" id="ncfBack" data-rib="exit" onClick={closeNetConfig} className="nc2-nav flex flex-col items-center gap-1 w-16 py-2 rounded-lg text-[11px] text-red-300"><Power className="w-5 h-5" />Exit</button>
       </nav>
       {side && <aside className="shrink-0 flex flex-col min-h-0 relative" id="ncfSide" style={{ width: sideW, background: P.panel, borderRight: `1px solid ${P.line}` }} aria-label="Sessions">
@@ -296,7 +288,7 @@ export function NetConfig() {
           {/* What you do with open sessions sits beside their tabs (redesign). */}
           <span className="flex items-center gap-1 shrink-0" role="group" aria-label="Session actions">
             {[["split", "Split", Columns2, () => { const other = [...tabs].reverse().find(t => t.k !== cur); if (split) return setSplit(null); if (!other) return setNote("Open a second tab to split the view."); setSplit(other.k); }, !!split],
-              ["multi", "Broadcast", Radio, toggleBc, multi], ["snippets", "Snippets", ListChecks, () => setSnip(x => !x), snip]].map(([k, l, I, f, on]: any) =>
+              ["multi", "Broadcast", Radio, toggleBc, multi], ["snippets", "Snippets", ListChecks, () => setSnip(x => !x), snip], ["workspaces", "Workspaces", LayoutGrid, () => setModal("workspaces"), modal === "workspaces"]].map(([k, l, I, f, on]: any) =>
               <button key={k} type="button" data-rib={k} onClick={f} aria-pressed={on} className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md text-[12px] hover:text-white" style={{ background: on ? "#1f2a24" : undefined, color: on ? "#fff" : P.muted, border: `1px solid ${on ? P.accent : "transparent"}` }}><I className="w-3.5 h-3.5" />{l}</button>)}</span></div>
         <div className="flex-1 min-h-0 flex" id="ncfPanes" style={{ background: P.term }}>
           {tabs.map(t => <div key={t.k} className="min-h-0 overflow-y-auto" style={{ display: cur === t.k || split === t.k ? "block" : "none", flex: 1, order: cur === t.k ? 0 : 1, borderLeft: split === t.k && cur !== t.k ? `2px solid ${P.line}` : "none" }}>{tabView(t)}</div>)}
@@ -314,10 +306,10 @@ export function NetConfig() {
       <span className="ml-auto">Saved on this computer only · no account</span><span className="mono" id="ncfClock" title={`NetConfig has been open since ${new Date(opened.current).toLocaleTimeString("en-GB")}`}>Open {upTxt}</span>
     </footer>
     {modal === "ai" && <Modal title="AI Config: step-by-step switch and router setup" I={Sparkles} c="#22D3EE" wide onClose={() => { setModal(null); setAiPreset(""); }}><AiHelper key={aiPreset} preset={aiPreset} sendTo={sendTo} setNote={setNote} devices={devices || []} openSettings={() => { setModal("settings"); setAiPreset(""); }} /></Modal>}
-    {modal === "settings" && <Modal title="NetConfig Settings" I={Settings} c="#3B82F6" onClose={() => setModal(null)} narrow><SettingsBox cfg={cfg} saveCfg={saveCfg} /></Modal>}
+    {modal === "settings" && <Modal title="NetConfig Settings" I={Settings} c="#3B82F6" onClose={() => setModal(null)} narrow><SettingsBox cfg={cfg} saveCfg={saveCfg} onImport={() => setModal("import")} onExport={exportSessions} /></Modal>}
     {modal === "workspaces" && <Modal title="Workspaces" I={LayoutGrid} c="#60A5FA" onClose={() => setModal(null)}><Workspaces tabs={tabs} cur={cur} split={split} keepable={keepable} onOpen={openWs} setNote={setNote} /></Modal>}
     {modal === "import" && <Modal title="Import sessions from PuTTY, MobaXterm, SecureCRT or CSV" I={FileInput} c="#94A3B8" onClose={() => setModal(null)}><ImportSessions hotel={S.adminScope ?? 0} existing={sessions} sessCol={COL.sessions} setNote={setNote} onDone={() => setModal(null)} /></Modal>}
-    {modal === "help" && <Modal title="NetConfig Help" I={BookOpen} c="#67E8F9" onClose={() => setModal(null)} ok="Got it"><Help /></Modal>}
+    {modal === "help" && <Modal title="Help and About" I={CircleHelp} c="#67E8F9" onClose={() => setModal(null)} ok="Got it"><About /><Help /></Modal>}
     {edit && edit.kind === "session" && <SessionModal v={edit.v} vault={vault} cfg={cfg} onClose={(s) => { setEdit(null); if (s) { autoConnect(s); launch(s); } }} setNote={setNote} />}
     {edit && edit.kind !== "session" && <Editor edit={edit} setEdit={setEdit} vault={vault} sessions={sessions} setNote={setNote} />}
   </div>;

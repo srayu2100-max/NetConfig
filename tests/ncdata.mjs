@@ -43,10 +43,10 @@ fs.writeFileSync("/tmp/nc-not-backup.json", JSON.stringify({ hello: 1 }));
 await p.setInputFiles("#ncfRestoreFile", "/tmp/nc-not-backup.json"); await W(300);
 if (/isn't a NetConfig backup/.test(await p.locator("#ncfDataNote").innerText()) && await p.evaluate(() => window.__store.has("netconfig/d/devices/from-backup"))) ok("a file that isn't a backup is refused and nothing changes"); else bad("bad file");
 await p.keyboard.press("Escape"); await W(200);
-await p.click('[data-rib="more"]'); await W(200);
-// Back up and Restore live in Settings only (clean-up, 20 Dec 2026); More has one entry that opens them there.
-if (await p.locator('text=Back up all data').count() === 0) ok("More no longer repeats Back up all data"); else bad("more still has backup");
-await p.locator('text=Back up or restore…').click(); await W(300);
-if (await p.locator("#ncfData #ncfBackup").count()) ok("More › Back up or restore… opens Settings › Your data"); else bad("more data link");
+// Import and Export sessions moved here from the More menu (owner, 23 Dec 2026).
+await p.click('[data-rib="settings"]'); await W(300); await p.click("#ncfData #ncfExport"); await W(400);
+if (/^NetConfig sessions .*\.json$/.test(await p.evaluate(() => (window.__saves || []).slice(-1)[0] || "")) && /is saved/.test(await p.locator("#ncfDataNote").innerText())) ok("Settings › Your data exports the sessions, and says so in the window"); else bad("export");
+await p.click("#ncfData #ncfImport"); await W(300);
+if (/Import sessions from PuTTY/.test(await p.locator("#ncfModal h3").innerText())) ok("and Import sessions opens from there"); else bad("import");
 await b.close();
 console.log(errors.length ? `\nFAIL ${errors.length}` : "\nPASS"); process.exit(errors.length ? 1 : 0);
