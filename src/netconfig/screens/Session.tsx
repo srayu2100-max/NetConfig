@@ -17,6 +17,7 @@ import { AUTO, P, PROTO, PORT, parseJump, loadMacros, saveMacros, PWPROMPT, pars
 import { Files } from "./Files";
 import { AskAiPanel, AskAiButton, AI_C, plainText, FAILED, type AskApi } from "./AskAi";
 import { Sparkles, Circle } from "lucide-react";
+import { useSuggest } from "../suggest";
 import { useRecorder } from "../recorder";
 
 // ---------- a session tab ----------
@@ -186,15 +187,18 @@ export function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
   useEffect(() => { const t = new Terminal({ fontSize: cfg.fontSize || 13, fontFamily: "JetBrains Mono, Menlo, Consolas, monospace", cursorBlink: true, scrollback: 20000, theme: { background: P.term } }), fit = new FitAddon(); t.loadAddon(fit); t.open(box.current); term.current = t; fitR.current = fit;
     const ro = new ResizeObserver(() => { try { fit.fit(); } catch (e) {} if (remote.current) DT.resize(remote.current, t.cols, t.rows); }); ro.observe(box.current); t.onResize(({ cols, rows }) => recorder.current.size(cols, rows));
     t.onSelectionChange(() => { const x = t.getSelection(); if (x && navigator.clipboard) navigator.clipboard.writeText(x).catch(() => {}); });
-    t.attachCustomKeyEventHandler(e => { if (e.type !== "keydown") return true; if (e.ctrlKey && e.shiftKey && e.code === "KeyC") { const x = t.getSelection(); if (x && navigator.clipboard) navigator.clipboard.writeText(x); return false; } if (e.ctrlKey && e.shiftKey && e.code === "KeyV") { paste(); return false; } if (e.ctrlKey && !e.shiftKey && !e.altKey && e.code === "KeyI") { e.preventDefault(); whyR.current(); return false; } if (e.ctrlKey && e.shiftKey && e.code === "KeyE") { e.preventDefault(); explainR.current(); return false; } return true; });
+    t.attachCustomKeyEventHandler(e => { if (e.type !== "keydown") return true; if (sugR.current.key(e)) return false; if (e.ctrlKey && e.shiftKey && e.code === "KeyC") { const x = t.getSelection(); if (x && navigator.clipboard) navigator.clipboard.writeText(x); return false; } if (e.ctrlKey && e.shiftKey && e.code === "KeyV") { paste(); return false; } if (e.ctrlKey && !e.shiftKey && !e.altKey && e.code === "KeyI") { e.preventDefault(); whyR.current(); return false; } if (e.ctrlKey && e.shiftKey && e.code === "KeyE") { e.preventDefault(); explainR.current(); return false; } return true; });
     const cm = (e) => { if (!writer.current) return; e.preventDefault(); paste(); }; box.current.addEventListener("contextmenu", cm);
     if (serial) t.writeln(`\x1b[33m${s.name}\x1b[0m — console cable. Press Connect USB Hardware and choose the USB serial port.`);
     else if (remoteOk) { t.writeln(`\x1b[36m${s.name}\x1b[0m — ${(PROTO[s.proto] || PROTO.ssh)[0]} to ${s.host}${s.port ? `:${s.port}` : ""}`); t.writeln("Press Connect."); }
     else { t.writeln(`\x1b[36m${s.name}\x1b[0m — ${(PROTO[s.proto] || PROTO.ssh)[0]} to ${s.host}${s.port ? `:${s.port}` : ""}`); t.writeln(""); t.writeln(DT && (s.proto === "ftp" || s.proto === "sftp") ? "Press Open the files to browse, download and upload." : DT ? "The desktop app connects SSH and Telnet itself; it can't open this kind of connection." : "A page inside claude.ai can't open this connection itself."); t.writeln(s.proto === "rdp" ? "Download the .rdp file above, or run this on Windows:" : "Run this in your own terminal:"); t.writeln(""); t.writeln(`  \x1b[32m${cmd}\x1b[0m`); t.writeln(""); t.writeln("Copy command and Copy password are above."); }
-    t.onData(d => { if (askR.current) { askR.current(d); return; } if (xferR.current) { if (d === "\x03") xferR.current.cancel(); return; } if (!writer.current) return; if (d === "\r") d = EOL[optR.current.eol]; out(d); if (optR.current.echo) t.write(d.replace(/\r(?!\n)/g, "\r\n"));
-      const b = bc && bc.current; if (b && b.on && b.keys.has(tk)) b.send(tk, d); });
+    const typing = d => { if (askR.current) { askR.current(d); return; } if (xferR.current) { if (d === "\x03") xferR.current.cancel(); return; } if (!writer.current) return; sugR.current.before(d); if (d === "\r") d = EOL[optR.current.eol]; out(d); if (optR.current.echo) t.write(d.replace(/\r(?!\n)/g, "\r\n"));
+      const b = bc && bc.current; if (b && b.on && b.keys.has(tk)) b.send(tk, d); }; typeR.current = typing; t.onData(typing);
     reg({ host: s.host || "", log: () => stat.current.log, raw: (d) => { if (writer.current) out(d, { via: "broadcast" }); }, write: (text, via = "sent from NetConfig") => { if (writer.current) out(text.replace(/\n/g, "\r") + "\r", { via }); else t.writeln("\r\n[not connected: commands weren't sent]"); }, live: () => !!writer.current, name: s.name, tap: (f) => tapOn(taps, f), lines: (f) => tapOn(lineTaps, f), type: (t, via) => { if (writer.current) out(t, { via }); }, password: async (via) => { const p = await secretR.current(); if (!p || !writer.current) return false; out(p + "\r", { hidden: "[hidden: the vault password]", via }); return true; }, connect: () => connR.current && connR.current() });
     const el = box.current; return () => { ro.disconnect(); el.removeEventListener("contextmenu", cm); disconnect(); t.dispose(); }; }, []);
+  // Autocomplete (../suggest.ts): grey text after the cursor.
+  const typeR = useRef<any>(() => {}), sugR = useRef<any>(null);
+  sugR.current = useSuggest({ term: () => term.current, on: () => !!writer.current && !xferR.current && !askR.current, type: (x) => typeR.current(x), cfg, where: `${serial ? "a console cable session" : `a session (${s.proto})`} to a network device or server`, screen: () => stat.current.log });
   const connect = async () => { setErr("");
     if (!("serial" in navigator)) return setErr("This window can't use a console cable.");
     if (!serialAllowed()) return setErr(BLOCKED);

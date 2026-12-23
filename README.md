@@ -29,6 +29,9 @@ cloud (a licence key with online activation checks in with the Talio Enterprise 
   session, one folder or one session.
 - **Send to chosen sessions** (Broadcast, Snippets and Scripts): this session, the ones on screen, a folder, a saved
   group or all of them. Save group keeps the ticked sessions under a name.
+- **Autocomplete**: the rest of a command in grey while you type, from the commands you sent before on that kind of
+  device and a short list of common ones; Right arrow takes it, Alt+Right one word. The AI is asked only if you turn it on
+  in Settings. Lines that may hold a password or key are not kept or sent.
 - **Schedules and alerts** (Tools › Manage devices): jobs that run by themselves while NetConfig is open or kept in the tray ("Keep
   running in the background", optionally started with the computer). **Scheduled config backups** sign in to each
   device over SSH or Telnet each night or every few hours, keep a version only when the config changed (with the

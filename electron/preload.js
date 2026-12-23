@@ -134,6 +134,8 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
       ipcRenderer.on("ai:text", h); aiNow = id;
       try { return await ipcRenderer.invoke("ai:ask", id, String(prompt || "")); } finally { ipcRenderer.removeListener("ai:text", h); if (aiNow === id) aiNow = null; }
     },
+    // One short answer, { ok, text }; a new one stops the one before. Not touched by stop().
+    quick: (prompt) => ipcRenderer.invoke("ai:quick", String(prompt || "")),
     stop: () => (aiNow ? ipcRenderer.invoke("ai:stop", aiNow) : Promise.resolve({ ok: true })),
   },
   // The local MCP server: status() answers { on, running, port, url, token, claudeCode, json, error }; set({ on, port });

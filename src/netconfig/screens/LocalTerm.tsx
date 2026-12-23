@@ -6,6 +6,7 @@ import { desktopTerm } from "../../lib/desktop";
 import { aiReady, aiWhyNot, askAi } from "../../lib/ai";
 import { Sparkles, X, RotateCcw, Circle } from "lucide-react";
 import { useRecorder } from "../recorder";
+import { useSuggest } from "../suggest";
 import { AskAiPanel, AskAiButton, AI_C, plainText as plain, FAILED, type AskApi } from "./AskAi";
 import { P, PWPROMPT } from "../shared";
 import { makeHighlighter, optionsFor } from "../highlight";
@@ -101,20 +102,23 @@ WHAT: what it does, in one short plain sentence`);
     t.loadAddon(fit); t.open(box.current!); term.current = t; fitR.current = fit;
     const ro = new ResizeObserver(() => { try { fit.fit(); } catch (e) {} setSize(`${t.cols} × ${t.rows}`); if (idR.current && DT) DT.resize(idR.current, t.cols, t.rows); }); ro.observe(box.current!); t.onResize(({ cols, rows }) => recorder.current.size(cols, rows));
     t.onSelectionChange(() => { const x = t.getSelection(); if (x && navigator.clipboard) navigator.clipboard.writeText(x).catch(() => {}); });
-    t.attachCustomKeyEventHandler((e) => { if (e.type !== "keydown") return true;
+    t.attachCustomKeyEventHandler((e) => { if (e.type !== "keydown") return true; if (sugR.current.key(e)) return false;
       if (e.ctrlKey && e.shiftKey && e.code === "KeyC") { const x = t.getSelection(); if (x && navigator.clipboard) navigator.clipboard.writeText(x); return false; }
       if (e.ctrlKey && e.shiftKey && e.code === "KeyV") { pasteR.current(); return false; }
       if (e.ctrlKey && !e.shiftKey && !e.altKey && e.code === "KeyI") { e.preventDefault(); whyR.current(); return false; }
       if (e.key === "Tab" && !e.shiftKey && /^\s*#\s*\S/.test(lineR.current)) { e.preventDefault(); hashR2.current(lineR.current); return false; }
       if (e.key === "Escape" && hashR.current && hashR.current.cmd) { e.preventDefault(); const n = hashR.current.cmd.length; if (lineR.current.endsWith(hashR.current.cmd)) erase(n); setHash(null); return false; }
       return true; });
-    t.onData((d) => { if (!idR.current) { if (d === "\r" && stateR.current === "ended") restartR.current(); return; } if (modeR.current === "lines") return lineEdit(d); follow(d); write(d); });
+    const typing = (d: string) => { if (!idR.current) { if (d === "\r" && stateR.current === "ended") restartR.current(); return; } sugR.current.before(d); if (modeR.current === "lines") return lineEdit(d); follow(d); write(d); }; typeR.current = typing; t.onData(typing);
     const cm = (e) => { e.preventDefault(); pasteR.current(); }; box.current!.addEventListener("contextmenu", cm);
     DT && DT.shells && DT.shells().then((r) => { if (!r) return; setShells(r.shells || []); setHome(r.home || ""); setPlatform(r.platform || ""); setShell((x) => x && (r.shells || []).some((y) => y.id === x) ? x : ((r.shells || [])[0] || {}).id || ""); }).catch(() => {});
     if (!DT) { t.writeln("\x1b[36mTerminal\x1b[0m: a terminal on this computer needs the NetConfig desktop app for macOS."); }
     reg({ host: "", name: s.name, log: () => logR.current, live: () => !!idR.current, connect: () => startR.current(),
       raw: (d) => write(d), write: (text, _via) => { if (idR.current) { if (modeR.current === "lines") { term.current.write(text + "\r\n"); write(text.replace(/\n/g, "\r\n") + "\r\n"); } else write(text.replace(/\n/g, "\r") + "\r"); } else t.writeln("\r\n[the terminal isn't running: commands weren't sent]"); } });
     const el = box.current!; return () => { ro.disconnect(); el.removeEventListener("contextmenu", cm); stop(); t.dispose(); }; }, []);
+  // Autocomplete (../suggest.ts): grey text after the cursor.
+  const typeR = useRef<any>(() => {}), sugR = useRef<any>(null);
+  sugR.current = useSuggest({ term: () => term.current, on: () => !!idR.current, type: (x) => typeR.current(x), cfg, where: `${shellName()} on this computer`, screen: () => logR.current });
   const stateR = useRef(state); stateR.current = state; const restartR = useRef(restart); restartR.current = restart;
   const whyR = useRef(whyFailed); whyR.current = whyFailed; const hashR2 = useRef(hashAsk); hashR2.current = hashAsk;
   // Start once the shells are known (the first one is this computer's usual shell).

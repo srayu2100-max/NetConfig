@@ -6,7 +6,16 @@ import { LicenseSettings } from "./License";
 import { McpSettings } from "./McpSettings";
 import { HighlightSettings } from "./Highlight";
 import { P, inp } from "../shared";
+import { btnSm } from "../theme";
+import { commandCount, forgetCommands } from "../suggest";
 
+// Autocomplete in the terminal (../suggest.ts).
+function SuggestSettings({ cfg, saveCfg }: any) { const [n, setN] = useState(commandCount()), on = cfg.suggest !== false;
+  return <div className="space-y-1.5" id="ncfSetSuggest">
+    <label className="flex items-center gap-2"><input type="checkbox" aria-label="Suggest commands" checked={on} onChange={(e) => saveCfg({ ...cfg, suggest: e.target.checked })} /><span>Suggest commands in grey while you type (Right arrow takes one)</span></label>
+    <label className={`flex items-center gap-2 pl-5 ${on ? "" : "opacity-50"}`}><input type="checkbox" aria-label="Suggest with AI" disabled={!on} checked={on && !!cfg.suggestAi} onChange={(e) => saveCfg({ ...cfg, suggestAi: e.target.checked })} /><span>Also ask the AI when you haven't used a command before</span></label>
+    <p className="text-slate-500 pl-5">With AI on, the last lines on the screen go to the AI chosen in AI Config each time you pause, with the passwords and keys NetConfig recognises taken out. This uses your API key's credit.</p>
+    <div className="pl-5 flex items-center gap-2 text-slate-400"><span data-cmdcount>{n} command{n === 1 ? "" : "s"} kept on this computer.</span>{n > 0 && <button type="button" data-cmdforget className={btnSm} onClick={() => { forgetCommands(); setN(0); }}>Forget them</button>}</div></div>; }
 export function SettingsBox({ cfg, saveCfg, onImport, onExport }: { cfg: any; saveCfg: (c: any) => void; onImport: () => void; onExport: () => Promise<string> }) {
   const [lang, setL] = useState(getLang());
   return <div className="space-y-3" id="ncfSettings">
@@ -17,6 +26,7 @@ export function SettingsBox({ cfg, saveCfg, onImport, onExport }: { cfg: any; sa
     <label className="flex items-center gap-2"><input type="checkbox" id="ncfSetTimes" checked={cfg.logTimes !== false} onChange={(e) => saveCfg({ ...cfg, logTimes: e.target.checked })} /><span>Put the time on each line of a saved log</span></label>
     <label className="flex items-center gap-2"><input type="checkbox" id="ncfSetAuto" checked={!!cfg.autoLog} onChange={(e) => saveCfg({ ...cfg, autoLog: e.target.checked })} /><span>Save the log by itself when a session disconnects or its tab closes</span></label>
     <label className="block space-y-1"><span className="text-slate-400">Line by line paste: wait between lines (ms)</span><input type="number" min={20} max={5000} className={inp} value={cfg.pasteDelay || 200} onChange={(e) => saveCfg({ ...cfg, pasteDelay: Math.max(20, Math.min(5000, +e.target.value || 200)) })} /></label>
+    <SuggestSettings cfg={cfg} saveCfg={saveCfg} />
     <p className="text-slate-500">Kept on this computer. New terminal tabs use them.</p>
     <HighlightSettings cfg={cfg} saveCfg={saveCfg} />
     <LicenseSettings />
