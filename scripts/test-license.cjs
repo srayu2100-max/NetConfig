@@ -13,6 +13,7 @@ process.env.NC_TALIO_TEST_JWK = JSON.stringify(talio.publicKey.export({ format: 
 // supabase/functions/talio-licence in the Talio repository: core.ts checkAnswer).
 const portal = crypto.generateKeyPairSync("ec", { namedCurve: "P-256" });
 process.env.NC_PORTAL_TEST_JWK = JSON.stringify(portal.publicKey.export({ format: "jwk" })); process.env.NC_PORTAL_TEST_URL = "https://portal.test/functions/v1/talio-licence";
+process.env.NC_CHECKIN_TEST_URL = "https://portal.test/functions/v1/talio-app-checkin"; process.env.TALIO_LICENCE_TEST_DIR = path.join(DATA, "talio"); const checkins = [];
 const rows = new Map(); let portalCalls = 0;
 const portalFetch = async (o) => { portalCalls++; const b = JSON.parse(o.body); let f; try { f = JSON.parse(b.file); } catch (e) { f = null; }
   const okSig = f && crypto.verify("sha256", Buffer.from(f.payload), { key: portal.publicKey, dsaEncoding: "ieee-p1363" }, Buffer.from(f.sig, "base64url"));
@@ -29,8 +30,8 @@ const lic = (o = {}, key = talio.privateKey) => { const payload = Buffer.from(JS
 let worker, online = true; const kv = new Map();
 const env = { LICENSES: { get: async (k) => kv.get(k) ?? null, put: async (k, v) => { kv.set(k, v); } }, LICENSE_PRIVATE_KEY: PEM, LICENSE_PUBLIC_KEY: process.env.NC_LICENSE_TEST_PUB };
 const fake = {
-  ipcMain: { handle: (ch, f) => { handlers[ch] = f; } }, app: { getPath: () => DATA, isPackaged: false }, BrowserWindow: { getAllWindows: () => [] },
-  net: { fetch: async (url, o) => { if (!online) throw new Error("offline"); if (String(url).startsWith("https://portal.test/")) return portalFetch(o); return worker.fetch(new Request(url, o), env); } },
+  ipcMain: { handle: (ch, f) => { handlers[ch] = f; } }, app: { getPath: () => DATA, isPackaged: false, getVersion: () => "9.9.9" }, BrowserWindow: { getAllWindows: () => [] },
+  net: { fetch: async (url, o) => { if (!online) throw new Error("offline"); if (String(url).endsWith("/talio-app-checkin")) { checkins.push(JSON.parse(o.body)); return { ok: true, json: async () => ({ ok: true, state: "licensed" }) }; } if (String(url).startsWith("https://portal.test/")) return portalFetch(o); return worker.fetch(new Request(url, o), env); } },
 };
 const o = Module._load; Module._load = function (r, ...a) { return r === "electron" ? fake : o.call(this, r, ...a); };
 const L = require("../electron/license.js");
@@ -156,5 +157,21 @@ const shift = (days) => { for (const f of allFiles()) { const [b] = fs.readFileS
   a = await handlers["license:activate"](ev, "Lotus Hotel", lic()); c = await handlers["license:check"](ev);
   ok(a.ok && portalCalls === c1 && !c.ok && /licence generator/.test(c.message), "a licence file from the generator works offline and is not sent to the Portal");
 
+  // An app licence for NetConfig on its own (TAP-…, owner 23 Dec 2026): from the Licensing Portal, per device.
+  const tap = (o = {}) => { const payload = Buffer.from(JSON.stringify({ v: 1, app: 1, id: "TAP-2026-000001", product: "netconfig", customer: "Mekong Trading", place: null, count: "device", devices: 3,
+    issued: ymd(Date.now() - DAY), expires: ymd(Date.now() + 30 * DAY + 5 * DAY), type: "subscription", ...o })).toString("base64url");
+    return JSON.stringify({ talio_licence: 1, payload, sig: crypto.sign("sha256", Buffer.from(payload), { key: portal.privateKey, dsaEncoding: "ieee-p1363" }).toString("base64url") }); };
+  reset(); await handlers["license:trial"](ev, "Mekong Trading"); shift(45);
+  a = await handlers["license:activate"](ev, "Mekong Trading", tap({ product: "tplay" }));
+  ok(!a.ok && /doesn't include NetConfig/.test(a.message), "an app licence for another app (T-Play) doesn't open NetConfig");
+  put("TAP-2026-000001", "active", tap());
+  a = await handlers["license:activate"](ev, "Mekong Trading", tap()); st = L.state();
+  ok(a.ok && st.kind === "licensed" && st.info.edition === "App licence" && st.info.seats === 3, "an app licence for NetConfig (3 devices) from the Licensing Portal opens it");
+  // The install reports to the Portal's check-in (Detect install without licence), with the licence file it holds.
+  checkins.length = 0; const ri = await L.reportInstall();
+  ok(ri.ok && checkins.length === 1 && checkins[0].product === "netconfig" && /^[0-9a-f-]{36}$/.test(checkins[0].install) && /TAP-2026-000001/.test(Buffer.from(JSON.parse(checkins[0].licence).payload, "base64url").toString()) && checkins[0].version === "9.9.9",
+    "NetConfig tells the Licensing Portal it is installed here, with its install number and licence file");
+  const again = (await L.reportInstall(), checkins[1]);
+  ok(again && again.install === checkins[0].install, "the same install number every time");
   console.log(fail ? `FAIL ${fail}` : "OK"); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

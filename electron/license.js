@@ -118,13 +118,16 @@ function checkTalio(text, licensee, lastSeen) {
   const portal = signedBy(portalPub), good = portal || signedBy(talioPub);
   if (!good) throw new Error("The licence file has been changed or was not issued by Talio Enterprise.");
   let lic; try { lic = JSON.parse(Buffer.from(file.payload, "base64url").toString("utf8")); } catch (e) { throw new Error("The licence file is damaged."); }
-  if (!lic || !Array.isArray(lic.apps) || !lic.apps.includes("netconfig")) throw new Error(`This Talio licence (${(lic && lic.id) || "no id"}) doesn't include NetConfig. Ask Talio Enterprise to add NetConfig to it.`);
+  // A licence for NetConfig on its own (an app licence, TAP-…, owner 23 Dec 2026: "make individual sale app licence also")
+  // names its app; a suite or generator licence lists the apps it opens.
+  const appLic = !!lic && lic.app === 1;
+  if (!lic || !(appLic ? lic.product === "netconfig" : Array.isArray(lic.apps) && lic.apps.includes("netconfig"))) throw new Error(`This Talio licence (${(lic && lic.id) || "no id"}) doesn't include NetConfig. Ask Talio Enterprise to add NetConfig to it.`);
   if (licensee !== undefined && norm(licensee) !== norm(lic.customer)) throw new Error(`This licence is for ${lic.customer}. Type the licensee exactly as on the licence.`);
   const now = Date.now();
   if (lastSeen && now < lastSeen - DAY) throw new Error("The computer clock has been set back. Correct the date and try again.");
   if (now < Date.parse(`${lic.issued}T00:00:00Z`) - DAY) throw new Error("The licence has not started yet. Check the computer date.");
-  const info = { v: 1, product: "NetConfig", issuer: "Talio Enterprise", source: "talio", portal, licensee: lic.customer, edition: cap(lic.plan), plan: lic.plan, kind: lic.kind,
-    seats: lic.seats, issued: lic.issued, ...(lic.expires ? { expires: lic.expires } : {}), id: lic.id, type: lic.type, status: "active", daysLeft: null };
+  const info = { v: 1, product: "NetConfig", issuer: "Talio Enterprise", source: "talio", portal, licensee: lic.customer, edition: appLic ? "App licence" : cap(lic.plan), plan: appLic ? "app" : lic.plan, kind: appLic ? "" : lic.kind,
+    seats: appLic ? (lic.count === "device" ? lic.devices : null) : lic.seats, ...(appLic ? { count: lic.count } : {}), issued: lic.issued, ...(lic.expires ? { expires: lic.expires } : {}), id: lic.id, type: lic.type, status: "active", daysLeft: null };
   if (!lic.expires) return info;
   const daysLeft = Math.ceil((endOfDay(lic.expires) - now) / DAY);
   if (daysLeft <= -TALIO_GRACE) throw new Error(`The licence ended on ${lic.expires}. Contact Talio Enterprise to renew.`);
@@ -274,9 +277,22 @@ function register(fromApp) {
   ipcMain.handle("license:activate", (e, name, key) => (fromApp(e) ? activate(String(name || ""), String(key || "")) : { ok: false, message: "not allowed" }));
   ipcMain.handle("license:remove", (e) => (fromApp(e) ? removeKey() : null));
   ipcMain.handle("license:check", (e) => (fromApp(e) ? portalCheck() : null));
-  const both = () => { renew().catch(() => {}); portalCheck().catch(() => {}); };
+  const both = () => { renew().catch(() => {}); portalCheck().catch(() => {}); reportInstall().catch(() => {}); };
   setTimeout(both, 5000);
   setInterval(both, 6 * 3600000).unref();
 }
 
-module.exports = { guard, register, usable, checkKey, readActivation, machineId, state: fresh, startTrial, activate, removeKey, renew, portalCheck, TRIAL_DAYS };
+// Tell the Talio Licensing Portal that NetConfig is installed on this computer (owner, 23 Dec 2026: "Detect install
+// without licence"): this install's own random number (talio-licence.cjs installId), the computer's name, the system,
+// NetConfig's version and the Talio licence file it holds, if any. The Portal lists every install, and shows those with
+// no licence, an invalid or ended one, or more computers than a per-device licence allows. Nothing here changes what
+// NetConfig may do. Offline, nothing happens.
+const CHECKIN_URL = !app.isPackaged && process.env.NC_CHECKIN_TEST_URL ? process.env.NC_CHECKIN_TEST_URL : "https://fanxtlynaooxywfgtird.supabase.co/functions/v1/talio-app-checkin";
+async function reportInstall() {
+  const tl = require("./talio-licence.cjs"), s = read();
+  const body = { product: "netconfig", install: tl.installId("netconfig"), device: os.hostname().slice(0, 80), os: `${os.type()} ${os.release()}`.slice(0, 40), version: String(app.getVersion()).slice(0, 30), site: "", licence: s.key && isTalio(s.key) ? String(s.key) : "" };
+  try { const r = await net.fetch(CHECKIN_URL, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }); const j = await r.json().catch(() => ({})); return { ok: r.ok, ...j }; }
+  catch (e) { return { ok: false }; }
+}
+
+module.exports = { reportInstall, guard, register, usable, checkKey, readActivation, machineId, state: fresh, startTrial, activate, removeKey, renew, portalCheck, TRIAL_DAYS };
