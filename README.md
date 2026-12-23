@@ -1,8 +1,8 @@
 # NetConfig
 
-NetConfig is a desktop app for Windows, Mac and Linux to set up and look after network devices: switches, routers,
-firewalls and access points. It also comes as a web version, the same screens in a browser. It has no sign-in and no
-cloud (a licence key with online activation checks in with the Talio Enterprise licence server; see below). Everything it saves stays on the computer it runs on (the web version keeps it in that browser).
+NetConfig is a desktop app for macOS to set up and look after network devices: switches, routers,
+firewalls and access points. It has no sign-in and no
+cloud (a licence key with online activation checks in with the Talio Enterprise licence server; see below). Everything it saves stays on the computer it runs on.
 
 ## What it does
 
@@ -16,6 +16,24 @@ cloud (a licence key with online activation checks in with the Talio Enterprise 
 - **Audit log** (Tools): every connection, every line sent to a device (typed, broadcast, snippet, logon action, Send
   to console) and every SFTP file moved, with the computer's user. Passwords are logged hidden. Each entry is chained
   to the one before by its SHA-256 hash, so Check the log finds an entry changed or removed; Export CSV for an audit.
+- **Schedules and alerts** (Tools › Manage devices): jobs that run by themselves while NetConfig is open or kept in the tray ("Keep
+  running in the background", optionally started with the computer). **Scheduled config backups** sign in to each
+  device over SSH or Telnet each night or every few hours, keep a version only when the config changed (with the
+  number of versions to keep), and raise an alert when a config changed or a device couldn't be read. Alerts go to
+  email (SMTP), a webhook, Slack, Microsoft Teams (Workflows), Telegram, Discord, LINE (Messaging API) and ntfy, each
+  with the lowest severity it gets and the sources it takes, plus a notification on this computer. Other parts of
+  NetConfig use the same hub (`electron/alerts.js`, `notify({ source, severity, title, body, key })`) and scheduler
+  (`electron/scheduler.js`, `define(kind, { run })` and `upsert({ kind, everyMinutes | dailyAt, params })`).
+- **Config search and rollback:** Config backups searches every device's config (a word or a regular expression, the
+  newest versions or every version). **Roll back to this** on a kept version fills Run on many with the lines that
+  undo what changed (Cisco IOS/Catalyst, Aruba, Comware, Huawei, Junos), shows the dry run with the device's session
+  chosen, and sends only after Run is confirmed, written to the audit log.
+- **Config history in Git** (Config backups): choose a folder and every kept version becomes a commit there, one file
+  per device (`git log -p Core-SW-01.cfg` shows each change); push it to your own Git server. NetConfig writes the
+  repository itself, so git doesn't have to be installed. **Import from NetBox** (Devices) reads the devices from
+  NetBox or Nautobot with an API token (not saved) and adds the chosen ones with their IP, vendor, role, site and
+  serial. **Approval before a run** (Run on many): one click, typing RUN and the number of devices with every line
+  shown, or a second person's name and approval PIN; who approved goes to the audit log.
 - **Tunnels:** SSH port forwarding (-L, -R and a SOCKS proxy, -D) runs inside the app and keeps running until Stop.
 - **Run on many:** Broadcast sends the same keys to several sessions. Snippets are saved commands with fill-in values.
   Tools › Run on many sends a template or script to many devices, with a dry run and checks before and after.
@@ -63,9 +81,7 @@ In one file, `netconfig-data.json`, in the app's own folder:
 
 | System  | Folder |
 |---------|--------|
-| Windows | `%APPDATA%\NetConfig` |
 | Mac     | `~/Library/Application Support/NetConfig` |
-| Linux   | `~/.config/NetConfig` |
 
 **Back up all data** (Settings › Your data) saves every record and setting in one file; **Restore from
 backup** puts it back, on this computer or another one. NetConfig also keeps a copy of its data by itself once a day
@@ -74,35 +90,24 @@ copies folder). Export sessions (Settings › Your data) saves only the sessions
 
 ## Install
 
-Installers are made on GitHub's free build machines (Actions › **Build installers**):
+NetConfig is made for macOS only. The installer is made on GitHub's free build machines (Actions › **Build installers**).
+Earlier releases also had Windows and Linux installers and a web version; those copies keep working but get no new versions.
 
-- **Windows:** `NetConfig-Setup-<version>.exe`. Until the installer is signed, Windows may say "Windows protected your
-  PC": press More info › Run anyway.
 - **Mac:** `NetConfig-<version>-mac.dmg` (Intel and Apple silicon). Open it and drag NetConfig to Applications.
   Until the app is signed, the first time right-click NetConfig › Open.
-- **Linux:** `NetConfig-<version>.AppImage`. Make it executable (`chmod +x`), then open it.
-- **Web version:** `NetConfig-Web-<version>.zip`. Unzip it and open `index.html` in Chrome or Edge, or put the folder
-  on any web server. It has no server part and no sign-in: its records stay in that browser (Settings › Your data backs
-  them up to a file). A web page can't open SSH or Telnet, ping, scan, run the TFTP, Syslog, DHCP, DNS or SNTP servers,
-  or read this computer's WiFi, so those screens say they need the desktop app. The console cable works in Chrome and
-  Edge (Web Serial), and the calculators, IP plan, Devices, Backups, the AI Config and guides,
-  and the vault work as in the desktop app. Looking up a MAC's maker needs the folder served from a web server
-  (`npx serve`, for example) rather than opened as a file.
 
 **New versions go out by themselves.** Each pull request merged into `main` makes a new GitHub Release (the last
-number plus one: v1.0.1, v1.0.2…) with the Windows, Mac, Linux and web files, in about 20 minutes. Installed copies
+number plus one: v1.0.1, v1.0.2…) with the Mac files, in about 20 minutes. Installed copies
 look for it when they start, every 10 minutes, when the computer wakes and when the network comes back, and download
 it in the background. With no session running, NetConfig then restarts into it by itself after a 30-second notice
 (Not now waits until NetConfig closes); with a session running it asks first, so nothing is cut. For a bigger step, set `version` in `package.json` (such as `1.1.0`)
 in the pull request. A change to `.md` files only, or a merge whose message has `[no release]`, makes no release.
 You can also run **Build installers** by hand with a release name such as `v1.2.0`, or push such a tag.
 
-Windows and Linux copies update themselves signed or not. An unsigned Mac copy updates itself too, from version 1.0.1
+An unsigned Mac copy updates itself too, from version 1.0.1
 on, when NetConfig is in the Applications folder (not run from the .dmg); a Mac copy of 1.0.0 needs the 1.0.1 .dmg
 installed once by hand. The releases must be readable without signing in, so the repository named under
-`build.publish` in `package.json` must be public. Signing the installers is described in [SIGNING.md](SIGNING.md).
-On Windows with Smart App Control on, the unsigned `.exe` is blocked: install NetConfig from the Microsoft Store
-instead, which signs it for free and updates it ([STORE.md](STORE.md)).
+`build.publish` in `package.json` must be public. Signing the installer is described in [SIGNING.md](SIGNING.md).
 
 ## Build it yourself
 
@@ -111,8 +116,8 @@ Needs Node.js 22.
 ```
 npm ci
 npm run dev          # build the screens and open the app
-npm run iperf3       # put iperf3 in vendor/iperf3 for the installer (scripts/get-iperf3.sh), on the same system
-npm run dist:win     # or dist:mac, dist:linux: the installer, in release/
+npm run iperf3       # put iperf3 in vendor/iperf3 for the installer (scripts/get-iperf3.sh), on a Mac
+npm run dist:mac     # the installer, in release/ (on a Mac)
 ```
 
 ## Free trial and licence keys (Talio Enterprise)
@@ -135,10 +140,8 @@ shows the days left; Settings › Licence and About show who it is licensed to. 
   key, so hiding the licence window gives nothing. The trial dates are kept in three sealed places in the user's
   profile, so deleting the app's folder, editing the files or turning the clock back doesn't give a new trial. The
   installed app has no developer tools, and its Electron fuses (`build.electronFuses`) turn on the app-file integrity
-  check (Windows and Mac) and turn off `NODE_OPTIONS` and `--inspect`, so a changed app.asar doesn't start. `runAsNode`
+  check and turn off `NODE_OPTIONS` and `--inspect`, so a changed app.asar doesn't start. `runAsNode`
   stays on because SSH's password helper (`sysssh.js`) runs as Node.
-- **The web version** has no back end: it checks the key in the page and keeps the trial in the browser. It is not
-  protected like the desktop app.
 
 ## Tests
 

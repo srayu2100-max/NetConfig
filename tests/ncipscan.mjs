@@ -64,6 +64,12 @@ if (/00:1b:21:00:00:09[\s\S]*Front desk printer\s+Yes\s*(JOINED)?$/.test((await 
 await p.fill("#ncfIpScanText", "Interface: 10.10.0.10 --- 0x6\n  Internet Address      Physical Address      Type\n  10.10.0.1             00-aa-bb-00-00-01     dynamic\n  10.10.0.88            00-11-22-33-44-66     dynamic\n  10.10.0.255           ff-ff-ff-ff-ff-ff     static\n");
 await p.click("#ncfIpScanRead"); await W(900);
 if (/^2 found · 1 new · 2 in the plan did not answer$/.test((await sum()).trim()) && /NEW/.test(await row("10.10.0.88"))) ok("B: Windows arp -a output is read too (broadcast left out)"); else bad("arp: " + await sum());
+// Known and unknown devices, and last seen (report Should 33).
+{ if (/NO ANSWER\s*last seen (just now|\d+ min ago)/.test(await row("10.10.0.25"))) ok("a device that did not answer says when it was last seen"); else bad("last seen " + await row("10.10.0.25"));
+  if (await p.locator('#ncfIpScanTable tr[data-ip="10.10.0.88"] [data-unknown]').count() && !(await p.locator('#ncfIpScanTable tr[data-ip="10.10.0.1"] [data-unknown]').count())) ok("a MAC not in the plan or Devices is UNKNOWN; a known one is not"); else bad("unknown " + await row("10.10.0.88") + " / " + await row("10.10.0.1"));
+  await p.click('#ncfIpScanTable tr[data-ip="10.10.0.88"] input[type=checkbox]'); await p.click("#ncfIpScanKnown"); await W(300);
+  if (!(await p.locator('#ncfIpScanTable tr[data-ip="10.10.0.88"] [data-unknown]').count())) ok("Mark ticked as known clears UNKNOWN"); else bad("still unknown");
+}
 // Scan history and what changed (roadmap Must 10): every finished scan is kept; the table compares with the one before.
 { const sum = await p.locator("#ncfIpScanDiffSum").innerText().catch(() => "");
   if (/^1 joined · 2 left · 0 MAC changed$/.test(sum.trim()) && /JOINED/.test(await row("10.10.0.88"))) ok("compared with the scan before: 1 joined (marked JOINED), 2 left"); else bad("diff " + sum + " / " + await row("10.10.0.88"));

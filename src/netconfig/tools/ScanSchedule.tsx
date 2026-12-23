@@ -10,10 +10,10 @@ import { P, inp, btn } from "../theme";
 const EVERY = [[15, "15 minutes"], [30, "30 minutes"], [60, "hour"], [240, "4 hours"], [720, "12 hours"], [1440, "day"]];
 const when = (iso) => { try { return new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }); } catch (e) { return ""; } };
 
-export function ScanSchedule({ setNote, hotel, range = "" }) {
+export function ScanSchedule({ setNote, hotel, range = "", known = [] as string[] }) {
   const d = desktop(), sch = d && d.scheduler, watch = d && d.net && d.net.watch;
   const [jobs, setJobs] = useState([]), [ok, setOk] = useState(null), [open, setOpen] = useState(false);
-  const [what, setWhat] = useState(range), [every, setEvery] = useState(60), [al, setAl] = useState({ joined: true, left: true, mac: true }), [runs, setRuns] = useState({});
+  const [what, setWhat] = useState(range), [every, setEvery] = useState(60), [al, setAl] = useState({ joined: true, left: true, mac: true, unknown: true }), [runs, setRuns] = useState({});
   const load = async () => { if (!sch) return setOk(false); try { const r = await sch.list("ip-rescan"); setJobs((r && r.jobs) || []); setOk(!!(r && r.kinds || []).some(k => k.kind === "ip-rescan")); } catch (e) { setOk(false); } };
   useEffect(() => { load(); if (!sch || !sch.onEvent) return; return sch.onEvent(() => load()); }, []);
   useEffect(() => { setWhat(range); }, [range]);
@@ -22,7 +22,7 @@ export function ScanSchedule({ setNote, hotel, range = "" }) {
   const ranges = what.split(/[\s,;]+/).filter(Boolean), bad = ranges.filter(r => !/^\d{1,3}(\.\d{1,3}){3}\/\d{1,2}$/.test(r));
   const save = async () => { if (bad.length) return setNote(`Type each range as 10.10.0.0/24: ${bad.join(", ")} is not one.`);
     const name = `IP scan ${ranges.length ? ranges.join(", ") : "this computer's networks"}`;
-    const r = await sch.save({ kind: "ip-rescan", name, everyMinutes: every, enabled: true, params: { hotel, ranges, alerts: al } });
+    const r = await sch.save({ kind: "ip-rescan", name, everyMinutes: every, enabled: true, params: { hotel, ranges, alerts: al, known } });
     if (r && r.ok) { setNote(`${name} will run every ${EVERY.find(e => e[0] === every)[1]}. Alerts go to the channels in Settings › Alerts.`); setOpen(false); load(); } else setNote((r && r.message) || "The schedule couldn't be saved."); };
   const runNow = async (j) => { setNote(`${j.name}: scanning now…`); const r = await sch.runNow(j.id); setNote(`${j.name}: ${(r && r.summary) || (r && r.ok ? "done" : "it didn't run")}`); load(); };
   const toggle = async (j) => { await sch.save({ id: j.id, kind: j.kind, enabled: !j.enabled }); load(); };
@@ -35,7 +35,7 @@ export function ScanSchedule({ setNote, hotel, range = "" }) {
     {open && <div className="flex flex-wrap items-end gap-2">
       <label className="space-y-1"><span className="text-slate-400 block">Ranges (empty: this computer's networks)</span><input id="ncfScanSchedWhat" className={`${inp} w-72`} value={what} placeholder="10.10.0.0/24, 10.20.0.0/22" onChange={(e) => setWhat(e.target.value)} /></label>
       <label className="space-y-1"><span className="text-slate-400 block">Every</span><select id="ncfScanSchedEvery" className={`${inp} w-36`} value={every} onChange={(e) => setEvery(+e.target.value)}>{EVERY.map(([m, l]) => <option key={m} value={m}>{l}</option>)}</select></label>
-      <span className="flex items-center gap-3 h-8 text-slate-300">Alert on {[["joined", "joined"], ["left", "left"], ["mac", "MAC changed"]].map(([k, l]) => <label key={k} className="inline-flex items-center gap-1"><input type="checkbox" checked={al[k]} onChange={(e) => setAl({ ...al, [k]: e.target.checked })} />{l}</label>)}</span>
+      <span className="flex items-center gap-3 h-8 text-slate-300">Alert on {[["joined", "joined"], ["left", "left"], ["mac", "MAC changed"], ["unknown", "unknown device"]].map(([k, l]) => <label key={k} className="inline-flex items-center gap-1"><input type="checkbox" checked={al[k]} onChange={(e) => setAl({ ...al, [k]: e.target.checked })} />{l}</label>)}</span>
       <button type="button" id="ncfScanSchedSave" className={btn} onClick={save}>Save schedule</button></div>}
     {jobs.map(j => { const h = runs[j.id] || [], last = (j.runs || [])[0] || j.lastRun;
       return <div key={j.id} className="flex flex-wrap items-center gap-2 text-[12px] border-t border-slate-800 pt-1" data-job={j.id}>
