@@ -54,7 +54,7 @@ await p.setViewportSize({ width: 1600, height: 900 }); await W(400);
   if (await p.locator("#ncfHeatmap").isVisible()) ok("Enter opens the first match in its own tab"); else bad("enter did not open");
   await p.click('#netConfig [data-rib="tools"]'); await W(300); await p.fill("#ncfToolSearch", ""); await p.click('#ncfToolbox [data-group="serve"]'); await W(200);
   const srv = await p.locator("#ncfToolbox [data-tool]").evaluateAll(es => es.map(e => e.dataset.tool));
-  if (srv.join() === "tftp,files,syslog,dhcp,sntp,dns") ok("the Servers group lists TFTP, SFTP / SCP / HTTP, Syslog, DHCP, SNTP and DNS, by rank"); else bad("servers " + srv);
+  if (srv.join() === "tftp,files,syslog,dhcp,sntp,iperf,dns") ok("the Servers group lists TFTP, SFTP / SCP / HTTP, Syslog, DHCP, SNTP, iperf3 and DNS, by rank"); else bad("servers " + srv);
   await p.click('#ncfToolbox [data-tool="syslog"]'); await W(300);
   if (/run in the NetConfig desktop app/.test(await p.locator("#ncfNote").innerText().catch(() => ""))) ok("in a browser, a desktop-only server says it runs in the desktop app"); else bad("syslog note");
   await p.click('#ncfToolbox [data-group="all"]'); }
