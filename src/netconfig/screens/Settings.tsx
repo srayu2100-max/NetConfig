@@ -37,7 +37,7 @@ export function SettingsBox({ cfg, saveCfg, onImport, onExport }: { cfg: any; sa
 export function Help() {
   return <div className="space-y-3 leading-relaxed" id="ncfHelp">
     <div className="rounded p-4 border border-slate-700" style={{ background: P.bg }}><h4 className="font-bold text-blue-400 mb-1">What NetConfig does</h4>
-      <ul className="list-disc list-inside space-y-1 text-slate-400"><li><b className="text-slate-200">Sessions</b>: console cable (USB serial), SSH (also through a jump host) and Telnet connect inside the app. SFTP and FTP open a file browser, VNC shows the screen in its tab, RDP opens this computer's Remote Desktop. Passwords come from the vault.</li>
+      <ul className="list-disc list-inside space-y-1 text-slate-400"><li><b className="text-slate-200">Sessions</b>: console cable (USB serial), SSH (also through a jump host) and Telnet connect inside the app. SFTP and FTP open a file browser, VNC and Remote Desktop show the screen in their tab. Passwords come from the vault.</li>
         <li><b className="text-slate-200">Coloured output</b>: errors, warnings, IP and MAC addresses, interfaces and VLANs are coloured in every terminal. Add your own words or regular expressions in Settings › Highlight rules, or press Highlight in a session to mark a word.</li>
         <li><b className="text-slate-200">Enterprise sign-in</b>: SSH certificates, FIDO2 security keys, PIV/CAC smart cards (PKCS#11) and Kerberos, through this computer's OpenSSH.</li>
         <li><b className="text-slate-200">The box at the top</b> (Ctrl K): admin@10.0.0.1, telnet 10.0.0.1 23, com3:9600, ping 10.0.0.1, trace 10.0.0.1, ports 10.0.0.1, subnet 10.0.0.0/22, or the name of a tool or session.</li>

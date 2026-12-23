@@ -12,6 +12,10 @@ ipcRenderer.on("term:data", (_e, id, data) => { const h = open.get(id); if (h) h
 ipcRenderer.on("term:prompt", async (_e, id, q) => { const h = open.get(id); let a = null; try { if (h && h.onPrompt) a = await h.onPrompt(q); } catch (e) {} ipcRenderer.invoke("term:answer", id, a); });
 ipcRenderer.on("term:note", (_e, id, t) => { const h = open.get(id); if (h && h.onNote) try { h.onNote(String(t || "")); } catch (e) {} });
 ipcRenderer.on("term:bin", (_e, id, data) => { const h = open.get(id); if (h) h.onData(data); });
+const rdps = new Map();   // Remote Desktop id -> { onData, onCert, onEnd }
+ipcRenderer.on("rdp:data", (_e, id, d) => { const h = rdps.get(id); if (h) h.onData(d); });
+ipcRenderer.on("rdp:cert", (_e, id, c) => { const h = rdps.get(id); if (h) h.onCert(c); });
+ipcRenderer.on("rdp:end", (_e, id, m) => { const h = rdps.get(id); if (h) { rdps.delete(id); h.onEnd(m); } });
 const vncs = new Map();   // VNC id -> { onData, onClose }
 ipcRenderer.on("vnc:data", (_e, id, d) => { const h = vncs.get(id); if (h) h.onData(d); });
 ipcRenderer.on("vnc:close", (_e, id) => { const h = vncs.get(id); if (h) { vncs.delete(id); h.onClose(); } });
@@ -192,7 +196,15 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
   },
   // VNC: open({ host, port, session }, onData(bytes), onClose()) answers { ok, id }; send(id, bytes); close(id).
   // Remote Desktop: open({ host, port, user, session }) starts this computer's RDP client; answers { ok, client } or { ok: false, message }.
-  rdp: { open: (o) => ipcRenderer.invoke("rdp:open", o) },
+  // Remote Desktop: open() starts this computer's own client; connect() is the one inside the app (screens/Rdp.tsx).
+  rdp: {
+    open: (o) => ipcRenderer.invoke("rdp:open", o),
+    connect: async (opts, h) => { const id = `r${Date.now().toString(36)}${(n++).toString(36)}`; rdps.set(id, h); const r = await ipcRenderer.invoke("rdp:connect", id, opts); if (!r || !r.ok) rdps.delete(id); return r; },
+    send: (id, bytes) => ipcRenderer.send("rdp:send", id, bytes),
+    took: (id, size) => ipcRenderer.send("rdp:took", id, size),
+    close: (id) => ipcRenderer.send("rdp:close", id),
+    forget: (o) => ipcRenderer.invoke("rdp:forget", o),
+  },
   vnc: {
     open: async (opts, onData, onClose) => { const id = `v${Date.now().toString(36)}${(n++).toString(36)}`; vncs.set(id, { onData, onClose });
       const r = await ipcRenderer.invoke("vnc:open", id, opts); if (!r || !r.ok) vncs.delete(id); return r; },

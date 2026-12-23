@@ -21,6 +21,7 @@ import { runScript } from "./script";
 import { Recordings, presetRecording } from "./screens/Recordings";
 import { Workspaces } from "./screens/Workspaces";
 import { VncView } from "./screens/Vnc";
+import { RdpView } from "./screens/Rdp";
 import { SquareTerminal, LayoutGrid, TerminalSquare, Server, Folder, FolderOpen, Plus, Search, X, Calculator, Wrench, KeyRound, Lock, LockOpen, History, HardDrive, Sparkles, Toolbox, Radio, ListChecks, FileInput, Columns2, Settings, CircleHelp, Power, ChevronDown, ChevronRight, FileOutput, House, Pencil, BookOpen, Wifi, DatabaseBackup, CalendarClock } from "lucide-react";
 import { Bulk } from "./screens/Bulk";
 import { Schedules } from "./screens/Schedules";
@@ -194,13 +195,15 @@ export function NetConfig() {
     if (conn) setTimeout(() => { for (const t of w.tabs) if (t.k.startsWith("s:")) { const c = consoles.current[t.k]; if (c && !c.live() && c.connect) c.connect(); } }, 700);
     setNote(`Workspace "${w.name}" is open.${gone ? ` ${gone} tab${gone === 1 ? " was" : "s were"} for a session or page that no longer exists.` : ""}`); };
   const hk = (k) => k === "wifian" ? "wifi" : k;
+  const inApp = (s) => !!s && s.proto === "rdp" && !!(desktop() && desktop().rdp && desktop().rdp.connect);   // Remote Desktop drawn in the tab
   const tabView = (t) => <>
     {HEAD[hk(t.k)] && <><style>{TOOL_CSS}</style><ToolHeader k={HEAD[hk(t.k)][0]} title={HEAD[hk(t.k)][1]} desc={HEAD[hk(t.k)][2]} I={HEAD[hk(t.k)][3]} onBack={() => openTab("tools", "Tools", Toolbox, P.muted)} /></>}
     {t.k === "home" && <Welcome sessions={sessions} devices={devices} configs={configs} vault={vault} cfg={cfg} launch={launch} openTool={openTool} openTab={openTab}
       onSerial={() => setEdit({ kind: "session", v: { proto: "serial", baud: cfg.baud, name: "Console cable", hotel: S.adminScope ?? 0, port: null } })} onNew={newSession} onImport={() => setModal("import")} onTerminal={openTerminal} />}
     {t.k.startsWith("s:") && sessOf(t.k.slice(2)) && sessOf(t.k.slice(2)).proto === "vnc" && <VncView s={sessOf(t.k.slice(2))} vault={vault} vkey={vkey} setNote={setNote} />}
+    {t.k.startsWith("s:") && inApp(sessOf(t.k.slice(2))) && <RdpView s={sessOf(t.k.slice(2))} vault={vault} vkey={vkey} setNote={setNote} reg={(api) => { consoles.current[t.k] = api; }} />}
     {t.k.startsWith("s:") && sessOf(t.k.slice(2)) && sessOf(t.k.slice(2)).proto === "local" && <LocalTerm s={sessOf(t.k.slice(2))} tk={t.k} reg={(api) => { consoles.current[t.k] = api; }} setNote={setNote} cfg={cfg} onClose={() => closeTab(t.k)} openSettings={() => setModal("settings")} />}
-    {t.k.startsWith("s:") && sessOf(t.k.slice(2)) && sessOf(t.k.slice(2)).proto !== "vnc" && sessOf(t.k.slice(2)).proto !== "local" && <Session s={sessOf(t.k.slice(2))} tk={t.k} bc={bcRef} reg={(api) => { consoles.current[t.k] = api; }} vault={vault} vkey={vkey} setNote={setNote} cfg={cfg} />}
+    {t.k.startsWith("s:") && sessOf(t.k.slice(2)) && sessOf(t.k.slice(2)).proto !== "vnc" && sessOf(t.k.slice(2)).proto !== "local" && !inApp(sessOf(t.k.slice(2))) && <Session s={sessOf(t.k.slice(2))} tk={t.k} bc={bcRef} reg={(api) => { consoles.current[t.k] = api; }} vault={vault} vkey={vkey} setNote={setNote} cfg={cfg} />}
     {t.k === "devices" && <Devices rows={devices} configs={configs} sessions={sessions} setEdit={setEdit} openTab={openTab} />}
     {t.k === "ipam" && <Ipam vlans={vlans} prefixes={prefixes} ips={ips} setEdit={setEdit} setNote={setNote} />}
     {t.k === "tools" && <ToolsHub open={openTool} />}

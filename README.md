@@ -9,7 +9,7 @@ cloud (a licence key with online activation checks in with the Talio Enterprise 
 - **Sessions:** console cable (USB serial), SSH (with a jump host) and Telnet connect inside the app. SSH signs in with
   a password, a private key file (passphrase from the vault or asked) or the SSH agent. Logon actions wait for a prompt
   and type the answer; a session can reconnect by itself when the link drops. **Files** opens an SFTP browser beside
-  an SSH terminal (download, upload, new folder, rename, delete). FTP and RDP open in the computer's own programs.
+  an SSH terminal (download, upload, new folder, rename, delete). FTP opens in the computer's own program.
   The box at the top (Ctrl+K) connects (`admin@10.0.0.1`, `telnet 10.0.0.1 23`, `com3:9600`), runs a tool (`ping 10.0.0.1`,
   `trace 10.0.0.1`, `ports 10.0.0.1`, `subnet 10.0.0.0/22`) or finds a tool or session by name. Exit asks first while
   sessions, tunnels or servers are still running. A sessions list with folders, split view, and Import sessions from PuTTY, MobaXterm, SecureCRT or CSV.
@@ -60,8 +60,10 @@ cloud (a licence key with online activation checks in with the Talio Enterprise 
   graphical programs on this computer's X server (XQuartz, VcXsrv, X410, Xorg). A one-time code (MFA) the device or jump
   host asks for is asked in the terminal, or filled in from a TOTP key kept in the vault.
 - **VNC, RDP and FTP:** a VNC session shows the remote screen in its tab (noVNC through the app, no proxy needed:
-  password, fit to window, view only, Ctrl+Alt+Del, send clipboard). An RDP session opens this computer's Remote Desktop
-  client signed in as the session's user, or saves a .rdp file. An FTP session opens the file browser (FTPS when the
+  password, fit to window, view only, Ctrl+Alt+Del, send clipboard). An RDP session shows the remote desktop in
+  its tab too (IronRDP: NLA sign-in, a certificate remembered like an SSH key, shared clipboard text, full screen,
+  Ctrl+Alt+Del and the Windows key; on a Mac, Cmd+C and Cmd+V work as Ctrl+C and Ctrl+V). For sound, drives, printers and
+  smart cards, the same session opens in this computer's own client, or saves a .rdp file. An FTP session opens the file browser (FTPS when the
   server has TLS).
 - **File transfer in a session:** Transfer ▸ sends a file with Xmodem, Xmodem-1K, Ymodem or Zmodem (for a ROMMON image
   over the console cable, or rz/sz on a server) and receives with Xmodem or Zmodem; sz on the device is noticed by
@@ -188,6 +190,7 @@ node scripts/test-terminal.cjs    # SSH, jump host, old SSH methods, key files, 
 node scripts/test-tunnels.cjs     # tunnels: -L, -R and SOCKS (-D)
 node scripts/test-sftp.cjs        # the SFTP file browser
 node scripts/test-recording.cjs   # session recordings: secrets taken out, encryption, the audit log link
+node scripts/test-rdp.mjs          # Remote Desktop, against FreeRDP's server (apt install xvfb xterm freerdp3-shadow-x11)
 node scripts/test-mosh.cjs        # Mosh, against the real mosh-server (apt install mosh), over a link that loses packets
 node scripts/test-audit.cjs       # the audit log and its hash chain
 node scripts/test-license.cjs     # the trial, licence keys, the back-end guard and online activation

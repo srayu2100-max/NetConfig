@@ -311,4 +311,4 @@ function closeFor(wc) { for (const [id, s] of sessions) if (s.wc === wc) { sessi
 const busy = () => { const all = [...sessions.values()], loc = all.filter((s) => s.local).length, rem = all.length - loc;
   return [...(rem ? [`${rem} SSH/Telnet session${rem === 1 ? "" : "s"} connected`] : []), ...(loc ? [`${loc} terminal${loc === 1 ? "" : "s"} running`] : [])]; };
 
-module.exports = { register, closeFor, dial, readKey, busy };
+module.exports = { register, closeFor, dial, readKey, busy, readKnown, writeKnown };

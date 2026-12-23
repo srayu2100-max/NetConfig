@@ -152,6 +152,13 @@ const X: Record<string, [string, string, string, string]> = {
   "Back up or restore…": ["สำรองหรือกู้คืน…", "ສຳຮອງ ຫຼື ກູ້ຄືນ…", "Sauvegarder ou restaurer…", "备份或恢复…"],
   "Got it": ["เข้าใจแล้ว", "ເຂົ້າໃຈແລ້ວ", "Compris", "知道了"],
   // Settings › AI Config: Gemini and ChatGPT
+  // Remote Desktop in the tab
+  "Share clipboard": ["แชร์คลิปบอร์ด", "ແບ່ງປັນຄລິບບອດ", "Partager le presse-papiers", "共享剪贴板"],
+  "Windows key": ["ปุ่ม Windows", "ປຸ່ມ Windows", "Touche Windows", "Windows 键"],
+  "Full screen": ["เต็มหน้าจอ", "ເຕັມຈໍ", "Plein écran", "全屏"],
+  "Open in the Windows App": ["เปิดใน Windows App", "ເປີດໃນ Windows App", "Ouvrir dans Windows App", "在 Windows App 中打开"],
+  "Trust the new certificate": ["เชื่อถือใบรับรองใหม่", "ເຊື່ອຖືໃບຢັ້ງຢືນໃໝ່", "Accepter le nouveau certificat", "信任新证书"],
+  "The user name or password was not accepted.": ["ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง", "ຊື່ຜູ້ໃຊ້ ຫຼື ລະຫັດຜ່ານບໍ່ຖືກຕ້ອງ", "Le nom d'utilisateur ou le mot de passe n'a pas été accepté.", "用户名或密码未被接受。"],
   "Ask Gemini": ["ถาม Gemini", "ຖາມ Gemini", "Demander à Gemini", "询问 Gemini"],
   "Ask ChatGPT": ["ถาม ChatGPT", "ຖາມ ChatGPT", "Demander à ChatGPT", "询问 ChatGPT"],
 };

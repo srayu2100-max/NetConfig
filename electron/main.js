@@ -44,11 +44,12 @@ const TYPES = {
   ".woff2": "font/woff2", ".ico": "image/x-icon",
 };
 
+const RDP_ENGINE = path.join(__dirname, "..", "node_modules", "@devolutions", "iron-remote-desktop-rdp", "iron-remote-desktop-rdp.js");   // 6 MB, so the page loads it only for a Remote Desktop session
 async function serveLocal(url) {
   let p = decodeURIComponent(url.pathname);
   if (p === "/" || p === "") p = "/index.html";
-  const file = path.normalize(path.join(ROOT, p));
-  if (!file.startsWith(ROOT + path.sep)) return new Response("Not found", { status: 404 });
+  const file = p === "/rdp-engine.js" ? RDP_ENGINE : path.normalize(path.join(ROOT, p));
+  if (file !== RDP_ENGINE && !file.startsWith(ROOT + path.sep)) return new Response("Not found", { status: 404 });
   const head = { "X-Content-Type-Options": "nosniff", "Cache-Control": "no-cache" };
   try {
     const st = await fs.promises.stat(file);
@@ -244,7 +245,7 @@ function createWindow() {
     const { response } = await dialog.showMessageBox(win, { type: "warning", message: "Close NetConfig?", detail: `Still running:\n• ${list.join("\n• ")}\n\nClosing NetConfig stops all of them.`, buttons: ["Keep NetConfig open", "Close NetConfig"], defaultId: 0, cancelId: 0, noLink: true });
     if (response === 1) done(); else quitting = false;
   });
-  wc.on("destroyed", () => { recording.closeFor(wc); terminal.closeFor(wc); tunnels.closeFor(wc); sftp.closeFor(wc); vnc.closeFor(wc); nettools.closeFor(wc); lookups.closeFor(wc); diag.closeFor(wc); listener.closeFor(wc); snmp.closeFor(wc); toolkit.closeFor(wc); });
+  wc.on("destroyed", () => { recording.closeFor(wc); terminal.closeFor(wc); tunnels.closeFor(wc); sftp.closeFor(wc); vnc.closeFor(wc); rdp.closeFor(wc); nettools.closeFor(wc); lookups.closeFor(wc); diag.closeFor(wc); listener.closeFor(wc); snmp.closeFor(wc); toolkit.closeFor(wc); });
   // Pages of the app, print previews (about:blank) and opened files (blob:) stay inside the app;
   // any other address (help links, vendor pages) opens in the computer's own browser.
   wc.setWindowOpenHandler(({ url }) => {
