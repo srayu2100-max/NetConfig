@@ -311,6 +311,7 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
     stop: (id) => ipcRenderer.invoke("snmp:stop", id),
     traps: { start: (o) => ipcRenderer.invoke("snmp:trapStart", o), stop: () => ipcRenderer.invoke("snmp:trapStop"), status: () => ipcRenderer.invoke("snmp:trapStatus"), send: (o) => ipcRenderer.invoke("snmp:sendTrap", o),
       onTrap: (f) => { trapL.add(f); return () => trapL.delete(f); } },
+  },
   // Switch port finder, network jack test and its DHCP check (listener.js).
   //   ifaces() answers { ok, platform, ifaces: [{ name, mac, ip, mask, wifi }] } (wired first)
   //   neighbours({ iface, seconds }, { found(n), line, end({ count, why }) }) answers { ok, id, live, seconds }; n is

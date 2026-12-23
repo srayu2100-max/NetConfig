@@ -7,6 +7,7 @@ import { desktop } from "../../lib/desktop";
 import { search as cfgSearch, rollback as cfgRollback, SAVE } from "../cfgtools";
 import { RefreshCw, X, History, Upload, Download, Search, Undo2, CalendarClock } from "lucide-react";
 import { COL, hotelName, ago, P, btn, inp } from "../shared";
+import { DiffExplain } from "./DiffExplain";
 
 // ---------- config backups ----------
 // The command that prints the whole config, and the one that turns paging off first, per vendor.
@@ -104,7 +105,8 @@ export function Backups({ devices, configs, setNote, live = () => [], sendTo = n
         {!vers.length && <p className="text-xs" style={{ color: P.muted }}>No versions kept yet.</p>}</div>
       <div className="space-y-3"><div className="space-y-1"><b className="text-sm">What changed</b>{!parts ? <p className="text-xs" style={{ color: P.muted }}>{vers.length < 2 ? "Keep two versions to compare them." : "Choose two different versions."}</p> :
         <pre className="text-[11px] font-mono rounded-md p-2 max-h-[40vh] overflow-y-auto" id="ncfDiff" style={{ background: P.inp, border: `1px solid ${P.line}` }}>{parts.map((p, i) => p.added || p.removed ? <span key={i} style={{ display: "block", background: p.added ? "rgba(22,163,74,.18)" : "rgba(220,38,38,.18)" }}>{p.value.replace(/\n$/, "").split("\n").map(l => `${p.added ? "+ " : "- "}${l}`).join("\n")}</span>
-          : <span key={i} style={{ display: "block", opacity: 0.55 }}>{p.value.split("\n").length > 7 ? `  … ${p.value.split("\n").length - 1} lines the same …` : p.value.replace(/\n$/, "").split("\n").map(l => `  ${l}`).join("\n")}</span>)}</pre>}</div>
+          : <span key={i} style={{ display: "block", opacity: 0.55 }}>{p.value.split("\n").length > 7 ? `  … ${p.value.split("\n").length - 1} lines the same …` : p.value.replace(/\n$/, "").split("\n").map(l => `  ${l}`).join("\n")}</span>)}</pre>}
+        {parts && <DiffExplain device={D} from={A} to={B} configs={configs} />}</div>
         {res && <div className="space-y-1" id="ncfRules"><b className="text-sm">Rules for the {B === vers[0] ? "newest" : "chosen"} version: {res.score == null ? "none apply" : `${res.passed} of ${res.total} passed`}</b>
           <table className="w-full text-xs"><tbody>{res.rows.filter(x => x.res !== "na").sort((x, y) => (x.res === "fail" ? 0 : 1) - (y.res === "fail" ? 0 : 1)).map(({ rule, res: r }) => <tr key={rule.id} data-rule={rule.id} data-res={r}>
             <td className="w-5" style={{ color: r === "pass" ? "#16A34A" : "#DC2626" }}>{r === "pass" ? "✓" : "✗"}</td><td><b>{rule.title}</b>{r === "fail" && <span className="block" style={{ color: P.muted }}>{rule.why} Fix: <code className="text-emerald-400">{rule.fix.split("\n").join(" ; ")}</code></span>}</td>
