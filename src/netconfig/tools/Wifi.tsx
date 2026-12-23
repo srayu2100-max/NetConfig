@@ -16,6 +16,7 @@ import { CF, PUBLIC_SERVERS, isWeb, svKey, KEEP, onMyServers, myServers, setMySe
 import { Marked, usePings, pingColor, pingText } from "./ServerPicker";
 export { CF, PUBLIC_SERVERS, svKey };
 import * as N from "./WifiNear";
+import { Beacons } from "./WifiBeacons";
 import { S } from "../../lib/live";
 import * as C from "../nc";
 import * as W from "./wifiscan";
@@ -104,10 +105,11 @@ export function WifiAnalyzer({ setNote, start = "test", go = null, cfg = {}, sav
   return <div className="px-6 pb-6 space-y-3 text-xs" id="ncfWifiAn">
     <div className="flex flex-wrap items-center gap-2">
       <div className="flex gap-1 rounded-lg p-0.5 border border-slate-700" role="tablist" aria-label="Wi-Fi and LAN views" style={{ background: P.panel }}>
-        {[["test", "Location test"], ["networks", "Networks around you"], ["roaming", "Roaming and capture"]].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={k === "test" ? testing : view === k} data-wview={k} onClick={() => setView(k)} className="px-3 py-1.5 rounded-md" style={seg(k === "test" ? testing : view === k)}>{l}</button>)}</div>
+        {[["test", "Location test"], ["networks", "Networks around you"], ["beacons", "Beacon details"], ["roaming", "Roaming and capture"]].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={k === "test" ? testing : view === k} data-wview={k} onClick={() => setView(k)} className="px-3 py-1.5 rounded-md" style={seg(k === "test" ? testing : view === k)}>{l}</button>)}</div>
       <span className="flex-1" /><span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${desk ? "bg-emerald-900 text-emerald-200" : "bg-amber-950 text-amber-300"}`} id="ncfWifiMode">{desk ? "Desktop app: reads this computer's Wi-Fi" : "Browser: paste a scan (the desktop app scans by itself)"}</span></div>
     <div style={{ display: testing ? "" : "none" }} className="-mx-4 -mt-1"><T.WifiTest cfg={cfg || {}} saveCfg={saveCfg} setNote={setNote} /></div>
     <div style={{ display: view === "networks" ? "" : "none" }}><Networks aps={aps} setAps={setAps} setNote={setNote} /></div>
+    <div style={{ display: view === "beacons" ? "" : "none" }}><Beacons setNote={setNote} save={(n, b) => saveBlob(n, b, setNote)} /></div>
     <div style={{ display: view === "roaming" ? "" : "none" }}><Roaming setNote={setNote} /></div>
   </div>;
 }
@@ -186,12 +188,24 @@ export function FloorHeatmap({ setNote }) {
     <Survey setNote={setNote} addHist={addHist} />
   </div>;
 }
-type Survey = { name: string; image: string; w: number; h: number; mPerPx: number | null; points: W.Point[]; plan?: { aps: W.PlanAp[]; walls: W.Wall[] } };
+type Survey = W.Floor;
+// The wall materials and antenna patterns you add are kept on this computer too, for the next project.
+const LIB = "netconfig.wifi.library";
+const readLib = (): { mats: Record<string, W.Material>; ants: Record<string, W.Antenna> } => { try { const j = JSON.parse(localStorage.getItem(LIB) || "{}") || {}; return { mats: j.mats || {}, ants: j.ants || {} }; } catch (e) { return { mats: {}, ants: {} }; } };
+const writeLib = (mats, ants) => { try { localStorage.setItem(LIB, JSON.stringify({ mats, ants })); } catch (e) {} };
+const newFloor = (n: number): Survey => ({ id: `f${Date.now().toString(36)}${n}`, name: `Floor ${n + 1}`, image: "", w: 0, h: 0, mPerPx: null, points: [], plan: { aps: [], walls: [] }, height: W.FLOOR_H, slab: "floor", dx: 0, dy: 0 });
+const AZ = [0, 45, 90, 135, 180, 225, 270, 315], AZ_NAME = ["up", "up-right", "right", "down-right", "down", "down-left", "left", "up-left"];
 const METRICS: [W.Metric, string][] = [["signal", "Signal"], ["second", "Second AP"], ["snr", "SNR"], ["fast", "5/6 GHz"], ["down", "Download"], ["up", "Upload"], ["ping", "Ping"], ["jitter", "Jitter"], ["overlap", "Overlap"], ["count", "Access points heard"], ["pass", "Pass / fail"]];
 const PLAN_METRICS: W.Metric[] = ["signal", "second", "overlap", "count", "pass"];
 const CHANS = { "2.4 GHz": [1, 6, 11], "5 GHz": [36, 52, 100, 116, 132, 149], "6 GHz": [5, 21, 37, 53, 69, 85] };
 function Survey({ setNote, addHist }) {
-  const [sv, setSv] = useState<Survey>({ name: "Floor survey", image: "", w: 0, h: 0, mPerPx: null, points: [] });
+  // A project: its floors (lowest first), the floor shown, and the materials and antennas it uses.
+  const [proj, setProj] = useState<W.Project>(() => { const l = readLib(); return { name: "Floor survey", floors: [newFloor(0)], cur: 0, mats: l.mats, ants: l.ants }; });
+  const sv = proj.floors[proj.cur], setSv = (f: Survey | ((s: Survey) => Survey)) => setProj(p => ({ ...p, floors: p.floors.map((x, i) => i === p.cur ? (typeof f === "function" ? f(x) : f) : x) }));
+  const mats = { ...W.MATERIALS, ...proj.mats }, ants = { ...W.ANTENNAS, ...proj.ants }, popts = { mats: proj.mats, ants: proj.ants };
+  const setLib = (m: Record<string, W.Material>, a: Record<string, W.Antenna>) => { setProj(p => ({ ...p, mats: m, ants: a })); writeLib(m, a); };
+  const [others, setOthers] = useState(true), [antKind, setAntKind] = useState("omni"), [apAz, setApAz] = useState(0), antFile = useRef<HTMLInputElement>(null);
+  const [newMat, setNewMat] = useState({ name: "", a: "", b: "", c: "" });
   const [ssid, setSsid] = useState(""), [metric, setMetric] = useState<W.Metric>("signal"), [speed, setSpeed] = useState(false), [busy, setBusy] = useState(""), [pending, setPending] = useState<{ x: number; y: number } | null>(null);
   const [scaleStep, setScaleStep] = useState<{ x: number; y: number }[] | null>(null), [scaleM, setScaleM] = useState(""), [label, setLabel] = useState("");
   // Pass/fail: the requirement the readings (or the plan) are graded against.
@@ -210,7 +224,7 @@ function Survey({ setNote, addHist }) {
     if (scaleStep) { const n = [...scaleStep, at]; if (n.length < 2) return setScaleStep(n); setScaleStep(n); return; }
     if (mode === "plan") { if (!sv.mPerPx) return setNote("Set the scale first: the plan needs metres to work out the signal.");
       if (tool === "ap") { const used = plan.aps.filter(a => a.band === apBand).length, ch = CHANS[apBand][used % CHANS[apBand].length];
-        setPlan(pl => ({ ...pl, aps: [...pl.aps, { id: `ap${Date.now().toString(36)}`, x: at.x, y: at.y, band: apBand, power: apPower, channel: ch, name: `AP ${pl.aps.length + 1}` }] })); return; }
+        setPlan(pl => ({ ...pl, aps: [...pl.aps, { id: `ap${Date.now().toString(36)}`, x: at.x, y: at.y, band: apBand, power: apPower, channel: ch, name: `AP ${proj.floors.reduce((n, f) => n + (f.plan ? f.plan.aps.length : 0), 0) + 1}`, antenna: antKind, azimuth: apAz }] })); return; }
       if (tool === "wall") { if (!wallA) return setWallA(at); setPlan(pl => ({ ...pl, walls: [...pl.walls, { id: `w${Date.now().toString(36)}`, a: wallA, b: at, kind: wallKind }] })); setWallA(null); return; }
       return setNote("Choose Place access point or Draw wall first."); }
     if (!wifiApi()) { setPending(at); return; }
@@ -219,22 +233,26 @@ function Survey({ setNote, addHist }) {
     await addPoint(at, r.aps, sp); setBusy(""); };
   const setScale = () => { const [a, b] = scaleStep || [], m = parseFloat(scaleM); if (!a || !b || !(m > 0)) return setNote("Click two points on the plan, then type the distance between them in metres.");
     const px = Math.hypot(a.x - b.x, a.y - b.y); if (px < 5) return setNote("Those two points are too close. Click two points further apart."); setSv(s => ({ ...s, mPerPx: m / px })); setScaleStep(null); setScaleM(""); setNote(`Scale set: ${m} m is ${Math.round(px)} pixels on the plan.`); };
+  const anyAps = plan.aps.length > 0 || (others && proj.floors.some((f, i) => i !== proj.cur && f.plan && f.plan.aps.length && f.mPerPx));
+  // Access points of the other floors, shown faintly where they are above or below this one.
+  const ghosts = useMemo(() => mode !== "plan" || !others ? [] : proj.floors.flatMap((f, i) => i === proj.cur || !f.plan ? [] : f.plan.aps.map(a => ({ a, f, at: W.onFloor(proj.floors, i, proj.cur, a) })).filter(g => g.at)), [proj, mode, others]);
   // Draws the heat over the plan, at a lower resolution, then smooths it.
   useEffect(() => { const c = canvas.current; if (!c || !sv.w) return; const step = Math.max(4, Math.round(Math.max(sv.w, sv.h) / 160)), cw = Math.ceil(sv.w / step), ch = Math.ceil(sv.h / step);
     c.width = cw; c.height = ch; const g = c.getContext("2d")!; const img = g.createImageData(cw, ch);
-    if (mode === "plan") { if (sv.mPerPx && plan.aps.length) for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
-        const v = W.valueAt(W.plannedPoint(plan.aps, x * step + step / 2, y * step + step / 2, sv.mPerPx, plan.walls), metric, "", req); if (v == null) continue;
+    if (mode === "plan") { if (sv.mPerPx && anyAps) for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
+        const v = W.valueAt(W.projectPoint(proj.floors, proj.cur, x * step + step / 2, y * step + step / 2, { ...popts, others }), metric, "", req); if (v == null) continue;
         const [r, gg, b] = W.colour(W.goodness(v, metric)), i = (y * cw + x) * 4; img.data[i] = r; img.data[i + 1] = gg; img.data[i + 2] = b; img.data[i + 3] = 150; }
       g.putImageData(img, 0, 0); return; }
     const pts = sv.points.map(p => ({ x: p.x, y: p.y, v: W.valueAt(p, metric, ssid, req) })).filter(p => p.v != null) as { x: number; y: number; v: number }[];
     const radius = sv.mPerPx ? 15 / sv.mPerPx : Math.max(sv.w, sv.h) * 0.25;
     if (pts.length) for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) { const v = W.idw(pts, x * step + step / 2, y * step + step / 2, radius); if (v == null) continue; const [r, gg, b] = W.colour(W.goodness(v, metric)), i = (y * cw + x) * 4; img.data[i] = r; img.data[i + 1] = gg; img.data[i + 2] = b; img.data[i + 3] = 150; }
-    g.putImageData(img, 0, 0); }, [sv, metric, ssid, mode, req]);
+    g.putImageData(img, 0, 0); }, [proj, metric, ssid, mode, req, others]);
   // Each access point at the reading where it was strongest.
   const apMarks = useMemo(() => { const best = new Map<string, { a: W.Ap; p: W.Point }>(); for (const p of sv.points) for (const a of p.aps) { if (ssid && a.ssid !== ssid) continue; const k = a.bssid || `${a.ssid}|${a.channel}`, b = best.get(k); if (!b || a.dbm > b.a.dbm) best.set(k, { a, p }); }
     return [...best.values()].filter(x => x.a.dbm >= -60); }, [sv.points, ssid]);
-  const saveSurvey = () => saveBlob(`${sv.name || "Wi-Fi survey"} ${stamp()}.wifisurvey.json`, new Blob([JSON.stringify({ kind: "netconfig-wifi-survey", v: 1, ...sv })], { type: "application/json" }), setNote);
-  const openSurvey = (f) => { if (!f) return; f.text().then(t => { const j = JSON.parse(t); if (!["netconfig-wifi-survey", "talio-wifi-survey"].includes(j.kind) || !j.image) throw new Error(); setSv({ name: j.name || "", image: j.image, w: j.w, h: j.h, mPerPx: j.mPerPx || null, points: j.points || [], plan: j.plan || { aps: [], walls: [] } }); setNote(`${f.name} is open: ${(j.points || []).length} readings.`); }).catch(() => setNote("That file isn't a NetConfig Wi-Fi survey.")); };
+  const saveSurvey = () => saveBlob(`${proj.name || "Wi-Fi survey"} ${stamp()}.wifisurvey.json`, new Blob([JSON.stringify({ kind: "netconfig-wifi-survey", v: 2, name: proj.name, cur: proj.cur, floors: proj.floors, mats: proj.mats, ants: proj.ants })], { type: "application/json" }), setNote);
+  const openSurvey = (f) => { if (!f) return; f.text().then(t => { const pr = W.readProject(JSON.parse(t)); if (!pr) throw new Error(); const l = readLib(), m = { ...l.mats, ...pr.mats }, a = { ...l.ants, ...pr.ants };
+    setProj({ ...pr, mats: m, ants: a }); writeLib(m, a); const n = pr.floors.reduce((k, x) => k + x.points.length, 0); setNote(`${f.name} is open: ${pr.floors.length > 1 ? `${pr.floors.length} floors, ` : ""}${n} readings.`); }).catch(() => setNote("That file isn't a NetConfig Wi-Fi survey.")); };
   // The plan, the heat and the numbered points as one picture (for the PDF).
   const picture = async () => { const im = new Image(); im.src = sv.image; await im.decode(); const c = document.createElement("canvas"), k = Math.min(1, 1600 / sv.w); c.width = Math.round(sv.w * k); c.height = Math.round(sv.h * k);
     const g = c.getContext("2d")!; g.drawImage(im, 0, 0, c.width, c.height); g.imageSmoothingEnabled = true; g.drawImage(canvas.current!, 0, 0, c.width, c.height);
@@ -245,13 +263,14 @@ function Survey({ setNote, addHist }) {
   const report = async () => { if (!sv.points.length && !(mode === "plan" && plan.aps.length)) return setNote("Take some readings first."); try {
     const w: any = window; if (!(w.jspdf && w.jspdf.jsPDF)) throw new Error("the PDF maker isn't loaded"); const c = await picture(), doc = new w.jspdf.jsPDF({ unit: "mm", format: "a4", orientation: c.width > c.height ? "landscape" : "portrait" });
     const pw = doc.internal.pageSize.getWidth(), ph = doc.internal.pageSize.getHeight(), M = 12;
-    doc.setFontSize(16); doc.text(`${sv.name || "Wi-Fi survey"}${mode === "plan" ? " (plan)" : ""}`, M, 16); doc.setFontSize(9); doc.text(mode === "plan" ? `Predicted ${METRICS.find(m => m[0] === metric)![1].toLowerCase()} · ${plan.aps.length} planned access points · ${plan.walls.length} walls · ${new Date().toLocaleString("en-GB")}` : `${METRICS.find(m => m[0] === metric)![1]}${ssid ? ` · ${ssid}` : " · all networks"} · ${sv.points.length} readings${graded ? ` · ${graded.passed} of ${graded.total} pass ${req!.name} (${graded.pct}%)` : ""} · ${new Date().toLocaleString("en-GB")}`, M, 22);
+    doc.setFontSize(16); doc.text(`${proj.name || "Wi-Fi survey"}${proj.floors.length > 1 ? ` · ${sv.name}` : ""}${mode === "plan" ? " (plan)" : ""}`, M, 16); doc.setFontSize(9); doc.text(mode === "plan" ? `Predicted ${METRICS.find(m => m[0] === metric)![1].toLowerCase()} · ${plan.aps.length} planned access points · ${plan.walls.length} walls · ${new Date().toLocaleString("en-GB")}` : `${METRICS.find(m => m[0] === metric)![1]}${ssid ? ` · ${ssid}` : " · all networks"} · ${sv.points.length} readings${graded ? ` · ${graded.passed} of ${graded.total} pass ${req!.name} (${graded.pct}%)` : ""} · ${new Date().toLocaleString("en-GB")}`, M, 22);
     const iw = pw - 2 * M, ih = Math.min(ph - 40, iw * c.height / c.width); doc.addImage(c.toDataURL("image/png"), "PNG", M, 26, ih * c.width / c.height, ih);
     doc.text(`${W.LEGEND[metric][0]}  →  ${W.LEGEND[metric][1]}  (red to green)`, M, 30 + ih);
     if (mode === "plan") { doc.addPage(); doc.setFontSize(12); doc.text("Planned access points", M, 16); doc.setFontSize(8); let yy = 24;
-      plan.aps.forEach((a) => { doc.text(`${a.name}   ${a.band}   channel ${a.channel}   ${a.power} dBm`, M, yy); yy += 5.5; });
-      yy += 4; doc.text(`Model: indoor log-distance, n = ${W.PATH_N}, walls: ${Object.values(W.WALLS).map(([l, d]) => `${l} ${d} dB`).join(", ")} (5 GHz). Check with a walk survey after installing.`, M, yy, { maxWidth: pw - 2 * M });
-      await saveBlob(`${sv.name || "Wi-Fi plan"} plan ${stamp()}.pdf`, doc.output("blob"), setNote); return; }
+      proj.floors.forEach((f) => (f.plan ? f.plan.aps : []).forEach((a) => { if (yy > ph - 12) { doc.addPage(); yy = 16; } doc.text(`${proj.floors.length > 1 ? `${f.name}   ` : ""}${a.name}   ${a.band}   channel ${a.channel}   ${a.power} dBm   ${W.antennaOf(a.antenna, proj.ants).name}${W.antennaOf(a.antenna, proj.ants).hpbw < 360 ? ` pointing ${AZ_NAME[AZ.indexOf(a.azimuth || 0)] || `${a.azimuth}°`}` : ""}`, M, yy); yy += 5.5; }));
+      const used = [...new Set(proj.floors.flatMap(f => (f.plan ? f.plan.walls : []).map(w => w.kind).concat(proj.floors.length > 1 ? [f.slab || "floor"] : [])))];
+      yy += 4; doc.text(`Model: indoor log-distance, n = ${W.PATH_N}; walls and floors (dB at 2.4 / 5 / 6 GHz): ${used.map(k => { const m = W.materialOf(k, proj.mats); return `${m.name} ${m.db.join(" / ")}`; }).join(", ") || "none"}${proj.floors.length > 1 ? `; ${proj.floors.length} floors, ${others ? "access points on other floors included" : "this floor only"}` : ""}. Check with a walk survey after installing.`, M, yy, { maxWidth: pw - 2 * M });
+      await saveBlob(`${proj.name || "Wi-Fi plan"} plan ${stamp()}.pdf`, doc.output("blob"), setNote); return; }
     if (graded) { doc.addPage(); doc.setFontSize(12); doc.text(`Pass / fail: ${req!.name}`, M, 16); doc.setFontSize(9);
       doc.text(`${graded.passed} of ${graded.total} points pass (${graded.pct}%). ${graded.passed === graded.total ? "PASS" : "FAIL"}`, M, 23);
       doc.setFontSize(8); doc.text(`Needs: ${[req!.signal != null && `signal ${req!.signal} dBm or better`, req!.second != null && `second access point ${req!.second} dBm`, req!.snr != null && `SNR ${req!.snr} dB`, req!.overlap != null && `at most ${req!.overlap} on the same channel`, req!.down != null && `download ${req!.down} Mbit/s`, req!.up != null && `upload ${req!.up} Mbit/s`, req!.ping != null && `ping ${req!.ping} ms or less`].filter(Boolean).join(", ")}`, M, 29, { maxWidth: pw - 2 * M });
@@ -259,12 +278,12 @@ function Survey({ setNote, addHist }) {
     doc.addPage(); doc.setFontSize(12); doc.text("Readings", M, 16); doc.setFontSize(8); let y = 24;
     sv.points.forEach((p, i) => { const best = p.aps.filter(a => !ssid || a.ssid === ssid).sort((a, b) => b.dbm - a.dbm)[0]; if (y > ph - 12) { doc.addPage(); y = 16; }
       doc.text(`${i + 1}. ${p.label || ""}   ${best ? `${best.ssid} ${best.dbm} dBm ch ${best.channel} (${best.band})` : "no signal"}${p.down != null ? `   down ${W.mbps(p.down)}` : ""}${p.up != null ? `   up ${W.mbps(p.up)}` : ""}${p.ping != null ? `   ping ${p.ping} ms` : ""}`, M, y); y += 5.5; });
-    await saveBlob(`${sv.name || "Wi-Fi survey"} report ${stamp()}.pdf`, doc.output("blob"), setNote); } catch (e) { setNote(`The PDF couldn't be made${e && e.message ? `: ${e.message}` : "."}`); } };
-  const csv = () => saveBlob(`${sv.name || "Wi-Fi survey"} ${stamp()}.csv`, new Blob([W.surveyCsv(sv.points)], { type: "text/csv" }), setNote);
+    await saveBlob(`${proj.name || "Wi-Fi survey"} report ${stamp()}.pdf`, doc.output("blob"), setNote); } catch (e) { setNote(`The PDF couldn't be made${e && e.message ? `: ${e.message}` : "."}`); } };
+  const csv = () => saveBlob(`${proj.name || "Wi-Fi survey"} ${stamp()}.csv`, new Blob([W.surveyCsv(sv.points)], { type: "text/csv" }), setNote);
   return <div className="flex flex-wrap gap-4 items-start" id="ncfSurvey">
     <aside className="w-[300px] shrink-0 space-y-3">
       <section className="rounded-xl p-3 border border-slate-700 space-y-2" style={{ background: P.panel }}><h3 className="font-bold text-sm">1. Floor plan</h3>
-        <label className="block space-y-1"><span className="text-slate-400">Survey name</span><input id="ncfSurveyName" className={`${inp} w-full`} value={sv.name} onChange={(e) => setSv({ ...sv, name: e.target.value })} /></label>
+        <label className="block space-y-1"><span className="text-slate-400">Project name</span><input id="ncfSurveyName" className={`${inp} w-full`} value={proj.name} onChange={(e) => setProj(p => ({ ...p, name: e.target.value }))} /></label>
         <input ref={imgFile} type="file" accept="image/*" className="hidden" id="ncfSurveyImg" onChange={(e) => { loadImage(e.target.files && e.target.files[0]); e.target.value = ""; }} />
         <button type="button" className={`${btn} w-full justify-center`} onClick={() => imgFile.current!.click()}><Upload className="w-3.5 h-3.5" />Load floor plan image</button>
         <button type="button" id="ncfSurveyScale" className={`${btn} w-full justify-center`} disabled={!sv.image} onClick={() => setScaleStep([])}><Ruler className="w-3.5 h-3.5" />{sv.mPerPx ? "Set the scale again" : "Set the scale"}</button>
@@ -278,10 +297,24 @@ function Survey({ setNote, addHist }) {
           <button type="button" id="ncfPlanWall" aria-pressed={tool === "wall"} className={btn} style={{ background: tool === "wall" ? "#2563EB" : undefined }} onClick={() => { setTool(tool === "wall" ? null : "wall"); setWallA(null); }}>Draw wall</button></div>
         {tool === "ap" && <div className="flex gap-1.5"><select aria-label="Access point band" className={inp} value={apBand} onChange={(e) => setApBand(e.target.value as any)}>{["2.4 GHz", "5 GHz", "6 GHz"].map(b => <option key={b}>{b}</option>)}</select>
           <select aria-label="Access point power" className={inp} value={apPower} onChange={(e) => setApPower(+e.target.value)}>{[14, 17, 20, 23].map(d => <option key={d} value={d}>{d} dBm</option>)}</select></div>}
-        {tool === "wall" && <div className="flex items-center gap-1.5"><select aria-label="Wall material" className={inp} value={wallKind} onChange={(e) => setWallKind(e.target.value)}>{Object.entries(W.WALLS).map(([k, [l, d]]) => <option key={k} value={k}>{l} ({d} dB)</option>)}</select><span className="text-sky-100">{wallA ? "Click the wall's other end." : "Click one end of the wall."}</span></div>}
-        <div className="space-y-1 max-h-40 overflow-y-auto" id="ncfPlanList">{plan.aps.map(a => <div key={a.id} data-planap={a.name} className="flex items-center gap-1.5"><span className="flex-1 truncate">{a.name} · {a.band} ch {a.channel} · {a.power} dBm</span>
+        {tool === "ap" && <div className="flex flex-wrap gap-1.5"><select aria-label="Antenna" id="ncfPlanAnt" className={`${inp} flex-1`} value={antKind} onChange={(e) => setAntKind(e.target.value)}>{Object.entries(ants).map(([k, a]) => <option key={k} value={k}>{a.name}{a.gain ? ` (+${a.gain} dB)` : ""}</option>)}</select>
+          {W.antennaOf(antKind, proj.ants).hpbw < 360 && <select aria-label="Antenna points" className={inp} value={apAz} onChange={(e) => setApAz(+e.target.value)}>{AZ.map((d, i) => <option key={d} value={d}>points {AZ_NAME[i]}</option>)}</select>}
+          <input ref={antFile} type="file" accept=".msi,.pln,.ant,.txt" className="hidden" id="ncfPlanAntFile" onChange={(e) => { const f = e.target.files && e.target.files[0]; e.target.value = ""; if (!f) return; f.text().then(t => { const a = W.parsePlanet(t, f.name.replace(/\.[^.]+$/, "")); if (!a) return setNote("That file isn't an antenna pattern (MSI Planet .msi, .pln or .ant with a HORIZONTAL table)."); const k = `ant${Date.now().toString(36)}`; setLib(proj.mats, { ...proj.ants, [k]: a }); setAntKind(k); setNote(`${a.name} is added: ${a.hpbw >= 360 ? "omni" : `${a.hpbw}° beam`}, ${a.gain >= 0 ? "+" : ""}${a.gain} dB over a built-in antenna.`); }); }} />
+          <button type="button" className={btn} id="ncfPlanAntImport" onClick={() => antFile.current!.click()}>Import vendor pattern</button></div>}
+        {tool === "wall" && <div className="flex flex-wrap items-center gap-1.5"><select aria-label="Wall material" className={`${inp} w-full min-w-0`} value={wallKind} onChange={(e) => setWallKind(e.target.value)}>{Object.entries(mats).map(([k, m]) => <option key={k} value={k}>{m.name} ({m.db.join("/")} dB)</option>)}</select><span className="text-sky-100">{wallA ? "Click the wall's other end." : "Click one end of the wall."}</span></div>}
+        <div className="space-y-1 max-h-40 overflow-y-auto" id="ncfPlanList">{plan.aps.map(a => <div key={a.id} data-planap={a.name} className="flex flex-wrap items-center gap-1.5 pb-1 border-b border-sky-900"><span className="w-full truncate">{a.name} · {a.band} ch {a.channel} · {a.power} dBm</span>
+          <select aria-label={`${a.name} antenna`} className={`${inp} h-6 flex-1 min-w-0`} value={a.antenna || "omni"} onChange={(e) => setPlan(pl => ({ ...pl, aps: pl.aps.map(x => x.id === a.id ? { ...x, antenna: e.target.value } : x) }))}>{Object.entries(ants).map(([k, t]) => <option key={k} value={k}>{t.name}</option>)}</select>
+          {W.antennaOf(a.antenna, proj.ants).hpbw < 360 && <select aria-label={`${a.name} points`} className={`${inp} h-6 w-20`} value={a.azimuth || 0} onChange={(e) => setPlan(pl => ({ ...pl, aps: pl.aps.map(x => x.id === a.id ? { ...x, azimuth: +e.target.value } : x) }))}>{AZ.map((d, i) => <option key={d} value={d}>{AZ_NAME[i]}</option>)}</select>}
           <button type="button" aria-label={`Remove ${a.name}`} className="text-red-300" onClick={() => setPlan(pl => ({ ...pl, aps: pl.aps.filter(x => x.id !== a.id) }))}>✕</button></div>)}</div>
-        <div className="flex gap-1.5"><span className="text-slate-300 flex-1">{plan.walls.length} wall{plan.walls.length === 1 ? "" : "s"}</span><button type="button" className={btn} disabled={!plan.walls.length} onClick={() => setPlan(pl => ({ ...pl, walls: pl.walls.slice(0, -1) }))}>Undo last wall</button></div></section>}
+        <div className="flex gap-1.5"><span className="text-slate-300 flex-1">{plan.walls.length} wall{plan.walls.length === 1 ? "" : "s"}</span><button type="button" className={btn} disabled={!plan.walls.length} onClick={() => setPlan(pl => ({ ...pl, walls: pl.walls.slice(0, -1) }))}>Undo last wall</button></div>
+        {proj.floors.length > 1 && <label className="flex items-center gap-1.5 text-sky-100"><input type="checkbox" id="ncfPlanOthers" checked={others} onChange={(e) => setOthers(e.target.checked)} />Include access points on the other floors</label>}
+        <details id="ncfMaterials"><summary className="cursor-pointer text-sky-100">Wall materials (dB at 2.4 / 5 / 6 GHz)</summary>
+          <table className="w-full text-[11px] mt-1"><tbody>{Object.entries(mats).map(([k, m]) => <tr key={k} data-material={k} className="border-t border-sky-900"><td className="py-0.5">{m.name}</td>{m.db.map((d, i) => <td key={i} className="text-right mono w-9">{m.custom ? <input aria-label={`${m.name} ${["2.4", "5", "6"][i]} GHz`} type="number" className="nc2-in w-9 rounded text-right" value={d} onChange={(e) => setLib({ ...proj.mats, [k]: { ...m, db: m.db.map((x, j) => j === i ? +e.target.value || 0 : x) as [number, number, number] } }, proj.ants)} /> : d}</td>)}
+            <td className="w-5 text-right">{m.custom && <button type="button" aria-label={`Remove ${m.name}`} className="text-red-300" onClick={() => { const n = { ...proj.mats }; delete n[k]; setLib(n, proj.ants); }}>✕</button>}</td></tr>)}</tbody></table>
+          <div className="flex gap-1 mt-1.5" id="ncfMatAdd"><input aria-label="New material name" placeholder="Your material" className={`${inp} flex-1 min-w-0`} value={newMat.name} onChange={(e) => setNewMat({ ...newMat, name: e.target.value })} />
+            {(["a", "b", "c"] as const).map((f, i) => <input key={f} aria-label={`New material ${["2.4", "5", "6"][i]} GHz dB`} placeholder={["2.4", "5", "6"][i]} type="number" className={`${inp} w-11 px-1`} value={newMat[f]} onChange={(e) => setNewMat({ ...newMat, [f]: e.target.value })} />)}
+            <button type="button" className={btn} disabled={!newMat.name.trim() || newMat.b === ""} onClick={() => { const b5 = +newMat.b || 0, k = `m${Date.now().toString(36)}`; setLib({ ...proj.mats, [k]: { name: newMat.name.trim(), db: [newMat.a === "" ? Math.round(b5 * 0.7) : +newMat.a, b5, newMat.c === "" ? Math.round(b5 * 1.15) : +newMat.c], custom: true } }, proj.ants); setWallKind(k); setNewMat({ name: "", a: "", b: "", c: "" }); }}>Add</button></div>
+          <p className="text-slate-400 mt-1">Typical values; measure one wall in your building (signal on each side) to set your own. Saved with the project and on this computer.</p></details></section>}
       <section className="rounded-xl p-3 border border-slate-700 space-y-2" style={{ background: P.panel }}><h3 className="font-bold text-sm">2. What the map shows</h3>
         <label className="block space-y-1"><span className="text-slate-400">Network</span><select id="ncfSurveySsid" className={`${inp} w-full`} value={ssid} onChange={(e) => setSsid(e.target.value)}><option value="">All networks (the strongest)</option>{ssids.map(s => <option key={s} value={s}>{s}</option>)}</select></label>
         <label className="block space-y-1"><span className="text-slate-400">Pass / fail against</span><select id="ncfSurveyReq" aria-label="Requirement" className={`${inp} w-full`} value={reqKey} onChange={(e) => setReqKey(e.target.value)}><option value="">No grading</option>{Object.entries(W.REQS).map(([k, r]) => <option key={k} value={k}>{r.name}</option>)}</select></label>
@@ -295,6 +328,18 @@ function Survey({ setNote, addHist }) {
           <span className="mono" style={{ color: v == null ? "#94A3B8" : sigCol(v) }}>{v == null ? "–" : `${v} dBm`}{p.down != null ? ` · ${W.mbps(p.down)}` : ""}{graded ? <b data-grade={graded.list[i].pass ? "pass" : "fail"} title={graded.list[i].fails.join("; ")} style={{ color: graded.list[i].pass ? "#10B981" : "#F87171" }}>{graded.list[i].pass ? " ✓" : " ✗"}</b> : null}</span></div>; })}</div></section>
     </aside>
     <div className="flex-1 min-w-[480px] space-y-2">
+      <div className="flex flex-wrap items-center gap-1.5 rounded-lg px-2 py-1.5 border border-slate-700" style={{ background: P.panel }} id="ncfFloors"><span className="font-bold mr-1">Floors</span>
+        <div className="flex flex-wrap gap-1" role="tablist" aria-label="Floors">{proj.floors.map((f, i) => <button key={f.id} type="button" role="tab" data-floor={i} aria-selected={i === proj.cur} onClick={() => { setProj(p => ({ ...p, cur: i })); setPending(null); setWallA(null); setScaleStep(null); }} className="h-7 px-2.5 rounded border border-slate-700" style={{ background: i === proj.cur ? "#37373d" : "transparent" }}>{f.name || `Floor ${i + 1}`}</button>)}</div>
+        <button type="button" id="ncfFloorAdd" className={btn} onClick={() => setProj(p => ({ ...p, floors: [...p.floors, newFloor(p.floors.length)], cur: p.floors.length }))}>+ Add floor</button>
+        <details className="relative" id="ncfFloorSet"><summary className="cursor-pointer text-slate-300 px-2">This floor…</summary>
+          <div className="absolute z-20 mt-1 w-[320px] rounded-lg p-2.5 border border-slate-600 space-y-1.5 shadow-xl" style={{ background: P.panel }}>
+          <label className="block space-y-0.5"><span className="text-slate-400">Name</span><input id="ncfFloorName" className={`${inp} w-full`} value={sv.name} onChange={(e) => setSv(s => ({ ...s, name: e.target.value }))} /></label>
+          <div className="grid grid-cols-2 gap-1.5"><label className="space-y-0.5"><span className="text-slate-400">Floor to floor (m)</span><input id="ncfFloorHeight" type="number" min="2" max="10" step="0.1" className={`${inp} w-full`} value={sv.height || W.FLOOR_H} onChange={(e) => setSv(s => ({ ...s, height: Math.max(1, +e.target.value || W.FLOOR_H) }))} /></label>
+            <label className="space-y-0.5"><span className="text-slate-400">Floor under it</span><select id="ncfFloorSlab" className={`${inp} w-full`} value={sv.slab || "floor"} onChange={(e) => setSv(s => ({ ...s, slab: e.target.value }))}>{Object.entries(mats).map(([k, m]) => <option key={k} value={k}>{m.name} ({m.db.join("/")} dB)</option>)}</select></label></div>
+          <p className="text-slate-500">Plans line up at their top-left corner. If this one is cropped differently, move it (metres):</p>
+          <div className="flex gap-1.5"><input aria-label="Move right (m)" type="number" step="0.5" className={`${inp} w-20`} value={sv.dx || 0} onChange={(e) => setSv(s => ({ ...s, dx: +e.target.value || 0 }))} /><input aria-label="Move down (m)" type="number" step="0.5" className={`${inp} w-20`} value={sv.dy || 0} onChange={(e) => setSv(s => ({ ...s, dy: +e.target.value || 0 }))} /><span className="text-slate-500 self-center">right, down</span></div>
+          {proj.floors.length > 1 && <button type="button" id="ncfFloorRemove" className={btn} onClick={() => { if (!confirm(`Remove ${sv.name}, with its readings and access points?`)) return; setProj(p => ({ ...p, floors: p.floors.filter((_, i) => i !== p.cur), cur: Math.max(0, p.cur - 1) })); }}>Remove this floor</button>}</div></details>
+        <span className="text-slate-500">{proj.floors.length > 1 ? "Lowest floor first. Access points on other floors reach this one through the floors between." : "Add a floor for a building with several; each has its own plan."}</span></div>
       <div className="flex flex-wrap items-center gap-2">
         <span className="px-3 py-1.5 rounded text-sky-100" style={{ background: "#0c2d48" }} id="ncfSurveyHint">{busy || (!sv.image ? "Load a floor plan to start." : scaleStep ? "Setting the scale: click two points." : mode === "plan" ? (tool === "ap" ? "Click where an access point goes." : tool === "wall" ? "Click both ends of a wall." : "Plan: choose Place access point or Draw wall.") : wifiApi() ? "Click where you are standing. NetConfig scans the Wi-Fi there and adds the point." : "Click where you are standing, then paste a scan from that spot.")}</span>
         <span className="flex-1" />
@@ -312,7 +357,9 @@ function Survey({ setNote, addHist }) {
           <canvas ref={canvas} className="absolute inset-0 w-full h-full" style={{ imageRendering: "auto", filter: "blur(6px)" }} aria-hidden="true" />
           {mode === "survey" && apMarks.map(({ a, p }) => <span key={`${a.bssid}|${a.ssid}`} className="absolute px-1.5 rounded text-[10px] font-bold text-white -translate-x-1/2 -translate-y-[160%] pointer-events-none" style={{ left: `${(p.x / sv.w) * 100}%`, top: `${(p.y / sv.h) * 100}%`, background: "#1E3A8A" }} title={`${a.ssid} ${a.bssid}`}>AP {a.ssid.slice(0, 10)}</span>)}
           {mode === "plan" && <svg className="absolute inset-0 w-full h-full pointer-events-none" viewBox={`0 0 ${sv.w} ${sv.h}`} preserveAspectRatio="none">{plan.walls.map(w => <line key={w.id} data-wall={w.kind} x1={w.a.x} y1={w.a.y} x2={w.b.x} y2={w.b.y} stroke={w.kind === "concrete" || w.kind === "metal" ? "#111827" : "#475569"} strokeWidth={Math.max(3, sv.w / 250)} />)}
-            {wallA && <circle cx={wallA.x} cy={wallA.y} r={Math.max(4, sv.w / 200)} fill="#0EA5E9" />}</svg>}
+            {wallA && <circle cx={wallA.x} cy={wallA.y} r={Math.max(4, sv.w / 200)} fill="#0EA5E9" />}
+            {plan.aps.filter(a => W.antennaOf(a.antenna, proj.ants).hpbw < 360).map(a => { const L = Math.max(sv.w, sv.h) / 18, r = ((a.azimuth || 0) * Math.PI) / 180; return <line key={a.id} data-aim={a.name} x1={a.x} y1={a.y} x2={a.x + L * Math.sin(r)} y2={a.y - L * Math.cos(r)} stroke="#2563EB" strokeWidth={Math.max(3, sv.w / 300)} strokeDasharray="6 4" />; })}</svg>}
+          {ghosts.map(({ a, f, at }) => <span key={`g${a.id}`} data-ghost={a.name} className="absolute px-1.5 rounded text-[10px] font-bold text-white -translate-x-1/2 -translate-y-1/2 pointer-events-none opacity-60 border border-dashed border-white" style={{ left: `${(at!.x / sv.w) * 100}%`, top: `${(at!.y / sv.h) * 100}%`, background: "#475569" }} title={`${a.name} on ${f.name}`}>{a.name} · {f.name}</span>)}
           {mode === "plan" && plan.aps.map(a => <span key={a.id} data-planmark={a.name} className="absolute px-1.5 rounded text-[10px] font-bold text-white -translate-x-1/2 -translate-y-1/2 pointer-events-none" style={{ left: `${(a.x / sv.w) * 100}%`, top: `${(a.y / sv.h) * 100}%`, background: "#1E3A8A" }}>{a.name} ch{a.channel}</span>)}
           {mode === "survey" && sv.points.map((p, i) => <span key={p.id} data-dot={i + 1} title={`${p.label}`} className="absolute w-6 h-6 -ml-3 -mt-3 rounded-full grid place-items-center text-[11px] font-bold text-white border-2 border-white pointer-events-none" style={{ left: `${(p.x / sv.w) * 100}%`, top: `${(p.y / sv.h) * 100}%`, background: "#0f172a" }}>{i + 1}</span>)}
           {scaleStep && scaleStep.map((p, i) => <span key={i} className="absolute w-3 h-3 -ml-1.5 -mt-1.5 rounded-full bg-sky-500 border-2 border-white pointer-events-none" style={{ left: `${(p.x / sv.w) * 100}%`, top: `${(p.y / sv.h) * 100}%` }} />)}
