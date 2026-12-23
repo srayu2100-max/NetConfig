@@ -81,6 +81,10 @@ ipcRenderer.on("sched:event", (_e, ev) => { for (const f of schedL) { try { f(ev
 ipcRenderer.on("alerts:event", (_e, ev) => { for (const f of alertL) { try { f(ev); } catch (e) {} } });
 ipcRenderer.on("cfg:new", (_e, ev) => { for (const f of cfgL) { try { f(ev); } catch (e) {} } });
 
+// Session recordings (recording.js): rec:end says one ended by itself (its largest size, a full disk).
+const recL = new Map();   // recording id -> onEnd
+ipcRenderer.on("rec:end", (_e, id, info) => { const f = recL.get(id); recL.delete(id); if (f) { try { f(info || {}); } catch (e) {} } });
+
 let n = 0;
 let aiNow = null;   // the AI answer being written, so Stop can end it
 contextBridge.exposeInMainWorld("netconfigDesktop", {
@@ -236,6 +240,17 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
     export: (q) => ipcRenderer.invoke("audit:export", q || {}),
     openFolder: () => ipcRenderer.invoke("audit:open"),
   },
+  // Session recordings: start({ session, host, proto, cols, rows, hide: [passwords to take out] }, onEnd) answers { ok, id };
+  // data, size, mark (a command that was sent) and hide add to it; stop(id). list() answers { ok, rows, days, canLock };
+  // read(id) answers { ok, meta, events, check: { ok, message } }; days(n) deletes recordings older than n days (0: never).
+  rec: {
+    start: async (o, onEnd) => { const r = await ipcRenderer.invoke("rec:start", o || {}); if (r && r.ok) recL.set(r.id, onEnd || (() => {})); return r; },
+    stop: (id) => ipcRenderer.invoke("rec:stop", id),
+    data: (id, text) => ipcRenderer.send("rec:data", id, String(text)), size: (id, c, r) => ipcRenderer.send("rec:size", id, c, r),
+    mark: (id, text, via) => ipcRenderer.send("rec:mark", id, String(text), String(via || "")), hide: (id, s) => ipcRenderer.send("rec:hide", id, String(s)),
+    list: () => ipcRenderer.invoke("rec:list"), read: (id) => ipcRenderer.invoke("rec:read", id), remove: (id) => ipcRenderer.invoke("rec:remove", id),
+    days: (d) => ipcRenderer.invoke("rec:days", d), export: (id, kind) => ipcRenderer.invoke("rec:export", id, kind),
+  },
   // The SFTP file browser beside an SSH session: open(same sign-in as term.open) answers { ok, id, home }; list(id, dir)
   // answers { ok, path, items: [{ name, dir, link, size, mtime }] }; download and upload use the computer's dialogs.
   sftp: {
@@ -280,6 +295,7 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
     stop: (id) => ipcRenderer.invoke("snmp:stop", id),
     traps: { start: (o) => ipcRenderer.invoke("snmp:trapStart", o), stop: () => ipcRenderer.invoke("snmp:trapStop"), status: () => ipcRenderer.invoke("snmp:trapStatus"), send: (o) => ipcRenderer.invoke("snmp:sendTrap", o),
       onTrap: (f) => { trapL.add(f); return () => trapL.delete(f); } },
+  },
   // Switch port finder, network jack test and its DHCP check (listener.js).
   //   ifaces() answers { ok, platform, ifaces: [{ name, mac, ip, mask, wifi }] } (wired first)
   //   neighbours({ iface, seconds }, { found(n), line, end({ count, why }) }) answers { ok, id, live, seconds }; n is

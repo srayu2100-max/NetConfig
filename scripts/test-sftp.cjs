@@ -9,7 +9,7 @@ const fake = { ipcMain: { handle: (ch, f) => { handlers[ch] = f; } }, app: { get
   BrowserWindow: { fromWebContents: () => null },
   dialog: { showSaveDialog: async () => (saveTo ? { canceled: false, filePath: saveTo } : { canceled: true }), showOpenDialog: async () => ({ canceled: !openFiles.length, filePaths: openFiles }) } };
 const o = Module._load; Module._load = function (r, ...a) { return r === "electron" ? fake : o.call(this, r, ...a); };
-const { Server, utils } = require("ssh2"); const { STATUS_CODE, OPEN_MODE } = utils.sftp;
+const { Server, utils } = require("ssh2"); const { ed25519 } = require("./_keys.cjs"); const { STATUS_CODE, OPEN_MODE } = utils.sftp;
 const T = require("../electron/terminal.js"); T.register(() => true);
 const F = require("../electron/sftp.js"); F.register(() => true, T.dial);
 let fail = 0; const ok = (c, m) => { console.log((c ? "  ✓ " : "  ✗ ") + m); if (!c) fail++; };
@@ -20,7 +20,7 @@ const ev = { sender: wc, senderFrame: { url: "https://netconfig.invalid/" } };
 const real = (p) => { const r = path.posix.normalize("/" + String(p || ".").replace(/^\.$/, "")); return { r: r === "/." ? "/" : r, fs: path.join(REMOTE, r) }; };
 const attrsOf = (st) => ({ mode: st.mode, uid: 0, gid: 0, size: st.size, atime: st.atime / 1000 | 0, mtime: st.mtime / 1000 | 0 });
 function sftpd() {
-  const srv = new Server({ hostKeys: [utils.generateKeyPairSync("ed25519").private] }, (c) => {
+  const srv = new Server({ hostKeys: [ed25519().private] }, (c) => {
     c.on("error", () => {});
     c.on("authentication", (ctx) => ctx.method === "password" && ctx.password === "pw" ? ctx.accept() : ctx.reject(["password"]));
     c.on("ready", () => c.on("session", (accept) => accept().on("sftp", (acc) => {
