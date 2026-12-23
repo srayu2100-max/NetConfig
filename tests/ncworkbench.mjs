@@ -33,8 +33,10 @@ const T = '[data-term="COM3 console"]';
 await connectIfNeeded(p, `${T} [data-connect]`); await W(600);
 await p.evaluate(() => window.__push("\r\nVlan10   10.10.0.1   up\r\nGi1/0/7  unassigned  down\r\nGi1/0/9  unassigned  err-disabled\r\nSW1#"));
 await W(500);
-const col = await p.evaluate((sel) => { const spans = [...document.querySelectorAll(`${sel} .xterm-rows span`)]; const c = (w) => { const s = spans.find(x => x.textContent.trim() === w); return s ? s.className : ""; }; return { down: c("down"), err: c("err-disabled"), up: c("up"), ip: c("10.10.0.1") }; }, T);
-if (/fg-9\b/.test(col.down) && /fg-9\b/.test(col.err) && /fg-10\b/.test(col.up) && /fg-14\b/.test(col.ip)) ok("down and err-disabled in red, up in green, the IP address in cyan"); else bad("colours: " + JSON.stringify(col));
+const col = await p.evaluate((sel) => { const spans = [...document.querySelectorAll(`${sel} .xterm-rows span`)]; const c = (w) => { const s = spans.find(x => x.textContent.trim() === w); return s ? (s.getAttribute("style") || "") : ""; }; return { down: c("down"), err: c("err-disabled"), up: c("up"), ip: c("10.10.0.1") }; }, T);
+// The built-in colours (src/netconfig/highlight.ts): red #f87171, green #4ade80, cyan #22d3ee.
+const is = (v, r, g, b) => new RegExp(`rgb\\(${r}, ?${g}, ?${b}\\)`).test(v);
+if (is(col.down, 248, 113, 113) && is(col.err, 248, 113, 113) && is(col.up, 74, 222, 128) && is(col.ip, 34, 211, 238)) ok("down and err-disabled in red, up in green, the IP address in cyan"); else bad("colours: " + JSON.stringify(col));
 await p.click(`${T} [data-find]`); await W(); await p.fill(`${T} [data-findbar] input`, "err-disabled"); await p.press(`${T} [data-findbar] input`, "Enter"); await W();
 const sel = await p.evaluate(() => window.getSelection ? "" : ""); void sel;
 const noteA = await p.locator("#ncfNote").innerText().catch(() => "");
