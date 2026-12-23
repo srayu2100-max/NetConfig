@@ -19,7 +19,7 @@ const path = require("path");
 const NAME = "netconfig", VERSION = () => { try { return process.versions.electron ? require("electron").app.getVersion() : require("../package.json").version; } catch (e) { return "1.0.0"; } };
 const MODERN = ["2026-07-28"], LEGACY = ["2025-11-25", "2025-06-18", "2025-03-26"], SUPPORTED = [...MODERN, ...LEGACY];
 const DEFAULT_PORT = 47811;
-const INSTRUCTIONS = "NetConfig keeps network devices, their facts (model, software, serial), config backups and an audit log on this computer. Read with list_devices, get_device, get_config, diff_configs and search_configs. To change a device, call propose_change: it becomes a draft job that a person dry-runs and approves in NetConfig. Nothing here sends commands to a device. Passwords and keys in configs are shown as <hidden>.";
+const INSTRUCTIONS = "NetConfig keeps network devices, their facts (model, software, serial), config backups and an audit log on this computer. Read with list_devices, get_device, get_config, diff_configs, search_configs and get_ip_plan. To change a device, call propose_change: it becomes a draft job that a person dry-runs and approves in NetConfig; follow it with get_job. Nothing here sends commands to a device. Passwords and keys in configs are shown as <hidden>.";
 
 // ---- secrets out: the same rules as src/netconfig/grounding.ts (maskSecrets); scripts/test-mcp.cjs checks both agree ----
 const SECRET_LINES = [
@@ -37,7 +37,7 @@ const SECRET_LINES = [
 const mask = (t) => { t = String(t || ""); for (const [re, to] of SECRET_LINES) t = t.replace(re, to); return t; };
 
 // ---- NetConfig's records, as the page saved them ----
-const COL = { devices: "netconfig/d/devices", configs: "netconfig/d/configs", facts: "netconfig/d/facts", jobs: "netconfig/d/aijobs" };
+const COL = { devices: "netconfig/d/devices", configs: "netconfig/d/configs", facts: "netconfig/d/facts", jobs: "netconfig/d/aijobs", vlans: "netconfig/d/vlans", prefixes: "netconfig/d/prefixes", ips: "netconfig/d/ips" };
 const rows = (data, col) => Object.entries(data || {}).filter(([k]) => k.slice(0, k.lastIndexOf("/")) === col).map(([k, v]) => ({ id: k.slice(k.lastIndexOf("/") + 1), ...v }));
 const newest = (a, b) => String(b.at).localeCompare(String(a.at));
 function findDevice(data, q) {
@@ -71,6 +71,10 @@ const TOOLS = [
     inputSchema: { type: "object", properties: { pattern: str("The text to find, or a regular expression when regex is true."), regex: { type: "boolean", description: "Treat pattern as a regular expression (case-insensitive)." } }, required: ["pattern"] }, annotations: RO },
   { name: "list_jobs", title: "Change jobs", description: "The change jobs in NetConfig (draft, dry run done, approved, done, failed, rejected), newest first.",
     inputSchema: { type: "object", properties: { device: str("Only this device's jobs (name, IP or id)."), status: { type: "string", enum: ["draft", "dryrun", "approved", "running", "done", "failed", "rejected"] } } }, annotations: RO },
+  { name: "get_job", title: "One change job", description: "One change job in full: its commands, checks and rollback, the dry run's line-by-line result against the saved config, who approved it, what the device answered when it was sent, and every step taken. Use it to follow a change you proposed.",
+    inputSchema: { type: "object", properties: { id: str("The job's id, as propose_change or list_jobs gave it.") }, required: ["id"] }, annotations: RO },
+  { name: "get_ip_plan", title: "IP plan", description: "NetConfig's IP plan: VLANs, subnets (with gateway and IPv6 prefix) and the addresses kept in each, with the free addresses counted. Use it to find a free address or check a VLAN before proposing a change.",
+    inputSchema: { type: "object", properties: { vlan: { type: "integer", description: "Only this VLAN id." }, query: str("Only subnets or addresses whose name, IP or MAC contains this text.") } }, annotations: RO },
   { name: "read_audit_log", title: "Audit log", description: "The newest entries of NetConfig's tamper-evident audit log: who connected to or sent what to which device, and when.",
     inputSchema: { type: "object", properties: { query: str("Only entries containing this text."), limit: { type: "integer", minimum: 1, maximum: 200, description: "How many (default 50)." } } }, annotations: RO },
   { name: "propose_change", title: "Propose a change", description: "Propose a config change for one device. It becomes a DRAFT job in NetConfig › AI change jobs; a person must run its dry run against the saved config and approve it before anything is sent. This tool never sends anything to a device.",
@@ -110,6 +114,23 @@ function callTool(name, a, ctx) {
     const js = rows(data, COL.jobs).filter((j) => (!d || j.device === d.id) && (!a.status || j.status === a.status)).sort((x, y) => String(y.createdAt).localeCompare(String(x.createdAt))).slice(0, 100)
       .map((j) => ({ id: j.id, device: j.deviceName, title: j.title, status: j.status, risk: j.risk, source: j.source, created: j.createdAt, approvedBy: j.approvedBy || "", commands: j.commands || [] }));
     return text({ jobs: js, count: js.length }); }
+  if (name === "get_job") { const j = rows(data, COL.jobs).find((x) => x.id === String(a.id || "").trim()); if (!j) return fail(`No change job has the id "${a.id || ""}". Call list_jobs to see them.`);
+    return text({ id: j.id, device: j.deviceName, title: j.title, status: j.status, risk: j.risk, source: j.source, summary: j.summary || "", request: j.request || "", commands: j.commands || [], verify: j.verify || [], rollback: j.rollback || [],
+      dryRun: j.dry ? { at: j.dryAt || "", lines: j.dry.map((x) => ({ command: x.cmd, effect: x.effect, note: x.note || "" })) } : null,
+      approvedBy: j.approvedBy || "", approvedAt: j.approvedAt || "", secondApprover: j.secondBy || "", sentAt: j.ranAt || "", output: j.output ? mask(String(j.output)).slice(-8000) : "",
+      history: (j.history || []).map((h) => ({ at: h.at, by: h.by, what: h.what })), created: j.createdAt }); }
+  if (name === "get_ip_plan") { const q = String(a.query || "").toLowerCase(), want = a.vlan == null || a.vlan === "" ? null : Number(a.vlan);
+    const ip4 = (s) => { const m = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(String(s || "").trim()); return m && m.slice(1).every((x) => +x < 256) ? ((+m[1] << 24) >>> 0) + (+m[2] << 16) + (+m[3] << 8) + +m[4] : null; };
+    const net = (c) => { const m = /^([\d.]+)\/(\d+)$/.exec(String(c || "").trim()); const b = m && ip4(m[1]), n = m ? +m[2] : -1; if (b == null || n < 0 || n > 32) return null; const size = 2 ** (32 - n), lo = Math.floor(b / size) * size; return { lo, hi: lo + size - 1, usable: n >= 31 ? size : size - 2 }; };
+    const ips = rows(data, COL.ips), vlans = rows(data, COL.vlans), out = [];
+    for (const p of rows(data, COL.prefixes)) { if (want != null && Number(p.vlan) !== want) continue; const n = net(p.cidr);
+      const inside = ips.filter((i) => { const v = ip4(i.ip); return n && v != null && v >= n.lo && v <= n.hi; });
+      const hit = !q || `${p.cidr} ${p.name || ""}`.toLowerCase().includes(q); const ipsOut = inside.filter((i) => hit || `${i.ip} ${i.name || ""} ${i.mac || ""}`.toLowerCase().includes(q));
+      if (!hit && !ipsOut.length) continue; const v = vlans.find((x) => Number(x.vid) === Number(p.vlan));
+      out.push({ cidr: p.cidr, name: p.name || "", vlan: p.vlan ?? null, vlanName: v ? v.name || "" : "", gateway: p.gateway || "", ipv6: p.ipv6 || "", site: p.hotel ?? null,
+        used: inside.length + (p.gateway ? 1 : 0), free: n ? Math.max(0, n.usable - inside.length - (p.gateway && !inside.some((i) => i.ip === p.gateway) ? 1 : 0)) : null,
+        addresses: ipsOut.slice(0, 500).map((i) => ({ ip: i.ip, name: i.name || "", mac: i.mac || "" })) }); }
+    return text({ vlans: vlans.filter((v) => want == null || Number(v.vid) === want).map((v) => ({ vlan: v.vid, name: v.name || "", site: v.hotel ?? null })).sort((x, y) => x.vlan - y.vlan), subnets: out, count: out.length }); }
   if (name === "read_audit_log") { const lim = Math.max(1, Math.min(200, Number(a.limit) || 50));
     return text({ entries: ctx.auditList({ q: a.query || "", limit: lim }).map((e) => ({ seq: e.seq, at: e.at, user: e.user, kind: e.kind, session: e.session, device: e.host, text: e.text, via: e.via || "" })) }); }
   if (name === "propose_change") { const d = need(), lines = (v) => (Array.isArray(v) ? v : typeof v === "string" ? v.split(/\r?\n/) : []).map((x) => String(x).replace(/\s+$/, "")).filter((x) => x.trim()).slice(0, 500);
