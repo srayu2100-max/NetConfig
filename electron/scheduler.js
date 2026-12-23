@@ -16,6 +16,7 @@
 const { app, ipcMain, safeStorage, BrowserWindow } = require("electron");
 const fs = require("fs");
 const path = require("path");
+const trouble = require("./trouble");
 
 const FILE = () => path.join(app.getPath("userData"), "scheduler.json");
 const kinds = new Map();     // kind -> { label, run, editable }
@@ -105,6 +106,7 @@ async function runJob(j, why = "schedule") {
       finally { clearTimeout(to); }
     }
     rec.ms = Date.now() - t0;
+    if (!rec.ok) trouble.add({ level: "warning", area: "Schedules", text: `The job "${j.name}" didn't work: ${rec.summary}`, detail: log.slice(-20).join("\n") }, Object.values(j.secrets || {}).map(unseal));
     j.lastRun = rec.at; j.lastOk = rec.ok; j.lastSummary = rec.summary;
     j.runs = [rec, ...(j.runs || [])].slice(0, 20);
     j.nextRun = nextAfter(j, Date.now());

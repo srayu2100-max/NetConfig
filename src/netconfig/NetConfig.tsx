@@ -18,11 +18,13 @@ import { serialAllowed } from "./console";
 import { AuditLog } from "./screens/Audit";
 import { Scripts, ScriptAsk } from "./screens/Scripts"; import { LinkAsk } from "./screens/LinkAsk";
 import { runScript } from "./script";
+import { RdpView } from "./screens/Rdp";
+import { Broken, Problems } from "./screens/Problems";
+import { step } from "../lib/trouble";
 import { WorkspaceBox, WsTree, loadWs, storeWs, adoptFolders, putIn, isPage, colorAt, type Workspace } from "./screens/Workspaces";
 import { Recordings, presetRecording } from "./screens/Recordings";
 import { VncView } from "./screens/Vnc";
-import { RdpView } from "./screens/Rdp";
-import { SquareTerminal, LayoutGrid, TerminalSquare, Server, Plus, Search, X, Calculator, Wrench, KeyRound, Lock, LockOpen, History, HardDrive, Sparkles, Toolbox, Radio, ListChecks, FileInput, Columns2, Settings, CircleHelp, Power, FileOutput, House, BookOpen, Wifi, DatabaseBackup, CalendarClock } from "lucide-react";
+import { SquareTerminal, LayoutGrid, TerminalSquare, Server, Plus, Search, X, Calculator, Wrench, KeyRound, Lock, LockOpen, History, HardDrive, Sparkles, Toolbox, Radio, ListChecks, FileInput, Columns2, Settings, CircleHelp, Power, FileOutput, House, BookOpen, Wifi, DatabaseBackup, CalendarClock, FolderOpen } from "lucide-react";
 import { Bulk } from "./screens/Bulk";
 import { Schedules } from "./screens/Schedules";
 import { watchScheduled } from "./schedIngest";
@@ -73,6 +75,9 @@ export function NetConfig() {
   // Changes proposed by outside AI agents through the local MCP server arrive as draft jobs (AiJobs.tsx).
   useEffect(() => { const M = desktop() && desktop().mcp; if (!M) return; M.onPropose((j) => { keepProposal(j).then(() => setNote(`An outside AI agent proposed "${j.title}" for ${j.deviceName}: it waits in AI change jobs for your dry run and approval.`)); }); return () => M.onPropose(null); }, []);
   // Time open (owner, 17 Nov 2026): starts at 00:00:00 when NetConfig opens and stops when it's closed.
+  // The page in front and each window opened go to the problem log, so it reads as what the person did.
+  useEffect(() => { const t = tabs.find(x => x.k === cur); if (t) step(`Page "${t.t}"`, "OPEN"); }, [cur]);
+  useEffect(() => { if (modal) step(`Window "${modal}"`, "OPEN"); }, [modal]);
   const opened = useRef(Date.now()), up = Math.max(0, Math.floor((Date.now() - opened.current) / 1000)), upTxt = [Math.floor(up / 3600), Math.floor(up / 60) % 60, up % 60].map(n => String(n).padStart(2, "0")).join(":");
   // Esc belongs to the terminal (editors and pagers on the device use it), so it doesn't close NetConfig; Esc closes a window.
   const openTab = (k, t, I = Wrench, c = "#94A3B8") => { setTabs(ts => ts.some(x => x.k === k) ? ts : [...ts, { k, t, I, c }]); setCur(k); };
@@ -142,10 +147,10 @@ export function NetConfig() {
   // The icon of a tab opened from the rail (the old toolbar list, no longer shown, only gave these; clean-up 20 Dec 2026).
   const TB = [["devices", "", HardDrive], ["backups", "", History], ["guide", "", BookOpen], ["vault", "", KeyRound], ["tools", "", Toolbox]];
   // A tool card on the Tools page: its own tab, or the servers' window.
-  const TAB = { packet: "Packet sender", http: "HTTP / REST tester", flow: "Flow collector", snmpmib: "SNMP tools", snmpwalk: "SNMP tools", snmptrap: "SNMP tools", snmpgraph: "SNMP tools", snmpports: "SNMP tools", bulk: "Run on many", sched: "Schedules and alerts", jobs: "AI change jobs", audit: "Audit log", recordings: "Session recordings", scripts: "Scripts", dnslookup: "DNS lookup", smtp: "Mail server test", thispc: "This computer", monitor: "Uptime monitor", ssl: "Certificate check", switchport: "Switch port finder", jacktest: "Network jack test", wol: "Wake-on-LAN", netwatch: "Rogue DHCP and IP conflict watch", qcapture: "Quick capture", topology: "Topology map", ipscan: "IP Scanner", check: "Check a host", find: "Find a device", wifian: "Wi-Fi and LAN", wifi: "Wi-Fi and LAN", heatmap: "Floor heatmap", tunnel: "Tunneling", subnet: "Subnet calculator", vlsm: "VLSM planner", ipam: "IP plan", poe: "PoE budget", password: "Password generator", ports: "Common ports", transfer: "Transfer time" };
+  const TAB = { packet: "Packet sender", http: "HTTP / REST tester", flow: "Flow collector", snmpmib: "SNMP tools", snmpwalk: "SNMP tools", snmptrap: "SNMP tools", snmpgraph: "SNMP tools", snmpports: "SNMP tools", bulk: "Run on many", sched: "Schedules and alerts", jobs: "AI change jobs", audit: "Audit log", problems: "Problem log", recordings: "Session recordings", scripts: "Scripts", dnslookup: "DNS lookup", smtp: "Mail server test", thispc: "This computer", monitor: "Uptime monitor", ssl: "Certificate check", switchport: "Switch port finder", jacktest: "Network jack test", wol: "Wake-on-LAN", netwatch: "Rogue DHCP and IP conflict watch", qcapture: "Quick capture", topology: "Topology map", ipscan: "IP Scanner", check: "Check a host", find: "Find a device", wifian: "Wi-Fi and LAN", wifi: "Wi-Fi and LAN", heatmap: "Floor heatmap", tunnel: "Tunneling", subnet: "Subnet calculator", vlsm: "VLSM planner", ipam: "IP plan", poe: "PoE budget", password: "Password generator", ports: "Common ports", transfer: "Transfer time" };
   const KEY = { wifian: "wifi", snmpmib: "snmp", snmpwalk: "snmp", snmptrap: "snmp", snmpgraph: "snmp", snmpports: "snmp" };
   // The header of each tool's tab: [tool for its icon and colour, title, what it does, icon]; empty parts come from Tools.
-  const HEAD: Record<string, any[]> = { packet: ["packet"], http: ["http"], flow: ["flow"], bulk: ["bulk"], sched: ["sched"], jobs: ["jobs"], audit: ["audit"], recordings: ["recordings"], scripts: ["scripts"], dnslookup: ["dnslookup"], smtp: ["smtp"], thispc: ["thispc"], monitor: ["monitor"], ssl: ["ssl"], switchport: ["switchport"], jacktest: ["jacktest"], wol: ["wol"], netwatch: ["netwatch"], qcapture: ["qcapture"], topology: ["topology"], ipscan: ["ipscan"], check: ["check"], find: ["find"], tunnel: ["tunnel"], ipam: ["ipam"],
+  const HEAD: Record<string, any[]> = { packet: ["packet"], http: ["http"], flow: ["flow"], bulk: ["bulk"], sched: ["sched"], jobs: ["jobs"], audit: ["audit"], problems: ["problems"], recordings: ["recordings"], scripts: ["scripts"], dnslookup: ["dnslookup"], smtp: ["smtp"], thispc: ["thispc"], monitor: ["monitor"], ssl: ["ssl"], switchport: ["switchport"], jacktest: ["jacktest"], wol: ["wol"], netwatch: ["netwatch"], qcapture: ["qcapture"], topology: ["topology"], ipscan: ["ipscan"], check: ["check"], find: ["find"], tunnel: ["tunnel"], ipam: ["ipam"],
     subnet: ["subnet"], vlsm: ["vlsm"], password: ["password"], poe: ["poe"], transfer: ["transfer"], ports: ["ports"],
     refs: ["poe"], // a workspace saved before the split reopens its Handy references tab as PoE budget
     heatmap: ["heatmap"],
@@ -168,7 +173,8 @@ export function NetConfig() {
   // workspaces in the sessions list, and Import, Export, Back up and Restore in Settings › Your data.
   const ACTIONS = [["vault", "Vault", KeyRound, () => openTab("vault", "Vault", KeyRound, P.muted)], ["workspaces", "New workspace", LayoutGrid, () => newWs()], ["savetabs", "Save tabs as workspace", LayoutGrid, () => saveTabs()],
     ["import", "Import sessions", FileInput, () => setModal("import")], ["export", "Export sessions", FileOutput, () => exportSessions().then(t => t && setNote(t))],
-    ["data", "Back up or restore…", DatabaseBackup, () => setModal("settings")]];
+    ["data", "Back up or restore…", DatabaseBackup, () => setModal("settings")],
+    ...(desktop() && desktop().trouble ? [["logfolder", "Open the NetConfig Log folder", FolderOpen, () => desktop().trouble.openFolder().then((r) => { if (r && !r.ok && r.message) setNote(r.message); })]] : [])];
   const [svc, setSvc] = useState("tftp");
   // Escape closes the window in front.
   useEffect(() => { const k = (e) => { if (e.key === "Escape" && (edit || modal || wsBox)) { setEdit(null); setModal(null); setWsBox(null); } }; document.addEventListener("keydown", k); return () => document.removeEventListener("keydown", k); }, [edit, modal, wsBox]);
@@ -272,6 +278,7 @@ export function NetConfig() {
     {(t.k === "wifi" || t.k === "wifian") && <WifiAnalyzer setNote={setNote} cfg={cfg} saveCfg={saveCfg} go={wifiGo} start={wifiGo.v} />}
     {t.k === "heatmap" && <FloorHeatmap setNote={setNote} />}
     {t.k === "servers" && <div className="px-6 pb-6 space-y-4 text-xs text-slate-300" id="ncfServers"><Tftp key={svc} firmware={firmware} cfg={cfg} saveCfg={saveCfg} setNote={setNote} sendTo={sendTo} svc={svc} /></div>}
+    {t.k === "problems" && <Problems setNote={setNote} />}
     {t.k === "audit" && <AuditLog setNote={setNote} onReplay={(id, at) => { presetRecording(id, at); openTool("recordings"); }} />}
     {t.k === "scripts" && <Scripts live={live} ctx={tctx} sessions={inSpaces} setNote={setNote} />}
     {t.k === "recordings" && <Recordings setNote={setNote} cfg={cfg} saveCfg={saveCfg} />}
@@ -356,7 +363,7 @@ export function NetConfig() {
               ["multi", "Broadcast", Radio, toggleBc, multi], ["snippets", "Snippets", ListChecks, () => setSnip(x => !x), snip], ["workspaces", "Save tabs as workspace", LayoutGrid, saveTabs, false]].map(([k, l, I, f, on]: any) =>
               <button key={k} type="button" data-rib={k} onClick={f} aria-pressed={on} className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md text-[12px] hover:text-white" style={{ background: on ? "#1f2a24" : undefined, color: on ? "#fff" : P.muted, border: `1px solid ${on ? P.accent : "transparent"}` }}><I className="w-3.5 h-3.5" />{l}</button>)}</span></div>
         <div className="flex-1 min-h-0 flex" id="ncfPanes" style={{ background: P.term }}>
-          {tabs.map(t => <div key={t.k} className="min-h-0 overflow-y-auto" style={{ display: cur === t.k || split === t.k ? "block" : "none", flex: 1, order: cur === t.k ? 0 : 1, borderLeft: split === t.k && cur !== t.k ? `2px solid ${P.line}` : "none" }}>{tabView(t)}</div>)}
+          {tabs.map(t => <div key={t.k} className="min-h-0 overflow-y-auto" style={{ display: cur === t.k || split === t.k ? "block" : "none", flex: 1, order: cur === t.k ? 0 : 1, borderLeft: split === t.k && cur !== t.k ? `2px solid ${P.line}` : "none" }}><Broken name={t.t}>{tabView(t)}</Broken></div>)}
         </div>
         <ButtonBar send={sendSnip} openSnippets={() => setSnip(true)} session={cur.startsWith("s:") ? withWs(sessOf(cur.slice(2))) : null} run={runHere} />
       </main>
@@ -375,7 +382,7 @@ export function NetConfig() {
     {modal === "settings" && <Modal title="NetConfig Settings" I={Settings} c="#3B82F6" onClose={() => setModal(null)} narrow><SettingsBox cfg={cfg} saveCfg={saveCfg} onImport={() => setModal("import")} onExport={exportSessions} team={team} /></Modal>}
     {wsBox && <WorkspaceBox key={wsBox.id} start={wsBox} rows={wsRows()} list={wsData.list} onSave={saveWsBox} onClose={() => setWsBox(null)} />}
     {modal === "import" && <Modal title="Import sessions from PuTTY, MobaXterm, SecureCRT or CSV" I={FileInput} c="#94A3B8" onClose={() => setModal(null)}><ImportSessions hotel={S.adminScope ?? 0} existing={sessions} sessCol={COL.sessions} setNote={setNote} onDone={() => setModal(null)} /></Modal>}
-    {modal === "help" && <Modal title="Help and About" I={CircleHelp} c="#67E8F9" onClose={() => setModal(null)} ok="Got it"><About /><Help /></Modal>}
+    {modal === "help" && <Modal title="Help and About" I={CircleHelp} c="#67E8F9" onClose={() => setModal(null)} ok="Got it"><About /><Help onProblems={() => { setModal(null); openTool("problems"); }} /></Modal>}
     <ScriptAsk />
     <LinkAsk sessions={sessions} open={(s, saved) => { if (!saved) setQuickS(x => ({ ...x, [s.id]: s })); autoConnect(s); launch(s); }} />
     {edit && edit.kind === "session" && <SessionModal v={edit.v} vault={vault} cfg={cfg} workspaces={wsData.list} inWs={edit.v.id ? wsData.list.filter(w => w.ids.includes(edit.v.id)).map(w => w.id) : edit.ws || []} onSaved={(id, ws) => setWs(l => putIn(l, id, ws))} onClose={(s) => { setEdit(null); if (s) { autoConnect(s); launch(s); } }} setNote={setNote} />}

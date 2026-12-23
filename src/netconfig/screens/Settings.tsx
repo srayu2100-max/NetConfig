@@ -7,9 +7,10 @@ import { LicenseSettings } from "./License";
 import { McpSettings } from "./McpSettings";
 import { HighlightSettings } from "./Highlight";
 import { TeamSettings } from "./Team";
-import { P, inp } from "../shared";
+import { P, btn, inp } from "../shared";
 import { btnSm } from "../theme";
 import { commandCount, forgetCommands } from "../suggest";
+import { Bug } from "lucide-react";
 
 // Autocomplete in the terminal (../suggest.ts).
 function SuggestSettings({ cfg, saveCfg }: any) { const [n, setN] = useState(commandCount()), on = cfg.suggest !== false;
@@ -52,7 +53,7 @@ export function SettingsBox({ cfg, saveCfg, onImport, onExport, team }: { cfg: a
     {team && <TeamSettings team={team} />}
     <DataAndUpdates onImport={onImport} onExport={onExport} /></div>;
 }
-export function Help() {
+export function Help({ onProblems }: { onProblems: () => void }) {
   return <div className="space-y-3 leading-relaxed" id="ncfHelp">
     <div className="rounded p-4 border border-slate-700" style={{ background: P.bg }}><h4 className="font-bold text-blue-400 mb-1">What NetConfig does</h4>
       <ul className="list-disc list-inside space-y-1 text-slate-400"><li><b className="text-slate-200">Sessions</b>: console cable (USB serial), SSH (also through a jump host) and Telnet connect inside the app. SFTP and FTP open a file browser, VNC and Remote Desktop show the screen in their tab. Passwords come from the vault.</li>
@@ -70,5 +71,8 @@ export function Help() {
         <li><b className="text-slate-200">Import sessions</b> (Settings › Your data): from PuTTY, MobaXterm, SecureCRT or a CSV file, without passwords.</li></ul></div>
     <div className="rounded p-4 border border-slate-700" style={{ background: P.bg }}><h4 className="font-bold text-amber-400 mb-1">Your data</h4>
       <p className="text-slate-400">Everything is kept in one file on this computer. There is no account and no cloud. A team can share its sessions, snippets, scripts, devices and IP plan through a folder of its own, encrypted (Settings › Team folder). Settings › Your data backs it all up into one file and restores it; NetConfig also keeps a copy by itself each day.</p></div>
+    <div className="rounded p-4 border border-slate-700" style={{ background: P.bg }}><h4 className="font-bold text-amber-400 mb-1">Something doesn't work?</h4>
+      <p className="text-slate-400 mb-2">The Problem log says what went wrong, what to try, and saves a report to send to whoever fixes NetConfig.</p>
+      <button type="button" className={btn} id="ncfHelpProblems" onClick={onProblems}><Bug className="w-4 h-4" />Open the Problem log</button></div>
     <p className="text-slate-500">Layout after the classic remote-session managers; NetConfig isn't related to any of them.</p></div>;
 }

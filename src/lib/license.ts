@@ -17,10 +17,15 @@ export const TRIAL_DAYS = 39;
 export const ISSUER = "Talio Enterprise";
 // Talio Enterprise's licence public key (Ed25519, raw, base64url). The private key is never in this repository.
 const PUBLIC_KEY = "ioZ2QBHA7aJz4I3AX9XEir2a6ZM706T0mPp_m6a9oUA";
+// Talio Enterprise's licence public key for .lic files (ECDSA P-256; keys/talio-public.jwk.json in the Talio
+// Enterprise licence generator). Same as electron/license.js.
+const TALIO_PUBLIC_JWK = { kty: "EC", crv: "P-256", x: "S9jonpg2HzCUUQ3AfIXYI1n3GZL-q1oD-twkfV11gjU", y: "gPQf4Of8d2hGmc4I6Rf-Kfnalv1ZkYmxKxgYWh_JkHE" };
+const TALIO_GRACE = 7, TALIO_WARN = 30;
 const LS = "nclicense.v1";   // not "netconfig.": page settings with that start go into backups (lib/store.ts)
 const DAY = 86400000;
 
-export type LicenseInfo = { v: number; product: string; issuer?: string; server?: string; licensee: string; email?: string; edition?: string; seats?: number; issued?: string; expires?: string; id?: string };
+// source "talio": a Talio Enterprise .lic file (plan, kind, status "active" | "expiring" | "grace", daysLeft).
+export type LicenseInfo = { v: number; product: string; issuer?: string; server?: string; source?: string; plan?: string; kind?: string; type?: string; status?: string; daysLeft?: number | null; licensee: string; email?: string; edition?: string; seats?: number; issued?: string; expires?: string; id?: string };
 type Saved = { first?: number; last?: number; licensee?: string; key?: string };
 export type LicenseState =
   | { kind: "new" }                                                       // never opened: ask, and start the trial
@@ -45,8 +50,35 @@ async function writeSaved(s: Saved) {
   try { localStorage.setItem(LS, JSON.stringify(s)); } catch (e) {}
 }
 
-// Checks a licence key: answers its details, or throws an Error with a line to show.
-export async function checkKey(key: string, licensee?: string): Promise<LicenseInfo> {
+export const isTalioFile = (t: string) => /^\s*\{/.test(String(t || "")) && /talio_licence/.test(String(t || ""));
+const cap = (w: string) => String(w || "").charAt(0).toUpperCase() + String(w || "").slice(1);
+// A Talio Enterprise .lic file whose apps list "netconfig" (the same rules as electron/license.js checkTalio).
+async function checkTalio(text: string, licensee?: string, lastSeen?: number): Promise<LicenseInfo> {
+  let file: any; try { file = JSON.parse(String(text)); } catch (e) { file = null; }
+  if (!file || file.talio_licence !== 1 || typeof file.payload !== "string" || typeof file.sig !== "string") throw new Error("This is not a Talio licence file.");
+  let good = false;
+  try {
+    const key = await crypto.subtle.importKey("jwk", testMode() && w.__TALIO_JWK ? w.__TALIO_JWK : TALIO_PUBLIC_JWK, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
+    good = await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key, b64u(file.sig), new TextEncoder().encode(file.payload));
+  } catch (e) { good = false; }
+  if (!good) throw new Error("The licence file has been changed or was not issued by Talio Enterprise.");
+  let lic: any; try { lic = JSON.parse(new TextDecoder().decode(b64u(file.payload))); } catch (e) { throw new Error("The licence file is damaged."); }
+  if (!lic || !Array.isArray(lic.apps) || !lic.apps.includes("netconfig")) throw new Error(`This Talio licence (${(lic && lic.id) || "no id"}) doesn't include NetConfig. Ask Talio Enterprise to add NetConfig to it.`);
+  if (licensee !== undefined && norm(licensee) !== norm(lic.customer)) throw new Error(`This licence is for ${lic.customer}. Type the licensee exactly as on the licence.`);
+  const now = Date.now();
+  if (lastSeen && now < lastSeen - DAY) throw new Error("The computer clock has been set back. Correct the date and try again.");
+  if (now < Date.parse(`${lic.issued}T00:00:00Z`) - DAY) throw new Error("The licence has not started yet. Check the computer date.");
+  const info: LicenseInfo = { v: 1, product: "NetConfig", issuer: ISSUER, source: "talio", licensee: lic.customer, edition: cap(lic.plan), plan: lic.plan, kind: lic.kind,
+    seats: lic.seats, issued: lic.issued, ...(lic.expires ? { expires: lic.expires } : {}), id: lic.id, type: lic.type, status: "active", daysLeft: null };
+  if (!lic.expires) return info;
+  const daysLeft = Math.ceil((endOfDay(lic.expires) - now) / DAY);
+  if (daysLeft <= -TALIO_GRACE) throw new Error(`The licence ended on ${lic.expires}. Contact Talio Enterprise to renew.`);
+  return { ...info, daysLeft, status: daysLeft > TALIO_WARN ? "active" : daysLeft > 0 ? "expiring" : "grace" };
+}
+
+// Checks a licence key or a Talio Enterprise licence file: answers its details, or throws an Error with a line to show.
+export async function checkKey(key: string, licensee?: string, lastSeen?: number): Promise<LicenseInfo> {
+  if (isTalioFile(key)) return checkTalio(key, licensee, lastSeen);
   const k = String(key || "").replace(/\s+/g, "");
   const parts = k.split(".");
   if (parts.length !== 3 || parts[0] !== "NCL1") throw new Error("That isn't a NetConfig licence key. It starts with NCL1.");
@@ -70,7 +102,7 @@ export async function licenseState(): Promise<LicenseState> {
   if (testMode() && !w.__LIC) return { kind: "licensed", info: { v: 1, product: "NetConfig", licensee: "Test", edition: "Enterprise" } };
   const s = await readSaved();
   if (s.key) {
-    try { return { kind: "licensed", info: await checkKey(s.key, s.licensee) }; }
+    try { const info = await checkKey(s.key, s.licensee, s.last); if (!s.last || Date.now() > s.last) await writeSaved({ ...s, last: Date.now() }); return { kind: "licensed", info }; }
     catch (e: any) { if (!s.first) return { kind: "ended", ended: Date.now(), licensee: s.licensee, reason: e.message }; return trialOrEnded(s, e.message); }
   }
   if (!s.first) return { kind: "new" };
@@ -95,9 +127,8 @@ export async function startTrial(licensee: string) {
 export async function activate(licensee: string, key: string): Promise<LicenseInfo> {
   const b = bridge();
   if (b) { const r = await b.activate(licensee, key); if (!r || !r.ok) throw new Error((r && r.message) || "That key wasn't accepted."); notify(); return r.state.info; }
-  const info = await checkKey(key, licensee);
-  const s = await readSaved();
-  await writeSaved({ ...s, first: s.first || Date.now(), last: Date.now(), licensee: info.licensee, key: String(key).replace(/\s+/g, "") });
+  const s = await readSaved(), info = await checkKey(key, licensee, s.last);
+  await writeSaved({ ...s, first: s.first || Date.now(), last: Date.now(), licensee: info.licensee, key: isTalioFile(key) ? String(key).trim() : String(key).replace(/\s+/g, "") });
   notify();
   return info;
 }
