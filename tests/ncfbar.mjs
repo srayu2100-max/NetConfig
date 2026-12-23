@@ -47,7 +47,7 @@ await p.setViewportSize({ width: 1600, height: 900 }); await W(400);
   if (count >= 33 && all.length === count && new Set(all).size === count && !rest.some(k => top.includes(k)) && !all.includes("wifian")) ok(`the front page lists all ${count} tools once: the six most used, then the rest (one Wi-Fi and LAN card, not two)`); else bad("front " + count + " " + all);
   if (await p.locator("#ncfToolbox [data-tool] svg").count() >= count) ok("every tool card has an icon"); else bad("icons");
   const chips = await p.locator("#ncfToolbox [data-group]").evaluateAll(es => es.map(e => e.dataset.group));
-  if (chips.join() === "all,find,test,wifi,manage,dns,sec,plan,serve,ref") ok("category chips: All tools, Find devices, Test & monitor, Wi-Fi, Manage devices, DNS & email, Security, Plan addresses, Servers, References"); else bad("chips " + chips);
+  if (chips.join() === "all,find,test,snmp,wifi,manage,dns,sec,plan,serve,ref") ok("category chips: All tools, Find devices, Test & monitor, SNMP, Wi-Fi, Manage devices, DNS & email, Security, Plan addresses, Servers, References"); else bad("chips " + chips);
   await p.fill("#ncfToolSearch", "heatmap"); await W(200); const hits = await p.locator("#ncfToolbox [data-tool]").evaluateAll(es => es.map(e => e.dataset.tool));
   if (hits.length === 1 && hits[0] === "heatmap") ok("search 'heatmap' leaves the Floor heatmap tool"); else bad("search " + hits);
   await p.press("#ncfToolSearch", "Enter"); await W(400);
