@@ -42,8 +42,10 @@ await p.setViewportSize({ width: 1600, height: 900 }); await W(400);
   if (top.join() === "ipscan,check,find,subnet,tftp,ipam") ok("Tools › Most used: IP Scanner, Check a host, Find a device, Subnet calculator, TFTP server, IP plan"); else bad("most used " + top);
   // Tools redesign (owner, 20 Dec 2026): every tool once on the front page, each card with its icon, and five group chips.
   const rest = await p.locator("#ncfRestTools [data-tool]").evaluateAll(es => es.map(e => e.dataset.tool)), all = [...top, ...rest];
-  if (all.length === 27 && new Set(all).size === 27 && !rest.some(k => top.includes(k)) && !all.includes("wifian")) ok("the front page lists all 27 tools once: the six most used, then the other 21 (one Wi-Fi and LAN card, not two)"); else bad("front " + all);
-  if (await p.locator("#ncfToolbox [data-tool] svg").count() >= 25) ok("every tool card has an icon"); else bad("icons");
+  // The count comes from the All tools chip, so a new tool doesn't break this check (33 with the packet listener tools).
+  const count = +((await p.locator('#ncfToolbox [data-group="all"]').innerText()).match(/\d+/) || [0])[0];
+  if (count >= 33 && all.length === count && new Set(all).size === count && !rest.some(k => top.includes(k)) && !all.includes("wifian")) ok(`the front page lists all ${count} tools once: the six most used, then the rest (one Wi-Fi and LAN card, not two)`); else bad("front " + count + " " + all);
+  if (await p.locator("#ncfToolbox [data-tool] svg").count() >= count) ok("every tool card has an icon"); else bad("icons");
   const chips = await p.locator("#ncfToolbox [data-group]").evaluateAll(es => es.map(e => e.dataset.group));
   if (chips.join() === "all,find,test,wifi,manage,dns,sec,plan,serve,ref") ok("category chips: All tools, Find devices, Test & monitor, Wi-Fi, Manage devices, DNS & email, Security, Plan addresses, Servers, References"); else bad("chips " + chips);
   await p.fill("#ncfToolSearch", "heatmap"); await W(200); const hits = await p.locator("#ncfToolbox [data-tool]").evaluateAll(es => es.map(e => e.dataset.tool));
