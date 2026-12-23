@@ -213,6 +213,9 @@ app.whenReady().then(() => {
   audit.register(isApp);
   nettools.register(isApp);
   lookups.register(isApp);
+  // IP Scanner rescans on a schedule (ipwatch.js) run on the scheduler and alert hub (scheduler.js, alerts.js). Until
+  // those are in the app, the job kind isn't defined and the IP Scanner says scheduled rescans need them.
+  { let sch = null; try { sch = require("./scheduler"); } catch (e) { sch = null; } try { require("./ipwatch").register(isApp, sch); } catch (e) { console.error("ipwatch", e); } }
   updater.register(isApp, async () => {
     const list = [];
     for (const w of BrowserWindow.getAllWindows()) list.push(...(await busyNow(w.webContents)));
