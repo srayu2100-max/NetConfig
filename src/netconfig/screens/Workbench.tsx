@@ -166,7 +166,7 @@ export function ImportSessions({ hotel, existing, sessCol, setNote, onDone }) {
   const go = async () => { let n = 0; for (const r of rows) { if (dup(r)) continue; await put(sessCol, newId(), { ...r, hotel, port: r.port ?? null }, `NetConfig session ${r.name} (imported)`); n++; }
     setNote(`${n} session${n === 1 ? "" : "s"} imported${rows.length - n ? `; ${rows.length - n} already there were skipped` : ""}. Passwords are never imported: add them in the Vault.`); onDone(); };
   return <div className="space-y-3 text-xs" id="ncfImport">
-    <p className="text-slate-300">Bring your saved sessions from another app. Passwords are not read from these files.</p>
+    <p className="text-slate-300">Bring your saved sessions from another app. Passwords are not read from these files. Each folder becomes a workspace.</p>
     <ul className="text-slate-400 list-disc pl-5 space-y-0.5">
       <li><b className="text-slate-200">PuTTY</b>: in Windows, run <span className="mono">regedit /e putty.reg HKEY_CURRENT_USER\Software\SimonTatham\PuTTY\Sessions</span>, then choose putty.reg.</li>
       <li><b className="text-slate-200">MobaXterm</b>: right-click User sessions › Export all sessions, then choose the .mxtsessions file.</li>
@@ -174,7 +174,7 @@ export function ImportSessions({ hotel, existing, sessCol, setNote, onDone }) {
       <li><b className="text-slate-200">CSV</b>: a first line with name, protocol, host, port, user, folder (baud for console cables).</li></ul>
     <label className="inline-flex items-center gap-2 h-8 px-3 rounded cursor-pointer text-white bg-blue-600 hover:bg-blue-500"><Upload className="w-3.5 h-3.5" />Choose a file<input type="file" hidden id="ncfImportFile" accept=".reg,.mxtsessions,.ini,.xml,.csv,.txt" onChange={(e) => read(e.target.files[0])} /></label>
     {rows && rows.length > 0 && <><p className="text-slate-300">{rows.length} session{rows.length === 1 ? "" : "s"} in {src}:</p>
-      <div className="max-h-56 overflow-y-auto border border-slate-700 rounded"><table className="w-full mono text-[11px]" id="ncfImportRows"><thead><tr className="text-slate-400"><th>Name</th><th>Type</th><th>Host</th><th>Folder</th><th></th></tr></thead>
+      <div className="max-h-56 overflow-y-auto border border-slate-700 rounded"><table className="w-full mono text-[11px]" id="ncfImportRows"><thead><tr className="text-slate-400"><th>Name</th><th>Type</th><th>Host</th><th>Workspace</th><th></th></tr></thead>
         <tbody>{rows.map((r, i) => <tr key={i}><td>{r.name}</td><td>{r.proto}</td><td>{r.proto === "serial" ? `${r.baud} baud` : `${r.user ? `${r.user}@` : ""}${r.host}${r.port ? `:${r.port}` : ""}`}</td><td>{r.folder}</td><td className="text-amber-400">{dup(r) ? "already there" : ""}</td></tr>)}</tbody></table></div>
       <div className="flex justify-end"><button type="button" id="ncfImportGo" onClick={go} className="h-8 px-4 rounded text-white font-medium bg-emerald-600 hover:bg-emerald-500">Import {rows.filter(r => !dup(r)).length}</button></div></>}
   </div>;
