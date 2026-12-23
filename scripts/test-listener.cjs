@@ -113,6 +113,25 @@ ok(T.seeArp(w, "10.0.0.1", "de:ad:be:ef:00:01").level === "alarm", "the gateway 
 T.seeArp(w, "10.0.0.50", "00:11:22:33:44:55"); ok(T.seeArp(w, "10.0.0.50", "00:11:22:33:44:66").level === "warn", "an IP moving to a new MAC once is a warning");
 ok(/IP conflict/.test(T.seeArp(w, "10.0.0.50", "00:11:22:33:44:55").text), "moving back and forth is an IP conflict");
 
+// ---- Quick capture: the summary ----
+const ip4 = (src, dst, proto, payload) => { const h = Buffer.alloc(20); h[0] = 0x45; h.writeUInt16BE(20 + payload.length, 2); h[9] = proto; Buffer.from(src.split(".").map(Number)).copy(h, 12); Buffer.from(dst.split(".").map(Number)).copy(h, 16); return eth("001122334455", "66778899aabb", 0x0800, Buffer.concat([h, payload])); };
+const udp = (sp, dp, d) => Buffer.concat([u16(sp), u16(dp), u16(8 + d.length), u16(0), d]);
+const tcp = (sp, dp, flags, d = Buffer.alloc(0)) => { const h = Buffer.alloc(20); h.writeUInt16BE(sp, 0); h.writeUInt16BE(dp, 2); h[12] = 0x50; h[13] = flags; return Buffer.concat([h, d]); };
+const dnsQ = Buffer.concat([hex("abcd 0100 0001 0000 0000 0000"), Buffer.from([7]), Buffer.from("example"), Buffer.from([3]), Buffer.from("com"), Buffer.from([0]), hex("0001 0001")]);
+const sniExt = (() => { const n = Buffer.from("portal.hotel.test"); const list = Buffer.concat([Buffer.from([0]), u16(n.length), n]); const body = Buffer.concat([u16(list.length), list]); return Buffer.concat([u16(0), u16(body.length), body]); })();
+const hello = (() => { const body = Buffer.concat([hex("0303"), Buffer.alloc(32), Buffer.from([0]), u16(2), hex("1301"), Buffer.from([1, 0]), u16(sniExt.length), sniExt]);
+  const hs = Buffer.concat([Buffer.from([1, 0]), u16(body.length), body]); return Buffer.concat([Buffer.from([22, 3, 1]), u16(hs.length), hs]); })();
+ok(T.tlsSni(hello) === "portal.hotel.test", "TLS ClientHello: the site name (SNI)");
+const caps = [ip4("10.0.0.5", "10.0.0.1", 17, udp(50000, 53, dnsQ)), ip4("10.0.0.5", "10.0.0.1", 17, udp(50001, 53, dnsQ)), ip4("10.0.0.5", "203.0.113.9", 6, tcp(51000, 443, 0x02)),
+  ip4("203.0.113.9", "10.0.0.5", 6, tcp(443, 51000, 0x12)), ip4("10.0.0.5", "203.0.113.9", 6, tcp(51000, 443, 0x18, hello)), ip4("10.0.0.5", "10.0.0.9", 6, tcp(51001, 3389, 0x02)), ip4("10.0.0.9", "10.0.0.5", 6, tcp(3389, 51001, 0x14)), arpPkt, lldp].map(d => ({ linktype: 1, data: d }));
+const sm = T.summarize(caps);
+ok(sm.frames === 9 && sm.dns[0][0] === "example.com" && sm.dns[0][1] === 2 && sm.sni[0][0] === "portal.hotel.test", "summary: names looked up and sites opened");
+ok(sm.resets === 1 && sm.syns === 2 && sm.synacks === 1 && sm.unanswered === 1 && sm.arp === 1 && sm.lldp === 1, "summary: TCP resets, unanswered SYNs, ARP and LLDP");
+ok(sm.proto.find(x => x[0] === "DNS")[1] === 2 && sm.proto.some(x => x[0] === "HTTPS") && sm.proto.some(x => x[0] === "RDP") && sm.talkers[0][0] === "10.0.0.5", "summary: protocols by port and the top talker");
+const sll = Buffer.concat([Buffer.alloc(14), u16(0x0800), caps[0].data.slice(14)]);
+ok(T.summarize([{ linktype: 113, data: sll }]).dns[0][0] === "example.com", "Linux 'any' captures (SLL) are read too");
+ok(T.capFilterOk("host 10.0.0.5 and port 443") && T.capFilterOk("") && !T.capFilterOk("-w /etc/x") && !T.capFilterOk("port 80; rm -rf /"), "capture filters: normal ones pass, options and shell characters don't");
+
 (async () => {
   // a magic packet really goes out: a listener on 127.0.0.1 gets it
   const s = dgram.createSocket("udp4"); await new Promise(r => s.bind(0, "127.0.0.1", r)); const port = s.address().port;

@@ -15,6 +15,9 @@ const stub = `window.__wol=[];window.__NB=${JSON.stringify(NB)};window.netconfig
       ["targets",{state:"ok",targets:[{host:"1.1.1.1",port:443,ok:true,ms:9}]}]];
       (async()=>{for(const [k,x] of S){h.step({k,state:"run"});await new Promise(r=>setTimeout(r,60));h.step({k,...x});}h.end({});})();return{ok:true,id:"j1"};},
     dhcp:async()=>({ok:true,servers:[],rogue:[]}),stop:async(id)=>{window.__stopped=id;return{ok:true};},
+    capture:async(o,h)=>{window.__cap=o;setTimeout(()=>h.end({ok:true,file:"/home/u/Downloads/NetConfig quick capture 2026-12-23-03-50-00.pcapng",size:482113,seconds:30,summary:{frames:1840,bytes:482113,
+      proto:[["HTTPS",1200],["DNS",210],["ARP",88],["SSDP",40]],talkers:[["10.20.0.55",300000],["203.0.113.9",150000]],convs:[["10.20.0.55 > 203.0.113.9:443 TCP",250000]],dns:[["portal.hotel.test",12],["www.google.com",4]],sni:[["portal.hotel.test",6]],
+      resets:31,syns:60,synacks:42,unanswered:18,bcast:140,arp:88,arpReq:70,dhcp:0,icmp:4,lldp:2,stp:15,ipv6:20}}),300);return{ok:true,id:"c1",file:"x",seconds:o.seconds};},show:async(f)=>{window.__shown=f;return{ok:true};},
     watch:async(o,h)=>{window.__watch=o;const E=[{kind:"info",level:"info",text:"Watching eth0, gateway 10.20.0.1."},{kind:"dhcp",level:"info",server:"10.20.0.1",text:"DHCP server 10.20.0.1 answered."},
       {kind:"dhcp",level:"alarm",server:"192.168.0.1",text:"Rogue DHCP server: 192.168.0.1 (MAC c0:ff:ee:00:00:01) is handing out addresses."},{kind:"arp",level:"alarm",text:"IP conflict: 10.20.0.50 is used by both 00:11:22:33:44:55 and 00:11:22:33:44:66."}];
       E.forEach((e,i)=>setTimeout(()=>h.found({at:Date.now(),...e}),100*(i+1)));return{ok:true,id:"w1",iface:"eth0"};}},
@@ -89,6 +92,19 @@ if (/2 alarms/.test(await p.locator('[data-nw="alarms"]').innerText()) && /10\.2
 if ((await p.evaluate(() => window.__watch)).allowed === "10.20.0.1") ok("the allowed DHCP servers are passed to the watch"); else bad("allowed");
 await shot(p, "4-network-watch");
 await p.click("#ncfNwStop"); await W(p, 200); if ((await p.evaluate(() => window.__stopped)) === "w1") ok("Stop watching ends it"); else bad("stop watch");
+
+// ---- Quick capture ----
+await p.evaluate(() => { window.__SAMPLE = async (prompt, o) => { window.__aiPrompt = prompt; const t = "Most traffic is HTTPS to portal.hotel.test. 31 TCP resets and 18 unanswered connections are worth a look."; o.onText({ text: t }); return { text: t }; }; });
+await tool(p, "qcapture");
+await p.fill("#ncfQcFilter", "host 10.20.0.55"); await p.click("#ncfQcGo"); await W(p, 700);
+if ((await p.evaluate(() => window.__cap)).filter === "host 10.20.0.55") ok("the capture filter and adapter go to the app"); else bad("cap opts");
+const qs = await p.locator("#ncfQcStats").innerText().catch(() => "");
+if (/1840/.test(qs) && /31/.test(qs) && /18/.test(qs)) ok("the summary shows frames, TCP resets and unanswered connections"); else bad("qc stats " + qs);
+if (/portal\.hotel\.test/.test(await p.locator('[data-qc="sni"]').innerText()) && /HTTPS/.test(await p.locator('[data-qc="proto"]').innerText())) ok("protocols and sites opened are listed"); else bad("qc tables");
+await p.click("#ncfQcAsk"); await W(p, 400);
+const pr = await p.evaluate(() => window.__aiPrompt || "");
+if (/31 resets/.test(pr) && /portal\.hotel\.test/.test(pr) && /host 10\.20\.0\.55/.test(pr) && /worth a look/.test(await p.locator("#ncfQcAns").innerText())) ok("Explain sends the summary (not the packets) to the AI and shows its answer"); else bad("ai " + pr.slice(0, 200));
+await shot(p, "5-quick-capture");
 
 // ---- as a web page: it says these need the desktop app ----
 const w = await page(false);

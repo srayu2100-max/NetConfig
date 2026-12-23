@@ -204,6 +204,9 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
     neighbours: lisJob("lis:neighbours"), jack: lisJob("lis:jack"), watch: lisJob("lis:watch"),
     dhcp: (o) => ipcRenderer.invoke("lis:dhcp", o || {}),
     stop: (id) => ipcRenderer.invoke("lis:stop", id),
+    // Quick capture: capture({ iface, filter, seconds }, { end({ ok, file, size, seconds, summary, message }) }) answers
+    // { ok, id, file }; stop(id) ends it early; show(file) opens its folder.
+    capture: lisJob("lis:capStart"), show: (f) => ipcRenderer.invoke("lis:capShow", f),
   },
   net: {
     interfaces: () => ipcRenderer.invoke("net:interfaces"),

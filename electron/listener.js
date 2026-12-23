@@ -434,6 +434,85 @@ async function watch(wc, id, o) {
   return { ok: true, iface: ifc.name, gateway: st.gw };
 }
 
+// ---------- Quick capture with a summary (market report, Nice 49: "supply the capture and the explanation") ----------
+// tcpdump (Mac, Linux) or pktmon (Windows) to a .pcapng in Downloads that Wireshark opens; then NetConfig reads it and
+// sums it up: protocols, who talked most, conversations, names looked up (DNS) and sites opened (TLS SNI), TCP resets,
+// broadcasts and ARP, DHCP. The page can hand that summary to the AI to explain.
+const PORTS = { 20: "FTP data", 21: "FTP", 22: "SSH", 23: "Telnet", 25: "SMTP", 53: "DNS", 67: "DHCP", 68: "DHCP", 69: "TFTP", 80: "HTTP", 110: "POP3", 123: "NTP", 137: "NetBIOS", 138: "NetBIOS", 139: "SMB", 143: "IMAP", 161: "SNMP", 162: "SNMP trap", 389: "LDAP", 443: "HTTPS", 445: "SMB", 465: "SMTPS", 514: "Syslog", 587: "SMTP", 636: "LDAPS", 853: "DNS over TLS", 993: "IMAPS", 1812: "RADIUS", 1813: "RADIUS acct", 1900: "SSDP", 3389: "RDP", 5060: "SIP", 5061: "SIP TLS", 5353: "mDNS", 5355: "LLMNR", 8080: "HTTP alt", 8443: "HTTPS alt" };
+function qname(b, off) { const out = []; let jumps = 0; while (off < b.length && jumps < 10) { const l = b[off]; if (!l) break; if ((l & 0xc0) === 0xc0) { off = ((l & 0x3f) << 8) | b[off + 1]; jumps++; continue; } out.push(b.slice(off + 1, off + 1 + l).toString("latin1")); off += 1 + l; } return out.join("."); }
+function tlsSni(p) {   // the server name in a TLS ClientHello, or ""
+  try { if (p.length < 50 || p[0] !== 22 || p[5] !== 1) return ""; let o = 9 + 2 + 32; o += 1 + p[o]; o += 2 + p.readUInt16BE(o); o += 1 + p[o]; const end = o + 2 + p.readUInt16BE(o); o += 2;
+    while (o + 4 <= end && o + 4 <= p.length) { const t = p.readUInt16BE(o), l = p.readUInt16BE(o + 2); if (t === 0) { const nl = p.readUInt16BE(o + 7); return p.slice(o + 9, o + 9 + nl).toString("latin1"); } o += 4 + l; } } catch (e) {} return ""; }
+function summarize(frames) {
+  const S = { frames: 0, bytes: 0, first: null, last: null, proto: {}, talkers: {}, convs: {}, dns: {}, sni: {}, resets: 0, syns: 0, synacks: 0, bcast: 0, arp: 0, arpReq: 0, dhcp: 0, icmp: 0, lldp: 0, stp: 0, ipv6: 0, other: 0 };
+  const add = (o, k, n = 1) => { o[k] = (o[k] || 0) + n; };
+  for (const fr of frames) {
+    let f = fr.data;
+    if (fr.linktype === 113 && f.length >= 16) f = Buffer.concat([Buffer.alloc(12), f.slice(14)]);          // Linux "any" (SLL): no MACs, the EtherType at 14
+    else if (fr.linktype === 276 && f.length >= 20) f = Buffer.concat([Buffer.alloc(12), f.slice(0, 2), f.slice(20)]);   // SLL2
+    else if (fr.linktype !== 1) { S.other++; continue; }
+    if (f.length < 14) { S.other++; continue; } S.frames++; S.bytes += f.length;
+    if (f[0] & 1) S.bcast++;
+    let off = 12, et = f.readUInt16BE(off); while (et === 0x8100 && f.length >= off + 6) { off += 4; et = f.readUInt16BE(off); }
+    const b = f.slice(off + 2);
+    if (et === 0x0806) { S.arp++; if (b.length >= 8 && b.readUInt16BE(6) === 1) S.arpReq++; add(S.proto, "ARP"); continue; }
+    if (et === 0x88cc) { S.lldp++; add(S.proto, "LLDP"); continue; }
+    if (et <= 1500) { if (b[0] === 0x42 && b[1] === 0x42) { S.stp++; add(S.proto, "Spanning tree"); } else if (b[0] === 0xaa) add(S.proto, "CDP / other 802.3"); else add(S.proto, "Other 802.3"); continue; }
+    if (et === 0x86dd) { S.ipv6++; add(S.proto, "IPv6"); continue; }
+    if (et !== 0x0800 || b.length < 20) { add(S.proto, `EtherType 0x${et.toString(16)}`); continue; }
+    const ihl = (b[0] & 15) * 4, pr = b[9], src = [...b.slice(12, 16)].join("."), dst = [...b.slice(16, 20)].join("."), len = b.readUInt16BE(2);
+    add(S.talkers, src, len);
+    if (pr === 1) { S.icmp++; add(S.proto, "ICMP (ping)"); add(S.convs, `${src} > ${dst} ICMP`, len); continue; }
+    if ((pr !== 6 && pr !== 17) || b.length < ihl + 8) { add(S.proto, `IP protocol ${pr}`); continue; }
+    const sp = b.readUInt16BE(ihl), dp = b.readUInt16BE(ihl + 2), srv = PORTS[dp] ? dp : PORTS[sp] ? sp : Math.min(sp, dp), name = PORTS[srv] || `${pr === 6 ? "TCP" : "UDP"} ${srv}`;
+    add(S.proto, name);
+    const a = srv === dp ? `${src} > ${dst}:${dp}` : `${dst} > ${src}:${sp}`; add(S.convs, `${a} ${pr === 6 ? "TCP" : "UDP"}`, len);
+    if (pr === 6) { const fl = b[ihl + 13], doff = (b[ihl + 12] >> 4) * 4; if (fl & 4) S.resets++; if ((fl & 2) && !(fl & 16)) S.syns++; if ((fl & 2) && (fl & 16)) S.synacks++;
+      if (dp === 443 || dp === 8443) { const n = tlsSni(b.slice(ihl + doff)); if (n) add(S.sni, n); } }
+    else { const u = b.slice(ihl + 8);
+      if ((dp === 53 || dp === 5353) && u.length > 12 && !(u[2] & 0x80)) { const n = qname(u, 12); if (n) add(S.dns, n); }
+      if (dp === 67 || dp === 68) S.dhcp++; }
+  }
+  const top = (o, n = 10) => Object.entries(o).sort((x, y) => y[1] - x[1]).slice(0, n);
+  return { frames: S.frames, bytes: S.bytes, proto: top(S.proto, 15), talkers: top(S.talkers), convs: top(S.convs), dns: top(S.dns, 15), sni: top(S.sni, 15),
+    resets: S.resets, syns: S.syns, synacks: S.synacks, bcast: S.bcast, arp: S.arp, arpReq: S.arpReq, dhcp: S.dhcp, icmp: S.icmp, lldp: S.lldp, stp: S.stp, ipv6: S.ipv6, unanswered: Math.max(0, S.syns - S.synacks) };
+}
+const capFilterOk = (f) => !f || (/^[\w\s.:/()!&|<>=-]{1,200}$/.test(f) && !/^-/.test(f.trim()));
+const qcap = { p: null, win: false, file: "", started: 0, id: "", wc: null, timer: null };
+async function quickStart(wc, id, o) {
+  if (qcap.p || qcap.win) return { ok: false, message: "A quick capture is already running." };
+  const iface = String(o.iface || "").replace(/[^\w.:\- ]/g, ""), filter = String(o.filter || "").trim(), secs = Math.max(5, Math.min(600, +o.seconds || 30));
+  if (!capFilterOk(filter)) return { ok: false, message: "The filter has characters a capture filter doesn't use. Example: host 10.0.0.5 and port 443" };
+  const file = path.join(app.getPath("downloads"), `NetConfig quick capture ${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.pcapng`);
+  qcap.file = file; qcap.started = Date.now(); qcap.id = id; qcap.wc = wc;
+  const auto = () => { qcap.timer = setTimeout(() => quickStop(true), secs * 1000); };
+  if (WIN) {
+    const r = await runCmd("pktmon", ["start", "--capture", "--comp", "nics", "--pkt-size", "0", "--file-name", file.replace(/\.pcapng$/, ".etl")], 20000);
+    if (r.e) return { ok: false, message: /access|admin|elevat/i.test(r.out + r.err) || r.e.code === 5 ? "Packet capture on Windows needs NetConfig run as administrator." : /already|running/i.test(r.out + r.err) ? "Another capture is running. Stop it first." : `pktmon: ${(r.err || r.out || r.e.message).trim()}` };
+    qcap.win = true; auto(); return { ok: true, file, seconds: secs, filtered: false };
+  }
+  return new Promise((resolve) => { let err = "", done = false;
+    const p = spawn("tcpdump", ["-i", iface || (MAC ? "en0" : "any"), "-n", "-s", "0", "-c", "200000", "-w", file, ...(filter ? [filter] : [])], { windowsHide: true });
+    const fin = (r) => { if (done) return; done = true; if (r.ok) { qcap.p = p; auto(); } resolve(r); };
+    p.stderr.on("data", (d) => { err += d; if (/listening on/i.test(err)) fin({ ok: true, file, seconds: secs, filtered: !!filter }); });
+    p.on("error", (e) => fin({ ok: false, message: e.code === "ENOENT" ? "tcpdump is not on this computer." : e.message }));
+    p.on("close", () => { if (qcap.p === p) { qcap.p = null; clearTimeout(qcap.timer); quickDone(); }
+      fin({ ok: false, message: /permission|not permitted|privilege|denied/i.test(err) ? `Capturing needs permission: ${MAC ? "install Wireshark's ChmodBPF, or run NetConfig with sudo" : "sudo setcap cap_net_raw,cap_net_admin=eip $(which tcpdump)"}.` : /syntax|parse/i.test(err) ? `The filter isn't valid: ${err.trim().split("\n").pop()}` : `tcpdump: ${err.trim() || "it stopped"}` }); });
+    setTimeout(() => fin({ ok: true, file, seconds: secs, filtered: !!filter }), 4000); });
+}
+function quickRead(file) {
+  let size = 0; try { size = fs.statSync(file).size; } catch (e) { return { ok: false, message: "The capture file wasn't made." }; }
+  if (size > 300e6) return { ok: true, file, size, summary: null, message: "The capture is over 300 MB: open it in Wireshark." };
+  try { return { ok: true, file, size, summary: summarize(readPcap(fs.readFileSync(file)).frames) }; } catch (e) { return { ok: true, file, size, summary: null, message: `The capture couldn't be read here (${e.message}); Wireshark can open it.` }; }
+}
+function quickDone() { const r = quickRead(qcap.file); send(qcap.wc, "lis:end", qcap.id, { ...r, seconds: Math.round((Date.now() - qcap.started) / 1000) }); jobs.delete(qcap.id); }
+async function quickStop() {
+  clearTimeout(qcap.timer);
+  if (qcap.win) { qcap.win = false; const etl = qcap.file.replace(/\.pcapng$/, ".etl"); await runCmd("pktmon", ["stop"], 30000); await runCmd("pktmon", ["etl2pcap", etl, "--out", qcap.file], 120000); try { fs.unlinkSync(etl); } catch (e) {} quickDone(); return { ok: true }; }
+  if (qcap.p) { try { qcap.p.kill("SIGINT"); } catch (e) {} }   // its close event reads the file and reports
+  return { ok: true };
+}
+
 function register(isApp) {
   const okFrom = (e) => isApp(e.senderFrame ? e.senderFrame.url : e.sender.getURL());
   const h = (ch, fn) => ipcMain.handle(ch, async (e, ...a) => { if (!okFrom(e)) return { ok: false, message: "not allowed" }; try { return await fn(e.sender, ...a); } catch (err) { return { ok: false, message: err.message }; } });
@@ -443,9 +522,11 @@ function register(isApp) {
   h("lis:stop", (wc, id) => { const j = jobs.get(id); if (j) j.stop(); return { ok: true }; });
   h("lis:dhcp", (wc, o) => dhcpCheck(o || {}));
   h("lis:watch", (wc, id, o) => watch(wc, id, o || {}));
+  h("lis:capStart", async (wc, id, o) => { const r = await quickStart(wc, id, o || {}); if (r.ok) jobs.set(id, { stop: () => quickStop(), kind: "capture" }); return r; });
+  h("lis:capShow", (wc, f) => { if (typeof f === "string" && f.startsWith(app.getPath("downloads"))) require("electron").shell.showItemInFolder(f); return { ok: true }; });
   h("net:wol", (wc, o) => wol(o || {}));
 }
 function closeFor() { for (const [, j] of jobs) { try { j.stop(); } catch (e) {} } }
-const busy = () => [[...jobs.values()].some((j) => j.kind === "listen") && "Listening to the switch (LLDP / CDP)", [...jobs.values()].some((j) => j.kind === "watch") && "Network watch (rogue DHCP and IP conflicts)"].filter(Boolean);
+const busy = () => [[...jobs.values()].some((j) => j.kind === "listen") && "Listening to the switch (LLDP / CDP)", [...jobs.values()].some((j) => j.kind === "watch") && "Network watch (rogue DHCP and IP conflicts)", [...jobs.values()].some((j) => j.kind === "capture") && "Quick capture"].filter(Boolean);
 
-module.exports = { register, closeFor, busy, _test: { macBytes, magicPacket, wolTargets, wol, readPcap, readPcapng, parseFrame, parseLldp, parseCdp, neighbourKey, listenCmd, wiredIfaces, dhcpDiscover, dhcpOffer, dhcpVerdict, parseLink, pingMs, parseTargets, tcpTime, arpFrame, dhcpFrame, watchState, seeArp, seeDhcp } };
+module.exports = { register, closeFor, busy, _test: { macBytes, magicPacket, wolTargets, wol, readPcap, readPcapng, parseFrame, parseLldp, parseCdp, neighbourKey, listenCmd, wiredIfaces, dhcpDiscover, dhcpOffer, dhcpVerdict, parseLink, pingMs, parseTargets, tcpTime, arpFrame, dhcpFrame, watchState, seeArp, seeDhcp, summarize, tlsSni, capFilterOk } };

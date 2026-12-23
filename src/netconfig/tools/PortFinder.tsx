@@ -6,8 +6,9 @@
 //   Wake-on-LAN         a magic packet to a sleeping computer's MAC, from a saved list or the IP plan
 // The engine is electron/listener.js (desktop app only: a web page can't hear switch frames or send UDP).
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Play, Square, RefreshCw, CircleCheck, CircleX, TriangleAlert, CircleHelp, Loader2, Network, Cable, Server, Globe, Router, Target, Power, Plus, Trash2, Copy, Zap, Info } from "lucide-react";
+import { Play, Square, RefreshCw, CircleCheck, CircleX, TriangleAlert, CircleHelp, Loader2, Network, Cable, Server, Globe, Router, Target, Power, Plus, Trash2, Copy, Zap, Info, Sparkles, FolderOpen } from "lucide-react";
 import { desktop } from "../../lib/desktop";
+import { askAi, aiReady, aiWhyNot, aiName, stopAi } from "../../lib/ai";
 import { toolColor } from "./Hub";
 
 const a = (c, x) => c + Math.round(x * 255).toString(16).padStart(2, "0");
@@ -249,5 +250,60 @@ export function NetWatch() {
       <span className="text-[10.5px] font-semibold uppercase px-1.5 py-0.5 rounded flex-none" style={{ background: a(col(e.level), .15), color: col(e.level) }}>{e.kind}</span>
       <span className="text-[12.5px]" style={{ color: col(e.level) }}>{e.text}</span></div>)}</div>}
     {!id && !evs.length && <p className="m-0" style={muted}>Keep this tab open on a laptop plugged into the network. It asks for a DHCP answer every few minutes and reads the ARP table every 30 seconds. On Mac and Linux it also hears every DHCP answer and ARP packet on the wire as it happens. An alarm pops up as a notification. {u.plat === "win32" ? "Windows needs NetConfig run as administrator for the DHCP check." : ""}</p>}
+  </div>;
+}
+
+// ======================================================================================================================
+// Quick capture with a summary and an AI explanation (market report, Nice 49)
+// ======================================================================================================================
+const QC_KEY = "netconfig.qcapture";
+const fmtBytes = (n) => n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : n >= 1e3 ? `${(n / 1e3).toFixed(0)} kB` : `${n} B`;
+export function summaryText(r) { const s = r.summary; if (!s) return "";
+  const L = (t, rows, f = (v) => v) => rows.length ? [`${t}:`, ...rows.map(([k, v]) => `  ${k}: ${f(v)}`)] : [];
+  return [`Packet capture, ${r.seconds || "?"} s, ${s.frames} frames, ${fmtBytes(s.bytes)}.`, ...L("Protocols (frames)", s.proto), ...L("Top talkers (IP bytes sent)", s.talkers, fmtBytes), ...L("Top conversations (bytes)", s.convs, fmtBytes),
+    ...L("DNS names asked", s.dns), ...L("TLS sites opened (SNI)", s.sni), `TCP: ${s.syns} connection attempts, ${s.synacks} answered, ${s.unanswered} unanswered, ${s.resets} resets.`,
+    `Broadcast/multicast frames: ${s.bcast}. ARP: ${s.arp} (${s.arpReq} requests). DHCP: ${s.dhcp}. ICMP: ${s.icmp}. LLDP: ${s.lldp}. Spanning tree: ${s.stp}. IPv6: ${s.ipv6}.`].join("\n"); }
+export function QuickCapture() {
+  const u = useIfaces(), C = toolColor("qcapture");
+  const saved = useMemo(() => { try { return JSON.parse(localStorage.getItem(QC_KEY) || "{}"); } catch (e) { return {}; } }, []);
+  const [filter, setFilter] = useState(saved.filter || ""), [secs, setSecs] = useState(saved.secs || 30), [run, setRun] = useState(null), [res, setRes] = useState(null), [msg, setMsg] = useState(""), [left, setLeft] = useState(0);
+  const [q, setQ] = useState("Explain this capture for a network admin: what is going on, anything unusual or wrong, and what to check next."), [ans, setAns] = useState(""), [asking, setAsking] = useState(false), tick = useRef(null);
+  useEffect(() => () => clearInterval(tick.current), []);
+  if (!lis() || !lis().capture) return <div className="px-6 pb-6 text-[13px]"><DesktopOnly what="Quick capture" /></div>;
+  const start = async () => { setMsg(""); setRes(null); setAns(""); try { localStorage.setItem(QC_KEY, JSON.stringify({ filter, secs })); } catch (e) {}
+    const r = await lis().capture({ iface: u.iface, filter, seconds: +secs }, { end: (x) => { clearInterval(tick.current); setRun(null); setLeft(0); setRes(x); } });
+    if (!r.ok) return setMsg(r.message); setRun(r); const t0 = Date.now(); setLeft(r.seconds);
+    clearInterval(tick.current); tick.current = setInterval(() => setLeft(Math.max(0, r.seconds - Math.round((Date.now() - t0) / 1000))), 1000); };
+  const ask = async () => { if (!aiReady()) return setAns(aiWhyNot()); setAsking(true); setAns("");
+    try { await askAi(`${q}\n\nSummary of a packet capture taken by NetConfig on adapter ${u.iface}${filter ? ` with the capture filter "${filter}"` : ""}:\n\n${summaryText(res)}`, (t) => setAns(t)); }
+    catch (e) { setAns(e && e.message ? e.message : `${aiName()} couldn't answer.`); } setAsking(false); };
+  const s = res && res.summary, Tbl = ({ t, rows, f = (v) => v, id }) => rows && rows.length ? <div className={panel} data-qc={id}><h3 className="m-0 mb-2 text-[13.5px] font-semibold text-slate-100">{t}</h3>
+    <table className="w-full text-[12.5px]"><tbody>{rows.map(([k, v]) => <tr key={k} className="border-t border-[#23272c] first:border-0"><td className="mono py-1 break-all text-slate-200">{k}</td><td className="mono text-right whitespace-nowrap pl-3" style={muted}>{f(v)}</td></tr>)}</tbody></table></div> : null;
+  return <div className="px-6 pb-6 space-y-3 text-[13px]" id="ncfQuickCap">
+    <div className={`${panel} grid gap-3`} style={{ gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))" }}>
+      <IfacePick u={u} disabled={!!run} />
+      <label className="flex flex-col gap-1.5 text-[12px]" style={{ color: "#9aa3ad" }}>Filter (optional, tcpdump style){u.plat === "win32" ? " · not on Windows" : ""}<input aria-label="Capture filter" id="ncfQcFilter" disabled={!!run || u.plat === "win32"} className="nc2-in mono h-11 rounded-[10px] px-3 text-[13px]" placeholder="host 10.0.0.5 and port 443" value={filter} onChange={(e) => setFilter(e.target.value)} spellCheck={false} /></label>
+      <label className="flex flex-col gap-1.5 text-[12px]" style={{ color: "#9aa3ad" }}>For<select aria-label="Capture length" disabled={!!run} className="nc2-in h-11 rounded-[10px] px-3 text-[13px]" value={secs} onChange={(e) => setSecs(+e.target.value)}>{[10, 30, 60, 120, 300].map(x => <option key={x} value={x}>{x < 60 ? `${x} seconds` : `${x / 60} minute${x === 60 ? "" : "s"}`}</option>)}</select></label>
+      <div className="flex items-end">{run ? <button type="button" id="ncfQcStop" onClick={() => lis().stop(run.id)} className="nc2-btn h-11 px-5 rounded-[10px] inline-flex items-center gap-2 text-[14px] w-full justify-center"><Square className="w-4 h-4" />Stop ({left} s)</button>
+        : <button type="button" id="ncfQcGo" onClick={start} disabled={!u.iface} className="nct-go h-11 px-5 rounded-[10px] inline-flex items-center gap-2 text-[14px] w-full justify-center disabled:opacity-60" style={vars(C)}><Play className="w-4 h-4" />Capture</button>}</div></div>
+    {msg && <div className={panel} style={{ color: G.fail }} id="ncfQcMsg">{msg}</div>}
+    {run && <div className={`${panel} flex items-center gap-3`} role="status"><Loader2 className="w-5 h-5 animate-spin" style={{ color: C }} /><span className="text-slate-100">Capturing on {u.iface}… {left} s left.</span></div>}
+    {res && <div className={`${panel} flex flex-wrap items-center gap-3`} id="ncfQcFile"><span className="text-slate-100">{res.ok ? <>Saved <span className="mono">{String(res.file || "").split(/[\\/]/).pop()}</span>{res.size ? ` · ${fmtBytes(res.size)}` : ""}{res.seconds ? ` · ${res.seconds} s` : ""}</> : res.message}</span>
+      <span className="flex-1" />{res.ok && <button type="button" className="nc2-btn h-8 px-3 rounded inline-flex items-center gap-1.5 text-[12px]" onClick={() => lis().show(res.file)}><FolderOpen className="w-3.5 h-3.5" />Show the file (opens in Wireshark)</button>}
+      {s && <button type="button" className="nc2-btn h-8 px-3 rounded inline-flex items-center gap-1.5 text-[12px]" onClick={() => copy(summaryText(res))}><Copy className="w-3.5 h-3.5" />Copy summary</button>}
+      {res.message && res.ok && <span className="w-full text-amber-300">{res.message}</span>}</div>}
+    {s && <>
+      <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(150px,1fr))" }} id="ncfQcStats">{[["Frames", s.frames], ["Data", fmtBytes(s.bytes)], ["TCP resets", s.resets, s.resets > 20], ["Unanswered connections", s.unanswered, s.unanswered > 10], ["Broadcast / multicast", s.bcast], ["ARP", s.arp]].map(([l, v, hot]: any) =>
+        <div key={l} className="nct-stat"><div className="text-[11px] uppercase tracking-wide" style={muted}>{l}</div><div className="text-[17px] font-semibold mt-0.5" style={{ color: hot ? G.warn : "#e6e8eb" }}>{v}</div></div>)}</div>
+      <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fill,minmax(340px,1fr))" }}>
+        <Tbl id="proto" t="Protocols (frames)" rows={s.proto} /><Tbl id="talkers" t="Top talkers (bytes sent)" rows={s.talkers} f={fmtBytes} /><Tbl id="convs" t="Top conversations" rows={s.convs} f={fmtBytes} />
+        <Tbl id="dns" t="Names looked up (DNS)" rows={s.dns} /><Tbl id="sni" t="Sites opened (HTTPS)" rows={s.sni} /></div>
+      <div className={`${panel} space-y-2`} id="ncfQcAi"><div className="flex items-center gap-2"><Sparkles className="w-4 h-4 text-cyan-300" /><h3 className="m-0 text-[13.5px] font-semibold text-slate-100">Ask {aiName()} about this capture</h3></div>
+        <p className="m-0 text-[12px]" style={muted}>Only the summary above is sent (names, addresses and counts), not the packets themselves.</p>
+        <div className="flex gap-2"><input aria-label="Question about the capture" id="ncfQcQ" className="nc2-in h-10 rounded-[10px] px-3 text-[13px] flex-1" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !asking) ask(); }} />
+          {asking ? <button type="button" className="nc2-btn h-10 px-4 rounded-[10px] inline-flex items-center gap-2" onClick={stopAi}><Square className="w-4 h-4" />Stop</button>
+            : <button type="button" id="ncfQcAsk" onClick={ask} className="nct-go h-10 px-4 rounded-[10px] inline-flex items-center gap-2" style={vars("#22D3EE")}><Sparkles className="w-4 h-4" />Explain</button>}</div>
+        {ans && <div id="ncfQcAns" className="whitespace-pre-wrap text-[13px] text-slate-200 leading-relaxed">{ans}</div>}</div></>}
+    {!run && !res && !msg && <p className="m-0" style={muted}>Captures what this adapter sees for a short time, saves it as a .pcapng in Downloads for Wireshark, and sums it up here: protocols, who talks most, names looked up, sites opened and TCP trouble. {aiName()} can then explain it. {u.plat === "win32" ? "Windows needs NetConfig run as administrator." : u.plat === "linux" ? "Linux needs tcpdump allowed to capture." : ""}</p>}
   </div>;
 }
