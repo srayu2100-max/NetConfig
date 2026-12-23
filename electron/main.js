@@ -315,9 +315,9 @@ app.whenReady().then(() => {
   // A browser shows its own list of serial ports; here the computer's ports are offered in a dialog.
   ses.on("select-serial-port", (event, ports, wc, done) => {
     event.preventDefault();
-    if (!ports.length) { dialog.showMessageBox(win, { type: "info", message: "No console cable was found.", detail: "Plug in the USB console cable, then try again." }).then(() => done("")); return; }
+    if (!ports.length) { dialog.showMessageBox(win, { type: "info", message: "No console cable or USB receiver was found.", detail: "Plug it in, then try again." }).then(() => done("")); return; }
     const names = ports.map((p) => p.displayName || p.portName || p.portId);
-    dialog.showMessageBox(win, { type: "question", message: "Choose the console cable", buttons: [...names, "Cancel"], cancelId: names.length, defaultId: 0 })
+    dialog.showMessageBox(win, { type: "question", message: "Choose the console cable or USB receiver", buttons: [...names, "Cancel"], cancelId: names.length, defaultId: 0 })
       .then(({ response }) => done(response < ports.length ? ports[response].portId : ""));
   });
   createWindow();

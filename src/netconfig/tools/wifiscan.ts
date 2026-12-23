@@ -5,6 +5,8 @@ import { latencyOf } from "./measure";
 // results, and the heatmap's colours and interpolation. A web page cannot read WiFi itself; the desktop app runs the
 // command (Talio-Secure-Office-APP nettools.js › net.wifi) and a browser can paste its output.
 
+import type { Ble } from "./ble";
+import type { Ref } from "./gps";
 export type Ap = { ssid: string; bssid: string; signal: number; dbm: number; channel: number; band: string; radio: string; auth: string; enc: string; noise?: number };
 
 // Windows gives the signal as a percentage: 0 % ≈ −100 dBm and 100 % ≈ −50 dBm (the scale Windows itself uses).
@@ -131,8 +133,8 @@ export function pingStats(ms: number[]) {
 export const mbps = (bps: number | null | undefined) => bps == null ? "" : bps >= 1e9 ? `${(bps / 1e9).toFixed(2)} Gbit/s` : `${(bps / 1e6).toFixed(bps < 1e7 ? 1 : 0)} Mbit/s`;
 
 // ---------- the heatmap ----------
-export type Point = { id: string; x: number; y: number; at: string; label?: string; aps: Ap[]; down?: number | null; up?: number | null; ping?: number | null; jitter?: number | null };
-export type Metric = "signal" | "second" | "snr" | "fast" | "down" | "up" | "ping" | "jitter" | "overlap" | "count" | "pass";
+export type Point = { id: string; x: number; y: number; at: string; label?: string; aps: Ap[]; down?: number | null; up?: number | null; ping?: number | null; jitter?: number | null; ble?: Ble[]; gps?: { lat: number; lon: number; acc?: number } };
+export type Metric = "signal" | "second" | "snr" | "fast" | "down" | "up" | "ping" | "jitter" | "overlap" | "count" | "pass" | "ble" | "blecount";
 export const NOISE = -95;   // the noise floor used for SNR when the computer doesn't report one (only macOS does)
 // What a survey point must reach to pass (owner, 6 Dec 2026: "every row a Yes": pass/fail in the report). A value the
 // point has no reading for (no speed test there) is not judged.
@@ -145,7 +147,10 @@ export const REQS: Record<string, Req> = {
 };
 const strongest = (aps: Ap[]) => aps.slice().sort((a, b) => b.dbm - a.dbm)[0];
 // The value a point shows for a metric (and network: "" = the strongest of any network).
-export function valueAt(p: Point, m: Metric, ssid = "", req?: Req): number | null {
+// ble: one Bluetooth device's key ("" = the strongest of any).
+export function valueAt(p: Point, m: Metric, ssid = "", req?: Req, ble = ""): number | null {
+  if (m === "ble") { const l = (p.ble || []).filter(b => !ble || b.key === ble); return l.length ? Math.max(...l.map(b => b.dbm)) : null; }
+  if (m === "blecount") return p.ble ? p.ble.length : null;
   const aps = (p.aps || []).filter(a => !ssid || a.ssid === ssid), best = strongest(aps);
   if (m === "signal") return best ? best.dbm : null;
   if (m === "snr") return best ? best.dbm - (best.noise ?? NOISE) : null;
@@ -174,13 +179,13 @@ export function grade(p: Point, req: Req, ssid = ""): { pass: boolean; fails: st
 export function gradeAll(points: Point[], req: Req, ssid = "") { const g = points.map(p => grade(p, req, ssid)), n = g.filter(x => x.pass).length; return { list: g, passed: n, total: points.length, pct: points.length ? Math.round(100 * n / points.length) : 0 }; }
 // 0 (bad, red) … 1 (good, green) for each metric's usual good and bad values.
 export function goodness(v: number, m: Metric) {
-  const R: Record<Metric, [number, number]> = { signal: [-85, -45], fast: [-85, -45], second: [-85, -60], snr: [10, 40], down: [5, 300], up: [2, 150], ping: [150, 10], jitter: [50, 2], count: [0, 3], overlap: [4, 0], pass: [0, 1] };
+  const R: Record<Metric, [number, number]> = { signal: [-85, -45], fast: [-85, -45], second: [-85, -60], snr: [10, 40], down: [5, 300], up: [2, 150], ping: [150, 10], jitter: [50, 2], count: [0, 3], overlap: [4, 0], pass: [0, 1], ble: [-95, -55], blecount: [0, 10] };
   const [bad, good] = R[m];
   return Math.max(0, Math.min(1, (v - bad) / (good - bad)));
 }
 export const LEGEND: Record<Metric, [string, string]> = { signal: ["Weak (−85 dBm)", "Strong (−45 dBm)"], fast: ["Weak 5/6 GHz (−85 dBm)", "Strong 5/6 GHz (−45 dBm)"], second: ["No roaming partner (−85 dBm)", "Second AP strong (−60 dBm)"],
   snr: ["Noisy (SNR 10 dB)", "Clean (SNR 40 dB)"], down: ["Under 5 Mbit/s", "300+ Mbit/s"], up: ["Under 2 Mbit/s", "150+ Mbit/s"], ping: ["Slow (150 ms)", "Quick (10 ms)"], jitter: ["Jumpy (50 ms)", "Steady (2 ms)"],
-  count: ["0 access points", "3 or more"], overlap: ["4+ on the same channel", "A clean channel"], pass: ["Fails the requirement", "Passes"] };
+  count: ["0 access points", "3 or more"], overlap: ["4+ on the same channel", "A clean channel"], pass: ["Fails the requirement", "Passes"], ble: ["Weak (−95 dBm)", "Strong (−55 dBm)"], blecount: ["No devices", "10 or more"] };
 // red → orange → yellow-green → green
 export function colour(g: number): [number, number, number] {
   const stops: [number, number, number, number][] = [[0, 239, 68, 68], [0.35, 245, 158, 11], [0.65, 132, 204, 22], [1, 16, 185, 129]];
@@ -195,11 +200,13 @@ export function idw(pts: { x: number; y: number; v: number }[], x: number, y: nu
 }
 // One row per point (and network) for the report CSV.
 export function surveyCsv(points: Point[]) {
-  const rows = [["Point", "Where", "Time", "Network", "BSSID", "Band", "Channel", "Signal dBm", "Download Mbit/s", "Upload Mbit/s", "Ping ms", "Jitter ms"]];
+  const gps = points.some(p => p.gps), rows = [["Point", "Where", "Time", "Network", "BSSID", "Band", "Channel", "Signal dBm", "Download Mbit/s", "Upload Mbit/s", "Ping ms", "Jitter ms", ...(gps ? ["Latitude", "Longitude"] : [])]];
+  const at = (p: Point) => !gps ? [] : p.gps ? [p.gps.lat.toFixed(7), p.gps.lon.toFixed(7)] : ["", ""];
   points.forEach((p, i) => { const best = new Map<string, Ap>(); for (const a of p.aps || []) { const b = best.get(a.ssid); if (!b || a.dbm > b.dbm) best.set(a.ssid, a); }
     const list = [...best.values()].sort((a, b) => b.dbm - a.dbm); if (!list.length) list.push({ ssid: "", bssid: "", dbm: NaN, channel: 0, band: "", signal: 0, radio: "", auth: "", enc: "" });
     for (const a of list) rows.push([String(i + 1), p.label || "", p.at, a.ssid, a.bssid, a.band, a.channel ? String(a.channel) : "", isNaN(a.dbm) ? "" : String(a.dbm),
-      p.down == null ? "" : (p.down / 1e6).toFixed(1), p.up == null ? "" : (p.up / 1e6).toFixed(1), p.ping == null ? "" : String(p.ping), p.jitter == null ? "" : String(p.jitter)]); });
+      p.down == null ? "" : (p.down / 1e6).toFixed(1), p.up == null ? "" : (p.up / 1e6).toFixed(1), p.ping == null ? "" : String(p.ping), p.jitter == null ? "" : String(p.jitter), ...at(p)]);
+    for (const b of p.ble || []) rows.push([String(i + 1), p.label || "", p.at, b.name, b.key, "Bluetooth", "", String(b.dbm), "", "", "", "", ...at(p)]); });
   return rows.map(r => r.map(x => `"${String(x).replace(/"/g, '""')}"`).join(",")).join("\r\n");
 }
 
@@ -301,7 +308,9 @@ export function plannedPoint(aps: PlanAp[], x: number, y: number, mPerPx: number
 // ---------- multi-floor projects ----------
 // Floors are listed from the lowest up. Each has its own plan and scale; plans line up at their top-left corner, moved
 // by dx, dy metres if a plan is cropped differently. height: floor to floor, metres; slab: the floor under this one.
-export type Floor = { id: string; name: string; image: string; w: number; h: number; mPerPx: number | null; points: Point[]; plan?: { aps: PlanAp[]; walls: Wall[]; zones?: Zone[] }; height?: number; slab?: string; dx?: number; dy?: number };
+export type Floor = { id: string; name: string; image: string; w: number; h: number; mPerPx: number | null; points: Point[]; plan?: { aps: PlanAp[]; walls: Wall[]; zones?: Zone[] }; height?: number; slab?: string; dx?: number; dy?: number; refs?: Ref[]; loose?: Loose[] };
+// A reading taken while walking with a phone that records its track: it gets its place when the GPX file is opened.
+export type Loose = Omit<Point, "x" | "y">;
 export const FLOOR_H = 3;
 // dB of floor slabs between floor i and floor j, at a band.
 export function slabLoss(floors: Floor[], i: number, j: number, band: string, mats: Record<string, Material> = {}) {
@@ -328,7 +337,7 @@ export type Zone = { id: string; a: { x: number; y: number }; b: { x: number; y:
 export type Project = { name: string; floors: Floor[]; cur: number; mats: Record<string, Material>; ants: Record<string, Antenna>; calib?: Calib | null; approved?: string };
 export function readProject(j: any): Project | null {
   if (!j || !["netconfig-wifi-survey", "talio-wifi-survey"].includes(j.kind)) return null;
-  const fl = (x: any, n: number): Floor => ({ id: x.id || `f${n}`, name: x.floorName || x.name || `Floor ${n + 1}`, image: x.image || "", w: x.w || 0, h: x.h || 0, mPerPx: x.mPerPx || null, points: x.points || [], plan: x.plan || { aps: [], walls: [] }, height: x.height || FLOOR_H, slab: x.slab || "floor", dx: x.dx || 0, dy: x.dy || 0 });
+  const fl = (x: any, n: number): Floor => ({ id: x.id || `f${n}`, name: x.floorName || x.name || `Floor ${n + 1}`, image: x.image || "", w: x.w || 0, h: x.h || 0, mPerPx: x.mPerPx || null, points: x.points || [], plan: x.plan || { aps: [], walls: [] }, height: x.height || FLOOR_H, slab: x.slab || "floor", dx: x.dx || 0, dy: x.dy || 0, refs: x.refs || [], loose: x.loose || [] });
   if (Array.isArray(j.floors)) { if (!j.floors.length) return null; const floors = j.floors.map(fl); return { name: j.name || "Floor survey", floors, cur: Math.min(Math.max(0, j.cur || 0), floors.length - 1), mats: j.mats || {}, ants: j.ants || {}, calib: j.calib || null, approved: j.approved || "" }; }
   if (!j.image) return null;
   return { name: j.name || "Floor survey", floors: [{ ...fl(j, 0), name: "Floor 1" }], cur: 0, mats: {}, ants: {} };

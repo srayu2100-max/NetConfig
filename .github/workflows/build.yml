@@ -160,7 +160,7 @@ jobs:
         run: |
           asar=""; for a in $(find release -name app.asar -not -path '*-temp/*'); do asar="$a"; break; done; echo "$asar"
           list=$(npx --yes @electron/asar list "$asar" | tr '\\' '/')
-          for f in /electron/main.js /electron/preload.js /electron/terminal.js /electron/localterm.js /electron/nettools.js /electron/updater.js /electron/macupdate.js /dist/index.html /dist/icon.png /dist/netconfig/oui.json /node_modules/ssh2/package.json /node_modules/electron-updater/package.json; do
+          for f in /electron/main.js /electron/preload.js /electron/terminal.js /electron/localterm.js /electron/nettools.js /electron/survey.js /electron/updater.js /electron/macupdate.js /dist/index.html /dist/icon.png /dist/netconfig/oui.json /node_modules/ssh2/package.json /node_modules/electron-updater/package.json; do
             grep -qxF "$f" <<< "$list" && echo "found $f" || { echo "MISSING $f"; exit 1; }
           done
           # iperf3 and the update settings sit beside the app's files.
@@ -188,6 +188,10 @@ jobs:
           # The built app runs a shell in node-pty's pseudo-terminal, loaded from inside app.asar as the app does it
           # (a Mac once fell back to `script` because node-pty looked for spawn-helper in the wrong folder).
           ELECTRON_RUN_AS_NODE=1 "$res/../MacOS/NetConfig" scripts/check-packaged-terminal.cjs "$asar"
+          # The Floor heatmap's Bluetooth scan: macOS asks with this sentence, and stops an app that has none. This machine
+          # has no Bluetooth to hear, but the script must load CoreBluetooth and answer with its state.
+          /usr/libexec/PlistBuddy -c "Print :NSBluetoothAlwaysUsageDescription" "$app/Contents/Info.plist"
+          ELECTRON_RUN_AS_NODE=1 "$res/../MacOS/NetConfig" scripts/check-mac-bluetooth.cjs "$asar"
       - name: Put the installer on the release
         if: env.TAG != ''
         shell: bash
