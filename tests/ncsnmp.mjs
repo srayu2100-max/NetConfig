@@ -17,6 +17,11 @@ for(let i=1;i<=8;i++){put(str("1.3.6.1.2.1.2.2.1.2."+i,"GigabitEthernet1/0/"+i))
   put({oid:"1.3.6.1.2.1.2.2.1.6."+i,type:"OctetString",value:"00:1a:2b:3c:4d:0"+i,hex:"00:1a:2b:3c:4d:0"+i,text:false});put(str("1.3.6.1.2.1.31.1.1.1.1."+i,"Gi1/0/"+i));put(str("1.3.6.1.2.1.31.1.1.1.18."+i,i==1?"Uplink to core":""));put(g("1.3.6.1.2.1.31.1.1.1.15."+i,1000));
   put({oid:"1.3.6.1.2.1.2.2.1.14."+i,type:"Counter32",value:0});put({oid:"1.3.6.1.2.1.2.2.1.20."+i,type:"Counter32",value:0})}
 put(g("1.3.6.1.4.1.9.9.109.1.1.1.1.6.1",23));put(str("1.3.6.1.4.1.9.9.48.1.1.1.2.1","Processor"));put(g("1.3.6.1.4.1.9.9.48.1.1.1.5.1",30e6));put(g("1.3.6.1.4.1.9.9.48.1.1.1.6.1",70e6));
+for(let i=1;i<=8;i++)put(int("1.3.6.1.2.1.17.1.4.1.2."+i,i));
+const QP="1.3.6.1.2.1.17.7.1.2.2.1.2",QS="1.3.6.1.2.1.17.7.1.2.2.1.3",ARP="1.3.6.1.2.1.4.22.1.2";
+window.__fdb=(l)=>{for(const k of Object.keys(M))if(k.startsWith(QP+".")||k.startsWith(QS+".")||k.startsWith(ARP+"."))delete M[k];
+ for(const [vlan,mac,bport,ip] of l){const d=mac.split(":").map(h=>parseInt(h,16)).join(".");put(int(QP+"."+vlan+"."+d,bport));put(int(QS+"."+vlan+"."+d,3));
+  if(ip)put({oid:ARP+".5."+ip,type:"OctetString",value:mac,hex:mac,text:false})}};
 const cmp=(a,b)=>{const x=a.split(".").map(Number),y=b.split(".").map(Number);for(let i=0;i<Math.min(x.length,y.length);i++)if(x[i]!==y[i])return x[i]-y[i];return x.length-y.length};
 const counters=(root)=>{const out=[];for(let i=1;i<=8;i++){const up=i<=6?1:0;out.push({oid:root+"."+i,type:"Counter64",value:String(BigInt(polls)*BigInt(up*i)*12500000n)})}return out};
 const under=(r)=>Object.keys(M).filter(o=>o===r||o.startsWith(r+".")).sort(cmp).map(o=>M[o]);
@@ -49,7 +54,7 @@ await p.click('#netConfig [data-rib="tools"]'); await W(p, 400);
 const secs = await p.locator("#ncfRestTools [data-groupsec]").evaluateAll(l => l.map(e => e.getAttribute("data-groupsec")));
 if (secs.includes("snmp") && secs.indexOf("snmp") === secs.indexOf("test") + 1) ok("Tools: an SNMP category, after Test & monitor"); else bad("sections " + secs);
 const cards = await p.locator('#ncfRestTools [data-groupsec="snmp"] [data-tool]').evaluateAll(l => l.map(e => e.getAttribute("data-tool")).join());
-if (cards === "snmpgraph,snmpmib,snmpwalk,snmptrap") ok("its four cards: graphs, MIB browser, SNMP walk, trap receiver"); else bad("snmp cards " + cards);
+if (cards === "snmpgraph,snmpmib,snmpwalk,snmptrap,snmpports") ok("its five cards: graphs, MIB browser, SNMP walk, trap receiver, switch port map"); else bad("snmp cards " + cards);
 await p.fill("#ncfToolSearch", "mrtg"); await W(p, 200);
 if ((await p.locator("#ncfToolbox [data-tool]").first().getAttribute("data-tool")) === "snmpgraph") ok('searching "mrtg" finds the interface graphs'); else bad("search mrtg");
 await p.fill("#ncfToolSearch", "snmptrapd"); await W(p, 200);
@@ -162,6 +167,36 @@ if (/In[\s\S]*Out/.test(await txt(p, '#ncfIfGraphs [data-graph="Gi1/0/6"] .absol
 await shot(p, "4-graphs");
 await p.click("#ncfGraphStop"); await W(p, 200);
 if (/Stopped/.test(await txt(p, "#ncfGraphState"))) ok("graphs stop"); else bad("stop");
+
+// ---- switch port map (Should #33): where each device is plugged in, MAC history, moves, unknown devices ----
+const up = Array.from({ length: 10 }, (_, i) => [10, "aa:bb:cc:00:00:" + String(i).padStart(2, "0"), 1]);   // 10 MACs behind the uplink, Gi1/0/1
+await p.evaluate((l) => window.__fdb(l), [...up, [10, "00:50:56:11:22:33", 3, "10.0.10.33"], [20, "00:1b:21:aa:bb:cc", 4, "10.0.20.44"], [20, "00:1a:2b:3c:4d:04", 4]]);
+await p.click('#ncfSnmp [data-sub="snmpports"]'); await W(p, 300);
+await p.fill("#ncfSnmpHost", "10.0.0.2"); await p.fill("#ncfSnmpCommunity", "hotel"); await p.fill("#ncfPmName", "Lobby"); await p.click("#ncfPmAdd"); await W(p, 800);
+const swt = await txt(p, "#ncfPmSwitches");
+if (/Lobby[\s\S]*13 MAC addresses/.test(swt)) ok("a switch is added from the top bar and its MAC table read (13 MAC addresses, Q-BRIDGE-MIB)"); else bad("pm switch " + swt);
+const row = await txt(p, '#ncfPmTable [data-mac="00:50:56:11:22:33"]');
+if (/10\.0\.10\.33/.test(row) && /Lobby\s+Gi1\/0\/3/.test(row) && /\b10\b/.test(row)) ok("each device's IP (from ARP), switch port by name and VLAN"); else bad("pm row " + row);
+if (/behind an uplink/.test(await txt(p, '#ncfPmTable [data-mac="aa:bb:cc:00:00:03"]'))) ok("devices only seen on a port with many MACs are marked behind an uplink"); else bad("uplink");
+if (!(await p.locator("#ncfPmEvents").count())) ok("the first scan learns what is there without raising alerts"); else bad("first scan events");
+// next scan: one device moves from Gi1/0/3 to Gi1/0/5, a new one appears on Gi1/0/6, an uplink MAC shows on the uplink only
+await p.evaluate((l) => window.__fdb(l), [...up, [10, "00:50:56:11:22:33", 5, "10.0.10.33"], [20, "00:1b:21:aa:bb:cc", 4, "10.0.20.44"], [20, "00:1a:2b:3c:4d:04", 4], [10, "de:ad:be:ef:00:01", 6, "10.0.10.66"]]);
+await p.click("#ncfPmScan"); await W(p, 800);
+const ev = await txt(p, "#ncfPmEvents");
+if (/00:50:56:11:22:33 moved from Lobby Gi1\/0\/3 to Lobby Gi1\/0\/5/.test(ev) && /New device de:ad:be:ef:00:01 \(10\.0\.10\.66\) on Lobby Gi1\/0\/6, VLAN 10/.test(ev) && (ev.match(/moved/g) || []).length === 1) ok("a move and a new device show under What changed, and nothing else"); else bad("pm events " + ev);
+await p.click('[data-pm="unknown"]'); await W(p, 200);
+if (/^\s*14\s*$/.test((await txt(p, '[data-pm="unknown"]')).split("\n").pop()) || /14/.test(await txt(p, '[data-pm="unknown"]'))) ok("14 devices are not in known devices yet"); else bad("unknown " + await txt(p, '[data-pm="unknown"]'));
+await p.evaluate(() => { window.prompt = () => "Reception PC"; }); await p.click('[aria-label="Mark 00:50:56:11:22:33 as known"]'); await W(p, 200);
+await p.click('[data-pm="known"]'); await W(p, 200);
+const kn = await p.locator("#ncfPmTable [data-mac]").evaluateAll((l) => l.map((e) => e.getAttribute("data-mac")).join());
+if (kn === "00:50:56:11:22:33" && /Reception PC/.test(await txt(p, "#ncfPmTable"))) ok("a device marked known gets its name and leaves the unknown list"); else bad("known " + kn);
+await p.click('[data-pm="moved"]'); await W(p, 200);
+if (/1 · last from Lobby Gi1\/0\/3/.test(await txt(p, "#ncfPmTable"))) ok("its move is kept in its history"); else bad("moved row");
+await p.click('[data-pm="all"]'); await p.fill("#ncfPmSearch", "deadbeef"); await W(p, 200);
+if ((await p.locator("#ncfPmTable [data-mac]").count()) === 1) ok("search finds a MAC typed without colons"); else bad("pm search");
+const kept = await p.evaluate(() => localStorage.getItem("netconfig.portmap") || "");
+if (/Reception PC/.test(kept) && /00:50:56:11:22:33/.test(kept) && !/hotel/.test(kept)) ok("history and known devices are saved, the community is not"); else bad("pm saved " + kept.slice(0, 200));
+await shot(p, "5-port-map");
 
 // ---- as a web page: the MIB tree works, asking a device needs the app ----
 const w = await page(false);

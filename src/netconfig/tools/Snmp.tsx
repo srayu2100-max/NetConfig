@@ -7,12 +7,13 @@
 //   Live graphs   traffic, errors and status of every port, plus CPU and memory, polled on a timer
 // The engine is electron/snmp.js (desktop app). As a web page the MIB tree still works; asking a device needs the app.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Search, Play, Square, Copy, Check, RefreshCw, ChevronRight, ChevronDown, FolderTree, ListTree, BellRing, ChartLine, FileUp, Trash2, Download, Eye, EyeOff,
+import { Search, Play, Square, Copy, Check, RefreshCw, ChevronRight, ChevronDown, FolderTree, ListTree, BellRing, ChartLine, Cable, FileUp, Trash2, Download, Eye, EyeOff,
   Table as TableIcon, List, Send, Cpu, MemoryStick, CircleCheck, CircleX, TriangleAlert, Info, Folder, Leaf, Bell, X, Pause } from "lucide-react";
 import { desktop } from "../../lib/desktop";
 import { downloads } from "../../lib/files";
 import * as MIB from "./mib";
 import { toolColor } from "./Hub";
+import { PortMap, PM } from "./PortMap";
 
 const api = (): any => { const d = desktop(); return d && d.snmp ? d.snmp : null; };
 const a = (c, x) => c + Math.round(x * 255).toString(16).padStart(2, "0");
@@ -24,9 +25,9 @@ const SERIES = ["#338ced", "#e76624", "#00a888"];
 const C = () => toolColor("snmpmib");
 const panel = "nct-panel rounded-[14px] border border-[#2a2e34] bg-[#1a1d21] p-4", muted = { color: "#8a919b" }, fld = "nc2-in h-10 rounded-[10px] px-3 text-[13px]";
 const copy = (t) => { try { navigator.clipboard.writeText(t); } catch (e) {} };
-const csvCell = (v) => { const s = String(v == null ? "" : v); return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-const saveFile = async (name, text, type = "text/csv") => downloads.save({ filename: name, data: new Blob([text], { type }) });
-const stamp = () => new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
+export const csvCell = (v) => { const s = String(v == null ? "" : v); return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+export const saveFile = async (name, text, type = "text/csv") => downloads.save({ filename: name, data: new Blob([text], { type }) });
+export const stamp = () => new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
 
 // ======================================================================================================================
 // The device: kept for every part of the tab. Communities and v3 passwords stay in memory only, until NetConfig closes.
@@ -35,15 +36,15 @@ export type Target = { host: string; port: number; version: "1" | "2c" | "3"; co
   v3: { user: string; level: "noAuthNoPriv" | "authNoPriv" | "authPriv"; authProto: string; authPass: string; privProto: string; privPass: string; context: string } };
 const TKEY = "netconfig.snmp";
 const blankT: Target = { host: "", port: 161, version: "2c", community: "public", timeout: 3000, retries: 1, v3: { user: "", level: "authPriv", authProto: "SHA", authPass: "", privProto: "AES", privPass: "", context: "" } };
-const ST = { t: { ...blankT, v3: { ...blankT.v3 } } as Target, recent: [] as string[], subs: new Set<() => void>(), info: null as any };
+export const ST = { t: { ...blankT, v3: { ...blankT.v3 } } as Target, recent: [] as string[], subs: new Set<() => void>(), info: null as any };
 (() => { try { const j = JSON.parse(localStorage.getItem(TKEY) || "{}"); if (j.t) ST.t = { ...ST.t, ...j.t, community: ST.t.community, v3: { ...ST.t.v3, ...(j.t.v3 || {}), authPass: "", privPass: "" } }; ST.recent = j.recent || []; } catch (e) {} })();
 const saveT = () => { try { const { community, v3, ...rest } = ST.t; const { authPass, privPass, ...v } = v3; localStorage.setItem(TKEY, JSON.stringify({ t: { ...rest, v3: v }, recent: ST.recent.slice(0, 12) })); } catch (e) {} };
 const setT = (p: Partial<Target>) => { ST.t = { ...ST.t, ...p, v3: { ...ST.t.v3, ...(p.v3 || {}) } }; saveT(); for (const f of ST.subs) f(); };
 const useT = () => { const [, re] = useState(0); useEffect(() => { const f = () => re(n => n + 1); ST.subs.add(f); return () => { ST.subs.delete(f); }; }, []); return ST.t; };
-const ready = (t: Target) => !t.host.trim() ? "Type the device's address at the top." : t.version === "3" && !t.v3.user.trim() ? "Type the v3 user name." :
+export const ready = (t: Target) => !t.host.trim() ? "Type the device's address at the top." : t.version === "3" && !t.v3.user.trim() ? "Type the v3 user name." :
   t.version === "3" && t.v3.level !== "noAuthNoPriv" && !t.v3.authPass ? "Type the v3 authentication password." : t.version === "3" && t.v3.level === "authPriv" && !t.v3.privPass ? "Type the v3 privacy password." : "";
 const remember = (h) => { ST.recent = [h, ...ST.recent.filter(x => x !== h)].slice(0, 12); saveT(); };
-const label = (t: Target) => `${t.host}${t.port !== 161 ? `:${t.port}` : ""} · ${t.version === "3" ? `v3 ${t.v3.user}` : `v${t.version}`}`;
+export const label = (t: Target) => `${t.host}${t.port !== 161 ? `:${t.port}` : ""} · ${t.version === "3" ? `v3 ${t.v3.user}` : `v${t.version}`}`;
 
 function Secret({ value, set, l, id = "", width = "w-44" }: { value: string; set: (v: string) => void; l: string; id?: string; width?: string }) { const [show, setShow] = useState(false);
   return <label className={`flex flex-col gap-1.5 text-[12px] ${width}`} style={{ color: "#9aa3ad" }}>{l}<span className="relative"><input id={id} aria-label={l} type={show ? "text" : "password"} className={`${fld} w-full pr-9 mono`} value={value} autoComplete="off" spellCheck={false} onChange={(e) => set(e.target.value)} />
@@ -525,14 +526,14 @@ export function SnmpTool({ go = { v: "snmpmib", n: 0 }, devices = [] as any[] })
   const [tab, setTab] = useState(go.v || "snmpmib"), [walkFrom] = useState("");
   useEffect(() => { if (go.v) setTab(go.v); }, [go.n]);
   const app = !!api(), c = C();
-  const TABS = [["snmpmib", "MIB browser", FolderTree], ["snmpwalk", "SNMP walk", ListTree], ["snmptrap", "Trap receiver", BellRing], ["snmpgraph", "Live graphs", ChartLine]];
-  const [, re] = useState(0); useEffect(() => { const f = () => re(x => x + 1); TR.subs.add(f); GR.subs.add(f); return () => { TR.subs.delete(f); GR.subs.delete(f); }; }, []);
+  const TABS = [["snmpmib", "MIB browser", FolderTree], ["snmpwalk", "SNMP walk", ListTree], ["snmptrap", "Trap receiver", BellRing], ["snmpgraph", "Live graphs", ChartLine], ["snmpports", "Switch ports", Cable]];
+  const [, re] = useState(0); useEffect(() => { const f = () => re(x => x + 1); TR.subs.add(f); GR.subs.add(f); PM.subs.add(f); return () => { TR.subs.delete(f); GR.subs.delete(f); PM.subs.delete(f); }; }, []);
   return <div className="px-6 pb-6 space-y-3 text-[13px]" id="ncfSnmp">
     <div className="inline-flex flex-wrap gap-1 rounded-xl p-1 border border-[#2a2e34]" role="tablist" style={{ background: "#181b1f" }}>{TABS.map(([k, l, I]: any) => <button key={k} type="button" role="tab" data-sub={k} aria-selected={tab === k} onClick={() => setTab(k)}
       className="h-9 px-3.5 rounded-lg inline-flex items-center gap-2 font-medium" style={tab === k ? { background: a(c, .15), color: "#fff", boxShadow: `inset 0 0 0 1px ${a(c, .45)}` } : { color: "#b9bec6" }}><I className="w-4 h-4" style={{ color: tab === k ? c : undefined }} />{l}
-      {k === "snmptrap" && TR.running && <span className="w-2 h-2 rounded-full" style={{ background: G.ok }} title="Receiving" />}{k === "snmpgraph" && GR.on && <span className="w-2 h-2 rounded-full" style={{ background: G.ok }} title="Reading" />}</button>)}</div>
+      {k === "snmptrap" && TR.running && <span className="w-2 h-2 rounded-full" style={{ background: G.ok }} title="Receiving" />}{k === "snmpgraph" && GR.on && <span className="w-2 h-2 rounded-full" style={{ background: G.ok }} title="Reading" />}{k === "snmpports" && PM.on && <span className="w-2 h-2 rounded-full" style={{ background: G.ok }} title="Watching" />}</button>)}</div>
     {tab !== "snmptrap" && (app ? <TargetBar devices={devices} /> : tab !== "snmpmib" ? null : <NeedApp />)}
-    {tab === "snmpmib" && <Browser />}{tab === "snmpwalk" && (app ? <Walker start={walkFrom} /> : <NeedApp />)}{tab === "snmptrap" && <Traps />}{tab === "snmpgraph" && <Graphs />}
+    {tab === "snmpmib" && <Browser />}{tab === "snmpwalk" && (app ? <Walker start={walkFrom} /> : <NeedApp />)}{tab === "snmptrap" && <Traps />}{tab === "snmpgraph" && <Graphs />}{tab === "snmpports" && (app ? <PortMap /> : <NeedApp />)}
   </div>;
 }
 export const _snmpTest = { ST, TR, GR, WK, pivot, fmtBps, setT };

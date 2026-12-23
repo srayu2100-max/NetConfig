@@ -24,7 +24,7 @@ for (const [n, h] of [["Floor 1", "10.99.0.71"], ["Floor 2", "10.99.0.72"]]) {
   await p.click('[data-rib="session"]'); await W(); await p.click('#ncfEdit [data-proto="telnet"]'); await W(200);
   await p.fill('#ncfEdit [aria-label="Session Name / Label *"]', n); await p.fill('#ncfEdit [aria-label="Remote Host / IP Address *"]', h);
   await p.click("#ncfSave"); await W(800); await connectIfNeeded(p, `[data-term="${n}"] [data-connect]`); await W(500); }
-await p.click('[data-rib="more"]'); await W(200); await p.click('#ncfMore [data-rib="bulk"]'); await W(600);
+await p.click('[data-rib="tools"]'); await W(300); await p.click('#ncfToolbox [data-tool="bulk"]'); await W(600);
 await p.fill("#ncfBulkTpl", "conf t\nvlan {vlan}\n name {vlan_name}\nend");
 await p.fill('#ncfBulk [aria-label="Checks after (output kept)"]', "show vlan brief"); await p.fill('#ncfBulk [aria-label="Save the config at the end"]', "write memory"); await W(200);
 const heads = await p.locator("#ncfBulkTargets thead").innerText();
