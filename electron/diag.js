@@ -540,6 +540,6 @@ function register(isApp) {
 function closeFor(wc) { for (const [, j] of jobs) { try { j.stop(); } catch (e) {} } if (fsrv.wc === wc) fsStop(); }
 const busy = () => [(fsrv.ssh || fsrv.http || fsrv.https) && (fsrv.active ? `File server with ${fsrv.active} transfer${fsrv.active === 1 ? "" : "s"} in progress` : "File server"), stp.srv && "Status page"].filter(Boolean);
 
-module.exports = { register, closeFor, busy, syslogIn, syslogExtrasStart, syslogExtrasStop, notify,
+module.exports = { register, closeFor, busy, _cert: () => localCert(), syslogIn, syslogExtrasStart, syslogExtrasStop, notify,
   _test: { parseHop, parseRoute, pingTimeOf, gradeTls, cipherInfo, splitTarget, selfSigned, parseSyslog, compileRules, matchRules, syslogConfig, syslogIn, syslogExtrasStart, syslogExtrasStop, tcpReader,
     fsStart, fsStop, fsStatus, fsrv, inRoot, tlsGrade, statusStart, statusStop, statusUpdate, statusHtml, sx, mtr, jobs } };

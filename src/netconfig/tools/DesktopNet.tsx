@@ -11,6 +11,7 @@ import * as C from "../nc";
 import { kindOf } from "./References";
 import { P, inp, btn } from "../theme";
 import { DhcpProvisioning, FileServer, SyslogRules, sysDefaults } from "./ServersPro";
+import { IperfServer } from "./Toolkit";
 
 export const desktopNet = () => { const d = desktop(); return d && d.net ? d.net : null; };
 const ipNum = (ip) => String(ip || "").split(".").reduce((n, x) => n * 256 + (+x || 0), 0);
@@ -276,7 +277,7 @@ export function Tftpd({ cfg, saveCfg, setNote, start = "tftp", sendTo = null, on
   const [tab, setTab] = useState(start);
   useEffect(() => { setTab(start); }, [start]);
   useEffect(() => { onTab(tab); }, [tab]);
-  const tabs = [["tftp", "TFTP server"], ["files", "SFTP / SCP / HTTP"], ["syslog", "Syslog server"], ["dhcp", "DHCP server"], ["dns", "DNS server"], ["sntp", "SNTP server"]];
+  const tabs = [["tftp", "TFTP server"], ["files", "SFTP / SCP / HTTP"], ["syslog", "Syslog server"], ["dhcp", "DHCP server"], ["dns", "DNS server"], ["sntp", "SNTP server"], ["iperf", "iperf3 server"]];
   return <div className="space-y-3" id="ncfTftpd">
     <div className="flex gap-1 text-xs border-b border-slate-700" role="tablist">{tabs.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} data-svc={k} onClick={() => setTab(k)} className="px-3 py-1.5 rounded-t" style={tab === k ? { background: P.bg, border: `1px solid ${P.line}`, borderBottom: "none", color: "#60A5FA" } : { color: "#94A3B8" }}>{l}</button>)}</div>
     <div style={{ display: tab === "tftp" ? "" : "none" }}><TftpServer cfg={cfg} saveCfg={saveCfg} setNote={setNote} sendTo={sendTo} /></div>
@@ -285,5 +286,6 @@ export function Tftpd({ cfg, saveCfg, setNote, start = "tftp", sendTo = null, on
     {tab === "dhcp" && <div className="rounded p-4 border border-slate-700" style={{ background: P.bg }}><DhcpServer setNote={setNote} /></div>}
     {tab === "dns" && <div className="rounded p-4 border border-slate-700" style={{ background: P.bg }}><DnsServer setNote={setNote} /></div>}
     {tab === "sntp" && <div className="rounded p-4 border border-slate-700" style={{ background: P.bg }}><SntpServer setNote={setNote} /></div>}
+    <div style={{ display: tab === "iperf" ? "" : "none" }}><IperfServer setNote={setNote} /></div>
   </div>;
 }
