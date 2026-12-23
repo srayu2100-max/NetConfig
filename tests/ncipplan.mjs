@@ -55,4 +55,27 @@ const rs = await txt("#ncfIpamRecSum");
 if (/1\s*In the plan and seen/.test(rs) && /2\s*Seen, not in the plan/.test(rs) && /1\s*Different MAC/.test(rs) && /1\s*Outside every subnet/.test(rs)) ok("the plan against the last scan: seen, not in the plan, different MAC, outside every subnet"); else bad("rec " + rs);
 if (/10\.10\.0\.1 Gateway: plan 00:aa:bb:00:00:01, scan 00:aa:bb:00:00:02/.test(await txt('[data-rec="macDiffers"]'))) ok("the different MAC is shown, plan and scan"); else bad("mac " + await txt('[data-rec="macDiffers"]'));
 if (/seen in the last scan|answered in the last scan/.test(await txt('#ncfPrefixes tr[data-prefix="10.70.0.0/24"]'))) ok("the use bar also says how many answered in the last scan"); else bad("seen");
+// DHCP range running out (report Should 34), VRFs, notes.
+await p.evaluate(() => { const s = window.__store, pf = [...s.entries()].find(([k, v]) => k.startsWith("netconfig/d/prefixes/") && v.cidr === "10.70.0.0/24");
+  s.set(pf[0], { ...pf[1], dhcpStart: "10.70.0.200", dhcpEnd: "10.70.0.249", note: "Cameras, by the security team" });
+  s.set("netconfig/d/prefixes/vrf", { hotel: 0, cidr: "10.10.0.0/24", name: "Guest copy", vlan: 12, gateway: "10.10.0.1", vrf: "GUEST" }); }); await W(600);
+if (/DHCP running out in 1 subnet/.test(await txt("#ncfIpamDhcpLow")) && /10\.70\.0\.0\/24 \(CCTV\): 41 of 50 addresses taken \(82%\), 9 left/.test(await txt("#ncfIpamDhcpLow"))) ok("a DHCP range that is 82% taken is warned about"); else bad("dhcp " + await txt("#ncfIpamDhcpLow"));
+if (/Cameras, by the security team/.test(await txt('#ncfPrefixes tr[data-prefix="10.70.0.0/24"]'))) ok("a subnet's notes show under it"); else bad("note");
+if (/1 overlapping subnet/.test(await txt("#ncfIpamOverlap")) && /GUEST/.test(await txt("#ncfPrefixes"))) ok("the same range in another VRF is not an overlap; the VRF column shows"); else bad("vrf " + await txt("#ncfIpamOverlap"));
+// Summarize (report Should 35).
+await p.click('[data-ipamtool="sum"]'); await p.fill("#ncfIpamSumIn", "10.40.0.0/24 10.40.1.0/24 10.40.2.0/24 10.40.3.0/24 10.40.5.0/24"); await p.click("#ncfIpamSumGo"); await W(200);
+if (/10\.40\.0\.0\/22 10\.40\.5\.0\/24/.test(await txt("#ncfIpamSumOut")) && /10\.40\.0\.0\/21/.test(await txt("#ncfIpamSumOut"))) ok("summarize: exact 10.40.0.0/22 + 10.40.5.0/24, supernet 10.40.0.0/21"); else bad("sum " + await txt("#ncfIpamSumOut"));
+// IPv6 plan, one /64 per VLAN, then given to the subnets.
+await p.click('[data-ipamtool="v6"]'); await p.fill("#ncfIpamV6Base", "2001:db8:1200::/48"); await p.click("#ncfIpamV6Go"); await W(200);
+if (/VLAN 10\s+2001:db8:1200:10::\/64/.test(await txt("#ncfIpamV6Out")) && /VLAN 99\s+2001:db8:1200:99::\/64/.test(await txt("#ncfIpamV6Out")) && /nibble/.test(await txt("#ncfIpamV6Out"))) ok("IPv6 plan: one /64 per VLAN with the VLAN ID in the address"); else bad("v6 " + await txt("#ncfIpamV6Out"));
+await p.click("#ncfIpamV6Assign"); await W(800);
+if (/2001:db8:1200:70::\/64/.test(await txt('#ncfPrefixes tr[data-prefix="10.70.0.0/24"]'))) ok("each subnet gets its VLAN's IPv6 prefix"); else bad("assign");
+// DNS forward and reverse (report Nice 53), through DNS-over-HTTPS in a browser.
+await p.route(/cloudflare-dns\.com\/dns-query/, r => { const u = new URL(r.request().url()), n = u.searchParams.get("name"), t = u.searchParams.get("type");
+  const ans = t === "PTR" && n === "50.0.10.10.in-addr.arpa" ? [{ type: 12, data: "nas.lan." }] : t === "PTR" && n === "1.0.10.10.in-addr.arpa" ? [{ type: 12, data: "gw.lan." }] : t === "A" && n === "nas.lan" ? [{ type: 1, data: "10.10.0.51" }] : [];
+  r.fulfill({ status: 200, contentType: "application/dns-json", body: JSON.stringify({ Status: 0, Answer: ans }) }); });
+await p.evaluate(() => { const s = window.__store; for (const [k, v] of [...s.entries()]) if (k.startsWith("netconfig/d/ips/u")) s.delete(k); }); await W(400);
+await p.click('[data-ipamtool="dns"]'); await p.click("#ncfIpamDnsGo"); await W(2500);
+const dr = (ip) => p.locator(`#ncfIpamDnsTable tr[data-ip="${ip}"]`).innerText().catch(() => "");
+if (/nas\.lan points to 10\.10\.0\.51/.test(await dr("10.10.0.50")) && /OK/.test(await dr("10.10.0.1")) && /No PTR record/.test(await dr("10.10.0.60"))) ok("Check DNS: PTR found, A pointing elsewhere, no PTR"); else bad("dns " + await dr("10.10.0.50") + " / " + await dr("10.10.0.1") + " / " + await dr("10.10.0.60"));
 await b.close(); console.log(errors.length ? `\nFAIL ncipplan (${errors.length})` : "\nPASS ncipplan"); process.exit(errors.length ? 1 : 0);
