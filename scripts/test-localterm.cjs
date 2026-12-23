@@ -23,5 +23,12 @@ async function run(label) {
   let hasPty = false; try { require("node-pty"); hasPty = true; } catch (e) {}
   if (hasPty) await run("node-pty");
   process.env.NC_NO_PTY = "1"; await run("script");
+  // Pipes, as on a Mac without node-pty (NC_FORCE_PIPES): the shell still answers, line by line, and says why.
+  { process.env.NC_FORCE_PIPES = "1"; L._test.reset(); let out = "", end = null;
+    const r = L.open({ shell: "bash", cols: 80, rows: 24 }, (d) => { out += d; }, (i) => { end = i; });
+    ok(r.ok && r.mode === "lines", `pipes: the shell starts line by line (${r.mode})`);
+    await wait(600); r.session.write("echo piped-$((6*7))\r"); await wait(600);
+    ok(/piped-42/.test(out), "pipes: a command runs and its output shows");
+    r.session.close(); await wait(400); ok(!!end, "pipes: Close ends the shell"); delete process.env.NC_FORCE_PIPES; }
   console.log(fail ? `\nFAIL — ${fail} problem(s)` : "\nOK"); process.exit(fail ? 1 : 0);
 })();
