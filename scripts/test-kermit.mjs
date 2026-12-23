@@ -1,0 +1,27 @@
+// Kermit (src/netconfig/kermit.ts): node scripts/test-kermit.mjs. Both ends against each other over a bad line, then against
+// C-Kermit and G-Kermit when they are installed (apt install ckermit gkermit).
+import { spawn, spawnSync } from "child_process"; import fs from "fs"; import os from "os"; import path from "path"; import crypto from "crypto";
+import { KSend, KRecv, crcK } from "../src/netconfig/kermit.ts";
+let fail = 0; const ok = (c, m, x) => { console.log((c ? "  ✓ " : "  ✗ ") + m + (c || x === undefined ? "" : `: ${JSON.stringify(x)}`)); if (!c) fail++; };
+const same = (a, b) => !!a && !!b && Buffer.compare(Buffer.from(a), Buffer.from(b)) === 0, every = Uint8Array.from({ length: 256 * 20 }, (_, i) => i & 255), rnd = (n) => new Uint8Array(crypto.randomBytes(n)), zeros = new Uint8Array(20000);
+ok(crcK(Buffer.from("123456789")) === 0x2189, "the CRC is the CCITT one Kermit uses");
+function pair(files, bend = (b) => b, ms = 60) { return new Promise((res) => { const got = [], r = {}; let S, R; const fin = () => { if ("s" in r && "r" in r) res({ ...r, got }); };
+  const to = (x, dir) => (b) => { const c = bend(b.slice(), dir); if (c) setTimeout(() => x() && x().feed(c), 0); };
+  R = new KRecv(to(() => S, "r"), { file: (f) => got.push(f), done: (e) => { r.r = e; fin(); } }, ms * 2); S = new KSend(to(() => R, "s"), files, { done: (e) => { r.s = e; fin(); } }, 3000, ms); }); }
+// (an answer that is lost must not repeat data: the packet goes again exactly as it was)
+{ const f = [{ name: "all.bin", data: every }, { name: "empty", data: new Uint8Array(0) }, { name: "zeros", data: zeros }, { name: "rnd.bin", data: rnd(50000) }], r = await pair(f); ok(!r.s && !r.r && r.got.length === 4 && f.every((x, i) => x.name === r.got[i].name && same(x.data, r.got[i].data)), "four files arrive whole: every byte value, empty, all zeros, random", [r.s, r.r]); }
+for (const [p, q] of [[7, 5], [3, 11], [4, 9]]) { let n = 0; const d = rnd(8000), r = await pair([{ name: "a", data: d }], (b) => { n++; if (n % p === 0) return null; if (n % q === 0) b[Math.floor(b.length / 2)] ^= 4; return b; }, 15); ok(!r.s && !r.r && same(r.got[0] && r.got[0].data, d), `a line that loses every ${p}th packet and spoils every ${q}th (${n} sent)`, [r.s, r.r]); }
+{ const r = await new Promise((res) => { const s = new KSend(() => {}, [{ name: "a", data: every }], { done: res }, 200, 50); void s; }); ok(/did not start receiving/.test(r), "a device that never answers is given up on", r); }
+{ let e; const k = new KRecv(() => {}, { file: () => {}, done: (x) => { e = x; } }); k.feed(Buffer.from("login: \x01\x01\x01garbage\x01 \x01!!!!\r\n")); k.feed(rnd(5000)); k.cancel(); ok(e === "stopped", "noise doesn't upset it, and Stop stops it"); }
+
+const T = fs.mkdtempSync(path.join(os.tmpdir(), "kermit-")); process.on("exit", () => fs.rmSync(T, { recursive: true, force: true })); const have = (c) => !spawnSync(c, ["-h"], { input: "" }).error;
+// The other program on a terminal of its own (script gives it one), as if it ran on the device. strip: a 7-bit line, where the 8th bit is parity.
+const run = (cmd, args, make, strip) => new Promise((res) => { const p = spawn("script", ["-qfc", `stty raw -echo; ${cmd} ${args.join(" ")}`, "/dev/null"], { cwd: T, stdio: ["pipe", "pipe", "ignore"] }), t = setTimeout(() => { p.kill("SIGKILL"); res({ e: "took too long" }); }, 25000); let k; p.stdin.on("error", () => {}); const w = (b) => { if (!p.stdin.destroyed) p.stdin.write(b); };
+  k = make(w, (e, got) => { clearTimeout(t); setTimeout(() => { p.kill(); res({ e, got }); }, 300); }); p.stdout.on("data", (b) => k.feed(strip ? b.map((c) => c & 127) : b)); });
+const recv = (cmd, args, strip) => { const got = []; return run(cmd, args, (w, d) => new KRecv(w, { file: (f) => got.push(f), done: (e) => d(e, got) }, 1000), strip); }, send = (cmd, args, files) => run(cmd, args, (w, d) => new KSend(w, files, { done: (e) => d(e) }, 5000, 2000));
+for (const [cmd, name, s, r] of [["gkermit", "G-Kermit", ["-iqs"], ["-iqr"]], ["gkermit", "G-Kermit with 8-bit prefixing", ["-iq", "-p", "e", "-s"], null], ["kermit", "C-Kermit", ["-Y", "-q", "-i", "-s"], ["-Y", "-q", "-i", "-r"]]]) {
+  if (!have(cmd)) { console.log(`  - ${name} isn't installed: not checked`); continue; } const d = { all: every, z: zeros, big: rnd(200000) }; for (const [n, x] of Object.entries(d)) fs.writeFileSync(path.join(T, `${n}.bin`), x);
+  let x = await recv(cmd, [...s, "all.bin", "z.bin", "big.bin"], !r); ok(!x.e && x.got.length === 3 && same(x.got[0].data, d.all) && same(x.got[1].data, d.z) && same(x.got[2].data, d.big), `${name} sends three files here`, [x.e, x.got && x.got.map((f) => [f.name, f.data.length])]);
+  if (r) { x = await send(cmd, r, Object.entries(d).map(([n, y]) => ({ name: `up-${cmd}-${n}.bin`, data: y }))); ok(!x.e && Object.entries(d).every(([n, y]) => { try { return same(fs.readFileSync(path.join(T, `up-${cmd}-${n}.bin`)), y); } catch (e) { return false; } }), `and takes three files from here`, [x.e, fs.readdirSync(T)]); } }
+if (have("kermit")) { fs.writeFileSync(path.join(T, "conf.txt"), "hostname SW1\n!\nend\n"); const x = await recv("kermit", ["-Y", "-q", "-T", "-s", "conf.txt"]); ok(!x.e && Buffer.from(x.got[0].data).toString() === "hostname SW1\n!\nend\n", "a text file keeps its line ends", [x.e, x.got && Buffer.from(x.got[0]?.data || []).toString()]); }
+console.log(fail ? `FAIL ${fail}` : "OK"); process.exit(fail ? 1 : 0);

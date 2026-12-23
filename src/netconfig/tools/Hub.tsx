@@ -5,7 +5,7 @@
 // the WiFi analyzer (Wifi.tsx). Every card keeps its data-tool name, so a tool is found the same way it always was.
 import { useEffect, useMemo, useState } from "react";
 import { Search, Radar, Copy, Activity, SearchCheck, Calculator, HardDriveDownload, Table2, Gauge, ScrollText, Wifi, Split, PlugZap, Route, Network, KeyRound,
-  ListOrdered, ListChecks, CalendarClock, Clock, Globe, Timer, FolderTree, ListTree, BellRing, ChartLine, Antenna, Grid3x3, ScanSearch, Cable, Power, ShieldAlert, FileSearch, Workflow, Map as MapIcon, Server, BookOpen, LayoutGrid, Sparkles, ArrowRight, ArrowLeft, Play, Laptop, HeartPulse, AtSign, MailCheck, ShieldCheck, LockKeyhole, Layers, FileClock, HardDrive, Waypoints, HardDriveUpload, Send, Webhook, ChartNoAxesColumn, MonitorPlay, Bug } from "lucide-react";
+  ListOrdered, ListChecks, CalendarClock, Clock, Globe, Timer, FolderTree, ListTree, BellRing, ChartLine, Antenna, Grid3x3, ScanSearch, Cable, Power, ShieldAlert, FileSearch, Workflow, Map as MapIcon, Server, BookOpen, LayoutGrid, Sparkles, ArrowRight, ArrowLeft, Play, Laptop, HeartPulse, AtSign, MailCheck, ShieldCheck, LockKeyhole, Layers, FileClock, HardDrive, Waypoints, HardDriveUpload, Send, Webhook, ChartNoAxesColumn, MonitorPlay, FileCode2, Bug } from "lucide-react";
 import { MtrView } from "./Mtr";
 import * as C from "../nc";
 import { parseScan, scanCmds } from "./References";
@@ -57,6 +57,7 @@ export const TOOLS: [string, string, string, string, number, string, string][] =
   ["jobs", "AI change jobs", "The AI writes a change from the device's facts and saved config; you run the dry run and approve it before it is sent, with a rollback ready.", "manage", 6.5, "New", "ai change job approve dry run rollback facts show version inventory grounded mcp agent propose"],
   ["sched", "Schedules and alerts", "Config backups that run by themselves each night, with alerts to email, Slack, Teams, Telegram, Discord, LINE or ntfy when a config changes.", "manage", 6.3, "Desktop", "schedule scheduled backup nightly cron job alert alerts notify notification email slack teams telegram discord line ntfy webhook tray background"],
   ["audit", "Audit log", "Every connection and every command sent to a device, with who sent it and when.", "manage", 10, "Desktop", "audit log history commands sent who when compliance export csv"],
+  ["scripts", "Scripts", "Write or record a script that types commands, reads the answers and decides what to do, on one session or many.", "manage", 6.25, "New", "script scripting javascript automate automation macro recorder securecrt python expect button"],
   ["problems", "Problem log", "What went wrong in NetConfig, what was done just before, and what to try. Every click is kept in a daily text file.", "manage", 10.1, "New", "problem log error crash bug report troubleshoot fix issue trouble click track history txt support"],
   ["recordings", "Session recordings", "Play a recorded session again as it happened, at any speed, from any command. Encrypted, with the passwords NetConfig recognises taken out.", "manage", 10.2, "New", "record recording replay playback session video asciinema audit terminal history"],
   ["transfer", "Transfer time", "How long a file takes at a given speed.", "ref", 19, "", "transfer time speed file size"],
@@ -73,7 +74,7 @@ export const TOP = ["ipscan", "check", "find", "subnet", "tftp", "ipam"];
 // the colour of its group, so the colour says what kind of tool it is.
 export const TICON: Record<string, any> = { ipscan: Radar, check: Activity, find: SearchCheck, subnet: Calculator, tftp: HardDriveDownload, ipam: Table2, wifi: Gauge, heatmap: Grid3x3,
   syslog: ScrollText, wifian: Wifi, vlsm: Split, poe: PlugZap, tunnel: Route, dhcp: Network, password: KeyRound, ports: ListOrdered, sntp: Clock, dns: Globe, transfer: Timer,
-  dnslookup: AtSign, smtp: MailCheck, thispc: Laptop, monitor: HeartPulse, ssl: LockKeyhole, bulk: Layers, sched: CalendarClock, audit: FileClock, problems: Bug, recordings: MonitorPlay, files: HardDriveUpload,
+  dnslookup: AtSign, smtp: MailCheck, thispc: Laptop, monitor: HeartPulse, ssl: LockKeyhole, bulk: Layers, sched: CalendarClock, audit: FileClock, problems: Bug, recordings: MonitorPlay, scripts: FileCode2, files: HardDriveUpload,
   switchport: Network, jacktest: Cable, wol: Power, netwatch: ShieldAlert, qcapture: FileSearch, topology: Workflow,
   snmpgraph: ChartLine, snmpmib: FolderTree, snmpwalk: ListTree, snmptrap: BellRing, snmpports: Cable, jobs: ListChecks, packet: Send, http: Webhook, flow: ChartNoAxesColumn, iperf: Gauge };
 // [key, name, what the group is for, colour, icon, short name for its filter chip]

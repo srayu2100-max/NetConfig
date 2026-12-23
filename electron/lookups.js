@@ -248,6 +248,7 @@ function parseSnmp(buf) {
   return { version: decUint(buf, ver), community: buf.subarray(comm.start, comm.end).toString(), pdu: pdu.tag, reqId: decUint(buf, rid), error: decUint(buf, est), values };
 }
 function snmpGet(host, community, oids, ms = 3000, port = 161) {
+  const not = require("./fips").refuse("snmp"); if (not) return Promise.resolve(not);
   return new Promise((resolve) => { const s = dgram.createSocket(net.isIPv6(host) ? "udp6" : "udp4"), reqId = Math.floor(Math.random() * 0x7fffffff); let done = false;
     const fin = (r) => { if (done) return; done = true; clearTimeout(t); try { s.close(); } catch (e) {} resolve(r); };
     const t = setTimeout(() => fin({ ok: false, message: "no SNMP answer (wrong community, or SNMP is off)" }), ms);

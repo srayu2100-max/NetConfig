@@ -9,10 +9,10 @@ cloud (a licence key with online activation checks in with the Talio Enterprise 
 - **Sessions:** console cable (USB serial), SSH (with a jump host) and Telnet connect inside the app. SSH signs in with
   a password, a private key file (passphrase from the vault or asked) or the SSH agent. Logon actions wait for a prompt
   and type the answer; a session can reconnect by itself when the link drops. **Files** opens an SFTP browser beside
-  an SSH terminal (download, upload, new folder, rename, delete). FTP and RDP open in the computer's own programs.
+  an SSH terminal (download, upload, new folder, rename, delete). FTP opens in the computer's own program.
   The box at the top (Ctrl+K) connects (`admin@10.0.0.1`, `telnet 10.0.0.1 23`, `com3:9600`), runs a tool (`ping 10.0.0.1`,
   `trace 10.0.0.1`, `ports 10.0.0.1`, `subnet 10.0.0.0/22`) or finds a tool or session by name. Exit asks first while
-  sessions, tunnels or servers are still running. A sessions list with folders, split view, and Import sessions from PuTTY, MobaXterm, SecureCRT or CSV.
+  sessions, tunnels or servers are still running. A sessions list grouped by workspace, split view, and Import sessions from PuTTY, MobaXterm, SecureCRT or CSV.
 - **Audit log** (Tools): every connection, every line sent to a device (typed, broadcast, snippet, logon action, Send
   to console) and every SFTP file moved, with the computer's user. Passwords are logged hidden. Each entry is chained
   to the one before by its SHA-256 hash, so Check the log finds an entry changed or removed; Export CSV for an audit.
@@ -22,6 +22,25 @@ cloud (a licence key with online activation checks in with the Talio Enterprise 
   commands are taken out before anything is written. That can't catch every secret, so each recording is also encrypted
   (AES-256-GCM, its key locked by the keychain) and stays out of backups. Its SHA-256 is in the audit log, so a changed
   recording is found. Exports to asciinema (.cast) or text are not encrypted, and say so.
+- **Scripts** (Tools › Manage devices): JavaScript that types commands, waits for the answers and decides what to do,
+  run on one open session or several. Record script writes one from what you type. A script has no access to files, the
+  network or passwords: `sendPassword()` has the app type the session's vault password, and every line sent is in the
+  audit log under the script's name. A script or a saved command can be a button under the terminal, shown in every
+  session, one workspace or one session.
+- **Send to chosen sessions** (Broadcast, Snippets and Scripts): this session, the ones on screen, a workspace, a saved
+  group or all of them. Save group keeps the ticked sessions under a name.
+- **Team folder** (Settings): sessions, snippets, scripts, devices and the IP plan shared through a file share or cloud
+  drive, encrypted with the team's passphrase (AES-256-GCM). The newest change to each record wins. Vault passwords, key
+  files and logon actions are never shared, and a session whose address someone else changes loses its saved password
+  here. Everyone with the passphrase can change what is shared; there are no roles.
+- **FIPS mode** (Settings, off by default): only algorithms NIST approves. Telnet, FTP without TLS, VNC, Mosh, Remote
+  Desktop inside the app, SNMP v1/v2c and post-quantum SSH are refused, each with its reason. NetConfig itself is not a
+  FIPS 140 validated module: Electron's encryption library has no certificate.
+- **Mosh** (session settings, SSH): the session goes on when the network changes or the computer sleeps. For servers with
+  the mosh package and UDP 60000 to 61000 open; not through a jump host.
+- **Autocomplete**: the rest of a command in grey while you type, from the commands you sent before on that kind of
+  device and a short list of common ones; Right arrow takes it, Alt+Right one word. The AI is asked only if you turn it on
+  in Settings. Lines that may hold a password or key are not kept or sent.
 - **Schedules and alerts** (Tools › Manage devices): jobs that run by themselves while NetConfig is open or kept in the tray ("Keep
   running in the background", optionally started with the computer). **Scheduled config backups** sign in to each
   device over SSH or Telnet each night or every few hours, keep a version only when the config changed (with the
@@ -48,12 +67,17 @@ cloud (a licence key with online activation checks in with the Talio Enterprise 
   graphical programs on this computer's X server (XQuartz, VcXsrv, X410, Xorg). A one-time code (MFA) the device or jump
   host asks for is asked in the terminal, or filled in from a TOTP key kept in the vault.
 - **VNC, RDP and FTP:** a VNC session shows the remote screen in its tab (noVNC through the app, no proxy needed:
-  password, fit to window, view only, Ctrl+Alt+Del, send clipboard). An RDP session opens this computer's Remote Desktop
-  client signed in as the session's user, or saves a .rdp file. An FTP session opens the file browser (FTPS when the
+  password, fit to window, view only, Ctrl+Alt+Del, send clipboard). An RDP session shows the remote desktop in
+  its tab too (IronRDP: NLA sign-in, a certificate remembered like an SSH key, shared clipboard text, full screen,
+  Ctrl+Alt+Del and the Windows key; on a Mac, Cmd+C and Cmd+V work as Ctrl+C and Ctrl+V). For sound, drives, printers and
+  smart cards, the same session opens in this computer's own client, or saves a .rdp file. An FTP session opens the file browser (FTPS when the
   server has TLS).
 - **File transfer in a session:** Transfer ▸ sends a file with Xmodem, Xmodem-1K, Ymodem or Zmodem (for a ROMMON image
   over the console cable, or rz/sz on a server) and receives with Xmodem or Zmodem; sz on the device is noticed by
-  itself. The console cable has a Hex view that shows the bytes and sends bytes typed in hex.
+  itself. Kermit sends and receives too, for older gear and U-Boot's loadb. trz and tsz (trzsz) also work inside tmux and
+  take whole folders: start them on the server and press the button that appears. The console cable has a Hex view that shows the bytes and sends bytes typed in hex.
+- **Links:** ssh://, telnet:// and sftp:// links in a browser, a wiki or a ticket can open in NetConfig (Settings › Links
+  from other apps, off at first). It shows the address and asks before it connects.
 - **Macros and workspaces:** ● Rec in a session records what you type; keep it under a name and play it from Macros in
   any session (a vault password is kept as {password}, never the password). The sessions list is grouped by workspace: New
   workspace names and colours a group and picks its devices (saved sessions, open tabs, or the Devices list), Open all
@@ -184,9 +208,15 @@ node scripts/test-terminal.cjs    # SSH, jump host, old SSH methods, key files, 
 node scripts/test-tunnels.cjs     # tunnels: -L, -R and SOCKS (-D)
 node scripts/test-sftp.cjs        # the SFTP file browser
 node scripts/test-recording.cjs   # session recordings: secrets taken out, encryption, the audit log link
+node scripts/test-fips.cjs         # FIPS mode, at every place that connects
+node scripts/test-team.mjs         # the team folder: its merge and its encrypted files
+node scripts/test-rdp.mjs          # Remote Desktop, against FreeRDP's server (apt install xvfb xterm freerdp3-shadow-x11)
+node scripts/test-mosh.cjs        # Mosh, against the real mosh-server (apt install mosh), over a link that loses packets
 node scripts/test-audit.cjs       # the audit log and its hash chain
 node scripts/test-license.cjs     # the trial, licence keys, the back-end guard and online activation
 node scripts/test-xmodem.mjs       # Xmodem, Xmodem-1K and Ymodem send and receive, and the hex view
+node scripts/test-kermit.mjs       # Kermit, against C-Kermit and G-Kermit (apt install ckermit gkermit)
+node scripts/test-links.cjs        # ssh://, telnet:// and sftp:// links
 node scripts/test-services.cjs    # DHCP, DNS, SNTP (as administrator / root: ports 53 and 67)
 ```
 

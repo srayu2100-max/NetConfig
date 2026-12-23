@@ -33,10 +33,10 @@ function ftpAdapter(cl) {
 }
 // Signs in to an FTP server: FTPS (TLS) first, plain FTP only when the server has no TLS. Answers { ok, sftp, endAll, tls }.
 async function ftpOpen(o) {
-  const { Client } = require("basic-ftp");
-  const tryOne = async (secure) => { const cl = new Client(20000); try { await cl.access({ host: o.host, port: o.port, user: o.user || "anonymous", password: o.password || "", secure, secureOptions: { rejectUnauthorized: false } }); return { cl }; } catch (e) { cl.close(); return { e }; } };
+  const { Client } = require("basic-ftp"), F = require("./fips"); if (o.proto === "ftp-plain" && F.on()) return F.refuse("ftp");
+  const tryOne = async (secure) => { const cl = new Client(20000); try { await cl.access({ host: o.host, port: o.port, user: o.user || "anonymous", password: o.password || "", secure, secureOptions: { rejectUnauthorized: false, ...(F.on() ? F.TLS : {}) } }); return { cl }; } catch (e) { cl.close(); return { e }; } };
   let r = o.proto === "ftp-plain" ? { e: { code: 534 } } : await tryOne(true), tls = true;
-  if (r.e && (r.e.code === 534 || r.e.code === 500 || r.e.code === 502 || /AUTH|TLS|SSL/i.test(r.e.message || ""))) { r = await tryOne(false); tls = false; }
+  if (r.e && (r.e.code === 534 || r.e.code === 500 || r.e.code === 502 || /AUTH|TLS|SSL/i.test(r.e.message || ""))) { if (F.on()) return F.refuse("ftp"); r = await tryOne(false); tls = false; }
   if (r.e) return { ok: false, message: r.e.code === 530 ? "The FTP server did not accept the user name or password." : `FTP: ${r.e.message || r.e.code}` };
   return { ok: true, sftp: ftpAdapter(r.cl), endAll: () => r.cl.close(), tls };
 }

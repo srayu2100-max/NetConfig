@@ -63,6 +63,13 @@ export async function askAi(prompt: string, onText?: (t: string) => void): Promi
   if (!r || !r.ok) { if (r && (r.code === "no_key" || r.code === "bad_key")) refreshAi(); throw { code: (r && r.code) || "error", message: (r && r.message) || `${aiName()} couldn't answer.` }; }
   return r.text;
 }
+// One short answer for autocomplete; throws when there is none.
+export async function quickAi(prompt: string): Promise<string> {
+  const s = sample(); if (s) return (await s(prompt, { onText: () => {} })).text;
+  const b = bridge(); if (!b || !b.quick) throw { code: "no_ai", message: aiWhyNot() };
+  const r = await b.quick(prompt); if (!r || !r.ok) throw { code: (r && r.code) || "error", message: (r && r.message) || "" };
+  return r.text;
+}
 export const stopAi = () => { const b = bridge(); if (b) b.stop(); };
 
 if (typeof window !== "undefined") refreshAi();

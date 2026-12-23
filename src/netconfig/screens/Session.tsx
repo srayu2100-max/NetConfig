@@ -3,11 +3,12 @@ import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
 import { S } from "../../lib/live";
-import { saveDocAsk } from "../../pdf/store";
+import { saveRdpFile } from "./Rdp";
 import * as C from "../nc";
 import { serialAllowed } from "../console";
 import { desktop, desktopTerm } from "../../lib/desktop";
 import { XSend, XRecv, hexLines, parseHex } from "../xmodem";
+import { KSend, KRecv } from "../kermit"; import { Trzsz, trzszStart, TRZSZ_ASK, TRZSZ_PICK } from "../trzsz";
 import { totp } from "../totp";
 import * as Zmodem from "zmodem.js";
 import { stamper, findInTerm, pasteRisk } from "./Workbench";
@@ -17,6 +18,7 @@ import { AUTO, P, PROTO, PORT, parseJump, loadMacros, saveMacros, PWPROMPT, pars
 import { Files } from "./Files";
 import { AskAiPanel, AskAiButton, AI_C, plainText, FAILED, type AskApi } from "./AskAi";
 import { Sparkles, Circle } from "lucide-react";
+import { useSuggest } from "../suggest";
 import { useRecorder } from "../recorder";
 
 // ---------- a session tab ----------
@@ -42,7 +44,7 @@ export function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
   const rec1 = useRecorder(() => ({ session: s.name, host: s.proto === "serial" ? "console cable" : s.host, proto: s.proto }), () => term.current, (m) => setNote(m), (m) => setErr(m)), recorder = useRef(rec1); recorder.current = rec1;
   const autoRec = () => !!(s.record || cfgR.current.recAuto);
   // Everything the device sends: kept for the log (and the log with the time on each line), shown with coloured words.
-  const got = (text) => { recorder.current.data(text); tailR.current = (tailR.current + text).slice(-160); stat.current.log += text; stat.current.tlog += stampR.current(text); if (stat.current.log.length > 4e6) stat.current.log = stat.current.log.slice(-3e6); if (stat.current.tlog.length > 5e6) stat.current.tlog = stat.current.tlog.slice(-4e6);
+  const got = (text) => { recorder.current.data(text); for (const f of [...taps.current]) f(text); tailR.current = (tailR.current + text).slice(-160); stat.current.log += text; stat.current.tlog += stampR.current(text); if (stat.current.log.length > 4e6) stat.current.log = stat.current.log.slice(-3e6); if (stat.current.tlog.length > 5e6) stat.current.tlog = stat.current.tlog.slice(-4e6);
     term.current.write(hlR.current(text)); if (logonR.current) stepLogon(text); watch(text); };
   // Ask AI (owner, 20 Dec 2026: "all AI need to suppoert all session"): the panel beside the terminal, and an "Ask AI
   // why" line when a command's answer looks like an error (% Invalid input, timed out…). Ctrl+I asks.
@@ -81,9 +83,12 @@ export function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
   const AU = desktop() && desktop().audit, auR = useRef({ buf: "", esc: 0, via: "" }), tailR = useRef("");
   const audit = (kind, text, via = "") => { const rid = recorder.current.id(); if (rid && (kind === "command" || kind === "send")) recorder.current.mark(text, via);
     if (AU) AU.add({ ...(rid ? { rec: rid } : {}), kind, session: s.name, host: serial ? `console cable ${baud} baud` : s.host, proto: s.proto, text, via }).catch(() => {}); };
-  const flushLine = (via) => { const A = auR.current, line = A.buf; A.buf = ""; if (!line.trim()) return;
+  // Scripts (../script.ts): taps hear what the device sends, lineTaps each line sent and the prompt it was typed at.
+  const taps = useRef(new Set<any>()), lineTaps = useRef(new Set<any>()), tapOn = (R, f) => { R.current.add(f); return () => R.current.delete(f); };
+  const lineSent = (text, hidden) => { if (!lineTaps.current.size) return; const l = plainText(tailR.current).split("\n").pop(), i = text ? l.lastIndexOf(text) : -1; for (const f of [...lineTaps.current]) f({ text, hidden, prompt: i > 0 ? l.slice(0, i) : l }); };
+  const flushLine = (via) => { const A = auR.current, line = A.buf; A.buf = ""; lineSent(PWPROMPT.test(tailR.current) ? "" : line, PWPROMPT.test(tailR.current)); if (!line.trim()) return;
     audit("command", PWPROMPT.test(tailR.current) ? "[hidden: typed at a password prompt]" : line, via || A.via); };
-  const feed = (str, via) => { if (!AU && !recorder.current.id()) return; const A = auR.current;
+  const feed = (str, via) => { if (!AU && !recorder.current.id() && !lineTaps.current.size) return; const A = auR.current;
     for (const ch of str) {
       if (A.esc) { if (A.esc === 1 && ch !== "[" && ch !== "O") A.esc = 0; else if (A.esc === 1) A.esc = 2; else if (/[@-~]/.test(ch)) A.esc = 0; continue; }
       if (ch === "\x1b") { A.esc = 1; continue; }
@@ -95,12 +100,12 @@ export function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
   // o.hidden: what to log instead (a password from the vault); o.via: where it came from.
   const out = (str, o: any = {}) => { if (!writer.current) return; const b = new TextEncoder().encode(str); stat.current.outB += b.length;
     // Logged before it is sent: once the device answers, its password prompt is no longer the last thing it said.
-    if (o.hidden) audit("send", o.hidden, o.via || ""); else { feed(str, o.via || ""); follow(str); }
+    if (o.hidden) { lineSent("", true); audit("send", o.hidden, o.via || ""); } else { feed(str, o.via || ""); follow(str); }
     if (recR.current != null && o.via !== "macro") recR.current += o.hidden ? "{password}\r" : str;
     writer.current.write(b).catch(() => {}); };
   // Macros: Record keeps what is sent (a vault password as {password}); Play sends it again line by line.
   const connR = useRef<any>(null);
-  // File transfers (Xmodem, Xmodem-1K, Ymodem, Zmodem) and the hex view. While a transfer runs, what the device sends
+  // File transfers (Xmodem, Xmodem-1K, Ymodem, Zmodem, Kermit, trzsz) and the hex view. While a transfer runs, what the device sends
   // goes to it as bytes (the desktop app's binary mode for SSH and Telnet), and typing is held back; Ctrl+C stops it.
   const xferR = useRef<any>(null), [xfer, setXfer] = useState<any>(null), fileIn = useRef<HTMLInputElement>(null), fileFor = useRef(""), zPend = useRef<File[] | null>(null), zsR = useRef<any>(null);
   const [hex, setHex] = useState(false), hexR = useRef(false); hexR.current = hex; const [hexIn, setHexIn] = useState("");
@@ -115,8 +120,12 @@ export function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
     const text = dec.decode(value, { stream: true }); if (zseen(text)) return; got(text); };
   // A Zmodem start (ZRQINIT from sz, ZRINIT from rz) in the text: the hex header is plain ASCII, but the bytes after it
   // (CR, 0x8A, XON) don't survive as text, so they are put back before the header goes to zmodem.js.
-  const zseen = (text: string) => { const m = /\*\*\x18B0[01][0-9a-f]{12}/.exec(text); if (!m) return false;
+  const zseen = (text: string) => { if (tseen(text)) return true; const m = /\*\*\x18B0[01][0-9a-f]{12}/.exec(text); if (!m) return false;
     zstart(text.slice(0, m.index), Uint8Array.from([...Array.from(m[0], ch => ch.charCodeAt(0)), 0x0d, 0x8a, 0x11])); return true; };
+  // trz or tsz started on the device: a button opens the file or folder window, then the trzsz package does the rest.
+  const tseen = (text: string) => { const m = trzszStart(text); if (!m) return false; if (m.at) got(text.slice(0, m.at)); binOn(true);
+    const x = new Trzsz(rawWrite, m, { bar: (y) => term.current.write(y), text: (y) => { if (y) got(y); }, cols: term.current.cols, done: (no) => no ? xferEnd("The transfer was stopped", false) : xferEnd("The trzsz transfer ended") });
+    xferR.current = x; setXfer({ label: TRZSZ_ASK[m.mode], pick: TRZSZ_PICK[m.mode], go: () => { x.start(); setXfer({ label: "trzsz: transferring; Ctrl+C or Stop ends it" }); } }); if (text.length > m.end) got(text.slice(m.end)); return true; };
   const zsend = async (zs, files: File[]) => { zsR.current = zs; try {
       for (const f of files) { setXfer({ label: `Sending ${f.name} (Zmodem)`, done: 0, total: f.size });
         const x = await zs.send_offer({ name: f.name, size: f.size, mtime: new Date(f.lastModified) }); if (!x) { term.current.writeln(`\r\n[the device skipped ${f.name}]`); continue; }
@@ -140,11 +149,17 @@ export function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
     if (k === "rx") { binOn(true); setXfer({ label: "Receiving with Xmodem: start the send on the device", done: 0, total: 0 });
       xferR.current = new XRecv(rawWrite, { progress: (n) => setXfer({ label: "Receiving with Xmodem", done: n, total: 0 }), done: (e, d) => { if (e) return xferEnd(`The Xmodem receive stopped: ${e}`, false); const n = `${s.name} xmodem ${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.bin`.replace(/[\\/:*?"<>|]/g, "_"); saveBytes(n, [d]); xferEnd(`Received ${d.length} bytes with Xmodem: ${n} is in your downloads`); } });
       return; }
+    if (k === "rk") { binOn(true); setXfer({ label: "Receiving with Kermit: start the send on the device", done: 0, total: 0 }); term.current.writeln("\r\n[Kermit: waiting for the device to send, for example \"kermit -s file\" typed before choosing this]");
+      xferR.current = new KRecv(rawWrite, { progress: (n, d, t) => setXfer({ label: `Receiving ${n} (Kermit)`, done: d, total: t }), file: (f) => saveBytes(f.name, [f.data]),
+        done: (e, names) => xferEnd(e ? `The Kermit receive stopped: ${e}${names.length ? ` (${names.join(", ")} arrived before that)` : ""}` : names.length ? `Received ${names.join(", ")} with Kermit (in your downloads)` : "The Kermit transfer ended", !e) }); return; }
     if (k === "rz") { term.current.writeln("\r\n[Zmodem: on the device, type sz and the file name; NetConfig saves it in your downloads]"); return; }
     fileFor.current = k; if (fileIn.current) { fileIn.current.value = ""; fileIn.current.click(); } };
   const picked = async (files: File[]) => { const k = fileFor.current; if (!files.length || !writer.current) return;
     if (k === "zs") { zPend.current = files; out("rz\r", { via: "Zmodem send" }); setXfer({ label: `Zmodem: waiting for the device to start rz`, done: 0, total: files[0].size }); return; }
     if (k === "zask") { const zs = zsR.current; if (zs) zsend(zs, files); return; }
+    if (k === "k") { const fs = await Promise.all(files.map(async (f) => ({ name: f.name, data: new Uint8Array(await f.arrayBuffer()) })));
+      binOn(true); setXfer({ label: `Sending ${fs[0].name} with Kermit: start the receive on the device`, done: 0, total: fs[0].data.length }); term.current.writeln("\r\n[Kermit: waiting for the device to receive, for example \"kermit -r\" or U-Boot's \"loadb\" typed before choosing this]");
+      xferR.current = new KSend(rawWrite, fs, { progress: (n, d, t) => setXfer({ label: `Sending ${n} with Kermit`, done: d, total: t }), done: (e) => xferEnd(e ? `The Kermit send stopped: ${e}` : `Sent ${fs.map(f => f.name).join(", ")} with Kermit`, !e) }); return; }
     const f = files[0], data = new Uint8Array(await f.arrayBuffer()), P = { x: "Xmodem", x1k: "Xmodem-1K", y: "Ymodem" }[k];
     binOn(true); setXfer({ label: `Sending ${f.name} with ${P}: start the receive on the device`, done: 0, total: data.length });
     term.current.writeln(`\r\n[${P}: waiting for the device to ask for the file, for example "xmodem -c flash:${f.name}" in ROMMON]`);
@@ -154,11 +169,12 @@ export function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
   const xferBar = <>
     <input ref={fileIn} type="file" hidden multiple aria-label="File to send" onChange={(e) => picked(Array.from(e.target.files || []))} />
     <select aria-label="Transfer a file" className="nc2-in h-6 rounded px-1 text-[10px]" value="" disabled={!live || !!xfer} onChange={(e) => startXfer(e.target.value)}>
-      <option value="">Transfer ▸</option><option value="x">Send with Xmodem</option><option value="x1k">Send with Xmodem-1K</option><option value="y">Send with Ymodem</option><option value="zs">Send with Zmodem (types rz)</option>
-      <option value="rx">Receive with Xmodem</option><option value="rz">Receive with Zmodem (sz on the device)</option></select></>;
+      <option value="">Transfer ▸</option><option value="x">Send with Xmodem</option><option value="x1k">Send with Xmodem-1K</option><option value="y">Send with Ymodem</option><option value="zs">Send with Zmodem (types rz)</option><option value="k">Send with Kermit</option>
+      <option value="rx">Receive with Xmodem</option><option value="rz">Receive with Zmodem (sz on the device)</option><option value="rk">Receive with Kermit</option></select></>;
   const xferLine = xfer && <div data-xfer className="flex items-center gap-2 px-2 py-1 text-[11px] bg-slate-800 border-b" style={{ borderColor: "#334155" }}>
     <span className="text-sky-300">{xfer.label}</span>{xfer.total > 0 && <><progress max={xfer.total} value={xfer.done} className="w-40 h-2" /><span className="text-slate-400">{fmtB(xfer.done)} of {fmtB(xfer.total)}</span></>}
     {!xfer.total && xfer.done > 0 && <span className="text-slate-400">{fmtB(xfer.done)}</span>}
+    {xfer.go && <button type="button" data-xfergo onClick={xfer.go} className="px-2 py-0.5 rounded bg-blue-600 text-white">{xfer.pick}</button>}
     {xfer.ask && <button type="button" data-xferpick onClick={() => { fileFor.current = "zask"; fileIn.current && fileIn.current.click(); }} className="px-2 py-0.5 rounded bg-blue-600 text-white">Choose the file…</button>}
     <button type="button" data-xferstop onClick={() => xferR.current ? xferR.current.cancel() : xferEnd("The transfer was stopped", false)} className="ml-auto px-2 py-0.5 rounded bg-slate-700">Stop</button></div>;
   const recR = useRef<string | null>(null), [rec, setRec] = useState<null | "on" | "name">(null), [macName, setMacName] = useState(""), [macros, setMacros] = useState(loadMacros);
@@ -183,15 +199,18 @@ export function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
   useEffect(() => { const t = new Terminal({ fontSize: cfg.fontSize || 13, fontFamily: "JetBrains Mono, Menlo, Consolas, monospace", cursorBlink: true, scrollback: 20000, theme: { background: P.term } }), fit = new FitAddon(); t.loadAddon(fit); t.open(box.current); term.current = t; fitR.current = fit;
     const ro = new ResizeObserver(() => { try { fit.fit(); } catch (e) {} if (remote.current) DT.resize(remote.current, t.cols, t.rows); }); ro.observe(box.current); t.onResize(({ cols, rows }) => recorder.current.size(cols, rows));
     t.onSelectionChange(() => { const x = t.getSelection(); if (x && navigator.clipboard) navigator.clipboard.writeText(x).catch(() => {}); });
-    t.attachCustomKeyEventHandler(e => { if (e.type !== "keydown") return true; if (e.ctrlKey && e.shiftKey && e.code === "KeyC") { const x = t.getSelection(); if (x && navigator.clipboard) navigator.clipboard.writeText(x); return false; } if (e.ctrlKey && e.shiftKey && e.code === "KeyV") { paste(); return false; } if (e.ctrlKey && !e.shiftKey && !e.altKey && e.code === "KeyI") { e.preventDefault(); whyR.current(); return false; } if (e.ctrlKey && e.shiftKey && e.code === "KeyE") { e.preventDefault(); explainR.current(); return false; } return true; });
+    t.attachCustomKeyEventHandler(e => { if (e.type !== "keydown") return true; if (sugR.current.key(e)) return false; if (e.ctrlKey && e.shiftKey && e.code === "KeyC") { const x = t.getSelection(); if (x && navigator.clipboard) navigator.clipboard.writeText(x); return false; } if (e.ctrlKey && e.shiftKey && e.code === "KeyV") { paste(); return false; } if (e.ctrlKey && !e.shiftKey && !e.altKey && e.code === "KeyI") { e.preventDefault(); whyR.current(); return false; } if (e.ctrlKey && e.shiftKey && e.code === "KeyE") { e.preventDefault(); explainR.current(); return false; } return true; });
     const cm = (e) => { if (!writer.current) return; e.preventDefault(); paste(); }; box.current.addEventListener("contextmenu", cm);
     if (serial) t.writeln(`\x1b[33m${s.name}\x1b[0m — console cable. Press Connect USB Hardware and choose the USB serial port.`);
     else if (remoteOk) { t.writeln(`\x1b[36m${s.name}\x1b[0m — ${(PROTO[s.proto] || PROTO.ssh)[0]} to ${s.host}${s.port ? `:${s.port}` : ""}`); t.writeln("Press Connect."); }
     else { t.writeln(`\x1b[36m${s.name}\x1b[0m — ${(PROTO[s.proto] || PROTO.ssh)[0]} to ${s.host}${s.port ? `:${s.port}` : ""}`); t.writeln(""); t.writeln(DT && (s.proto === "ftp" || s.proto === "sftp") ? "Press Open the files to browse, download and upload." : DT ? "The desktop app connects SSH and Telnet itself; it can't open this kind of connection." : "A page inside claude.ai can't open this connection itself."); t.writeln(s.proto === "rdp" ? "Download the .rdp file above, or run this on Windows:" : "Run this in your own terminal:"); t.writeln(""); t.writeln(`  \x1b[32m${cmd}\x1b[0m`); t.writeln(""); t.writeln("Copy command and Copy password are above."); }
-    t.onData(d => { if (askR.current) { askR.current(d); return; } if (xferR.current) { if (d === "\x03") xferR.current.cancel(); return; } if (!writer.current) return; if (d === "\r") d = EOL[optR.current.eol]; out(d); if (optR.current.echo) t.write(d.replace(/\r(?!\n)/g, "\r\n"));
-      const b = bc && bc.current; if (b && b.on && b.keys.has(tk)) b.send(tk, d); });
-    reg({ host: s.host || "", log: () => stat.current.log, raw: (d) => { if (writer.current) out(d, { via: "broadcast" }); }, write: (text, via = "sent from NetConfig") => { if (writer.current) out(text.replace(/\n/g, "\r") + "\r", { via }); else t.writeln("\r\n[not connected: commands weren't sent]"); }, live: () => !!writer.current, name: s.name, connect: () => connR.current && connR.current() });
+    const typing = d => { if (askR.current) { askR.current(d); return; } if (xferR.current) { if (d === "\x03") xferR.current.cancel(); return; } if (!writer.current) return; sugR.current.before(d); if (d === "\r") d = EOL[optR.current.eol]; out(d); if (optR.current.echo) t.write(d.replace(/\r(?!\n)/g, "\r\n"));
+      const b = bc && bc.current; if (b && b.on && b.keys.has(tk)) b.send(tk, d); }; typeR.current = typing; t.onData(typing);
+    reg({ host: s.host || "", log: () => stat.current.log, raw: (d) => { if (writer.current) out(d, { via: "broadcast" }); }, write: (text, via = "sent from NetConfig") => { if (writer.current) out(text.replace(/\n/g, "\r") + "\r", { via }); else t.writeln("\r\n[not connected: commands weren't sent]"); }, live: () => !!writer.current, name: s.name, tap: (f) => tapOn(taps, f), lines: (f) => tapOn(lineTaps, f), type: (t, via) => { if (writer.current) out(t, { via }); }, password: async (via) => { const p = await secretR.current(); if (!p || !writer.current) return false; out(p + "\r", { hidden: "[hidden: the vault password]", via }); return true; }, connect: () => connR.current && connR.current() });
     const el = box.current; return () => { ro.disconnect(); el.removeEventListener("contextmenu", cm); disconnect(); t.dispose(); }; }, []);
+  // Autocomplete (../suggest.ts): grey text after the cursor.
+  const typeR = useRef<any>(() => {}), sugR = useRef<any>(null);
+  sugR.current = useSuggest({ term: () => term.current, on: () => !!writer.current && !xferR.current && !askR.current, type: (x) => typeR.current(x), cfg, where: `${serial ? "a console cable session" : `a session (${s.proto})`} to a network device or server`, screen: () => stat.current.log });
   const connect = async () => { setErr("");
     if (!("serial" in navigator)) return setErr("This window can't use a console cable.");
     if (!serialAllowed()) return setErr(BLOCKED);
@@ -220,6 +239,7 @@ export function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
       const a = await ask(p.prompt.replace(/\s*$/, " "), !p.echo); if (a == null) return null; out2.push(a); }
     return out2; };
   const secret = async () => { if (!cred) return null; if (!vkey) { setNote("Unlock the vault first (Vault)."); return null; } try { const pw = await C.open(vkey, cred); recorder.current.hide(pw); return pw; } catch (e) { setNote("That password couldn't be read."); return null; } };
+  const secretR = useRef(secret); secretR.current = secret;
   // A line typed in the terminal before connecting (user name, password): the password is not shown. Ctrl+C stops.
   const ask = (label, hide) => new Promise<string | null>((res) => { const t = term.current; let buf = ""; t.write(label); t.focus();
     askR.current = (d) => { for (const ch of d) {
@@ -271,14 +291,14 @@ export function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
       else if (auth === "password") { if (cred) password = await secret();
         if (password == null) { password = await ask(`${user}@${s.host}'s password: `, true); if (password == null) return; } } }
     t.writeln(`[connecting to ${s.host}:${port}${jump ? ` through ${jump.host}:${jump.port}` : ""}${auth === "key" ? " with the key file" : auth === "agent" ? " with the SSH agent" : sys ? ` with ${AUTHS[auth]}` : ""}…]`);
-    const onEnd = (end) => { if (!remote.current || remote.current !== (end && end.id)) return; audit("disconnect", (end && end.message) || "disconnected"); recorder.current.ended(); remote.current = null; writer.current = null; logonR.current = null; setLive(false);
+    const onEnd = (end) => { if (!remote.current || remote.current !== (end && end.id)) return; audit("disconnect", (end && end.message) || "disconnected"); recorder.current.ended(); remote.current = null; writer.current = null; logonR.current = null; setLive(false); setQuiet("");
       t.writeln(`\r\n[${(end && end.message) || "disconnected"}]`); if (end && end.code === "hostkey_changed") setKeyChanged(end.host || true); if (cfgR.current.autoLog) saveLog();
       if (end && end.lost && s.reconnect && !userEnd.current) retry(); };
     let r = null;
     for (let tries = 0; ; tries++) {
-      r = await DT.open({ proto: s.proto, host: s.host, port, user, password, cols: t.cols, rows: t.rows, oldSsh: s.oldSsh !== false, pqOnly: !!s.pqOnly, x11: !!s.x11, display: s.display || "", auth, keyPath: s.keyPath || "", passphrase, certPath: s.certPath || "", pkcs11: s.pkcs11 || "", delegate: !!s.delegate, ...(jump ? { jump } : {}) },
+      r = await DT.open({ proto: s.proto, host: s.host, port, user, password, cols: t.cols, rows: t.rows, oldSsh: s.oldSsh !== false, pqOnly: !!s.pqOnly, x11: !!s.x11, display: s.display || "", auth, keyPath: s.keyPath || "", passphrase, certPath: s.certPath || "", pkcs11: s.pkcs11 || "", delegate: !!s.delegate, mosh: !!s.mosh, ...(jump ? { jump } : {}) },
         (data) => { stat.current.inB += data.length; if (typeof data !== "string") { if (xferR.current) xferR.current.feed(data); else got(new TextDecoder().decode(data)); return; }
-          if (!xferR.current && zseen(data)) return; got(data); }, onEnd, onPrompt);
+          if (!xferR.current && zseen(data)) return; got(data); }, onEnd, onPrompt, setQuiet);
       if (r && !r.ok && (r.code === "need_passphrase" || r.code === "bad_passphrase") && tries < 3 && !again) {
         if (r.code === "bad_passphrase") t.writeln("\x1b[31m[That passphrase is not right.]\x1b[0m");
         const pp = await ask(`Passphrase for the key ${String(s.keyPath).split(/[\\/]/).pop()}: `, true); if (pp == null) return; passphrase = pp; continue; }
@@ -289,13 +309,12 @@ export function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
     remote.current = r.id; writer.current = { write: async (b) => DT.write(r.id, new TextDecoder().decode(b)), releaseLock() {} };
     stat.current = { ...stat.current, since: Date.now(), adapter: (PROTO[s.proto] || PROTO.ssh)[0] }; setLive(true); DT.resize(r.id, t.cols, t.rows); t.focus(); recorder.current.connected(autoRec()); startLogon();
     audit("connect", `${again ? "reconnected" : "connected"} as ${user || "(no user)"}${auth !== "password" ? ` with ${auth === "key" ? "the key file" : auth === "agent" ? "the SSH agent" : AUTHS[auth]}` : ""}${jump ? ` through ${jump.host}` : ""}`); };
+  const [quiet, setQuiet] = useState("");   // Mosh: no answer for some seconds
   const retry = () => { const R = retryR.current; if (R.n >= 5) { term.current.writeln("\x1b[33m[gave up reconnecting after 5 tries; press Connect]\x1b[0m"); stopRetry(); return; }
     const wait = 3000 * 2 ** R.n; R.n++; term.current.writeln(`\x1b[33m[reconnecting in ${wait / 1000} s (try ${R.n} of 5)…]\x1b[0m`);
     R.timer = setTimeout(() => { R.timer = null; if (!userEnd.current) connectRemote(true); }, wait); };
   const trustNewKey = async () => { const k = typeof keyChanged === "string" ? keyChanged : "", i = k.lastIndexOf(":");
     try { if (i > 0) await DT.forgetHost(k.slice(0, i), +k.slice(i + 1)); else await DT.forgetHost(s.host, +(s.port || PORT[s.proto])); } catch (e) {} setKeyChanged(false); term.current.writeln("[the saved key is removed; Connect again to trust the new one]"); };
-  const rdpFile = async () => { const txt = `full address:s:${s.host}${s.port && +s.port !== 3389 ? `:${s.port}` : ""}\r\nusername:s:${s.user || ""}\r\nprompt for credentials:i:1\r\nadministrative session:i:1\r\n`, name = `${s.name}.rdp`;
-    try { const r = await saveDocAsk(new File([txt], name, { type: "application/x-rdp" }), { tool: "NetConfig" }); if (!r) return setNote(`${name} wasn't saved.`); setNote(`${r.name} is saved; open it to connect.`); } catch (e) { setNote((e && e.message) || "The .rdp file couldn't be made."); } };
   const [, I, col] = PROTO[s.proto] || PROTO.ssh;
   return <div className="h-full flex flex-col mono text-xs" data-term={s.name}>
     <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 text-[11px]" style={{ background: P.panel, borderBottom: `1px solid ${P.line}` }}>
@@ -325,12 +344,12 @@ export function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
           {keyChanged && <button type="button" onClick={trustNewKey} title="The device's SSH key is not the one saved before. Only trust it if you know the device was replaced or reset." className="px-2 py-0.5 rounded text-[10px] text-white bg-red-700 hover:bg-red-600">Trust the new key</button>}
           {cred && <button type="button" disabled={!live} onClick={async () => { const p = await secret(); if (p && writer.current) out(p + "\r", { hidden: "[hidden: the vault password]", via: "Type password" }); }} className="px-2 py-0.5 rounded text-[10px] bg-slate-700 flex items-center gap-1 disabled:opacity-50"><KeyRound className="w-3 h-3" />Type password</button>}
           <button type="button" onClick={() => { term.current && term.current.clear(); }} className="px-2 py-0.5 rounded text-[10px] bg-slate-700">Clear</button>
-          {xferBar}{macroBar}<button type="button" data-find onClick={() => setFind(f => f == null ? "" : null)} className="px-2 py-0.5 rounded text-[10px] bg-slate-700">Find</button>
+          {!s.mosh && xferBar}{macroBar}<button type="button" data-find onClick={() => setFind(f => f == null ? "" : null)} className="px-2 py-0.5 rounded text-[10px] bg-slate-700">Find</button>
           <button type="button" data-hlbtn onClick={() => setAdhoc(a => a == null ? "" : null)} title="Mark a word in this session's output (ad hoc highlight)" className={`px-2 py-0.5 rounded text-[10px] ${adhoc != null ? "bg-yellow-500 text-black" : "bg-slate-700"}`}>Highlight</button>
           <button type="button" data-log onClick={saveLog} title="Download everything the device sent" className="px-2 py-0.5 rounded text-[10px] bg-slate-700">Save log</button>
           <button type="button" aria-label="Smaller text" onClick={() => setFont(f => Math.max(9, f - 1))} className="px-1.5 py-0.5 rounded text-[10px] bg-slate-700">A−</button><button type="button" aria-label="Larger text" onClick={() => setFont(f => Math.min(28, f + 1))} className="px-1.5 py-0.5 rounded text-[10px] bg-slate-700">A+</button></>}
           {s.proto === "rdp" && desktop() && desktop().rdp && <button type="button" data-connect data-rdpopen onClick={async () => { const r = await desktop().rdp.open({ host: s.host, port: +(s.port || 3389), user: s.user || "", session: s.name }); if (r && r.ok) { setNote(`Remote Desktop to ${s.host} is open in ${r.client}.`); term.current && term.current.writeln(`[Remote Desktop opened in ${r.client}]`); } else setErr((r && r.message) || "Remote Desktop couldn't be opened."); }} className="px-2 py-0.5 rounded text-[10px] text-white bg-emerald-600 hover:bg-emerald-500 flex items-center gap-1"><Monitor className="w-3 h-3" />Open Remote Desktop</button>}
-          {s.proto === "rdp" && <button type="button" onClick={rdpFile} className="px-2 py-0.5 rounded text-[10px] text-white bg-blue-600 flex items-center gap-1"><Download className="w-3 h-3" />.rdp file</button>}
+          {s.proto === "rdp" && <button type="button" onClick={() => saveRdpFile(s, setNote)} className="px-2 py-0.5 rounded text-[10px] text-white bg-blue-600 flex items-center gap-1"><Download className="w-3 h-3" />.rdp file</button>}
           {urlOf(s) && <a data-openapp href={urlOf(s)} target="_blank" rel="noopener noreferrer" title={`Opens ${urlOf(s)} in the program this computer uses for ${(PROTO[s.proto] || PROTO.ssh)[0]} (Terminal, PuTTY, FileZilla, WinSCP…)`} className="px-2 py-0.5 rounded text-[10px] text-white bg-emerald-700 hover:bg-emerald-600 flex items-center gap-1"><Plug className="w-3 h-3" />Open in my terminal app</a>}
           <button type="button" onClick={() => { navigator.clipboard && navigator.clipboard.writeText(cmd); setNote("The command is copied."); }} className="px-2 py-0.5 rounded text-[10px] bg-slate-700 flex items-center gap-1"><Copy className="w-3 h-3" />Copy command</button>
           {cred && <button type="button" onClick={async () => { const p = await secret(); if (p) { navigator.clipboard && navigator.clipboard.writeText(p); setNote("The password is copied. Paste it when asked."); } }} className="px-2 py-0.5 rounded text-[10px] bg-slate-700 flex items-center gap-1"><KeyRound className="w-3 h-3" />Copy password</button>}
@@ -355,6 +374,7 @@ export function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
     {serial && hex && <div className="flex items-center gap-2 px-2 py-1 text-[11px] bg-slate-800"><span className="text-cyan-300">Hex view: what the cable sends is shown as bytes.</span>
       <input aria-label="Send hex bytes" className="nc2-in h-6 rounded px-1 mono w-56" value={hexIn} placeholder="Send bytes: 1b 5b 41" onChange={(e) => setHexIn(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") sendHex(); }} />
       <button type="button" data-sendhex disabled={!live} onClick={sendHex} className="px-2 py-0.5 rounded bg-slate-700 disabled:opacity-50">Send</button></div>}
+    {quiet && live && <div data-quiet role="status" className="shrink-0 px-3 py-1 text-[11px] text-amber-200" style={{ background: "#3a2c12" }}>{quiet}</div>}
     <div className="flex-1 min-h-[300px] flex min-w-0"><div className="flex-1 min-w-0 flex flex-col" style={{ background: P.term }}><div ref={box} className="flex-1 min-h-0 p-1" />
       {fail && <div className="shrink-0 px-2 pb-1.5"><div data-failbar className="inline-flex items-center gap-2 px-2.5 py-1 rounded-md text-[12px] font-sans" style={{ background: "rgba(167,139,250,.12)", border: "1px solid rgba(167,139,250,.35)", color: AI_C }}>
         <Sparkles className="w-3.5 h-3.5" />The device didn't like that. <button type="button" data-askwhy onClick={whyFailed} className="font-semibold text-[#e9d5ff]">Ask AI why</button><span className="text-slate-400">Ctrl+I</span>

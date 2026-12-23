@@ -16,6 +16,9 @@ import { saveDocAsk } from "../pdf/store";
 import * as C from "./nc";
 import { serialAllowed } from "./console";
 import { AuditLog } from "./screens/Audit";
+import { Scripts, ScriptAsk } from "./screens/Scripts"; import { LinkAsk } from "./screens/LinkAsk";
+import { runScript } from "./script";
+import { RdpView } from "./screens/Rdp";
 import { Broken, Problems } from "./screens/Problems";
 import { step } from "../lib/trouble";
 import { WorkspaceBox, WsTree, loadWs, storeWs, adoptFolders, putIn, isPage, colorAt, type Workspace } from "./screens/Workspaces";
@@ -39,6 +42,7 @@ import { desktopNet } from "./tools/DesktopNet";
 import { desktop, desktopTerm } from "../lib/desktop";
 import { AiHelper } from "./screens/AiHelper";
 import { LocalTerm } from "./screens/LocalTerm";
+import { targetKeys, useGroups } from "./targets";
 import { BroadcastBar, Snippets, ButtonBar, ImportSessions } from "./screens/Workbench";
 import { closeNetConfig, autoConnect, COL, P, PROTO, PORT, getConsole, SET, SIDE_KEY, SIDE_MIN, SIDE_MAX, SIDE_DEF, sideWidth, settings, clock, Modal } from "./shared";
 import { Welcome } from "./screens/Welcome";
@@ -46,6 +50,7 @@ import { LicenseChip, useLicense } from "./screens/License";
 import { Session } from "./screens/Session";
 import { Tftp } from "./tools/Servers";
 import { SettingsBox, Help } from "./screens/Settings";
+import { useTeam } from "./team";
 import { SessionModal } from "./screens/SessionModal";
 import { Devices } from "./screens/Devices";
 import { Ipam } from "./tools/IpPlan";
@@ -96,9 +101,12 @@ export function NetConfig() {
       if (ex) { if (!ex.mac) { const { id, ...d } = ex; await put(COL.ips, id, { ...d, mac: r.mac, updatedAt: new Date().toISOString() }, `NetConfig ip ${r.ip} MAC from scan`); filled++; } else skipped++; continue; }
       await put(COL.ips, newId(), { hotel: h, ip: r.ip, name: nm, mac: r.mac, updatedAt: new Date().toISOString() }, `NetConfig ip ${r.ip} (from scan)`); added++; }
     return { added, filled, skipped }; };
-  const sendSnip = (text, to) => { const l = live(), list = to === "all" ? l : to === "group" ? l.filter(([k]) => bcKeys.has(k)) : (consoles.current[cur] && consoles.current[cur].live() ? [[cur, consoles.current[cur]]] : []);
+  const sendSnip = (text, to) => { const l = live(), on = new Set(targetKeys(to, l, tctx)), list = l.filter(([k]) => on.has(k));
     if (!list.length) return setNote(to === "this" ? "Open a connected session tab first, then send the snippet to it." : "No chosen session is connected."); for (const [, c] of list) (c as any).write(text, "snippet");
     setNote(`Sent to ${list.length === 1 ? (list[0][1] as any).name : `${list.length} sessions`}.`); };
+  // A script's button: runs it on the session shown; what it prints is in Tools › Scripts.
+  const runHere = (r) => { const c = consoles.current[cur]; if (!c || !c.live() || !c.tap) return setNote("Open a connected session tab first, then run the script on it.");
+    setNote(`"${r.name}" is running on ${c.name}.`); runScript(r, cur, c, (x) => setNote(x.state === "failed" ? `"${r.name}" on ${c.name}: ${x.out[x.out.length - 1]}` : `"${r.name}" on ${c.name}: ${x.state}. Its output is in Tools › Scripts.`)); };
   const toggleBc = () => setMulti(m => { if (!m) setBcKeys(new Set(live().map(([k]) => k))); return !m; });
   const sendTo = (text) => { const c = consoles.current[cur] && consoles.current[cur].live() ? consoles.current[cur] : (live()[0] || [])[1]; if (!c) return setNote("Connect a console cable session first, then send commands to it."); c.write(text, "Send to console"); setNote("Sent to the console."); };
   const [quickS, setQuickS] = useState({});
@@ -110,6 +118,9 @@ export function NetConfig() {
   useEffect(() => { storeWs(wsData); }, [wsData]);
   useEffect(() => { setWsData(d => adoptFolders(d, sessions) || d); }, [sessions]);
   const sessOf = (id) => sessions.find(s => s.id === id) || quickS[id];
+  const withWs = (s) => s && { ...s, inWs: wsNames(s.id) }, inSpaces = sessions.map(withWs);
+  // Which sessions a command can go to (targets.tsx).
+  const groups = useGroups(), tctx = { cur, screen: [cur, split], chosen: bcKeys, groups, wsOf: (k): string[] => k.startsWith("s:") ? wsNames(k.slice(2)) : [], isSaved: (k) => k.startsWith("s:") && sessions.some(s => s.id === k.slice(2)) };
   const launch = (s) => openTab(`s:${s.id}`, s.name, PROTO[s.proto || "ssh"][1], PROTO[s.proto || "ssh"][2]);
   const quick = (val) => { const v = val.trim(); if (!v) return; const com = v.match(/^(com\d+|\/dev\/\S+)(?::(\d+))?$/i);
     // Commands (test, 6 Dec 2026: "ping 10.0.0.1" and "subnet 10.0.0.0/22" did nothing): ping, trace, ports, subnet.
@@ -136,10 +147,10 @@ export function NetConfig() {
   // The icon of a tab opened from the rail (the old toolbar list, no longer shown, only gave these; clean-up 20 Dec 2026).
   const TB = [["devices", "", HardDrive], ["backups", "", History], ["guide", "", BookOpen], ["vault", "", KeyRound], ["tools", "", Toolbox]];
   // A tool card on the Tools page: its own tab, or the servers' window.
-  const TAB = { packet: "Packet sender", http: "HTTP / REST tester", flow: "Flow collector", snmpmib: "SNMP tools", snmpwalk: "SNMP tools", snmptrap: "SNMP tools", snmpgraph: "SNMP tools", snmpports: "SNMP tools", bulk: "Run on many", sched: "Schedules and alerts", jobs: "AI change jobs", audit: "Audit log", problems: "Problem log", recordings: "Session recordings", dnslookup: "DNS lookup", smtp: "Mail server test", thispc: "This computer", monitor: "Uptime monitor", ssl: "Certificate check", switchport: "Switch port finder", jacktest: "Network jack test", wol: "Wake-on-LAN", netwatch: "Rogue DHCP and IP conflict watch", qcapture: "Quick capture", topology: "Topology map", ipscan: "IP Scanner", check: "Check a host", find: "Find a device", wifian: "Wi-Fi and LAN", wifi: "Wi-Fi and LAN", heatmap: "Floor heatmap", tunnel: "Tunneling", subnet: "Subnet calculator", vlsm: "VLSM planner", ipam: "IP plan", poe: "PoE budget", password: "Password generator", ports: "Common ports", transfer: "Transfer time" };
+  const TAB = { packet: "Packet sender", http: "HTTP / REST tester", flow: "Flow collector", snmpmib: "SNMP tools", snmpwalk: "SNMP tools", snmptrap: "SNMP tools", snmpgraph: "SNMP tools", snmpports: "SNMP tools", bulk: "Run on many", sched: "Schedules and alerts", jobs: "AI change jobs", audit: "Audit log", problems: "Problem log", recordings: "Session recordings", scripts: "Scripts", dnslookup: "DNS lookup", smtp: "Mail server test", thispc: "This computer", monitor: "Uptime monitor", ssl: "Certificate check", switchport: "Switch port finder", jacktest: "Network jack test", wol: "Wake-on-LAN", netwatch: "Rogue DHCP and IP conflict watch", qcapture: "Quick capture", topology: "Topology map", ipscan: "IP Scanner", check: "Check a host", find: "Find a device", wifian: "Wi-Fi and LAN", wifi: "Wi-Fi and LAN", heatmap: "Floor heatmap", tunnel: "Tunneling", subnet: "Subnet calculator", vlsm: "VLSM planner", ipam: "IP plan", poe: "PoE budget", password: "Password generator", ports: "Common ports", transfer: "Transfer time" };
   const KEY = { wifian: "wifi", snmpmib: "snmp", snmpwalk: "snmp", snmptrap: "snmp", snmpgraph: "snmp", snmpports: "snmp" };
   // The header of each tool's tab: [tool for its icon and colour, title, what it does, icon]; empty parts come from Tools.
-  const HEAD: Record<string, any[]> = { packet: ["packet"], http: ["http"], flow: ["flow"], bulk: ["bulk"], sched: ["sched"], jobs: ["jobs"], audit: ["audit"], problems: ["problems"], recordings: ["recordings"], dnslookup: ["dnslookup"], smtp: ["smtp"], thispc: ["thispc"], monitor: ["monitor"], ssl: ["ssl"], switchport: ["switchport"], jacktest: ["jacktest"], wol: ["wol"], netwatch: ["netwatch"], qcapture: ["qcapture"], topology: ["topology"], ipscan: ["ipscan"], check: ["check"], find: ["find"], tunnel: ["tunnel"], ipam: ["ipam"],
+  const HEAD: Record<string, any[]> = { packet: ["packet"], http: ["http"], flow: ["flow"], bulk: ["bulk"], sched: ["sched"], jobs: ["jobs"], audit: ["audit"], problems: ["problems"], recordings: ["recordings"], scripts: ["scripts"], dnslookup: ["dnslookup"], smtp: ["smtp"], thispc: ["thispc"], monitor: ["monitor"], ssl: ["ssl"], switchport: ["switchport"], jacktest: ["jacktest"], wol: ["wol"], netwatch: ["netwatch"], qcapture: ["qcapture"], topology: ["topology"], ipscan: ["ipscan"], check: ["check"], find: ["find"], tunnel: ["tunnel"], ipam: ["ipam"],
     subnet: ["subnet"], vlsm: ["vlsm"], password: ["password"], poe: ["poe"], transfer: ["transfer"], ports: ["ports"],
     refs: ["poe"], // a workspace saved before the split reopens its Handy references tab as PoE budget
     heatmap: ["heatmap"],
@@ -222,13 +233,17 @@ export function NetConfig() {
     ["copy", "Duplicate", () => { let name = `${w.name} copy`; for (let n = 2; wsData.list.some(x => x.name === name); n++) name = `${w.name} copy ${n}`; setWs(l => [...l, { ...w, id: newId(), name, color: colorAt(l.length) }]); }],
     ["del", "Delete workspace, keep devices", () => { setWs(l => l.filter(x => x.id !== w.id)); setNote(`Workspace "${w.name}" is deleted. Its devices are still saved.`); }]];
   const hk = (k) => k === "wifian" ? "wifi" : k;
+  const team = useTeam(setNote), [fipsOn, setFipsOn] = useState(false);
+  useEffect(() => { const F = desktop() && desktop().fips; if (!F) return; F.get().then((v) => setFipsOn(v === true)); const f = (e: any) => setFipsOn(!!e.detail); window.addEventListener("nc-fips", f); return () => window.removeEventListener("nc-fips", f); }, []);
+  const inApp = (s) => !!s && s.proto === "rdp" && !!(desktop() && desktop().rdp && desktop().rdp.connect);   // Remote Desktop drawn in the tab
   const tabView = (t) => <>
     {HEAD[hk(t.k)] && <><style>{TOOL_CSS}</style><ToolHeader k={HEAD[hk(t.k)][0]} title={HEAD[hk(t.k)][1]} desc={HEAD[hk(t.k)][2]} I={HEAD[hk(t.k)][3]} onBack={() => openTab("tools", "Tools", Toolbox, P.muted)} /></>}
     {t.k === "home" && <Welcome sessions={sessions} devices={devices} configs={configs} vault={vault} cfg={cfg} launch={launch} openTool={openTool} openTab={openTab}
       onSerial={() => setEdit({ kind: "session", v: { proto: "serial", baud: cfg.baud, name: "Console cable", hotel: S.adminScope ?? 0, port: null } })} onNew={() => newSession()} onImport={() => setModal("import")} onTerminal={openTerminal} />}
     {t.k.startsWith("s:") && sessOf(t.k.slice(2)) && sessOf(t.k.slice(2)).proto === "vnc" && <VncView s={sessOf(t.k.slice(2))} vault={vault} vkey={vkey} setNote={setNote} />}
+    {t.k.startsWith("s:") && inApp(sessOf(t.k.slice(2))) && <RdpView s={sessOf(t.k.slice(2))} vault={vault} vkey={vkey} setNote={setNote} reg={(api) => { consoles.current[t.k] = api; }} />}
     {t.k.startsWith("s:") && sessOf(t.k.slice(2)) && sessOf(t.k.slice(2)).proto === "local" && <LocalTerm s={sessOf(t.k.slice(2))} tk={t.k} reg={(api) => { consoles.current[t.k] = api; }} setNote={setNote} cfg={cfg} onClose={() => closeTab(t.k)} openSettings={() => setModal("settings")} />}
-    {t.k.startsWith("s:") && sessOf(t.k.slice(2)) && sessOf(t.k.slice(2)).proto !== "vnc" && sessOf(t.k.slice(2)).proto !== "local" && <Session s={sessOf(t.k.slice(2))} tk={t.k} bc={bcRef} reg={(api) => { consoles.current[t.k] = api; }} vault={vault} vkey={vkey} setNote={setNote} cfg={cfg} />}
+    {t.k.startsWith("s:") && sessOf(t.k.slice(2)) && sessOf(t.k.slice(2)).proto !== "vnc" && sessOf(t.k.slice(2)).proto !== "local" && !inApp(sessOf(t.k.slice(2))) && <Session s={sessOf(t.k.slice(2))} tk={t.k} bc={bcRef} reg={(api) => { consoles.current[t.k] = api; }} vault={vault} vkey={vkey} setNote={setNote} cfg={cfg} />}
     {t.k === "devices" && <Devices rows={devices} configs={configs} sessions={sessions} setEdit={setEdit} openTab={openTab} />}
     {t.k === "ipam" && <Ipam vlans={vlans} prefixes={prefixes} ips={ips} setEdit={setEdit} setNote={setNote} />}
     {t.k === "tools" && <ToolsHub open={openTool} />}
@@ -265,6 +280,7 @@ export function NetConfig() {
     {t.k === "servers" && <div className="px-6 pb-6 space-y-4 text-xs text-slate-300" id="ncfServers"><Tftp key={svc} firmware={firmware} cfg={cfg} saveCfg={saveCfg} setNote={setNote} sendTo={sendTo} svc={svc} /></div>}
     {t.k === "problems" && <Problems setNote={setNote} />}
     {t.k === "audit" && <AuditLog setNote={setNote} onReplay={(id, at) => { presetRecording(id, at); openTool("recordings"); }} />}
+    {t.k === "scripts" && <Scripts live={live} ctx={tctx} sessions={inSpaces} setNote={setNote} />}
     {t.k === "recordings" && <Recordings setNote={setNote} cfg={cfg} saveCfg={saveCfg} />}
     {t.k === "jobs" && <AiJobs devices={devices} configs={configs} facts={facts} jobs={jobs} live={live} setNote={setNote} openSettings={() => setModal("settings")} />}
     {t.k === "bulk" && <Bulk live={live} setNote={setNote} preset={bulkPreset} />}
@@ -301,7 +317,7 @@ export function NetConfig() {
         <button type="button" data-rib="session" onClick={() => newSession()} className="nc2-btn nc2-pri inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg text-[13px] font-semibold"><Plus className="w-4 h-4" />New session</button>
       </div>
     </header>
-    {multi && <BroadcastBar consoles={live()} keys={bcKeys} setKeys={setBcKeys} onOff={() => setMulti(false)} setNote={setNote} />}
+    {multi && <BroadcastBar consoles={live()} keys={bcKeys} setKeys={setBcKeys} onOff={() => setMulti(false)} setNote={setNote} ctx={tctx} />}
     {note && <div role="status" id="ncfNote" className="shrink-0 flex items-center justify-between px-3 py-1.5 text-xs" style={{ background: "#064E3B", color: "#A7F3D0" }}><span>{note}</span><button type="button" aria-label="Dismiss" onClick={() => setNote("")}><X className="w-3.5 h-3.5" /></button></div>}
     <div className="flex flex-1 min-h-0 overflow-hidden">
       {/* The menu on the left (redesign): every place once, with its name under the icon. */}
@@ -349,9 +365,9 @@ export function NetConfig() {
         <div className="flex-1 min-h-0 flex" id="ncfPanes" style={{ background: P.term }}>
           {tabs.map(t => <div key={t.k} className="min-h-0 overflow-y-auto" style={{ display: cur === t.k || split === t.k ? "block" : "none", flex: 1, order: cur === t.k ? 0 : 1, borderLeft: split === t.k && cur !== t.k ? `2px solid ${P.line}` : "none" }}><Broken name={t.t}>{tabView(t)}</Broken></div>)}
         </div>
-        <ButtonBar send={sendSnip} openSnippets={() => setSnip(true)} />
+        <ButtonBar send={sendSnip} openSnippets={() => setSnip(true)} session={cur.startsWith("s:") ? withWs(sessOf(cur.slice(2))) : null} run={runHere} />
       </main>
-      {snip && <Snippets send={sendSnip} canGroup={multi && bcKeys.size > 0} onClose={() => setSnip(false)} />}
+      {snip && <Snippets send={sendSnip} canGroup={multi && bcKeys.size > 0} onClose={() => setSnip(false)} sessions={inSpaces} live={live()} ctx={tctx} />}
     </div>
     {/* The status bar (redesign): only what is true now, in words. */}
     <footer className="shrink-0 flex flex-wrap items-center gap-x-5 gap-y-1 px-4 py-1.5 text-[12px]" style={{ background: P.panel, borderTop: `1px solid ${P.line}`, color: P.muted }} id="ncfStatus">
@@ -359,13 +375,16 @@ export function NetConfig() {
       {(() => { const n = (window as any).__ncBusy ? (window as any).__ncBusy().length : 0; return <span className={n ? "text-emerald-400" : ""} id="ncfCable">● Console cable: {!serialAllowed() ? ("serial" in navigator ? "not allowed in this window" : "not available") : n ? "connected" : "not connected"}</span>; })()}
       <span>{live().length} session{live().length === 1 ? "" : "s"} connected</span><span>TFTP: {cfg.tftp ? cfg.tftp : "off"}</span>
       <span>{sessions.length} saved sessions · {devices.length} devices</span>
+      {fipsOn && <span className="ml-3 text-emerald-400" id="ncfFips" title="Only approved algorithms are used (Settings › FIPS mode)">FIPS mode</span>}
       <span className="ml-auto">Saved on this computer only · no account</span><span className="mono" id="ncfClock" title={`NetConfig has been open since ${new Date(opened.current).toLocaleTimeString("en-GB")}`}>Open {upTxt}</span>
     </footer>
     {modal === "ai" && <Modal title="AI Config: step-by-step switch and router setup" I={Sparkles} c="#22D3EE" wide onClose={() => { setModal(null); setAiPreset(""); }}><AiHelper key={aiPreset} preset={aiPreset} sendTo={sendTo} setNote={setNote} devices={devices || []} openSettings={() => { setModal("settings"); setAiPreset(""); }} /></Modal>}
-    {modal === "settings" && <Modal title="NetConfig Settings" I={Settings} c="#3B82F6" onClose={() => setModal(null)} narrow><SettingsBox cfg={cfg} saveCfg={saveCfg} onImport={() => setModal("import")} onExport={exportSessions} /></Modal>}
+    {modal === "settings" && <Modal title="NetConfig Settings" I={Settings} c="#3B82F6" onClose={() => setModal(null)} narrow><SettingsBox cfg={cfg} saveCfg={saveCfg} onImport={() => setModal("import")} onExport={exportSessions} team={team} /></Modal>}
     {wsBox && <WorkspaceBox key={wsBox.id} start={wsBox} rows={wsRows()} list={wsData.list} onSave={saveWsBox} onClose={() => setWsBox(null)} />}
     {modal === "import" && <Modal title="Import sessions from PuTTY, MobaXterm, SecureCRT or CSV" I={FileInput} c="#94A3B8" onClose={() => setModal(null)}><ImportSessions hotel={S.adminScope ?? 0} existing={sessions} sessCol={COL.sessions} setNote={setNote} onDone={() => setModal(null)} /></Modal>}
     {modal === "help" && <Modal title="Help and About" I={CircleHelp} c="#67E8F9" onClose={() => setModal(null)} ok="Got it"><About /><Help onProblems={() => { setModal(null); openTool("problems"); }} /></Modal>}
+    <ScriptAsk />
+    <LinkAsk sessions={sessions} open={(s, saved) => { if (!saved) setQuickS(x => ({ ...x, [s.id]: s })); autoConnect(s); launch(s); }} />
     {edit && edit.kind === "session" && <SessionModal v={edit.v} vault={vault} cfg={cfg} workspaces={wsData.list} inWs={edit.v.id ? wsData.list.filter(w => w.ids.includes(edit.v.id)).map(w => w.id) : edit.ws || []} onSaved={(id, ws) => setWs(l => putIn(l, id, ws))} onClose={(s) => { setEdit(null); if (s) { autoConnect(s); launch(s); } }} setNote={setNote} />}
     {edit && edit.kind !== "session" && <Editor edit={edit} setEdit={setEdit} vault={vault} sessions={sessions} setNote={setNote} />}
   </div>;

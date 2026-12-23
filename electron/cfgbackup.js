@@ -55,6 +55,7 @@ async function openSsh(t, sec, dial) {
 }
 // Telnet: answers the device's option questions with "no", then signs in at the Username/Password prompts.
 function openTelnet(t, sec, signal) {
+  const not = require("./fips").refuse("telnet"); if (not) return Promise.reject(new Error(not.message));
   return new Promise((res, rej) => {
     const sock = net.connect({ host: t.host, port: +t.port || 23 }); let out = "", done = false;
     const S = { text: () => out, write: (s) => { try { sock.write(Buffer.from(String(s).replace(/\r(?!\n)/g, "\r\0"), "utf8")); } catch (e) {} }, close: () => sock.destroy(), closed: false };

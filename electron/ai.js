@@ -171,6 +171,24 @@ function why(e) {
   return { code: "error", message: (e && e.message) || "Claude couldn't answer." };
 }
 
+// One short answer for autocomplete in the terminal (src/netconfig/suggest.ts): it has to be there while the person types, so
+// Claude is asked with its small, fast model, without thinking. The other AIs use the model chosen in Settings.
+const QUICK = "claude-haiku-5-5";
+let quickNow = null;
+async function quick(prompt) {
+  if (quickNow) quickNow.abort();
+  const ac = quickNow = new AbortController(), late = setTimeout(() => ac.abort(), 8000), p = readPrefs(), none = () => {};
+  try {
+    if (p.provider === "ollama") return p.ollamaModel ? { ok: true, text: await askOllama(p, prompt, none, ac.signal) } : { ok: false, code: "no_key" };
+    const k = readKey(p.provider); if (!k) return { ok: false, code: "no_key" };
+    if (p.provider !== "claude") return { ok: true, text: await (p.provider === "gemini" ? askGemini : askOpenai)(p, k, prompt, none, ac.signal) };
+    const m = await new AnthropicClient({ apiKey: k, maxRetries: 0 }).messages.create({ model: QUICK, max_tokens: 200, thinking: { type: "disabled" }, output_config: { effort: "low" }, system: SYSTEM,
+      messages: [{ role: "user", content: prompt }] }, { signal: ac.signal });
+    return m.stop_reason === "end_turn" ? { ok: true, text: m.content.filter((b) => b.type === "text").map((b) => b.text).join("") } : { ok: false, code: m.stop_reason };
+  } catch (err) { return ac.signal.aborted ? { ok: false, code: "stopped" } : { ok: false, ...(p.provider === "claude" ? why(err) : { code: (err && err.code) || "offline", message: (err && err.message) || "" }) }; }
+  finally { clearTimeout(late); if (quickNow === ac) quickNow = null; }
+}
+
 const running = new Map();   // request id -> stream, so the page can stop one
 
 function setup(fromApp) {
@@ -236,6 +254,7 @@ function setup(fromApp) {
       return { ok: false, ...why(err) };
     } finally { running.delete(id); }
   });
+  ipcMain.handle("ai:quick", (e, prompt) => (fromApp(e) ? quick(String(prompt || "").slice(0, 8000)) : { ok: false }));
   ipcMain.handle("ai:stop", (e, id) => { const s = running.get(id); if (s) s.abort(); return { ok: true }; });
 }
 

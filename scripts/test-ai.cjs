@@ -31,6 +31,7 @@ const srv = http.createServer((q, r) => { let body = ""; q.on("data", (d) => bod
   const key = q.headers["x-api-key"] || String(q.headers.authorization || "").replace(/^Bearer /, "");
   last = { url: q.url, key, beta: q.headers["anthropic-beta"], body: JSON.parse(body || "{}") };
   if (key !== KEY) { r.writeHead(401, { "content-type": "application/json" }); return r.end(JSON.stringify({ type: "error", error: { type: "authentication_error", message: "invalid x-api-key" } })); }
+  if (!last.body.stream) { r.writeHead(200, { "content-type": "application/json" }); return setTimeout(() => r.end(JSON.stringify({ id: "msg_2", type: "message", role: "assistant", model: last.body.model, content: [{ type: "text", text: "show ip route" }], stop_reason: "end_turn", usage: { input_tokens: 5, output_tokens: 4 } })), 100); }
   r.writeHead(200, { "content-type": "text/event-stream" });
   const ev = (type, data) => r.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`);
   ev("message_start", { message: { id: "msg_1", type: "message", role: "assistant", model: "claude-opus-5-5", content: [], stop_reason: null, usage: { input_tokens: 10, output_tokens: 0 } } });
@@ -63,6 +64,8 @@ srv.listen(0, "127.0.0.1", async () => {
     ok(sink.length >= 2 && sink.every(([ch, id]) => ch === "ai:text" && id === "x2") && sink.at(-1)[2] === r.text, `the page gets the answer as it is written (${sink.length} updates)`);
     ok(last.url.startsWith("/v1/messages") && last.key === KEY && last.body.model === "claude-opus-5-5" && last.body.stream === true && last.body.fallbacks === "default" && /server-side-fallback/.test(last.beta || "") && last.body.messages[0].content === "Set up a switch",
       "Claude Opus 5.5 is asked with the key, streaming, with the server-side fallback");
+    const two = await Promise.all([handlers["ai:quick"](ev(), "Typed: show"), new Promise((f) => setTimeout(f, 30)).then(() => handlers["ai:quick"](ev(), "Typed: show ip"))]);
+    ok(!two[0].ok && two[0].code === "stopped" && two[1].ok && two[1].text === "show ip route" && last.body.model === "claude-haiku-5-5" && last.body.max_tokens === 200 && last.body.thinking.type === "disabled", "autocomplete asks Claude's fast model for a short answer, and a new question stops the one before");
     fs.writeFileSync(path.join(DATA, "ai-key.bin"), enc("sk-ant-api03-" + "y".repeat(40)));
     delete require.cache[require.resolve("../electron/ai.js")]; require("../electron/ai.js").setup(() => true);
     r = await handlers["ai:ask"](ev(), "x3", "hi");

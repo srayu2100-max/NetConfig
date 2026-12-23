@@ -10,7 +10,12 @@ const { contextBridge, ipcRenderer } = require("electron");
 const open = new Map();   // session id -> { onData, onEnd }
 ipcRenderer.on("term:data", (_e, id, data) => { const h = open.get(id); if (h) h.onData(data); });
 ipcRenderer.on("term:prompt", async (_e, id, q) => { const h = open.get(id); let a = null; try { if (h && h.onPrompt) a = await h.onPrompt(q); } catch (e) {} ipcRenderer.invoke("term:answer", id, a); });
+ipcRenderer.on("term:note", (_e, id, t) => { const h = open.get(id); if (h && h.onNote) try { h.onNote(String(t || "")); } catch (e) {} });
 ipcRenderer.on("term:bin", (_e, id, data) => { const h = open.get(id); if (h) h.onData(data); });
+const rdps = new Map();   // Remote Desktop id -> { onData, onCert, onEnd }
+ipcRenderer.on("rdp:data", (_e, id, d) => { const h = rdps.get(id); if (h) h.onData(d); });
+ipcRenderer.on("rdp:cert", (_e, id, c) => { const h = rdps.get(id); if (h) h.onCert(c); });
+ipcRenderer.on("rdp:end", (_e, id, m) => { const h = rdps.get(id); if (h) { rdps.delete(id); h.onEnd(m); } });
 const vncs = new Map();   // VNC id -> { onData, onClose }
 ipcRenderer.on("vnc:data", (_e, id, d) => { const h = vncs.get(id); if (h) h.onData(d); });
 ipcRenderer.on("vnc:close", (_e, id) => { const h = vncs.get(id); if (h) { vncs.delete(id); h.onClose(); } });
@@ -134,6 +139,8 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
       ipcRenderer.on("ai:text", h); aiNow = id;
       try { return await ipcRenderer.invoke("ai:ask", id, String(prompt || "")); } finally { ipcRenderer.removeListener("ai:text", h); if (aiNow === id) aiNow = null; }
     },
+    // One short answer, { ok, text }; a new one stops the one before. Not touched by stop().
+    quick: (prompt) => ipcRenderer.invoke("ai:quick", String(prompt || "")),
     stop: () => (aiNow ? ipcRenderer.invoke("ai:stop", aiNow) : Promise.resolve({ ok: true })),
   },
   // The local MCP server: status() answers { on, running, port, url, token, claudeCode, json, error }; set({ on, port });
@@ -172,6 +179,15 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
   },
   // Config versions read by a scheduled backup, waiting for the page to keep them: inbox() answers the list; ack(ids)
   // takes them out once kept; onNew(f) hears each new one as it is read.
+  fips: { get: () => ipcRenderer.invoke("fips:get"), set: (v) => ipcRenderer.invoke("fips:set", !!v) },   // FIPS mode (fips.js)
+  // ssh://, telnet:// and sftp:// links (links.js): take() gives the link that is waiting, once.
+  links: { take: () => ipcRenderer.invoke("links:take"), on: (f) => { const h = () => f(); ipcRenderer.on("links:new", h); return () => ipcRenderer.removeListener("links:new", h); }, get: () => ipcRenderer.invoke("links:get"), set: (s, v) => ipcRenderer.invoke("links:set", s, !!v) },
+  // The team folder (team.js). read() answers { ok, mine, others: [{ name, at, recs }], skipped, restored, kinds }.
+  team: {
+    status: () => ipcRenderer.invoke("team:status"), pick: () => ipcRenderer.invoke("team:pick"), start: (o) => ipcRenderer.invoke("team:start", o), leave: () => ipcRenderer.invoke("team:leave"), set: (o) => ipcRenderer.invoke("team:set", o),
+    read: () => ipcRenderer.invoke("team:read"), write: (recs) => ipcRenderer.invoke("team:write", recs), done: () => ipcRenderer.invoke("team:done"),
+    onChange: (f) => { const g = () => f(); ipcRenderer.on("team:changed", g); return () => ipcRenderer.removeListener("team:changed", g); },
+  },
   cfgInbox: {
     list: () => ipcRenderer.invoke("cfg:inbox"),
     ack: (ids) => ipcRenderer.invoke("cfg:ack", ids || []),
@@ -189,7 +205,15 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
   },
   // VNC: open({ host, port, session }, onData(bytes), onClose()) answers { ok, id }; send(id, bytes); close(id).
   // Remote Desktop: open({ host, port, user, session }) starts this computer's RDP client; answers { ok, client } or { ok: false, message }.
-  rdp: { open: (o) => ipcRenderer.invoke("rdp:open", o) },
+  // Remote Desktop: open() starts this computer's own client; connect() is the one inside the app (screens/Rdp.tsx).
+  rdp: {
+    open: (o) => ipcRenderer.invoke("rdp:open", o),
+    connect: async (opts, h) => { const id = `r${Date.now().toString(36)}${(n++).toString(36)}`; rdps.set(id, h); const r = await ipcRenderer.invoke("rdp:connect", id, opts); if (!r || !r.ok) rdps.delete(id); return r; },
+    send: (id, bytes) => ipcRenderer.send("rdp:send", id, bytes),
+    took: (id, size) => ipcRenderer.send("rdp:took", id, size),
+    close: (id) => ipcRenderer.send("rdp:close", id),
+    forget: (o) => ipcRenderer.invoke("rdp:forget", o),
+  },
   vnc: {
     open: async (opts, onData, onClose) => { const id = `v${Date.now().toString(36)}${(n++).toString(36)}`; vncs.set(id, { onData, onClose });
       const r = await ipcRenderer.invoke("vnc:open", id, opts); if (!r || !r.ok) vncs.delete(id); return r; },
@@ -203,9 +227,10 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
     // Answers { ok, id } or { ok: false, code, host, message } (host: which key changed, the device or the jump host;
     // code "need_passphrase" / "bad_passphrase": ask for the key's passphrase). onEnd gets { message, lost } (lost: the link dropped).
     // onPrompt({ instructions, prompts: [{ prompt, echo }] }) answers a sign-in question (a one-time code): a list of answers, or null.
-    open: async (opts, onData, onEnd, onPrompt) => {
+    // onNote(text or ""): something to say beside the terminal (Mosh: no answer for some seconds). opts.mosh: SSH goes on over Mosh.
+    open: async (opts, onData, onEnd, onPrompt, onNote) => {
       const id = `t${Date.now().toString(36)}${(n++).toString(36)}`;
-      open.set(id, { onData: (d) => { try { onData(d); } catch (e) {} }, onEnd: (i) => { try { onEnd(i); } catch (e) {} }, onPrompt });
+      open.set(id, { onData: (d) => { try { onData(d); } catch (e) {} }, onEnd: (i) => { try { onEnd(i); } catch (e) {} }, onPrompt, onNote });
       const r = await ipcRenderer.invoke("term:open", id, opts);
       if (!r || !r.ok) open.delete(id);
       return r;
