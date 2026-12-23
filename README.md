@@ -27,6 +27,8 @@ cloud (a licence key with online activation checks in with the Talio Enterprise 
   network or passwords: `sendPassword()` has the app type the session's vault password, and every line sent is in the
   audit log under the script's name. A script or a saved command can be a button under the terminal, shown in every
   session, one folder or one session.
+- **Send to chosen sessions** (Broadcast, Snippets and Scripts): this session, the ones on screen, a folder, a saved
+  group or all of them. Save group keeps the ticked sessions under a name.
 - **Schedules and alerts** (Tools › Manage devices): jobs that run by themselves while NetConfig is open or kept in the tray ("Keep
   running in the background", optionally started with the computer). **Scheduled config backups** sign in to each
   device over SSH or Telnet each night or every few hours, keep a version only when the config changed (with the

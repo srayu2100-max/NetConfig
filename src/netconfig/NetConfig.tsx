@@ -39,6 +39,7 @@ import { desktopNet } from "./tools/DesktopNet";
 import { desktop, desktopTerm } from "../lib/desktop";
 import { AiHelper } from "./screens/AiHelper";
 import { LocalTerm } from "./screens/LocalTerm";
+import { targetKeys, useGroups } from "./targets";
 import { BroadcastBar, Snippets, ButtonBar, ImportSessions } from "./screens/Workbench";
 import { closeNetConfig, autoConnect, COL, hotelName, P, PROTO, PORT, getConsole, SET, SIDE_KEY, SIDE_MIN, SIDE_MAX, SIDE_DEF, sideWidth, settings, clock, Modal } from "./shared";
 import { Welcome } from "./screens/Welcome";
@@ -93,7 +94,7 @@ export function NetConfig() {
       if (ex) { if (!ex.mac) { const { id, ...d } = ex; await put(COL.ips, id, { ...d, mac: r.mac, updatedAt: new Date().toISOString() }, `NetConfig ip ${r.ip} MAC from scan`); filled++; } else skipped++; continue; }
       await put(COL.ips, newId(), { hotel: h, ip: r.ip, name: nm, mac: r.mac, updatedAt: new Date().toISOString() }, `NetConfig ip ${r.ip} (from scan)`); added++; }
     return { added, filled, skipped }; };
-  const sendSnip = (text, to) => { const l = live(), list = to === "all" ? l : to === "group" ? l.filter(([k]) => bcKeys.has(k)) : (consoles.current[cur] && consoles.current[cur].live() ? [[cur, consoles.current[cur]]] : []);
+  const sendSnip = (text, to) => { const l = live(), on = new Set(targetKeys(to, l, tctx)), list = l.filter(([k]) => on.has(k));
     if (!list.length) return setNote(to === "this" ? "Open a connected session tab first, then send the snippet to it." : "No chosen session is connected."); for (const [, c] of list) (c as any).write(text, "snippet");
     setNote(`Sent to ${list.length === 1 ? (list[0][1] as any).name : `${list.length} sessions`}.`); };
   // A script's button: runs it on the session shown; what it prints is in Tools › Scripts.
@@ -104,6 +105,8 @@ export function NetConfig() {
   const [quickS, setQuickS] = useState({});
   const [wifiGo, setWifiGo] = useState({ v: "test", n: 0 }), [snmpGo, setSnmpGo] = useState({ v: "snmpmib", n: 0 });
   const sessOf = (id) => sessions.find(s => s.id === id) || quickS[id];
+  // Which sessions a command can go to (targets.tsx).
+  const groups = useGroups(), tctx = { cur, screen: [cur, split], chosen: bcKeys, groups, folderOf: (k) => k.startsWith("s:") ? (sessOf(k.slice(2)) || {}).folder || "" : "", isSaved: (k) => k.startsWith("s:") && sessions.some(s => s.id === k.slice(2)) };
   const launch = (s) => openTab(`s:${s.id}`, s.name, PROTO[s.proto || "ssh"][1], PROTO[s.proto || "ssh"][2]);
   const quick = (val) => { const v = val.trim(); if (!v) return; const com = v.match(/^(com\d+|\/dev\/\S+)(?::(\d+))?$/i);
     // Commands (test, 6 Dec 2026: "ping 10.0.0.1" and "subnet 10.0.0.0/22" did nothing): ping, trace, ports, subnet.
@@ -233,7 +236,7 @@ export function NetConfig() {
     {t.k === "heatmap" && <FloorHeatmap setNote={setNote} />}
     {t.k === "servers" && <div className="px-6 pb-6 space-y-4 text-xs text-slate-300" id="ncfServers"><Tftp key={svc} firmware={firmware} cfg={cfg} saveCfg={saveCfg} setNote={setNote} sendTo={sendTo} svc={svc} /></div>}
     {t.k === "audit" && <AuditLog setNote={setNote} onReplay={(id, at) => { presetRecording(id, at); openTool("recordings"); }} />}
-    {t.k === "scripts" && <Scripts live={live} sessions={sessions} setNote={setNote} />}
+    {t.k === "scripts" && <Scripts live={live} ctx={tctx} sessions={sessions} setNote={setNote} />}
     {t.k === "recordings" && <Recordings setNote={setNote} cfg={cfg} saveCfg={saveCfg} />}
     {t.k === "jobs" && <AiJobs devices={devices} configs={configs} facts={facts} jobs={jobs} live={live} setNote={setNote} openSettings={() => setModal("settings")} />}
     {t.k === "bulk" && <Bulk live={live} setNote={setNote} preset={bulkPreset} />}
@@ -271,7 +274,7 @@ export function NetConfig() {
         <button type="button" data-rib="session" onClick={newSession} className="nc2-btn nc2-pri inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg text-[13px] font-semibold"><Plus className="w-4 h-4" />New session</button>
       </div>
     </header>
-    {multi && <BroadcastBar consoles={live()} keys={bcKeys} setKeys={setBcKeys} onOff={() => setMulti(false)} setNote={setNote} />}
+    {multi && <BroadcastBar consoles={live()} keys={bcKeys} setKeys={setBcKeys} onOff={() => setMulti(false)} setNote={setNote} ctx={tctx} />}
     {note && <div role="status" id="ncfNote" className="shrink-0 flex items-center justify-between px-3 py-1.5 text-xs" style={{ background: "#064E3B", color: "#A7F3D0" }}><span>{note}</span><button type="button" aria-label="Dismiss" onClick={() => setNote("")}><X className="w-3.5 h-3.5" /></button></div>}
     <div className="flex flex-1 min-h-0 overflow-hidden">
       {/* The menu on the left (redesign): every place once, with its name under the icon. */}
@@ -330,7 +333,7 @@ export function NetConfig() {
         </div>
         <ButtonBar send={sendSnip} openSnippets={() => setSnip(true)} session={cur.startsWith("s:") ? sessOf(cur.slice(2)) : null} run={runHere} />
       </main>
-      {snip && <Snippets send={sendSnip} canGroup={multi && bcKeys.size > 0} onClose={() => setSnip(false)} sessions={sessions} />}
+      {snip && <Snippets send={sendSnip} canGroup={multi && bcKeys.size > 0} onClose={() => setSnip(false)} sessions={sessions} live={live()} ctx={tctx} />}
     </div>
     {/* The status bar (redesign): only what is true now, in words. */}
     <footer className="shrink-0 flex flex-wrap items-center gap-x-5 gap-y-1 px-4 py-1.5 text-[12px]" style={{ background: P.panel, borderTop: `1px solid ${P.line}`, color: P.muted }} id="ncfStatus">

@@ -2,9 +2,10 @@
 // every app", after the PuTTY / MobaXterm / SecureCRT research and the approved draft). The pieces the three apps have
 // and NetConfig didn't:
 // - Broadcast (MobaXterm MultiExec, SecureCRT Command Window): choose the sessions, then what you type in any of them, or
-//   in the bar, goes to all of them, with a BROADCAST ON bar that can't be missed.
-// - Snippets (SecureCRT Command Manager) with {values} to fill in, sent to this session, the broadcast group or every
-//   connected session; a snippet marked "button" is also on the button bar (SecureCRT button bar).
+//   in the bar, goes to all of them, with a BROADCAST ON bar that can't be missed. All, none, on screen, a folder or a
+//   saved group choose them at once (../targets.tsx).
+// - Snippets (SecureCRT Command Manager) with {values} to fill in, sent to this session, the ones on screen, a folder, a
+//   saved group, the broadcast sessions or every connected one; a snippet marked "button" is also on the button bar (SecureCRT button bar).
 // - Coloured words in device output (SecureCRT keyword highlighting): built-in kinds, your own rules and ad hoc words
 //   (../highlight.ts).
 // - Find in the scrollback, a log with the time on each line, a warning before pasting several lines or risky text, and
@@ -17,6 +18,7 @@ import { useCol, newId, put, del } from "../../suite/data";
 import { P, btnSm as btn } from "../theme";
 import { SCRIPTS, showsFor } from "../script";
 import { ShowFor } from "./Scripts";
+import { QuickPick, TargetOptions } from "../targets";
 
 export const SNIPPETS = "netconfig/d/snippets";
 
@@ -53,7 +55,7 @@ export const fill = (cmd: string, v: any) => String(cmd || "").replace(/\{([a-z]
 
 // ---------- the broadcast bar ----------
 // consoles: [tabKey, api][] of connected sessions; keys: the chosen tab keys.
-export function BroadcastBar({ consoles, keys, setKeys, onOff, setNote }) {
+export function BroadcastBar({ consoles, keys, setKeys, onOff, setNote, ctx }) {
   const [t, setT] = useState(""), chosen = consoles.filter(([k]) => keys.has(k));
   const send = () => { if (!t.trim()) return; if (!chosen.length) return setNote("Choose at least one connected session."); for (const [, c] of chosen) c.write(t, "broadcast bar"); setNote(`Sent to ${chosen.length} session${chosen.length === 1 ? "" : "s"}.`); setT(""); };
   const flip = (k) => { const n = new Set(keys); n.has(k) ? n.delete(k) : n.add(k); setKeys(n); };
@@ -62,13 +64,14 @@ export function BroadcastBar({ consoles, keys, setKeys, onOff, setNote }) {
     <span>{chosen.length ? `What you type in a session marked ◆ goes to all ${chosen.length}.` : consoles.length ? "Choose the sessions:" : "Connect sessions, then choose them here."}</span>
     {consoles.map(([k, c]) => <label key={k} className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded" style={{ background: keys.has(k) ? "#5a4316" : "transparent", border: "1px solid #6b4f1a" }}>
       <input type="checkbox" data-bc={c.name} checked={keys.has(k)} onChange={() => flip(k)} />{c.name}</label>)}
+    {consoles.length > 1 && <QuickPick live={consoles} ctx={ctx} keys={keys} setKeys={setKeys} setNote={setNote} />}
     <input aria-label="Command for the chosen sessions" className="flex-1 min-w-[180px] rounded px-2 py-1 mono nc2-in" value={t} onChange={(e) => setT(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") send(); }} placeholder="Or type a command here, then Enter" />
     <button type="button" id="ncfBcOff" onClick={onOff} className="px-2.5 py-1 rounded font-semibold" style={{ background: "#ffbf4d", color: "#2a1d05" }}>Turn off</button></div>;
 }
 
 // ---------- snippets ----------
-// send(text, to): to is "this", "group" (the broadcast sessions) or "all".
-export function Snippets({ send, canGroup, onClose, sessions = [] }: any) {
+// send(text, to): to is one of the targets in ../targets.tsx.
+export function Snippets({ send, canGroup, onClose, sessions = [], live = [], ctx }: any) {
   const rows = useCol(SNIPPETS) || [], [edit, setEdit] = useState(null), [pick, setPick] = useState(null), [vals, setVals] = useState({}), [to, setTo] = useState("this"), [q, setQ] = useState("");
   const shown = rows.filter(r => !q.trim() || `${r.name} ${r.cmd} ${r.group || ""}`.toLowerCase().includes(q.trim().toLowerCase()));
   const groups: string[] = [...new Set<string>(shown.map(r => String(r.group || "My commands")))].sort();
@@ -80,8 +83,9 @@ export function Snippets({ send, canGroup, onClose, sessions = [] }: any) {
       <span className="flex gap-1"><button type="button" id="ncfSnipNew" className={btn} onClick={() => setEdit({ name: "", cmd: "", group: "", button: false })}><Plus className="w-3 h-3" />New</button><button type="button" aria-label="Close snippets" onClick={onClose} className="px-1 text-slate-400 hover:text-white"><X className="w-3.5 h-3.5" /></button></span></div>
     <div className="p-2 space-y-2" style={{ borderBottom: `1px solid ${P.line}` }}>
       <input aria-label="Find a snippet" className="w-full nc2-in rounded px-2 py-1 text-[11px]" placeholder="Find a snippet" value={q} onChange={(e) => setQ(e.target.value)} />
-      <fieldset className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-slate-300"><legend className="sr-only">Send to</legend><span className="text-slate-500">Send to</span>
-        {[["this", "This session"], ["group", "Broadcast group"], ["all", "Every connected"]].map(([k, l]) => <label key={k} className={`inline-flex items-center gap-1 ${k === "group" && !canGroup ? "opacity-50" : ""}`}><input type="radio" name="ncfTo" data-to={k} checked={to === k} disabled={k === "group" && !canGroup} onChange={() => setTo(k)} />{l}</label>)}</fieldset></div>
+      <label className="flex items-center gap-2 text-[11px] text-slate-400">Send to
+        <select aria-label="Send snippets to" id="ncfSnipTo" className="flex-1 min-w-0 nc2-in rounded h-7 px-1" value={to} onChange={(e) => setTo(e.target.value)}>
+          <option value="this">This session</option><option value="screen">Sessions on screen</option><option value="group" disabled={!canGroup}>Broadcast sessions</option><option value="all">Every connected session ({live.length})</option><TargetOptions live={live} ctx={ctx} /></select></label></div>
     <div className="flex-1 overflow-y-auto p-2 space-y-3">
       {!rows.length && <p className="text-slate-500 px-1">No snippets yet. New saves a command you use often. Write {"{port}"} or {"{vlan}"} where a value changes: you fill it in when you send it.</p>}
       {groups.map(g => <div key={g} className="space-y-1"><div className="text-[10.5px] uppercase tracking-wide text-slate-500 px-1">{g}</div>

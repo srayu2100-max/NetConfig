@@ -6,6 +6,7 @@ import { useCol, newId, put, del } from "../../suite/data";
 import { SCRIPTS, EXAMPLE, HELP, RUNS, onRuns, runScript, recordScript } from "../script";
 import { P, btn, pri, inp } from "../theme";
 import { Modal } from "../shared";
+import { QuickPick } from "../targets";
 import { CircleHelp } from "lucide-react";
 
 export const useRuns = () => { const [, t] = useState(0); useEffect(() => onRuns(() => t((x) => x + 1)), []); return RUNS; };
@@ -19,7 +20,7 @@ export function ScriptAsk() { const r = useRuns().find((x) => x.ask), [v, setV] 
     <div className="flex gap-2"><input autoFocus aria-label="Answer" className={`${inp} flex-1`} value={v} onChange={(e) => setV(e.target.value)} /><button type="submit" data-scriptanswer className={pri}>OK</button></div></form></Modal>; }
 
 const C = { running: "#60A5FA", done: "#34D399", stopped: "#FBBF24", failed: "#F87171" };
-export function Scripts({ live, sessions, setNote }) {
+export function Scripts({ live, sessions, setNote, ctx }) {
   const rows = useCol(SCRIPTS) || [], runs = useRuns(), [ed, setEd] = useState<any>(null), [on, setOn] = useState(() => new Set<string>()), [rec, setRec] = useState<any>(null), [sure, setSure] = useState(""), [recKey, setRecKey] = useState("");
   const L: [string, any][] = live().filter(([, a]) => a.tap), chosen = L.filter(([k]) => on.has(k)), dirty = ed && (() => { const o = rows.find((r) => r.id === ed.id); return !o || ["name", "code", "button", "on"].some((k) => (o[k] || "") !== (ed[k] || "")); })();
   const save = async () => { const name = (ed.name || "").trim(); if (!name) return setNote("Give the script a name."); const id = ed.id || newId(), v = { name: name.slice(0, 60), code: ed.code || "", button: !!ed.button, on: ed.on || "" }; await put(SCRIPTS, id, v, `NetConfig script ${name}`); setEd({ id, ...v }); setNote("Saved."); };
@@ -42,7 +43,8 @@ export function Scripts({ live, sessions, setNote }) {
         <textarea aria-label="Script" spellCheck={false} rows={14} className="nc2-in mono w-full rounded p-3 text-[12.5px] leading-relaxed" value={ed.code} onChange={(e) => setEd({ ...ed, code: e.target.value })}
           onKeyDown={(e) => { if (e.key !== "Tab" || e.shiftKey) return; e.preventDefault(); const t = e.currentTarget, a = t.selectionStart; const code = ed.code.slice(0, a) + "  " + ed.code.slice(t.selectionEnd); setEd({ ...ed, code }); setTimeout(() => t.setSelectionRange(a + 2, a + 2), 0); }} />
         <div className="flex flex-wrap items-center gap-3"><button type="button" data-scriptrun className={pri} disabled={!chosen.length} onClick={run}><Play className="w-3.5 h-3.5" />Run{chosen.length > 1 ? ` on ${chosen.length}` : ""}</button>
-          {L.length ? L.map(([k, a]) => <label key={k} className="flex items-center gap-1.5 text-slate-300"><input type="checkbox" data-scripton={a.name} checked={on.has(k)} onChange={() => setOn((s) => { const n = new Set(s); n.has(k) ? n.delete(k) : n.add(k); return n; })} />{a.name}</label>) : <span className="text-slate-500">Connect a session to run it.</span>}</div>
+          {L.length ? L.map(([k, a]) => <label key={k} className="flex items-center gap-1.5 text-slate-300"><input type="checkbox" data-scripton={a.name} checked={on.has(k)} onChange={() => setOn((s) => { const n = new Set(s); n.has(k) ? n.delete(k) : n.add(k); return n; })} />{a.name}</label>) : <span className="text-slate-500">Connect a session to run it.</span>}
+          {L.length > 1 && <QuickPick live={L} ctx={ctx} keys={on} setKeys={setOn} setNote={setNote} />}</div>
         <details className="text-slate-400"><summary className="cursor-pointer">What a script can do</summary><table className="mt-2"><tbody>{HELP.map(([c, d]) => <tr key={c}><td className="mono text-cyan-200 whitespace-nowrap">{c}</td><td>{d}</td></tr>)}</tbody></table>
           <p className="mt-2">Scripts can't use the network, open files or read the vault. Everything they send is in the audit log.</p></details></>}
       {runs.map((r) => <div key={r.id} data-run={r.state} className="rounded" style={{ border: `1px solid ${P.line}` }}><div className="flex items-center gap-2 px-3 py-1.5" style={{ background: P.panel }}><span style={{ color: C[r.state] }}>● {r.state}</span><b className="text-slate-200">{r.name}</b><span className="text-slate-400">on {r.session}</span>
