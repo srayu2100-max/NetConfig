@@ -16,6 +16,7 @@ import { CF, PUBLIC_SERVERS, isWeb, svKey, KEEP, onMyServers, myServers, setMySe
 import { Marked, usePings, pingColor, pingText } from "./ServerPicker";
 export { CF, PUBLIC_SERVERS, svKey };
 import * as N from "./WifiNear";
+import { Beacons } from "./WifiBeacons";
 import { S } from "../../lib/live";
 import * as C from "../nc";
 import * as W from "./wifiscan";
@@ -104,10 +105,11 @@ export function WifiAnalyzer({ setNote, start = "test", go = null, cfg = {}, sav
   return <div className="px-6 pb-6 space-y-3 text-xs" id="ncfWifiAn">
     <div className="flex flex-wrap items-center gap-2">
       <div className="flex gap-1 rounded-lg p-0.5 border border-slate-700" role="tablist" aria-label="Wi-Fi and LAN views" style={{ background: P.panel }}>
-        {[["test", "Location test"], ["networks", "Networks around you"], ["roaming", "Roaming and capture"]].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={k === "test" ? testing : view === k} data-wview={k} onClick={() => setView(k)} className="px-3 py-1.5 rounded-md" style={seg(k === "test" ? testing : view === k)}>{l}</button>)}</div>
+        {[["test", "Location test"], ["networks", "Networks around you"], ["beacons", "Beacon details"], ["roaming", "Roaming and capture"]].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={k === "test" ? testing : view === k} data-wview={k} onClick={() => setView(k)} className="px-3 py-1.5 rounded-md" style={seg(k === "test" ? testing : view === k)}>{l}</button>)}</div>
       <span className="flex-1" /><span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${desk ? "bg-emerald-900 text-emerald-200" : "bg-amber-950 text-amber-300"}`} id="ncfWifiMode">{desk ? "Desktop app: reads this computer's Wi-Fi" : "Browser: paste a scan (the desktop app scans by itself)"}</span></div>
     <div style={{ display: testing ? "" : "none" }} className="-mx-4 -mt-1"><T.WifiTest cfg={cfg || {}} saveCfg={saveCfg} setNote={setNote} /></div>
     <div style={{ display: view === "networks" ? "" : "none" }}><Networks aps={aps} setAps={setAps} setNote={setNote} /></div>
+    <div style={{ display: view === "beacons" ? "" : "none" }}><Beacons setNote={setNote} save={(n, b) => saveBlob(n, b, setNote)} /></div>
     <div style={{ display: view === "roaming" ? "" : "none" }}><Roaming setNote={setNote} /></div>
   </div>;
 }

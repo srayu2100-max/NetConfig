@@ -502,6 +502,62 @@ async function wifiScan() {
   const c = await runCmd("nmcli", ["-t", "-f", "ACTIVE,SSID", "dev", "wifi"]);
   return { ok: true, os: "linux", text: a.out, connected: (c.out.split(/\r?\n/).find((l) => l.startsWith("yes:")) || "").slice(4) };
 }
+// Beacon details (roadmap Must 19, 21 Dec 2026): each access point's raw information elements (the beacon's body),
+// decoded by the page (src/netconfig/tools/beacon.ts). Windows: WlanGetNetworkBssList (wlanapi.dll, through PowerShell),
+// which gives every BSS with its elements, RSSI and centre frequency. macOS: CoreWLAN's informationElementData (base64).
+// Linux: wpa_supplicant (wpa_cli bss RANGE=ALL), then its D-Bus BSS objects (busctl) when wpa_cli is not allowed.
+// Answers { ok, os, list: [{ bssid, rssi, freq (MHz), ie (hex) | ie64 (base64), cap, bi }] }.
+const WLANBSS = `$s=@'
+using System; using System.Text; using System.Runtime.InteropServices;
+public static class NcBss {
+  [DllImport("wlanapi.dll")] static extern int WlanOpenHandle(uint v, IntPtr r, out uint nv, out IntPtr h);
+  [DllImport("wlanapi.dll")] static extern int WlanEnumInterfaces(IntPtr h, IntPtr r, out IntPtr list);
+  [DllImport("wlanapi.dll")] static extern int WlanGetNetworkBssList(IntPtr h, ref Guid g, IntPtr ssid, int type, bool sec, IntPtr r, out IntPtr list);
+  [DllImport("wlanapi.dll")] static extern void WlanFreeMemory(IntPtr p);
+  [DllImport("wlanapi.dll")] static extern int WlanCloseHandle(IntPtr h, IntPtr r);
+  public static string Read() { uint nv; IntPtr h; var sb = new StringBuilder("["); bool first = true;
+    if (WlanOpenHandle(2, IntPtr.Zero, out nv, out h) != 0) return "[]"; IntPtr il;
+    if (WlanEnumInterfaces(h, IntPtr.Zero, out il) == 0) { int n = Marshal.ReadInt32(il);
+      for (int i = 0; i < n; i++) { Guid g = (Guid)Marshal.PtrToStructure(new IntPtr(il.ToInt64() + 8 + i * 532), typeof(Guid)); IntPtr bl;
+        if (WlanGetNetworkBssList(h, ref g, IntPtr.Zero, 3, false, IntPtr.Zero, out bl) != 0) continue; int m = Marshal.ReadInt32(bl, 4);
+        for (int k = 0; k < m; k++) { long e = bl.ToInt64() + 8 + (long)k * 360; byte[] mac = new byte[6]; Marshal.Copy(new IntPtr(e + 40), mac, 0, 6);
+          int rssi = Marshal.ReadInt32(new IntPtr(e + 56)); int bi = Marshal.ReadInt16(new IntPtr(e + 66)) & 0xffff; int cap = Marshal.ReadInt16(new IntPtr(e + 88)) & 0xffff; uint khz = (uint)Marshal.ReadInt32(new IntPtr(e + 92));
+          int off = Marshal.ReadInt32(new IntPtr(e + 352)), size = Marshal.ReadInt32(new IntPtr(e + 356)); byte[] ie = new byte[Math.Max(0, size)]; if (size > 0) Marshal.Copy(new IntPtr(e + off), ie, 0, size);
+          if (!first) sb.Append(","); first = false;
+          sb.Append("{\\"bssid\\":\\"" + BitConverter.ToString(mac).Replace("-", ":").ToLower() + "\\",\\"rssi\\":" + rssi + ",\\"freq\\":" + (khz / 1000) + ",\\"bi\\":" + bi + ",\\"cap\\":" + cap + ",\\"ie\\":\\"" + BitConverter.ToString(ie).Replace("-", "") + "\\"}"); }
+        WlanFreeMemory(bl); }
+      WlanFreeMemory(il); }
+    WlanCloseHandle(h, IntPtr.Zero); return sb.Append("]").ToString(); } }
+'@
+Add-Type -TypeDefinition $s; [NcBss]::Read()`;
+const COREWLAN_IE = `ObjC.import('CoreWLAN');
+var itf = $.CWWiFiClient.sharedWiFiClient.interface, out = [];
+if (itf && !itf.isNil()) { var set = itf.scanForNetworksWithSSIDError($(), $()); var arr = set && !set.isNil() ? set.allObjects : null;
+  for (var i = 0; arr && i < arr.count; i++) { var n = arr.objectAtIndex(i), d = n.informationElementData, ch = n.wlanChannel, num = ch && !ch.isNil() ? ch.channelNumber : 0, band = ch && !ch.isNil() ? ch.channelBand : 0;
+    var f = band === 3 ? 5950 + 5 * num : band === 2 ? 5000 + 5 * num : num === 14 ? 2484 : num ? 2407 + 5 * num : 0;
+    if (d && !d.isNil()) out.push({ bssid: ObjC.unwrap(n.bssid) || "", rssi: n.rssiValue, freq: f, bi: n.beaconInterval, ie64: ObjC.unwrap(d.base64EncodedStringWithOptions(0)) }); } }
+JSON.stringify(out);`;
+async function linuxWifiIface() {
+  const r = await runCmd("nmcli", ["-t", "-f", "DEVICE,TYPE", "dev"]); const l = r.out.split(/\r?\n/).find((x) => /:wifi$/.test(x)); if (l) return l.split(":")[0];
+  const i = await runCmd("iw", ["dev"]); return ((i.out.match(/Interface\s+(\S+)/) || [])[1]) || "wlan0";
+}
+async function wifiBeacons() {
+  if (WIN) { winRescan(); const r = await runCmd("powershell", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", WLANBSS], 30000);
+    try { const list = JSON.parse(r.out.trim() || "[]"); return { ok: true, os: "windows", list }; } catch (e) { return { ok: false, message: `Windows didn't give the beacons: ${(r.err || r.out || "").trim().slice(0, 200)}` }; } }
+  if (MAC) { const r = await runCmd("osascript", ["-l", "JavaScript", "-e", COREWLAN_IE], 20000);
+    try { const list = JSON.parse(r.out.trim()); if (list.length) return { ok: true, os: "mac", list }; } catch (e) { /* not JSON */ }
+    return { ok: false, message: "macOS gives the beacon details only to apps with Location permission: System Settings › Privacy & Security › Location Services › NetConfig. Or capture in monitor mode (Roaming and capture) and open the file here." }; }
+  const ifc = (await linuxWifiIface()).replace(/[^\w.-]/g, "");
+  const w = await runCmd("wpa_cli", ["-i", ifc, "bss", "RANGE=ALL"], 15000);
+  if (/^id=/m.test(w.out)) return { ok: true, os: "linux", text: w.out };
+  const t = await runCmd("busctl", ["--system", "--list", "tree", "fi.w1.wpa_supplicant1"], 10000), paths = (t.out.match(/\/fi\/w1\/wpa_supplicant1\/Interfaces\/\d+\/BSSs\/\d+/g) || []).slice(0, 80);
+  const list = [];
+  for (const p of paths) { const r = await runCmd("busctl", ["--system", "--json=short", "call", "fi.w1.wpa_supplicant1", p, "org.freedesktop.DBus.Properties", "GetAll", "s", "fi.w1.wpa_supplicant1.BSS"], 5000);
+    try { const v = JSON.parse(r.out).data[0], g = (k) => v[k] && v[k].data; const ie = g("IEs"), bs = g("BSSID"); if (!ie || !bs) continue;
+      list.push({ bssid: bs.map((x) => x.toString(16).padStart(2, "0")).join(":"), rssi: g("Signal"), freq: g("Frequency"), ie: ie.map((x) => x.toString(16).padStart(2, "0")).join("") }); } catch (e) { /* skip this one */ } }
+  if (list.length) return { ok: true, os: "linux", list };
+  return { ok: false, message: `wpa_supplicant didn't answer on ${ifc}. Allow it once: sudo usermod -aG netdev $USER (then log in again), or run NetConfig with sudo. Or capture in monitor mode and open the file here.` };
+}
 // The access point this computer is joined to right now (for the roaming history); the page reads the text.
 async function wifiLink() {
   if (WIN) { const i = await runCmd("netsh", ["wlan", "show", "interfaces"]); return { ok: true, os: "windows", text: i.out || i.err }; }
@@ -600,6 +656,7 @@ function register(isApp) {
   h("net:dhcpStart", (wc, o) => dhcpStart(wc, o || {})); h("net:dhcpStop", () => dhcpStop());
   h("net:wifiScan", () => wifiScan());
   h("net:wifiLink", () => wifiLink());
+  h("net:wifiBeacons", () => wifiBeacons());
   h("net:captureStart", (wc, o) => captureStart(o || {}));
   h("net:captureStop", () => captureStop());
   h("net:showFile", (wc, f) => { if (typeof f === "string" && f.startsWith(app.getPath("downloads"))) shell.showItemInFolder(f); });
