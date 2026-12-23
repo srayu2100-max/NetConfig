@@ -55,7 +55,7 @@ export function RealTool({ kind, host, setHost, autoRun = false, onAuto = () => 
 // No network to choose (owner, 5 Dec 2026: "no need to chose, just scanning every network WIFI, LAN"): Start scan goes
 // through each network this computer is on (Wi-Fi and LAN), one after the other.
 // onRows(rows, from): the rows for the IP Scanner's table (compared with the IP plan, added to it, saved as CSV).
-export function LanScan({ onRows, setNote }) {
+export function LanScan({ onRows, setNote, onDone = (rows: any[], from: string) => {} }) {
   const N = desktopNet(), [nets0, setNets] = useState([]), [withPorts, setWithPorts] = useState(false), [what, setWhat] = useState("");
   // A range you type (test, 6 Dec 2026: only this computer's own networks could be scanned): 10.20.30.0/24,
   // 10.20.30.1-10.20.30.254 or 10.20.30.1-254. Empty: every network this computer is on.
@@ -73,7 +73,7 @@ export function LanScan({ onRows, setNote }) {
   const one = async (n, i): Promise<any> => { let done; const fin = new Promise(r => { done = r; });
     const r = await N.scan(n.custom && !n.from ? { cidr: n.cidr, ports: withPorts || undefined } : { from: n.from, to: n.to, ports: withPorts || undefined }, {
       host: async (h) => { const old = rowsR.current.get(h.ip) || { ip: h.ip, mac: "", vendor: "", kind: "", vlan: "", port: "", seen: 1 };
-        const row = { ...old, ...h, host: h.mdns || h.netbios || (h.dns || "").replace(/\.$/, "") || old.host || "" };
+        const row = { ...old, ...h, host: h.mdns || h.netbios || (h.dns || "").replace(/\.$/, "") || h.upnp || old.host || "" };
         if (h.mac && h.mac !== old.mac) { try { row.vendor = (await C.macVendor(h.mac)).vendor || ""; } catch (e) { row.vendor = ""; } row.kind = kindOf(row.vendor); }
         rowsR.current.set(h.ip, row); push(); },
       progress: (p) => setProg({ ...p, net: i }), end: (e) => done(e || {}) });
@@ -82,6 +82,7 @@ export function LanScan({ onRows, setNote }) {
     const fails = [];
     for (let i = 0; i < nets.length && !stopR.current; i++) { const e = await one(nets[i], i); if (e.fail) fails.push(`${nets[i].cidr}: ${e.fail}`); if (e.stopped) stopR.current = true; }
     setRunning(false); setProg(p => p ? { ...p, end: true } : p); const n = rowsR.current.size;
+    if (!stopR.current && n) onDone([...rowsR.current.values()].sort((a, b) => ipNum(a.ip) - ipNum(b.ip)), `this computer's scan (${names})`);
     setNote(stopR.current ? "Scan stopped." : fails.length === nets.length ? fails.join(" ") : `Scan finished: ${n} device${n === 1 ? "" : "s"} found on ${nets.length} network${nets.length === 1 ? "" : "s"}.${fails.length ? ` Not scanned: ${fails.join(" ")}` : ""}`); };
   const stop = () => { stopR.current = true; if (job) N.stop(job); };
   const step = prog && nets.length > 1 ? `Network ${prog.net + 1} of ${nets.length} (${(nets[prog.net] || {}).cidr}) · ` : "";
@@ -93,7 +94,7 @@ export function LanScan({ onRows, setNote }) {
       {!running ? <button type="button" id="ncfLanGo" onClick={start} disabled={!nets.length && !typed} className="h-8 px-4 rounded text-white font-medium bg-emerald-600 hover:bg-emerald-500 inline-flex items-center gap-1.5 disabled:opacity-50"><Play className="w-4 h-4" />Start scan</button>
         : <button type="button" id="ncfLanStop" onClick={stop} className="h-8 px-4 rounded text-white font-medium bg-red-600 hover:bg-red-500 inline-flex items-center gap-1.5"><Square className="w-4 h-4" />Stop</button>}</div>
     {prog && prog.total > 0 && <Bar done={prog.done} total={prog.total} label={prog.end ? "Scan finished" : step + (prog.phase === "ping" ? "1 of 2 · Pinging every address…" : "2 of 2 · Reading names, MAC addresses and ports…")} />}
-    <p className="text-slate-500">Runs from this computer on every network it is on (Wi-Fi and LAN), or on the range you type: it pings every address, reads this computer's ARP table for the MAC addresses, and asks DNS, Bonjour (mDNS) and Windows (NetBIOS) for each device's name.</p></div>;
+    <p className="text-slate-500">Runs from this computer on every network it is on (Wi-Fi and LAN), or on the range you type: it pings every address, reads this computer's ARP table for the MAC addresses, and asks DNS, Bonjour (mDNS), Windows (NetBIOS), UPnP and WS-Discovery for each device's name and type.</p></div>;
 }
 
 // ---------- TFTP server, like Tftpd64 ----------

@@ -177,42 +177,103 @@ function arpTable() {
   });
 }
 
+// ---------- UPnP (SSDP) and WS-Discovery: what devices say they are (roadmap Must 12, 21 Dec 2026) ----------
+// One multicast question each at the start of a scan; every device that answers is matched to its address. UPnP
+// devices (TVs, NAS, routers, media boxes) point to an XML description with a friendly name, maker and model;
+// WS-Discovery devices (Windows PCs, network printers, ONVIF cameras) answer with their types.
+const xmlTag = (x, t) => { const m = String(x || "").match(new RegExp(`<(?:\\w+:)?${t}>([^<]{1,120})</(?:\\w+:)?${t}>`, "i")); return m ? m[1].trim() : ""; };
+function ssdpDiscover(ms = 2500) {
+  return new Promise((resolve) => {
+    const found = new Map(), s = dgram.createSocket({ type: "udp4", reuseAddr: true }); let done = false;
+    const end = () => { if (done) return; done = true; try { s.close(); } catch (e) {} resolve(found); };
+    const msg = Buffer.from("M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 2\r\nST: ssdp:all\r\n\r\n");
+    s.on("error", end);
+    s.on("message", (m, r) => { const t = m.toString("latin1"), loc = (t.match(/^location:\s*(\S+)/im) || [])[1], srv = (t.match(/^server:\s*(.+)$/im) || [])[1];
+      const o = found.get(r.address) || { location: "", server: "" }; if (loc && !o.location && /^http:\/\//i.test(loc)) o.location = loc; if (srv && !o.server) o.server = srv.trim(); found.set(r.address, o); });
+    s.bind(0, () => { try { s.send(msg, 1900, "239.255.255.250"); setTimeout(() => { try { s.send(msg, 1900, "239.255.255.250"); } catch (e) {} }, 400); } catch (e) { end(); } });
+    setTimeout(end, ms);
+  });
+}
+async function upnpDescribe(location, ms = 2000) {
+  try { const u = new URL(location); if (!/^http:$/.test(u.protocol)) return null;
+    const r = await fetch(location, { signal: AbortSignal.timeout(ms) }); if (!r.ok) return null; const x = (await r.text()).slice(0, 65536);
+    return { name: xmlTag(x, "friendlyName"), maker: xmlTag(x, "manufacturer"), model: xmlTag(x, "modelName"), type: (xmlTag(x, "deviceType").match(/device:([^:]+)/) || [])[1] || "" }; }
+  catch (e) { return null; }
+}
+function wsdDiscover(ms = 2500) {
+  return new Promise((resolve) => {
+    const found = new Map(), s = dgram.createSocket({ type: "udp4", reuseAddr: true }); let done = false;
+    const end = () => { if (done) return; done = true; try { s.close(); } catch (e) {} resolve(found); };
+    const id = `urn:uuid:${require("crypto").randomUUID()}`;
+    const probe = Buffer.from(`<?xml version="1.0" encoding="utf-8"?><s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:a="http://schemas.xmlsoap.org/ws/2004/08/addressing" xmlns:d="http://schemas.xmlsoap.org/ws/2005/04/discovery"><s:Header><a:Action>http://schemas.xmlsoap.org/ws/2005/04/discovery/Probe</a:Action><a:MessageID>${id}</a:MessageID><a:To>urn:schemas-xmlsoap-org:ws:2005:04:discovery</a:To></s:Header><s:Body><d:Probe/></s:Body></s:Envelope>`);
+    s.on("error", end);
+    s.on("message", (m, r) => { const t = m.toString("utf8"), types = xmlTag(t, "Types");
+      const kind = /NetworkVideoTransmitter|onvif/i.test(t) ? "Camera (ONVIF)" : /Print/i.test(types) ? "Printer" : /Scan/i.test(types) ? "Scanner" : /Computer|pub:Computer/i.test(types) ? "Computer" : types ? "WS-Discovery device" : "";
+      if (kind) found.set(r.address, kind); });
+    s.bind(0, () => { try { s.send(probe, 3702, "239.255.255.250"); } catch (e) { end(); } });
+    setTimeout(end, ms);
+  });
+}
+// Fills each found address with what UPnP and WS-Discovery said (done once per scan, in parallel with the pings).
+async function discoverAll(stopped = () => false) {
+  const [ssdp, wsd] = await Promise.all([ssdpDiscover().catch(() => new Map()), wsdDiscover().catch(() => new Map())]), out = new Map();
+  const locs = [...ssdp].filter(([, o]) => o.location);
+  await pool(locs, 8, async ([ip, o]) => { const d = await upnpDescribe(o.location); if (d) out.set(ip, { ...(out.get(ip) || {}), upnp: d.name, upnpMaker: d.maker, upnpModel: d.model, upnpType: d.type }); }, stopped);
+  for (const [ip, o] of ssdp) if (!out.has(ip) && o.server) out.set(ip, { upnpServer: o.server.slice(0, 80) });
+  for (const [ip, k] of wsd) out.set(ip, { ...(out.get(ip) || {}), wsd: k });
+  return out;
+}
+
 // ---------- LAN scan (like LanScan) ----------
-async function scan(wc, id, o) {
+// scanRange is the scan itself, with no window: the page's Start scan (scan, below) and the scheduler's rescans
+// (ipwatch.js) both use it. on.host(row) is called as each device is found and again once its names are read.
+function rangeOf(o) {
   let a = String(o.from || "").trim(), b = String(o.to || "").trim();
   const cidr = String(o.cidr || "").trim().match(/^((?:\d{1,3}\.){3}\d{1,3})\/(\d{1,2})$/);
   if (cidr) { const bits = +cidr[2], mask = bits ? (0xffffffff << (32 - bits)) >>> 0 : 0, base = (ipNum(cidr[1]) & mask) >>> 0, size = 2 ** (32 - bits); a = numIp(size > 2 ? base + 1 : base); b = numIp(size > 2 ? base + size - 2 : base + size - 1); }
-  if (!isIp(a) || !isIp(b)) return { ok: false, message: "Type the range as two addresses (192.168.0.1 to 192.168.0.254) or as 192.168.0.0/24." };
+  if (!isIp(a) || !isIp(b)) return { message: "Type the range as two addresses (192.168.0.1 to 192.168.0.254) or as 192.168.0.0/24." };
   let lo = ipNum(a), hi = ipNum(b); if (lo > hi) [lo, hi] = [hi, lo];
-  if (hi - lo > 4095) return { ok: false, message: "That range has more than 4,096 addresses. Scan a /20 or smaller at a time." };
-  const portList = o.ports ? (o.ports === true ? COMMON : parsePorts(o.ports)) : [];
+  if (hi - lo > 4095) return { message: "That range has more than 4,096 addresses. Scan a /20 or smaller at a time." };
+  return { lo, hi };
+}
+async function scanRange(o, on = {}, stopped = () => false) {
+  const rg = rangeOf(o); if (rg.message) return { ok: false, message: rg.message };
+  const { lo, hi } = rg, portList = o.ports ? (o.ports === true ? COMMON : parsePorts(o.ports)) : [];
+  const emit = (k, x) => { try { if (on[k]) on[k](x); } catch (e) {} };
+  const all = []; for (let n = lo; n <= hi; n++) all.push(numIp(n));
+  const mine = new Map(interfaces().map((i) => [i.ip, i])), alive = new Map();
+  const disc = o.identify === false ? Promise.resolve(new Map()) : discoverAll(stopped).catch(() => new Map());
+  let done = 0;
+  emit("progress", { done: 0, total: all.length, phase: "ping" });
+  await pool(all, 64, async (ip) => {
+    if (mine.has(ip)) alive.set(ip, { ms: 0 }); else { const r = await pingOnce(ip, 800); if (r.alive) alive.set(ip, { ms: r.ms }); }
+    done++; if (alive.has(ip)) emit("host", { ip, ping: true, ms: alive.get(ip).ms, self: mine.has(ip) });
+    if (done % 8 === 0 || done === all.length) emit("progress", { done, total: all.length, phase: "ping" });
+  }, stopped);
+  if (stopped()) return { ok: true, stopped: true, rows: [] };
+  // Devices that don't answer ping still show in the ARP table once they were asked for.
+  const arp = await arpTable(), ids = await disc;
+  for (const [ip] of arp) { const n = ipNum(ip); if (n < lo || n > hi) continue; if (!alive.has(ip)) { alive.set(ip, { ms: null }); emit("host", { ip, ping: false }); } }
+  for (const [ip] of ids) { const n = ipNum(ip); if (n < lo || n > hi || alive.has(ip)) continue; alive.set(ip, { ms: null }); emit("host", { ip, ping: false }); }
+  const found = [...alive.keys()].sort((x, y) => ipNum(x) - ipNum(y)), rows = [];
+  let named = 0;
+  emit("progress", { done: 0, total: found.length, phase: "names" });
+  await pool(found, 16, async (ip) => {
+    const self = mine.get(ip);
+    const [dn, md, nb] = await Promise.all([rdns(ip), mdnsName(ip), netbiosName(ip)]);
+    const row = { ip, mac: self ? self.mac : arp.get(ip) || "", dns: dn, mdns: md, netbios: nb ? nb.name : "", group: nb ? nb.group : "", self: !!self, ms: alive.get(ip).ms, ping: alive.get(ip).ms != null, ...(ids.get(ip) || {}) };
+    if (portList.length) { const open = []; await pool(portList, 50, async (p) => { if ((await tcpProbe(ip, p, 800)) === "open") open.push(p); }, stopped); row.ports = open.sort((x, y) => x - y).map((p) => ({ port: p, service: SERVICES[p] || "" })); }
+    rows.push(row); emit("host", row); named++;
+    emit("progress", { done: named, total: found.length, phase: "names" });
+  }, stopped);
+  return { ok: true, stopped: stopped(), rows: rows.sort((x, y) => ipNum(x.ip) - ipNum(y.ip)) };
+}
+async function scan(wc, id, o) {
+  const rg = rangeOf(o); if (rg.message) return { ok: false, message: rg.message };
   let stop = false; jobs.set(id, { stop: () => { stop = true; } });
   (async () => {
-    const all = []; for (let n = lo; n <= hi; n++) all.push(numIp(n));
-    const mine = new Map(interfaces().map((i) => [i.ip, i])), alive = new Map();
-    let done = 0;
-    send(wc, "net:progress", id, { done: 0, total: all.length, phase: "ping" });
-    await pool(all, 64, async (ip) => {
-      if (mine.has(ip)) alive.set(ip, { ms: 0 }); else { const r = await pingOnce(ip, 800); if (r.alive) alive.set(ip, { ms: r.ms }); }
-      done++; if (alive.has(ip)) send(wc, "net:host", id, { ip, ping: true, ms: alive.get(ip).ms, self: mine.has(ip) });
-      if (done % 8 === 0 || done === all.length) send(wc, "net:progress", id, { done, total: all.length, phase: "ping" });
-    }, () => stop);
-    if (stop) { jobs.delete(id); send(wc, "net:end", id, { stopped: true }); return; }
-    // Devices that don't answer ping still show in the ARP table once they were asked for.
-    const arp = await arpTable();
-    for (const [ip, mac] of arp) { const n = ipNum(ip); if (n < lo || n > hi) continue; if (!alive.has(ip)) { alive.set(ip, { ms: null }); send(wc, "net:host", id, { ip, ping: false }); } }
-    const found = [...alive.keys()].sort((x, y) => ipNum(x) - ipNum(y));
-    let named = 0;
-    send(wc, "net:progress", id, { done: 0, total: found.length, phase: "names" });
-    await pool(found, 16, async (ip) => {
-      const self = mine.get(ip);
-      const [dn, md, nb] = await Promise.all([rdns(ip), mdnsName(ip), netbiosName(ip)]);
-      const row = { ip, mac: self ? self.mac : arp.get(ip) || "", dns: dn, mdns: md, netbios: nb ? nb.name : "", group: nb ? nb.group : "", self: !!self };
-      if (portList.length) { const open = []; await pool(portList, 50, async (p) => { if ((await tcpProbe(ip, p, 800)) === "open") open.push(p); }, () => stop); row.ports = open.sort((x, y) => x - y).map((p) => ({ port: p, service: SERVICES[p] || "" })); }
-      send(wc, "net:host", id, row); named++;
-      send(wc, "net:progress", id, { done: named, total: found.length, phase: "names" });
-    }, () => stop);
-    jobs.delete(id); send(wc, "net:end", id, { found: found.length, stopped: stop });
+    const r = await scanRange(o, { host: (h) => send(wc, "net:host", id, h), progress: (p) => send(wc, "net:progress", id, p) }, () => stop);
+    jobs.delete(id); send(wc, "net:end", id, { found: (r.rows || []).length, stopped: stop });
   })();
   return { ok: true };
 }
@@ -635,4 +696,4 @@ function closeFor(wc) { for (const [, j] of jobs) { try { j.stop(); } catch (e) 
 const busy = () => [tftp.sock && (tftp.active > 0 ? `TFTP server with ${tftp.active} transfer${tftp.active === 1 ? "" : "s"} in progress` : "TFTP server"),
   syslog.sock && "Syslog server", sntp.sock && "SNTP server", dnsSrv.sock && "DNS server", dhcp.sock && "DHCP server", (cap.p || cap.win) && "Packet capture"].filter(Boolean);
 
-module.exports = { register, closeFor, busy, _test: { dhcp, dhcpExtras, dhcpReply, dhcpOptions, hexBytes, captureCmd, captureStart, captureStop, sntpStart, sntpStop, dnsStart, dnsStop, dhcpStart, dhcpStop, dhcpLeases, parseArp, interfaces, parsePorts, pingTime, pingAlive, normMac, dnsName, tftpStart, tftpStop, syslogStart, syslogStop, tftp, connectedOf } };
+module.exports = { register, closeFor, busy, scanRange, interfaces, _test: { dhcp, dhcpExtras, dhcpReply, dhcpOptions, hexBytes, rangeOf, xmlTag, captureCmd, captureStart, captureStop, sntpStart, sntpStop, dnsStart, dnsStop, dhcpStart, dhcpStop, dhcpLeases, parseArp, interfaces, parsePorts, pingTime, pingAlive, normMac, dnsName, tftpStart, tftpStop, syslogStart, syslogStop, tftp, connectedOf } };
