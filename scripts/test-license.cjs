@@ -9,6 +9,19 @@ const PEM = privateKey.export({ type: "pkcs8", format: "pem" });
 // A Talio Enterprise licence file, made the way the Talio licence generator makes it (generator/licence.mjs there).
 const talio = crypto.generateKeyPairSync("ec", { namedCurve: "P-256" });
 process.env.NC_TALIO_TEST_JWK = JSON.stringify(talio.publicKey.export({ format: "jwk" }));
+// The Talio Licensing Portal: its own key, and a stand-in for its licence service (action "check", as
+// supabase/functions/talio-licence in the Talio repository: core.ts checkAnswer).
+const portal = crypto.generateKeyPairSync("ec", { namedCurve: "P-256" });
+process.env.NC_PORTAL_TEST_JWK = JSON.stringify(portal.publicKey.export({ format: "jwk" })); process.env.NC_PORTAL_TEST_URL = "https://portal.test/functions/v1/talio-licence";
+const rows = new Map(); let portalCalls = 0;
+const portalFetch = async (o) => { portalCalls++; const b = JSON.parse(o.body); let f; try { f = JSON.parse(b.file); } catch (e) { f = null; }
+  const okSig = f && crypto.verify("sha256", Buffer.from(f.payload), { key: portal.publicKey, dsaEncoding: "ieee-p1363" }, Buffer.from(f.sig, "base64url"));
+  if (b.a !== "check" || !okSig) return { json: async () => ({ ok: false, status: "invalid", detail: "That is not a licence from the Talio Licensing Portal." }) };
+  const id = JSON.parse(Buffer.from(f.payload, "base64url")).id, row = rows.get(id);
+  const live = row && row.status === "replaced" ? [...rows.values()].find(r => r.place === row.place && ["active", "suspended"].includes(r.status)) : null;
+  const ans = !row ? { status: "unknown" } : row.status === "active" ? { status: "active", id, file: row.file } : row.status === "suspended" ? { status: "suspended", id }
+    : row.status === "replaced" && live ? (live.status === "active" ? { status: "replaced", id: live.id, file: live.file } : { status: "suspended", id: live.id }) : { status: "revoked", id };
+  return { json: async () => ({ ok: true, ...ans, at: new Date().toISOString() }) }; };
 const ymd = (t) => new Date(t).toISOString().slice(0, 10);
 const lic = (o = {}, key = talio.privateKey) => { const payload = Buffer.from(JSON.stringify({ v: 1, id: "TAL-2026-000001", customer: "Lotus Hotel", kind: "hotel", plan: "enterprise", seats: 100,
   apps: ["ekyc", "erp", "hrm", "netconfig", "pms", "pos"], issued: ymd(Date.now() - DAY), expires: ymd(Date.now() + 364 * DAY), type: "subscription", ...o })).toString("base64url");
@@ -17,7 +30,7 @@ let worker, online = true; const kv = new Map();
 const env = { LICENSES: { get: async (k) => kv.get(k) ?? null, put: async (k, v) => { kv.set(k, v); } }, LICENSE_PRIVATE_KEY: PEM, LICENSE_PUBLIC_KEY: process.env.NC_LICENSE_TEST_PUB };
 const fake = {
   ipcMain: { handle: (ch, f) => { handlers[ch] = f; } }, app: { getPath: () => DATA, isPackaged: false }, BrowserWindow: { getAllWindows: () => [] },
-  net: { fetch: async (url, o) => { if (!online) throw new Error("offline"); return worker.fetch(new Request(url, o), env); } },
+  net: { fetch: async (url, o) => { if (!online) throw new Error("offline"); if (String(url).startsWith("https://portal.test/")) return portalFetch(o); return worker.fetch(new Request(url, o), env); } },
 };
 const o = Module._load; Module._load = function (r, ...a) { return r === "electron" ? fake : o.call(this, r, ...a); };
 const L = require("../electron/license.js");
@@ -27,6 +40,7 @@ const DAY = 86400000;
 const make = (o) => { const det = Buffer.from(JSON.stringify({ v: 1, product: "NetConfig", issuer: "Talio Enterprise", edition: "Enterprise", seats: 1, id: "TE-T1", ...o })).toString("base64url");
   return `NCL1.${det}.${crypto.sign(null, Buffer.from(det), privateKey).toString("base64url")}`; };
 const licFile = () => path.join(DATA, "license.json");
+const read = () => JSON.parse(Buffer.from(fs.readFileSync(licFile(), "utf8").split(".")[0], "base64url").toString());
 const allFiles = () => [licFile(), ...fs.readdirSync(HOME, { recursive: true }).map(f => path.join(HOME, f)).filter(f => fs.statSync(f).isFile())];
 const reset = () => { for (const f of allFiles()) fs.rmSync(f, { force: true }); };
 const shift = (days) => { for (const f of allFiles()) { const [b] = fs.readFileSync(f, "utf8").split("."); const j = JSON.parse(Buffer.from(b, "base64url").toString()); if (j.first) j.first -= days * DAY; if (j.last) j.last -= days * DAY;
@@ -114,6 +128,33 @@ const shift = (days) => { for (const f of allFiles()) { const [b] = fs.readFileS
     st = L.state(); ok(st.kind !== "licensed" && /clock has been set back/.test(st.reason || ""), "a clock set back is caught, as in Talio"); }
   reset(); await handlers["license:trial"](ev, "Acme"); shift(45);
   a = await handlers["license:activate"](ev, "Acme Hotels Co., Ltd.", key); ok(a.ok && a.state.info.source !== "talio", "NetConfig's own keys (NCL1.) still work");
+
+  console.log("\nTalio Licensing Portal");
+  const plic = (o = {}) => lic({ id: "TAL-2026-000007", customer: "Mekong Trading", kind: "business", plan: "enterprise", ...o }, portal.privateKey);
+  const put = (id, status, file, place = 3) => rows.set(id, { id, status, file, place });
+  reset(); await handlers["license:trial"](ev, "Mekong Trading"); shift(45);
+  const f1 = plic(); put("TAL-2026-000007", "active", f1);
+  const c0 = portalCalls; a = await handlers["license:activate"](ev, "Mekong Trading", f1);
+  ok(a.ok && a.state.info.portal && a.state.portal && a.state.portal.status === "active" && portalCalls === c0 + 1, "a Portal licence is activated and checked with the Portal at once");
+  const f2 = plic({ expires: ymd(Date.now() + 2 * 365 * DAY), seats: 150 }); put("TAL-2026-000007", "active", f2);
+  let c = await handlers["license:check"](ev); st = L.state();
+  ok(c.ok && st.info.seats === 150 && st.info.expires === ymd(Date.now() + 2 * 365 * DAY), "renewed or changed in the Portal: the new file is taken in by itself (150 seats, two years)");
+  put("TAL-2026-000007", "suspended", f2); c = await handlers["license:check"](ev); st = L.state();
+  ok(c.ok && c.status === "suspended" && st.kind !== "licensed" && /suspended licence TAL-2026-000007/.test(st.reason) && !(await handlers["term:open"](ev)).ok, "suspended in the Portal: NetConfig stops, and says why");
+  put("TAL-2026-000007", "active", f2); c = await handlers["license:check"](ev); st = L.state();
+  ok(c.ok && st.kind === "licensed", "resumed in the Portal: open again at the next check");
+  const f3 = plic({ id: "TAL-2026-000008", plan: "professional", apps: ["hrm", "netconfig"] }); put("TAL-2026-000007", "replaced", f2); put("TAL-2026-000008", "active", f3);
+  c = await handlers["license:check"](ev); st = L.state();
+  ok(c.ok && st.kind === "licensed" && st.info.id === "TAL-2026-000008" && st.info.plan === "professional", "a new licence issued for the company: NetConfig moves to it (TAL-2026-000008)");
+  online = false; c = await handlers["license:check"](ev); st = L.state();
+  ok(!c.ok && /can't be reached/.test(c.message) && st.kind === "licensed", "offline: nothing changes, the file works by its own dates");
+  online = true; put("TAL-2026-000008", "revoked", f3); c = await handlers["license:check"](ev); st = L.state();
+  ok(c.ok && st.kind !== "licensed" && /revoked licence TAL-2026-000008/.test(st.reason) && !read().key, "revoked in the Portal: the licence is taken off this computer");
+  put("TAL-2026-000009", "suspended", plic({ id: "TAL-2026-000009" }));
+  a = await handlers["license:activate"](ev, "Mekong Trading", plic({ id: "TAL-2026-000009" })); ok(!a.ok && /suspended/.test(a.message), "a suspended Portal licence isn't activated: " + a.message);
+  reset(); await handlers["license:trial"](ev, "Lotus Hotel"); shift(45); const c1 = portalCalls;
+  a = await handlers["license:activate"](ev, "Lotus Hotel", lic()); c = await handlers["license:check"](ev);
+  ok(a.ok && portalCalls === c1 && !c.ok && /licence generator/.test(c.message), "a licence file from the generator works offline and is not sent to the Portal");
 
   console.log(fail ? `FAIL ${fail}` : "OK"); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
