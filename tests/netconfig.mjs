@@ -28,17 +28,15 @@ if (await p.locator("#netConfig").count() && !/Talio|Secure Office/.test(await p
 { const top = await p.locator('#netConfig header button').evaluateAll(xs => xs.map(x => x.innerText.trim()).filter(Boolean));
   const rail = await p.locator('#ncfRail button').evaluateAll(xs => xs.map(x => x.innerText.trim()).filter(Boolean));
   const acts = await p.locator('#netConfig [aria-label="Session actions"] button').evaluateAll(xs => xs.map(x => x.innerText.trim()));
-  const wantRail = ["Home", "Sessions", "Devices", "Config backups", "Tools", "Wi-Fi", "Servers", "More", "Settings", "Help", "About", "Exit"];   // About is the AboutButton
-  if (top.length === 2 && /Vault/.test(top[0]) && top[1] === "New session" && rail.join("|") === wantRail.join("|") && acts.join("|") === "Split|Broadcast|Snippets" && !(await p.locator('#netConfig [role="toolbar"]').count()))
+  const wantRail = ["Home", "Sessions", "Devices", "Config backups", "Tools", "Wi-Fi", "Servers", "AI Config", "Setup guide", "Settings", "Help & About", "Exit"];
+  if (top.length === 2 && /Vault/.test(top[0]) && top[1] === "New session" && rail.join("|") === wantRail.join("|") && acts.join("|") === "Split|Broadcast|Snippets|Workspaces" && !(await p.locator('#netConfig [role="toolbar"]').count()))
     ok("top bar: Vault, New session; menu: " + rail.join(", ") + "; beside the tabs: " + acts.join(", ")); else bad("layout: " + top.join("|") + " / " + rail.join("|") + " / " + acts.join("|")); }
-await p.click('[data-rib="more"]'); await p.waitForTimeout(200);
-{ const m = await p.locator("#ncfMore").innerText().catch(() => ""); if (/Config builder[\s\S]*AI Config[\s\S]*Setup guide[\s\S]*Vault[\s\S]*Import sessions[\s\S]*Export sessions/.test(m) && !/X server|Install terminal/.test(m)) ok("More: Config builder, AI Config, Setup guide, Vault, Import sessions, Export sessions"); else bad("more " + m); }
-await p.keyboard.press("Escape"); await p.mouse.click(5, 880); await p.waitForTimeout(200);
+if (!(await p.locator('[data-rib="more"], [data-rib="builder"]').count())) ok("no More menu and no Config builder"); else bad("more or builder still there");
 if (await p.locator("#ncfHome").count()) ok("it opens on Home, with the sessions list and the menu"); else bad("no home");
 const W = (ms = 300) => p.waitForTimeout(ms);
 
 console.log("\nVault");
-await p.click('[data-rib="more"]'); await W(200); await p.click('#ncfMore [data-rib="vault"]'); await W();
+await p.click('[data-rib="vaultbar"]'); await W();
 await p.fill("#ncfPass", "short"); await p.fill("#ncfPass2", "short"); await p.click("#ncfCreate"); await W(400);
 if (/at least 10 characters/.test(await p.locator("#ncfVault").innerText())) ok("a short master password is refused"); else bad("short pass");
 await p.fill("#ncfPass", "correct horse battery"); await p.fill("#ncfPass2", "correct horse battery"); await p.click("#ncfCreate"); await W(3000);
@@ -96,12 +94,7 @@ await p.fill("#ncfConfig", cfg1.replace("access vlan 10", "access vlan 20")); aw
 const df = await p.locator("#ncfDiff").innerText().catch(() => "");
 if (/- +switchport access vlan 10/.test(df) && /\+ +switchport access vlan 20/.test(df)) ok("a changed config is kept, and What changed shows the line taken out and the line put in"); else bad("diff: " + df);
 
-console.log("\nConfig builder, tools, AI");
-await p.click('[data-rib="more"]'); await p.click('#ncfMore [data-rib="builder"]'); await W(); await p.selectOption("#ncfTask", "trunk"); await p.fill('#ncfBuilder [aria-label="Port"]', "Gi1/0/48"); await W();
-const out = await p.locator("#ncfOut").innerText();
-if (/interface Gi1\/0\/48/.test(out) && /switchport trunk allowed vlan 10,20,30,40,50,60,70,80,99/.test(out)) ok("Cisco trunk: allowed VLANs come from the hotel's IP plan"); else bad("builder: " + out);
-await p.selectOption("#ncfVendor", "mikrotik"); await p.selectOption("#ncfTask", "dhcp"); await W();
-if (/\/ip dhcp-server network add address=10\.10\.0\.0\/24 gateway=10\.10\.0\.1/.test(await p.locator("#ncfOut").innerText())) ok("MikroTik DHCP pool uses the VLAN's subnet and gateway"); else bad("mikrotik: " + await p.locator("#ncfOut").innerText());
+console.log("\nTools, Setup guide, AI");
 await p.click('[data-rib="tools"]'); await W(); await p.click('#ncfToolbox [data-tool="subnet"]'); await W(); await p.fill("#ncfCidr", "192.168.10.77 255.255.255.192"); await W();
 const sub = await p.locator("#ncfSubnet").innerText();
 if (/192\.168\.10\.64\/26/.test(sub) && /192\.168\.10\.127/.test(sub) && /62/.test(sub)) ok("subnet calculator: 192.168.10.77/26 → network .64, broadcast .127, 62 hosts"); else bad("subnet: " + sub);
@@ -120,15 +113,15 @@ if (/doesn't fit/.test(await p.locator("#ncfVlsmTool").innerText())) ok("VLSM sa
 if (await p.locator("#ncfMac").count() === 0) ok("Subnet calculator no longer repeats the MAC vendor lookup"); else bad("mac lookup still in Subnet tools");
 await p.click('[data-rib="tools"]'); await W(); await p.click('#ncfToolbox [data-tool="find"]'); await W(); await p.fill("#ncfFindQ", "00:00:0C:12:34:56"); await p.click("#ncfFindGo"); await W(1500);
 if (/cisco/i.test(await p.locator("#ncfFindMaker").innerText())) ok("MAC vendor (Find a device): 00:00:0C is Cisco"); else bad("mac: " + await p.locator("#ncfFindMaker").innerText().catch(() => ""));
-await p.click('[data-rib="more"]'); await p.click('#ncfMore [data-rib="builder"]'); await W(); await p.selectOption("#ncfVendor", "ios"); await p.selectOption("#ncfTask", "vlans"); await p.click('#ncfBuilder button:has-text("Send to console")'); await W(500);
-if ((await p.evaluate(() => window.__serialSent.join(""))).includes("vlan 10\r name STAFF")) ok("Send to console types the built config into the connected switch"); else bad("send to console: " + await p.locator("#ncfNote").innerText().catch(() => ""));
-await p.click('[data-rib="more"]'); await p.click('#ncfMore [data-rib="ai"]'); await W(); await p.click("#ncfAiGo"); await W(600);
+await p.click('#ncfRail [data-rib="guide"]'); await W(); await p.click('#ncfSteps [data-step="vlans"] button:has-text("Send to console")'); await W(500);
+if ((await p.evaluate(() => window.__serialSent.join(""))).includes("vlan 10\r name STAFF")) ok("Setup guide: Send to console types the VLANs of the IP plan into the connected switch"); else bad("send to console: " + await p.locator("#ncfNote").innerText().catch(() => ""));
+await p.click('#ncfRail [data-rib="ai"]'); await W(); await p.click("#ncfAiGo"); await W(600);
 if (/vlan 10/.test(await p.locator("#ncfAiOut").innerText()) && await p.locator("#ncfAiMore").count() === 1 && /Task: Initial setup/.test(await p.evaluate(() => window.__asked || ""))) ok("AI Config asks Claude for the device and task, shows the steps with commands, and offers a box for errors"); else bad("ai config");
 await p.keyboard.press("Escape"); await W();
 
 console.log("\nMock-up layout and its tools");
 const tb = await p.locator("#netConfig [data-rib]").evaluateAll(xs => xs.map(x => x.dataset.rib).join());
-if (tb === "vaultbar,session,home,sessions,devices,backups,tools,wifian,servers,more,settings,help,exit,split,multi,snippets") ok("redesign: Vault and New session at the top; Home, Sessions, Devices, Backups, Tools, Wi-Fi, Servers, More, Settings, Help, About, Exit on the left; Split, Broadcast, Snippets beside the tabs"); else bad("layout: " + tb);
+if (tb === "vaultbar,session,home,sessions,devices,backups,tools,wifian,servers,ai,guide,settings,help,exit,split,multi,snippets,workspaces") ok("redesign: Vault and New session at the top; Home, Sessions, Devices, Backups, Tools, Wi-Fi, Servers, AI Config, Setup guide, Settings, Help & About, Exit on the left; Split, Broadcast, Snippets, Workspaces beside the tabs"); else bad("layout: " + tb);
 if (/^Open \d{2}:\d{2}:\d{2}$/.test(await p.locator("#ncfClock").innerText()) && /Console cable: connected/.test(await p.locator("#ncfStatus").innerText())) ok("time open in the status bar, and a status bar that says what is true (console cable ready)"); else bad("status: " + await p.locator("#ncfStatus").innerText());
 await p.fill("#ncfQuick", "netops@10.99.0.20:2222"); await p.press("#ncfQuick", "Enter"); await W(700);
 if (/ssh netops@10\.99\.0\.20 -p 2222/.test(await p.locator('[data-term="10.99.0.20"] .xterm-rows').innerText().catch(() => ""))) ok("Quick connect netops@10.99.0.20:2222 opens a tab with ssh netops@10.99.0.20 -p 2222"); else bad("quick connect");
@@ -166,7 +159,7 @@ await p.click('[data-rib="split"]'); await W(300);
 const vis = await p.locator("#netConfig main [data-tabk]").count(), panes = await p.evaluate(() => [...document.querySelectorAll("#ncfPanes > div")].filter(d => d.style.display !== "none").length);
 if (panes === 2) ok("Split shows two tabs side by side"); else bad("split: " + panes + "/" + vis);
 await p.click('[data-rib="split"]');
-await p.click('[data-rib="more"]'); await W(200); await p.click('#ncfExport'); await W(600);
+await p.click('[data-rib="settings"]'); await W(200); await p.click('#ncfExport'); await W(600);
 if (await p.evaluate(async () => (window.__saves || []).some(n => /^NetConfig sessions .*\.json$/.test(n)) && !/"cred"|password/i.test(await window.__lastBlob.text()))) ok("Export saves the sessions as a file (without passwords)"); else bad("export: " + await p.locator("#ncfNote").innerText().catch(() => ""));
 if (!(await p.locator('[data-rib="x"], [data-rib="tftp"], [data-rib="tunnel"]').count())) ok("X server, TFTP/FTP and Tunneling are no longer toolbar buttons (they are in Tools)"); else bad("x");
 await p.keyboard.press("Escape"); await W();

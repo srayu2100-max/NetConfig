@@ -1,0 +1,33 @@
+// Checks the IP Scanner's scheduled rescans (electron/ipwatch.js) without Electron: node scripts/test-ipwatch.cjs
+const os = require("os"), fs = require("fs"), path = require("path");
+const DATA = fs.mkdtempSync(path.join(os.tmpdir(), "ipwatch-"));
+const handlers = {}, Module = require("module"), fake = { ipcMain: { handle(ch, f) { handlers[ch] = f; } }, dialog: {}, app: { getPath: () => DATA }, BrowserWindow: {}, shell: {} };
+const o = Module._load; Module._load = function (r, ...a) { return r === "electron" ? fake : o.call(this, r, ...a); };
+const nettools = require("../electron/nettools.js"), W = require("../electron/ipwatch.js");
+let fail = 0; const ok = (c, m) => { console.log((c ? "  ✓ " : "  ✗ ") + m); if (!c) fail++; };
+const { diff, dups, message } = W._test;
+const a = [{ ip: "10.0.0.1", mac: "aa:aa:aa:aa:aa:01" }, { ip: "10.0.0.2", mac: "aa:aa:aa:aa:aa:02" }, { ip: "10.0.0.3", mac: "aa:aa:aa:aa:aa:03" }, { ip: "10.0.0.4", mac: "aa:aa:aa:aa:aa:04" }];
+const b = [{ ip: "10.0.0.1", mac: "aa:aa:aa:aa:aa:01" }, { ip: "10.0.0.2", mac: "bb:bb:bb:bb:bb:02" }, { ip: "10.0.0.9", mac: "aa:aa:aa:aa:aa:03" }, { ip: "10.0.0.5", mac: "aa:aa:aa:aa:aa:05" }];
+const d = diff(a, b);
+ok(d.joined.map(r => r.ip).join() === "10.0.0.5", "joined: a new address with a new MAC");
+ok(d.left.map(r => r.ip).join() === "10.0.0.4", "left: gone, and not seen at another address");
+ok(d.macChanged.length === 1 && d.macChanged[0].was === "aa:aa:aa:aa:aa:02", "MAC changed on the same address");
+ok(d.moved.length === 1 && d.moved[0].from === "10.0.0.3" && d.moved[0].ip === "10.0.0.9", "moved: the same MAC at another address");
+ok(dups([{ ip: "10.0.0.7", mac: "a" }, { ip: "10.0.0.7", mac: "b" }, { ip: "10.0.0.8", mac: "c" }]).map(x => x.ip).join() === "10.0.0.7", "a duplicate IP: one address, two MACs");
+const m = message(d, [], { left: false }, "Office"); ok(m && /^Office: 1 joined, 1 MAC changed, 1 moved$/.test(m.title) && !/Left:/.test(m.body) && m.severity === "warning", "the alert leaves out what is turned off, and a MAC change is a warning");
+ok(message({ joined: [], left: [], macChanged: [], moved: [] }, [], {}, "x") === null, "nothing changed: no alert");
+(async () => {
+  let scans = [a, b], sent = [], logs = [];
+  nettools.scanRange = async (o) => ({ ok: true, rows: scans.shift().map(r => ({ ...r })) });
+  const job = { id: "job1", name: "Office", params: { ranges: ["10.0.0.0/24"] } }, ctx = { notify: async (e) => { sent.push(e); return { ok: true }; }, log: (t) => logs.push(t) };
+  let r = await W.run(job, ctx);
+  ok(r.ok && /first scan/.test(r.summary) && !sent.length, "the first run is kept to compare with, with no alert");
+  r = await W.run(job, ctx);
+  ok(r.ok && /1 joined, 1 left, 2 changed/.test(r.summary) && sent.length === 1 && /Joined: 10\.0\.0\.5/.test(sent[0].body), "the next run sends one alert with what changed: " + r.summary);
+  W.register(() => true, { define: (k, d) => { ok(k === "ip-rescan" && typeof d.run === "function", "the job kind is defined on the scheduler"); } });
+  const h = await handlers["ipwatch:history"]({ senderFrame: { url: "x" } }, "job1");
+  ok(h.length === 2 && h[0].rows.length === 4, "the last runs are kept for the IP Scanner to show");
+  ok(nettools._test.rangeOf({ cidr: "10.0.0.0/24" }).hi - nettools._test.rangeOf({ cidr: "10.0.0.0/24" }).lo === 253 && !!nettools._test.rangeOf({ cidr: "10.0.0.0/8" }).message, "ranges: a /24 has 254 addresses; a /8 is too big");
+  ok(nettools._test.xmlTag("<root><device><friendlyName>Living Room TV</friendlyName></device></root>", "friendlyName") === "Living Room TV", "the UPnP description's friendly name is read");
+  console.log(fail ? `\nFAIL test-ipwatch (${fail})` : "\nPASS test-ipwatch"); process.exit(fail ? 1 : 0);
+})();

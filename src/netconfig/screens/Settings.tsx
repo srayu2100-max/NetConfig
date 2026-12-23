@@ -6,7 +6,7 @@ import { LicenseSettings } from "./License";
 import { HighlightSettings } from "./Highlight";
 import { P, inp } from "../shared";
 
-export function SettingsBox({ cfg, saveCfg }) {
+export function SettingsBox({ cfg, saveCfg, onImport, onExport }: { cfg: any; saveCfg: (c: any) => void; onImport: () => void; onExport: () => Promise<string> }) {
   const [lang, setL] = useState(getLang());
   return <div className="space-y-3" id="ncfSettings">
     {/* The screen language (owner, 6 Dec 2026). Its heading stays in English, so it can be found in any language. */}
@@ -20,7 +20,7 @@ export function SettingsBox({ cfg, saveCfg }) {
     <HighlightSettings cfg={cfg} saveCfg={saveCfg} />
     <LicenseSettings />
     <AiKeySettings />
-    <DataAndUpdates /></div>;
+    <DataAndUpdates onImport={onImport} onExport={onExport} /></div>;
 }
 export function Help() {
   return <div className="space-y-3 leading-relaxed" id="ncfHelp">
@@ -29,12 +29,13 @@ export function Help() {
         <li><b className="text-slate-200">Coloured output</b>: errors, warnings, IP and MAC addresses, interfaces and VLANs are coloured in every terminal. Add your own words or regular expressions in Settings › Highlight rules, or press Highlight in a session to mark a word.</li>
         <li><b className="text-slate-200">Enterprise sign-in</b>: SSH certificates, FIDO2 security keys, PIV/CAC smart cards (PKCS#11) and Kerberos, through this computer's OpenSSH.</li>
         <li><b className="text-slate-200">The box at the top</b> (Ctrl K): admin@10.0.0.1, telnet 10.0.0.1 23, com3:9600, ping 10.0.0.1, trace 10.0.0.1, ports 10.0.0.1, subnet 10.0.0.0/22, or the name of a tool or session.</li>
-        <li><b className="text-slate-200">Broadcast, Snippets and Run on many</b>: the same commands to several devices, saved commands with {"{values}"} to fill in, and a dry run with checks before and after.</li>
+        <li><b className="text-slate-200">Broadcast and Snippets</b> (beside the tabs): the same commands to several devices, and saved commands with {"{values}"} to fill in. Workspaces keeps the open tabs under a name.</li>
+        <li><b className="text-slate-200">Run on many</b> (Tools): one set of commands sent to each device in turn, with a dry run and checks before and after. The Audit log beside it shows what was sent.</li>
         <li><b className="text-slate-200">Devices, IP plan and Backups</b>: VLANs and subnets with the next free address, and config versions with what changed and the security rules.</li>
-        <li><b className="text-slate-200">Config builder and AI Config</b>: commands for Cisco, Aruba, Juniper, Huawei, MikroTik, FortiGate and more, step by step.</li>
+        <li><b className="text-slate-200">AI Config and Setup guide</b>: commands for Cisco, Aruba, Juniper, Huawei, MikroTik, FortiGate and more, step by step.</li>
         <li><b className="text-slate-200">Tools</b>: ping, traceroute, port check, IP scanner, subnet and VLSM, MAC lookup, tunnels, the Wi-Fi analyzer and speed tests. They run from this computer.</li>
         <li><b className="text-slate-200">Servers</b>: TFTP, Syslog, DHCP, DNS and SNTP on this computer, for firmware upgrades and config backups.</li>
-        <li><b className="text-slate-200">Import sessions</b> (More): from PuTTY, MobaXterm, SecureCRT or a CSV file, without passwords.</li></ul></div>
+        <li><b className="text-slate-200">Import sessions</b> (Settings › Your data): from PuTTY, MobaXterm, SecureCRT or a CSV file, without passwords.</li></ul></div>
     <div className="rounded p-4 border border-slate-700" style={{ background: P.bg }}><h4 className="font-bold text-amber-400 mb-1">Your data</h4>
       <p className="text-slate-400">Everything is kept in one file on this computer. There is no account and no cloud. Settings › Your data backs it all up into one file and restores it; NetConfig also keeps a copy by itself each day.</p></div>
     <p className="text-slate-500">Layout after the classic remote-session managers; NetConfig isn't related to any of them.</p></div>;
