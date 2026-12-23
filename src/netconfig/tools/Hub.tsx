@@ -5,7 +5,7 @@
 // the WiFi analyzer (Wifi.tsx). Every card keeps its data-tool name, so a tool is found the same way it always was.
 import { useEffect, useMemo, useState } from "react";
 import { Search, Radar, Copy, Activity, SearchCheck, Calculator, HardDriveDownload, Table2, Gauge, ScrollText, Wifi, Split, PlugZap, Route, Network, KeyRound,
-  ListOrdered, CalendarClock, Clock, Globe, Timer, FolderTree, ListTree, BellRing, ChartLine, Antenna, Grid3x3, ScanSearch, Cable, Power, ShieldAlert, FileSearch, Workflow, Map as MapIcon, Server, BookOpen, LayoutGrid, Sparkles, ArrowRight, ArrowLeft, Play, Laptop, HeartPulse, AtSign, MailCheck, ShieldCheck, LockKeyhole, Layers, FileClock, HardDrive, Waypoints, HardDriveUpload, Send, Webhook, ChartNoAxesColumn } from "lucide-react";
+  ListOrdered, ListChecks, CalendarClock, Clock, Globe, Timer, FolderTree, ListTree, BellRing, ChartLine, Antenna, Grid3x3, ScanSearch, Cable, Power, ShieldAlert, FileSearch, Workflow, Map as MapIcon, Server, BookOpen, LayoutGrid, Sparkles, ArrowRight, ArrowLeft, Play, Laptop, HeartPulse, AtSign, MailCheck, ShieldCheck, LockKeyhole, Layers, FileClock, HardDrive, Waypoints, HardDriveUpload, Send, Webhook, ChartNoAxesColumn } from "lucide-react";
 import { MtrView } from "./Mtr";
 import * as C from "../nc";
 import { parseScan, scanCmds } from "./References";
@@ -53,6 +53,8 @@ export const TOOLS: [string, string, string, string, number, string, string][] =
   ["snmpports", "Switch port map", "Which switch port every device is plugged into, with MAC history, last seen, moves and unknown-device alerts.", "snmp", 7.5, "New", "switch port map mac address table fdb cam bridge where plugged last seen rogue unknown device moves arp"],
   // Moved here from the More menu (owner, 23 Dec 2026).
   ["bulk", "Run on many", "One set of commands sent to many connected devices, with a dry run first and checks before and after.", "manage", 6.2, "", "bulk mass push template script many devices multiple commands batch config vlan"],
+  // AI change jobs (21 Dec 2026): the AI writes a change from the device's facts and saved config, a person dry-runs and approves it.
+  ["jobs", "AI change jobs", "The AI writes a change from the device's facts and saved config; you run the dry run and approve it before it is sent, with a rollback ready.", "manage", 6.5, "New", "ai change job approve dry run rollback facts show version inventory grounded mcp agent propose"],
   ["sched", "Schedules and alerts", "Config backups that run by themselves each night, with alerts to email, Slack, Teams, Telegram, Discord, LINE or ntfy when a config changes.", "manage", 6.3, "Desktop", "schedule scheduled backup nightly cron job alert alerts notify notification email slack teams telegram discord line ntfy webhook tray background"],
   ["audit", "Audit log", "Every connection and every command sent to a device, with who sent it and when.", "manage", 10, "Desktop", "audit log history commands sent who when compliance export csv"],
   ["transfer", "Transfer time", "How long a file takes at a given speed.", "ref", 19, "", "transfer time speed file size"],
@@ -71,7 +73,7 @@ export const TICON: Record<string, any> = { ipscan: Radar, check: Activity, find
   syslog: ScrollText, wifian: Wifi, vlsm: Split, poe: PlugZap, tunnel: Route, dhcp: Network, password: KeyRound, ports: ListOrdered, sntp: Clock, dns: Globe, transfer: Timer,
   dnslookup: AtSign, smtp: MailCheck, thispc: Laptop, monitor: HeartPulse, ssl: LockKeyhole, bulk: Layers, sched: CalendarClock, audit: FileClock, files: HardDriveUpload,
   switchport: Network, jacktest: Cable, wol: Power, netwatch: ShieldAlert, qcapture: FileSearch, topology: Workflow,
-  snmpgraph: ChartLine, snmpmib: FolderTree, snmpwalk: ListTree, snmptrap: BellRing, snmpports: Cable, packet: Send, http: Webhook, flow: ChartNoAxesColumn, iperf: Gauge };
+  snmpgraph: ChartLine, snmpmib: FolderTree, snmpwalk: ListTree, snmptrap: BellRing, snmpports: Cable, jobs: ListChecks, packet: Send, http: Webhook, flow: ChartNoAxesColumn, iperf: Gauge };
 // [key, name, what the group is for, colour, icon, short name for its filter chip]
 // Categories (owner, 20 Dec 2026: "organise the tools by category also"), like the sections of an online tools site.
 export const GROUPS: [string, string, string, string, any, string][] = [["find", "Find devices", "Who is on the network, and where", "#60A5FA", ScanSearch, "Find devices"],

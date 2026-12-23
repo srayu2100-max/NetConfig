@@ -7,7 +7,7 @@
 // folder (owner, 5 Dec 2026: "No cloud, keep data on each PC"). SSH and Telnet sessions connect for real
 // (terminal.js), and the network tools (ping, traceroute, port and LAN scans, TFTP, Syslog, DHCP, DNS and SNTP
 // servers, the WiFi analyzer) run from this computer (nettools.js).
-const { app, BrowserWindow, protocol, net, session, shell, dialog, ipcMain, Tray, Menu, nativeImage } = require("electron");
+const { app, BrowserWindow, protocol, net, session, shell, dialog, ipcMain, Tray, Menu, nativeImage, safeStorage } = require("electron");
 const path = require("path");
 const fs = require("fs");
 const os = require("os");
@@ -26,6 +26,7 @@ const toolkit = require("./toolkit");
 const updater = require("./updater");
 const ai = require("./ai");
 const license = require("./license");
+const mcp = require("./mcp");
 const alerts = require("./alerts");
 const scheduler = require("./scheduler");
 const cfgbackup = require("./cfgbackup");
@@ -193,6 +194,15 @@ function register() {
   ipcMain.handle("store:restore", (e) => (fromApp(e) ? restore(e) : { ok: false }));
   ipcMain.handle("store:openBackups", async (e) => { if (!fromApp(e)) return { ok: false }; await fs.promises.mkdir(BACKUPS(), { recursive: true }); return { ok: !(await shell.openPath(BACKUPS())) }; });
   ai.setup(fromApp);
+  // The local MCP server (mcp.js): off until turned on in Settings. A change it is asked for goes to the page, which
+  // keeps it as a draft job; the page answers nothing back, so a closed window means the job can't be added.
+  mcp.register(fromApp, {
+    dir: () => app.getPath("userData"),
+    encrypt: (t) => (safeStorage.isEncryptionAvailable() ? "e:" + safeStorage.encryptString(t).toString("base64") : "p:" + t),
+    decrypt: (t) => (t.startsWith("e:") ? safeStorage.decryptString(Buffer.from(t.slice(2), "base64")) : t.replace(/^p:/, "")),
+    ctx: { loadData, auditList: (q) => audit._test.list(q), audit: (x) => { try { audit._test.add(x); } catch (e) {} },
+      propose: (job) => { if (!win || win.isDestroyed() || win.webContents.isLoading()) return false; win.webContents.send("mcp:propose", job); return true; } },
+  });
   ipcMain.handle("bg:get", (e) => (fromApp(e) ? { ok: true, ...bgGet(), jobs: scheduler.count(), loginSupported: process.platform !== "linux" } : { ok: false }));
   ipcMain.handle("bg:set", (e, o) => (fromApp(e) ? bgSet(o) : { ok: false }));
   ipcMain.handle("app:close", (e) => { if (!fromApp(e)) return { ok: false }; const w = BrowserWindow.fromWebContents(e.sender); if (w) w.close(); return { ok: true }; });

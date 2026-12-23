@@ -118,6 +118,11 @@ console.log("Browser: pasted scans");
   if ((await p.locator('[data-chart="2.4 GHz"] [data-ch="6"]').getAttribute("data-n")) === "2" && (await p.locator('[data-chart="2.4 GHz"] [data-ch="3"]').getAttribute("data-n")) === "1") ok("2.4 GHz chart: two access points on channel 6, one on 3"); else bad("chart");
   await p.click('[data-band="5 GHz"]'); await W(200); if ((await p.locator("#ncfWifiTable tbody tr").count()) === 1) ok("the 5 GHz filter leaves one"); else bad("filter"); await p.click('[data-band="All"]');
   await p.click("#ncfWifiCsv"); await W(400); if ((await p.evaluate(() => window.__saves || [])).some(n => /^Wi-Fi scan .*\.csv$/.test(n))) ok("Save as CSV"); else bad("csv");
+  await p.click("#ncfApprovedBtn"); await p.fill("#ncfApproved", "Lobby-Free"); await W(300);
+  if (/not on your approved list/.test(await p.locator("#ncfWifiFix").innerText()) && !/Evil twin/.test(await p.locator("#ncfWifiFix").innerText())) ok("an approved list of names: the other networks are called out"); else bad("approved " + await p.locator("#ncfWifiFix").innerText());
+  await p.fill("#ncfApproved", "Lobby-Free\n00:00:00"); await W(300);
+  if (/Evil twin\? Lobby-Free is on/.test(await p.locator("#ncfWifiFix").innerText())) ok("with your BSSIDs listed, Lobby-Free on another BSSID is a possible evil twin"); else bad("twin " + await p.locator("#ncfWifiFix").innerText());
+  await p.fill("#ncfApproved", ""); await p.click("#ncfApprovedBtn");
 
   console.log("\nFloor heatmap, its own tool");
   // The Wi-Fi tool has no Floor heatmap view any more (clean-up, 20 Dec 2026): it is one tool, opened from Tools.
@@ -127,7 +132,7 @@ console.log("Browser: pasted scans");
   await p.setInputFiles("#ncfSurveyImg", { name: "floor3.svg", mimeType: "image/svg+xml", buffer: SVG }); await W(800);
   if (await p.locator("#ncfSurveyMap").isVisible()) ok("a floor plan image loads"); else bad("no map");
   // scale: two points 400 px apart are 20 m
-  await p.click("#ncfSurveyScale"); const box = await p.locator("#ncfSurveyMap").boundingBox(), at = (x, y) => p.mouse.click(box.x + box.width * x / 800, box.y + box.height * y / 500);
+  await p.click("#ncfSurveyScale"); const at = async (x, y) => { await p.evaluate(() => document.querySelector("#ncfSurveyMap").scrollIntoView({ block: "center" })); const box = await p.locator("#ncfSurveyMap").boundingBox(); await p.mouse.click(box.x + box.width * x / 800, box.y + box.height * y / 500); };   // measured at each click: the page can scroll
   await at(100, 250); await at(500, 250); await p.fill("#ncfSurveyMetres", "20"); await p.click("#ncfSurveyScaleOk"); await W(300);
   if (/Scale set: 20 m is 400 pixels/.test(await p.locator("#ncfNote").innerText())) ok("scale: two points and a distance (20 m = 400 px)"); else bad("scale " + await p.locator("#ncfNote").innerText().catch(() => ""));
   for (const [x, y, t, l] of [[150, 120, NETSH, "Lobby"], [650, 380, weaker, "Room 305"], [400, 250, NETSH, ""]]) {
@@ -162,7 +167,7 @@ console.log("Browser: pasted scans");
   await p.click('[data-smode="plan"]'); await W(200);
   await p.click('[data-metric="signal"]'); await p.click("#ncfPlanAp"); await at(200, 250); await W(200);
   await p.click("#ncfPlanWall"); await p.selectOption('[aria-label="Wall material"]', "concrete"); await at(400, 50); await at(400, 450); await W(600);
-  if ((await p.locator("[data-planmark]").count()) === 1 && (await p.locator('[data-wall="concrete"]').count()) === 1 && /AP 1 · 5 GHz ch 36 · 20 dBm/.test(await p.locator("#ncfPlanList").innerText())) ok("an access point (5 GHz, channel 36, 20 dBm) and a concrete wall are placed"); else bad("plan " + await p.locator("#ncfPlanList").innerText());
+  if ((await p.locator("[data-planmark]").count()) === 1 && (await p.locator('[data-wall="concrete"]').count()) === 1 && /AP 1 · 5 GHz ch 36 · 20 dBm/.test(await p.locator("#ncfPlanList").innerText())) ok("an access point (5 GHz, channel 36, 20 dBm) and a concrete wall are placed"); else bad("plan " + await p.locator("#ncfPlanList").innerText() + " walls " + JSON.stringify(await p.locator("[data-wall]").evaluateAll(es => es.map(e => [e.getAttribute("data-wall"), e.getAttribute("x1"), e.getAttribute("y1"), e.getAttribute("x2"), e.getAttribute("y2")]))) + " marks " + await p.locator("[data-planmark]").count());
   const ph = await p.evaluate(() => { const c = document.querySelector("#ncfSurveyMap canvas"), g = c.getContext("2d"), px = (x, y) => [...g.getImageData(Math.floor(x / 5), Math.floor(y / 5), 1, 1).data]; return { near: px(260, 250), behind: px(480, 250), same: px(320, 250) }; });
   // 5 m (near), 6 m (same side) and 14 m behind 15 dB of concrete: green near, red behind the wall
   if (ph.near[3] && ph.near[1] > ph.near[0] && ph.behind[0] > ph.behind[1]) ok("the predicted map is green near the access point and red behind the concrete wall"); else bad("plan heat " + JSON.stringify(ph));
@@ -190,7 +195,7 @@ console.log("Browser: pasted scans");
   await p.click("#ncfFloorAdd"); await W(300);
   if ((await p.locator('#ncfFloors [data-floor]').count()) === 2 && (await p.locator('[data-floor="1"]').getAttribute("aria-selected")) === "true" && /No floor plan yet/.test(await p.locator("#ncfSurvey").innerText())) ok("Add floor: Floor 2, empty, is shown"); else bad("add floor");
   await p.setInputFiles("#ncfSurveyImg", { name: "floor4.svg", mimeType: "image/svg+xml", buffer: SVG }); await W(800);
-  await p.click("#ncfSurveyScale"); const box2 = await p.locator("#ncfSurveyMap").boundingBox(), at2 = (x, y) => p.mouse.click(box2.x + box2.width * x / 800, box2.y + box2.height * y / 500);
+  await p.click("#ncfSurveyScale"); const at2 = at;
   await at2(100, 250); await at2(500, 250); await p.fill("#ncfSurveyMetres", "20"); await p.click("#ncfSurveyScaleOk"); await W(300);
   await p.click('[data-smode="plan"]'); await W(500);
   const up = await px(200, 250), down = before;
@@ -202,6 +207,24 @@ console.log("Browser: pasted scans");
   if ((await p.evaluate(() => window.__saves || [])).filter(n => /^Floor survey .*\.wifisurvey\.json$/.test(n)).length >= 2) ok("the project (both floors) saves as one file"); else bad("project save");
   await p.click('[data-floor="0"]'); await W(300);
   if ((await p.locator("[data-planmark]").count()) === 1 && (await p.locator('[data-ghost]').count()) === 0) ok("back on Floor 1: its own access point, nothing from the empty floor above"); else bad("floor 1 again");
+  console.log("\nCoverage, auto placement, channels, capacity, calibration");
+  const covTxt = async () => (await p.locator("#ncfPlanCoverage").innerText().catch(() => ""));
+  const c0 = await covTxt(), pct = (t) => +((t.match(/(\d+)%/) || [])[1] || -1);
+  if (/Coverage: \d+% of Floor 1 at -67 dBm or better \(second AP -70 dBm\)/.test(c0.replace(/−/g, "-"))) ok(`coverage of the floor against the voice requirement: "${c0}"`); else bad("coverage " + c0);
+  const n0 = await p.locator("[data-planmark]").count();
+  await p.click("#ncfPlanAuto"); await W(1500);
+  const n1 = await p.locator("[data-planmark]").count(), c1 = await covTxt();
+  if (n1 > n0 && pct(c1) > pct(c0) && /access points? added on 5 GHz for -67 dBm/.test((await p.locator("#ncfNote").innerText()).replace(/−/g, "-"))) ok(`Auto-place adds ${n1 - n0} access points: ${c0} → ${c1}`); else bad(`auto ${n0} ${n1} ${c0} ${c1} ` + await p.locator("#ncfNote").innerText());
+  await p.click("#ncfPlanChannels"); await W(400);
+  const chans = await p.locator("[data-planmark]").allInnerTexts();
+  if (new Set(chans.map(t => (t.match(/ch(\d+)/) || [])[1])).size >= Math.min(3, chans.length)) ok(`Plan channels spreads them: ${chans.join(", ")}`); else bad("channels " + chans);
+  await p.click("#ncfPlanZone"); await p.fill('[aria-label="Zone name"]', "Ballroom"); await p.fill('[aria-label="Clients in the zone"]', "200"); await at(450, 100); await at(750, 450); await W(400);
+  if ((await p.locator('[data-zone="Ballroom"][data-zoneok="no"]').count()) === 1 && /Ballroom: 200 clients, needs 8/.test(await p.locator("#ncfZoneList").innerText())) ok("a capacity zone for 200 clients needs 8 access points and shows red until it has them"); else bad("zone " + await p.locator("#ncfZoneList").innerText().catch(() => ""));
+  await p.click("#ncfPlanZone");
+  await p.click("#ncfCalibrate"); await W(300);
+  if (/needs 3 or more walk-survey readings|Calibrated from/.test(await p.locator("#ncfNote").innerText())) ok("Calibrate from walk survey answers in words: " + (await p.locator("#ncfNote").innerText()).slice(0, 90)); else bad("calibrate " + await p.locator("#ncfNote").innerText());
+  await p.click("#ncfSurveyPdf"); await W(2000);
+  if ((await p.evaluate(() => window.__saves || [])).filter(n => / plan .*\.pdf$/.test(n)).length >= 2) ok("the plan PDF with its install sheet is saved"); else bad("install sheet pdf");
   await p.click('[data-smode="survey"]'); await p.click('[data-tabk="wifi"]'); await W(200);
 
   console.log("\nSpeed test, over the internet with nothing to type");
