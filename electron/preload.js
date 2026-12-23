@@ -197,10 +197,11 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
   //     { proto: "LLDP" | "CDP", name, portId, portDesc, vlan, voiceVlan, mgmt, desc, platform, caps, poe, from, at, first }
   //   jack({ iface, targets, dnsName, expectDhcp }, { step({ k, state, ... }), end }) runs Link, DHCP, Gateway, DNS, Targets
   //   dhcp({ iface, expect, seconds }) answers { ok, servers: [{ server, ip, router, dns, ms }], rogue: [server], firstMs }
-  //   stop(id) ends a listen or a jack test
+  //   watch({ iface, allowed, dhcpMinutes }, { found({ kind, level, text, ... }), end }) watches for rogue DHCP and IP conflicts
+  //   stop(id) ends a listen, a jack test or a watch
   listen: {
     ifaces: () => ipcRenderer.invoke("lis:ifaces"),
-    neighbours: lisJob("lis:neighbours"), jack: lisJob("lis:jack"),
+    neighbours: lisJob("lis:neighbours"), jack: lisJob("lis:jack"), watch: lisJob("lis:watch"),
     dhcp: (o) => ipcRenderer.invoke("lis:dhcp", o || {}),
     stop: (id) => ipcRenderer.invoke("lis:stop", id),
   },

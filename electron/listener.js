@@ -373,6 +373,67 @@ async function jackTest(wc, id, o) {
   return { ok: true, iface: ifc ? ifc.name : "" };
 }
 
+// ---------- Network watch: rogue DHCP servers and IP conflicts, while the tab is open ----------
+// (market report, Should 34: "rogue DHCP detection", and "duplicate IP and rogue DHCP server detection", SoftPerfect's.)
+//   DHCP   a discover every few minutes (every OS); Mac and Linux also hear every DHCP answer on the wire (tcpdump).
+//          A server not on the allowed list, or a second server when none is listed, is an alarm.
+//   ARP    the computer's ARP table every 30 seconds (every OS) and, on Mac and Linux, every ARP packet on the wire:
+//          one IP answered by two MACs is an IP conflict (or ARP spoofing); a new MAC for the gateway is an alarm.
+// Each finding goes to the page as { kind: "dhcp" | "arp" | "info", level: "alarm" | "warn" | "info", text, ... }.
+function arpFrame(f) {
+  if (f.length < 42) return null; let off = 12, et = f.readUInt16BE(off); while (et === 0x8100 && f.length >= off + 6) { off += 4; et = f.readUInt16BE(off); }
+  if (et !== 0x0806) return null; const a = f.slice(off + 2); if (a.length < 28 || a.readUInt16BE(2) !== 0x0800 || a[4] !== 6 || a[5] !== 4) return null;
+  return { op: a.readUInt16BE(6), mac: macStr(a, 8), ip: [...a.slice(14, 18)].join("."), target: [...a.slice(24, 28)].join(".") };
+}
+function dhcpFrame(f) {   // a DHCP answer from a server (UDP 67 -> 68) in an Ethernet frame
+  let off = 12, et = f.readUInt16BE(off); while (et === 0x8100 && f.length >= off + 6) { off += 4; et = f.readUInt16BE(off); }
+  if (et !== 0x0800) return null; const ip = f.slice(off + 2); const ihl = (ip[0] & 15) * 4; if (ip[9] !== 17 || ip.length < ihl + 8) return null;
+  const sport = ip.readUInt16BE(ihl), dport = ip.readUInt16BE(ihl + 2); if (sport !== 67 || dport !== 68) return null;
+  const m = ip.slice(ihl + 8); if (m.length < 240 || m[0] !== 2 || m.readUInt32BE(236) !== 0x63825363) return null;
+  const o = {}; let i = 240; while (i < m.length) { const c = m[i]; if (c === 255) break; if (c === 0) { i++; continue; } o[c] = m.slice(i + 2, i + 2 + m[i + 1]); i += 2 + m[i + 1]; }
+  const type = o[53] ? o[53][0] : 0; if (type !== 2 && type !== 5) return null;
+  return { type: type === 2 ? "offer" : "ack", server: o[54] && o[54].length === 4 ? [...o[54]].join(".") : [...ip.slice(12, 16)].join("."), from: macStr(f, 6), ip: [...m.slice(16, 20)].join("."), client: macStr(m, 28) };
+}
+// The memory of a watch: what each IP's MAC has been, and which DHCP servers answered. Pure, so it can be tested.
+function watchState(allowed = [], gw = "") { return { allowed: allowed.filter(isIp), gw, ipMac: new Map(), flips: new Map(), servers: new Map() }; }
+function seeArp(st, ip, mac, now = Date.now()) {
+  if (!isIp(ip) || ip === "0.0.0.0" || !mac || mac === "00:00:00:00:00:00" || mac === "ff:ff:ff:ff:ff:ff") return null;
+  const prev = st.ipMac.get(ip); st.ipMac.set(ip, { mac, at: now });
+  if (!prev) return st.gw === ip ? { kind: "arp", level: "info", ip, mac, text: `Gateway ${ip} is at ${mac}.` } : null;
+  if (prev.mac === mac) return null;
+  const k = `${ip}|${[prev.mac, mac].sort().join("|")}`, n = (st.flips.get(k) || 0) + 1; st.flips.set(k, n);
+  if (ip === st.gw) return { kind: "arp", level: "alarm", ip, mac, old: prev.mac, text: `The gateway ${ip} moved from ${prev.mac} to ${mac}. If the router wasn't replaced, someone may be spoofing it (ARP spoofing).` };
+  return { kind: "arp", level: n >= 2 ? "alarm" : "warn", ip, mac, old: prev.mac, text: n >= 2 ? `IP conflict: ${ip} is used by both ${prev.mac} and ${mac}.` : `${ip} moved from ${prev.mac} to ${mac} (a replaced device, or an IP conflict if it moves back).` };
+}
+function seeDhcp(st, server, extra = {}) {
+  if (!server) return null; const first = !st.servers.has(server); st.servers.set(server, { at: Date.now(), ...extra }); if (!first) return null;
+  const rogue = st.allowed.length ? !st.allowed.includes(server) : st.servers.size > 1;
+  return { kind: "dhcp", level: rogue ? "alarm" : "info", server, ...extra, text: rogue ? `Rogue DHCP server: ${server}${extra.from ? ` (MAC ${extra.from})` : ""} is handing out addresses${extra.ip ? `, like ${extra.ip}` : ""}.` : `DHCP server ${server} answered${extra.ip ? `, offering ${extra.ip}` : ""}.` };
+}
+async function watch(wc, id, o) {
+  const all = wiredIfaces(), ifc = all.find((i) => i.name === o.iface) || all[0]; if (!ifc) return { ok: false, message: "No network adapter with a MAC address was found." };
+  const st = watchState(String(o.allowed || "").split(/[\s,;]+/), await gateway()), every = Math.max(1, Math.min(60, +o.dhcpMinutes || 5)) * 60000;
+  const ev = (e) => { if (e) send(wc, "lis:found", id, { at: Date.now(), ...e }); };
+  const { _test: NT } = require("./nettools"); let stopped = false, p = null; const timers = [];
+  const stop = () => { if (stopped) return; stopped = true; timers.forEach(clearInterval); try { p && p.kill("SIGINT"); } catch (e) {} jobs.delete(id); send(wc, "lis:end", id, {}); };
+  jobs.set(id, { stop, kind: "watch" });
+  const arpPoll = async () => { const r = await runCmd(WIN ? "arp" : MAC ? "/usr/sbin/arp" : "arp", WIN ? ["-a"] : ["-an"], 8000); for (const [ip, mac] of NT.parseArp(r.out)) ev(seeArp(st, ip, mac)); };
+  const dhcpPoll = async () => { const r = await dhcpCheck({ iface: ifc.name, seconds: 4 }); if (stopped) return; if (!r.ok) return ev({ kind: "info", level: "warn", text: r.message });
+    if (!r.servers.length) ev({ kind: "dhcp", level: "warn", text: "No DHCP server answered the check." }); for (const s of r.servers) ev(seeDhcp(st, s.server || s.from, { ip: s.ip, ms: s.ms })); };
+  ev({ kind: "info", level: "info", text: `Watching ${ifc.name}${st.gw ? `, gateway ${st.gw}` : ""}. DHCP is checked every ${every / 60000} min, the ARP table every 30 s.` });
+  await arpPoll(); dhcpPoll();
+  timers.push(setInterval(arpPoll, 30000), setInterval(dhcpPoll, every));
+  if (!WIN) {   // and live, from the wire
+    try { p = spawn("tcpdump", ["-i", ifc.name, "-U", "-n", "-s", "600", "-w", "-", "arp or (udp src port 67 and udp dst port 68)"], { windowsHide: true }); } catch (e) { p = null; }
+    if (p) { let buf = Buffer.alloc(0), ps = null;
+      p.on("error", () => ev({ kind: "info", level: "info", text: "tcpdump isn't here, so only the timed checks run." }));
+      p.stdout.on("data", (d) => { buf = Buffer.concat([buf, d]); try { const r = readPcap(buf, ps); ps = r.st; buf = r.rest;
+        for (const fr of r.frames) { const a = arpFrame(fr.data); if (a) ev(seeArp(st, a.ip, a.mac)); const dh = dhcpFrame(fr.data); if (dh) ev(seeDhcp(st, dh.server, { from: dh.from, ip: dh.ip })); } } catch (e) { buf = Buffer.alloc(0); } });
+      p.on("close", () => { if (!stopped) ev({ kind: "info", level: "info", text: "Listening on the wire isn't allowed here (capture permission), so only the timed checks run." }); }); }
+  }
+  return { ok: true, iface: ifc.name, gateway: st.gw };
+}
+
 function register(isApp) {
   const okFrom = (e) => isApp(e.senderFrame ? e.senderFrame.url : e.sender.getURL());
   const h = (ch, fn) => ipcMain.handle(ch, async (e, ...a) => { if (!okFrom(e)) return { ok: false, message: "not allowed" }; try { return await fn(e.sender, ...a); } catch (err) { return { ok: false, message: err.message }; } });
@@ -381,9 +442,10 @@ function register(isApp) {
   h("lis:jack", (wc, id, o) => jackTest(wc, id, o || {}));
   h("lis:stop", (wc, id) => { const j = jobs.get(id); if (j) j.stop(); return { ok: true }; });
   h("lis:dhcp", (wc, o) => dhcpCheck(o || {}));
+  h("lis:watch", (wc, id, o) => watch(wc, id, o || {}));
   h("net:wol", (wc, o) => wol(o || {}));
 }
 function closeFor() { for (const [, j] of jobs) { try { j.stop(); } catch (e) {} } }
-const busy = () => ([...jobs.values()].some((j) => j.kind === "listen") ? ["Listening to the switch (LLDP / CDP)"] : []);
+const busy = () => [[...jobs.values()].some((j) => j.kind === "listen") && "Listening to the switch (LLDP / CDP)", [...jobs.values()].some((j) => j.kind === "watch") && "Network watch (rogue DHCP and IP conflicts)"].filter(Boolean);
 
-module.exports = { register, closeFor, busy, _test: { macBytes, magicPacket, wolTargets, wol, readPcap, readPcapng, parseFrame, parseLldp, parseCdp, neighbourKey, listenCmd, wiredIfaces, dhcpDiscover, dhcpOffer, dhcpVerdict, parseLink, pingMs, parseTargets, tcpTime } };
+module.exports = { register, closeFor, busy, _test: { macBytes, magicPacket, wolTargets, wol, readPcap, readPcapng, parseFrame, parseLldp, parseCdp, neighbourKey, listenCmd, wiredIfaces, dhcpDiscover, dhcpOffer, dhcpVerdict, parseLink, pingMs, parseTargets, tcpTime, arpFrame, dhcpFrame, watchState, seeArp, seeDhcp } };

@@ -98,6 +98,21 @@ ok(JSON.stringify(T.wolTargets({ ip: "192.168.1.77" }, ifs)) === JSON.stringify(
 ok(JSON.stringify(T.wolTargets({}, ifs)) === JSON.stringify(["192.168.1.255", "10.5.255.255", "255.255.255.255"]), "WoL with no IP: every network's broadcast");
 ok(JSON.stringify(T.wolTargets({ broadcast: "10.9.9.255" }, ifs)) === JSON.stringify(["10.9.9.255"]) && T.wolTargets({ broadcast: "x" }, ifs) === null, "WoL to a chosen broadcast address");
 
+// ---- Network watch: ARP and DHCP from the wire, and what they mean ----
+const arpPkt = eth("ffffffffffff", "0019e8aabbcc", 0x0806, Buffer.concat([hex("0001 0800 06 04 0002"), hex("0019e8aabbcc"), Buffer.from([10, 0, 0, 7]), hex("000000000000"), Buffer.from([10, 0, 0, 1])]));
+const ar = T.arpFrame(arpPkt); ok(ar && ar.ip === "10.0.0.7" && ar.mac === "00:19:e8:aa:bb:cc" && ar.op === 2, "an ARP reply on the wire: who has which IP");
+const udpDhcp = (() => { const m = offer("192.168.0.1", "192.168.0.100"); const udp = Buffer.concat([u16(67), u16(68), u16(8 + m.length), u16(0), m]);
+  const ip = Buffer.alloc(20); ip[0] = 0x45; ip[9] = 17; Buffer.from([192, 168, 0, 1]).copy(ip, 12); Buffer.from([255, 255, 255, 255]).copy(ip, 16); return eth("ffffffffffff", "c0ffee000001", 0x0800, Buffer.concat([ip, udp])); })();
+const dh = T.dhcpFrame(udpDhcp); ok(dh && dh.type === "offer" && dh.server === "192.168.0.1" && dh.from === "c0:ff:ee:00:00:01" && dh.ip === "192.168.0.100", "a DHCP offer on the wire: which server, which MAC");
+let w = T.watchState(["10.0.0.1"], "10.0.0.1");
+ok(T.seeDhcp(w, "10.0.0.1").level === "info" && T.seeDhcp(w, "10.0.0.1") === null && T.seeDhcp(w, "192.168.0.1", { from: "c0:ff:ee:00:00:01" }).level === "alarm", "an allowed DHCP server is fine, any other is a rogue alarm, each said once");
+w = T.watchState([], ""); T.seeDhcp(w, "10.0.0.1"); ok(T.seeDhcp(w, "10.0.0.2").level === "alarm", "with no allowed list, a second DHCP server is the alarm");
+w = T.watchState([], "10.0.0.1");
+ok(T.seeArp(w, "10.0.0.1", "00:00:0c:00:00:01").level === "info" && T.seeArp(w, "10.0.0.1", "00:00:0c:00:00:01") === null, "the gateway's MAC is noted once");
+ok(T.seeArp(w, "10.0.0.1", "de:ad:be:ef:00:01").level === "alarm", "the gateway moving to another MAC is an alarm (spoofing)");
+T.seeArp(w, "10.0.0.50", "00:11:22:33:44:55"); ok(T.seeArp(w, "10.0.0.50", "00:11:22:33:44:66").level === "warn", "an IP moving to a new MAC once is a warning");
+ok(/IP conflict/.test(T.seeArp(w, "10.0.0.50", "00:11:22:33:44:55").text), "moving back and forth is an IP conflict");
+
 (async () => {
   // a magic packet really goes out: a listener on 127.0.0.1 gets it
   const s = dgram.createSocket("udp4"); await new Promise(r => s.bind(0, "127.0.0.1", r)); const port = s.address().port;

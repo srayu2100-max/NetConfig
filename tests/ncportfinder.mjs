@@ -14,7 +14,10 @@ const stub = `window.__wol=[];window.__NB=${JSON.stringify(NB)};window.netconfig
       ["gateway",{state:"ok",gw:"10.20.0.1",sent:4,got:4,avg:0.6,max:1.1}],["dns",{state:"ok",name:"www.google.com",servers:[{server:"10.20.0.1",ok:true,ms:12}]}],
       ["targets",{state:"ok",targets:[{host:"1.1.1.1",port:443,ok:true,ms:9}]}]];
       (async()=>{for(const [k,x] of S){h.step({k,state:"run"});await new Promise(r=>setTimeout(r,60));h.step({k,...x});}h.end({});})();return{ok:true,id:"j1"};},
-    dhcp:async()=>({ok:true,servers:[],rogue:[]}),stop:async()=>({ok:true})},
+    dhcp:async()=>({ok:true,servers:[],rogue:[]}),stop:async(id)=>{window.__stopped=id;return{ok:true};},
+    watch:async(o,h)=>{window.__watch=o;const E=[{kind:"info",level:"info",text:"Watching eth0, gateway 10.20.0.1."},{kind:"dhcp",level:"info",server:"10.20.0.1",text:"DHCP server 10.20.0.1 answered."},
+      {kind:"dhcp",level:"alarm",server:"192.168.0.1",text:"Rogue DHCP server: 192.168.0.1 (MAC c0:ff:ee:00:00:01) is handing out addresses."},{kind:"arp",level:"alarm",text:"IP conflict: 10.20.0.50 is used by both 00:11:22:33:44:55 and 00:11:22:33:44:66."}];
+      E.forEach((e,i)=>setTimeout(()=>h.found({at:Date.now(),...e}),100*(i+1)));return{ok:true,id:"w1",iface:"eth0"};}},
   net:{interfaces:async()=>[],wol:async(o)=>{window.__wol.push(o);return{ok:true,sent:["10.20.0.255:"+(o.port||9),"255.255.255.255:"+(o.port||9)]};},
     tftp:{status:async()=>({ok:true,running:false,files:[]}),files:async()=>[],onEvent:()=>()=>{}},wifi:{whoami:async()=>({ok:true})},services:{status:async()=>({}),onEvent:()=>()=>{}},syslog:{status:async()=>({}),onEvent:()=>()=>{}}}};`;
 const W = (p, ms = 400) => p.waitForTimeout(ms);
@@ -76,6 +79,16 @@ if (/MAC address, like/.test(await p.locator("#ncfWolLog").innerText()) && (awai
 await shot(p, "3-wake-on-lan");
 const kept = await p.evaluate(() => localStorage.getItem("netconfig.wol"));
 if (/Front desk PC/.test(kept || "")) ok("the list is kept for next time"); else bad("kept");
+
+// ---- Rogue DHCP and IP conflict watch ----
+await tool(p, "netwatch");
+await p.fill("#ncfNwAllowed", "10.20.0.1"); await p.click("#ncfNwGo"); await W(p, 700);
+const wl = await p.locator("#ncfNwLog").innerText().catch(() => "");
+if (/Rogue DHCP server: 192\.168\.0\.1/.test(wl) && /IP conflict/.test(wl)) ok("the watch lists a rogue DHCP server and an IP conflict as they come"); else bad("watch log " + wl);
+if (/2 alarms/.test(await p.locator('[data-nw="alarms"]').innerText()) && /10\.20\.0\.1, 192\.168\.0\.1/.test(await p.locator('[data-nw="servers"]').innerText())) ok("it counts the alarms and the DHCP servers heard"); else bad("watch stats");
+if ((await p.evaluate(() => window.__watch)).allowed === "10.20.0.1") ok("the allowed DHCP servers are passed to the watch"); else bad("allowed");
+await shot(p, "4-network-watch");
+await p.click("#ncfNwStop"); await W(p, 200); if ((await p.evaluate(() => window.__stopped)) === "w1") ok("Stop watching ends it"); else bad("stop watch");
 
 // ---- as a web page: it says these need the desktop app ----
 const w = await page(false);

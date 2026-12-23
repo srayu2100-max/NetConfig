@@ -212,3 +212,42 @@ export function WakeOnLan({ ips = [] }) {
     <p className="m-0 text-[12.5px]" style={muted}>The computer must have Wake-on-LAN turned on in its BIOS / UEFI and its network adapter settings, and stay plugged in by cable. A packet sent to another subnet needs the router to pass directed broadcasts (Cisco: <span className="mono">ip directed-broadcast</span> on that VLAN).</p>
   </div>;
 }
+
+// ======================================================================================================================
+// Rogue DHCP and IP conflict watch (market report, Should 34)
+// ======================================================================================================================
+const NW_KEY = "netconfig.netwatch";
+export function NetWatch() {
+  const u = useIfaces(), C = toolColor("netwatch");
+  const saved = useMemo(() => { try { return JSON.parse(localStorage.getItem(NW_KEY) || "{}"); } catch (e) { return {}; } }, []);
+  const [allowed, setAllowed] = useState(saved.allowed || ""), [mins, setMins] = useState(saved.mins || 5), [id, setId] = useState(""), [evs, setEvs] = useState([]), [msg, setMsg] = useState(""), [since, setSince] = useState(0);
+  useEffect(() => () => { if (id && lis()) lis().stop(id); }, [id]);
+  if (!lis() || !lis().watch) return <div className="px-6 pb-6 text-[13px]"><DesktopOnly what="Rogue DHCP and IP conflict watch" /></div>;
+  const start = async () => { setMsg(""); setEvs([]); try { localStorage.setItem(NW_KEY, JSON.stringify({ allowed, mins })); } catch (e) {}
+    try { if ((window as any).Notification && Notification.permission === "default") Notification.requestPermission(); } catch (e) {}
+    const r = await lis().watch({ iface: u.iface, allowed, dhcpMinutes: +mins }, {
+      found: (e) => { setEvs(l => [e, ...l].slice(0, 300)); if (e.level === "alarm") { try { if ((window as any).Notification && Notification.permission === "granted") new Notification("NetConfig network watch", { body: e.text }); } catch (x) {} } },
+      end: () => setId("") });
+    if (!r.ok) return setMsg(r.message); setId(r.id); setSince(Date.now()); };
+  const stop = () => { if (id) lis().stop(id); setId(""); };
+  const alarms = evs.filter(e => e.level === "alarm"), servers = [...new Set([...evs].reverse().filter(e => e.kind === "dhcp" && e.server).map(e => e.server))];
+  const col = (l) => l === "alarm" ? G.fail : l === "warn" ? G.warn : "#cbd5e1";
+  return <div className="px-6 pb-6 space-y-3 text-[13px]" id="ncfNetWatch">
+    <div className={`${panel} grid gap-3`} style={{ gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))" }}>
+      <IfacePick u={u} disabled={!!id} />
+      <label className="flex flex-col gap-1.5 text-[12px]" style={{ color: "#9aa3ad" }}>Allowed DHCP servers (any other is rogue)<input aria-label="Allowed DHCP servers" id="ncfNwAllowed" disabled={!!id} className="nc2-in mono h-11 rounded-[10px] px-3 text-[13px]" placeholder="10.0.0.1, 10.0.0.2" value={allowed} onChange={(e) => setAllowed(e.target.value)} spellCheck={false} /></label>
+      <label className="flex flex-col gap-1.5 text-[12px]" style={{ color: "#9aa3ad" }}>Ask for a DHCP answer every<select aria-label="DHCP check interval" disabled={!!id} className="nc2-in h-11 rounded-[10px] px-3 text-[13px]" value={mins} onChange={(e) => setMins(+e.target.value)}>{[1, 5, 15, 60].map(m => <option key={m} value={m}>{m} min</option>)}</select></label>
+      <div className="flex items-end">{id ? <button type="button" id="ncfNwStop" onClick={stop} className="nc2-btn h-11 px-5 rounded-[10px] inline-flex items-center gap-2 text-[14px] w-full justify-center"><Square className="w-4 h-4" />Stop watching</button>
+        : <button type="button" id="ncfNwGo" onClick={start} disabled={!u.iface} className="nct-go h-11 px-5 rounded-[10px] inline-flex items-center gap-2 text-[14px] w-full justify-center disabled:opacity-60" style={vars(C)}><Play className="w-4 h-4" />Start watching</button>}</div></div>
+    {msg && <div className={panel} style={{ color: G.fail }}>{msg}</div>}
+    {(id || evs.length > 0) && <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(200px,1fr))" }}>
+      <div className="nct-stat" data-nw="state"><div className="text-[11px] uppercase tracking-wide" style={muted}>Status</div><div className="text-[15px] font-semibold mt-0.5" style={{ color: id ? G.ok : G.off }}>{id ? `Watching since ${new Date(since).toLocaleTimeString()}` : "Stopped"}</div></div>
+      <div className="nct-stat" data-nw="alarms"><div className="text-[11px] uppercase tracking-wide" style={muted}>Alarms</div><div className="text-[15px] font-semibold mt-0.5" style={{ color: alarms.length ? G.fail : G.ok }}>{alarms.length ? `${alarms.length} alarm${alarms.length === 1 ? "" : "s"}` : "None"}</div></div>
+      <div className="nct-stat" data-nw="servers"><div className="text-[11px] uppercase tracking-wide" style={muted}>DHCP servers heard</div><div className="mono text-[13.5px] text-slate-100 mt-0.5">{servers.join(", ") || "-"}</div></div></div>}
+    {evs.length > 0 && <div className={`${panel} !p-0 max-h-[460px] overflow-y-auto`} id="ncfNwLog">{evs.map((e, i) => <div key={i} className="flex items-start gap-3 px-4 py-2 border-b border-[#23272c] last:border-0" data-level={e.level}>
+      <span className="mono text-[11.5px] pt-0.5 flex-none" style={muted}>{new Date(e.at).toLocaleTimeString()}</span>
+      <span className="text-[10.5px] font-semibold uppercase px-1.5 py-0.5 rounded flex-none" style={{ background: a(col(e.level), .15), color: col(e.level) }}>{e.kind}</span>
+      <span className="text-[12.5px]" style={{ color: col(e.level) }}>{e.text}</span></div>)}</div>}
+    {!id && !evs.length && <p className="m-0" style={muted}>Keep this tab open on a laptop plugged into the network. It asks for a DHCP answer every few minutes and reads the ARP table every 30 seconds. On Mac and Linux it also hears every DHCP answer and ARP packet on the wire as it happens. An alarm pops up as a notification. {u.plat === "win32" ? "Windows needs NetConfig run as administrator for the DHCP check." : ""}</p>}
+  </div>;
+}
