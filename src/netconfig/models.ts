@@ -2,7 +2,7 @@
 // with how each is configured (its command family, or its app), the console port and speed, and the first login.
 // Model families as published by each vendor in 2025-2026; "new" marks lines announced in 2025-2026. Check the
 // exact model on the label: some features differ between models of one family.
-// cli: the command family the config builder writes for (see nc.ts VENDORS); null = no builder yet.
+// cli: the command family NetConfig writes commands for (see nc.ts VENDORS); null = none yet.
 
 export const LOGIN = {
   iosxe: "No default password: on first boot it offers the setup dialog. Answer no, then type enable and set an enable secret (step Harden).",
