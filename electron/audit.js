@@ -10,7 +10,7 @@ const os = require("os");
 const crypto = require("crypto");
 
 const FILE = () => path.join(app.getPath("userData"), "audit-log.jsonl");
-const KINDS = new Set(["connect", "disconnect", "command", "send", "transfer", "change", "record"]);
+const KINDS = new Set(["connect", "disconnect", "command", "send", "transfer", "change", "record", "mcp"]);
 const hashOf = (prev, e) => crypto.createHash("sha256").update(prev + "\n" + JSON.stringify(e)).digest("hex");
 let last = null;   // { seq, hash } of the newest line, read once
 const user = () => { try { return os.userInfo().username; } catch (e) { return ""; } };

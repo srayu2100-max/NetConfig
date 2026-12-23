@@ -7,7 +7,7 @@
 // folder (owner, 5 Dec 2026: "No cloud, keep data on each PC"). SSH and Telnet sessions connect for real
 // (terminal.js), and the network tools (ping, traceroute, port and LAN scans, TFTP, Syslog, DHCP, DNS and SNTP
 // servers, the WiFi analyzer) run from this computer (nettools.js).
-const { app, BrowserWindow, protocol, net, session, shell, dialog, ipcMain, Tray, Menu, nativeImage } = require("electron");
+const { app, BrowserWindow, protocol, net, session, shell, dialog, ipcMain, Tray, Menu, nativeImage, safeStorage } = require("electron");
 const path = require("path");
 const fs = require("fs");
 const os = require("os");
@@ -20,11 +20,13 @@ const audit = require("./audit");
 const recording = require("./recording");
 const nettools = require("./nettools");
 const lookups = require("./lookups");
+const snmp = require("./snmp");
 const listener = require("./listener");
 const diag = require("./diag");
 const updater = require("./updater");
 const ai = require("./ai");
 const license = require("./license");
+const mcp = require("./mcp");
 const alerts = require("./alerts");
 const scheduler = require("./scheduler");
 const cfgbackup = require("./cfgbackup");
@@ -192,6 +194,15 @@ function register() {
   ipcMain.handle("store:restore", (e) => (fromApp(e) ? restore(e) : { ok: false }));
   ipcMain.handle("store:openBackups", async (e) => { if (!fromApp(e)) return { ok: false }; await fs.promises.mkdir(BACKUPS(), { recursive: true }); return { ok: !(await shell.openPath(BACKUPS())) }; });
   ai.setup(fromApp);
+  // The local MCP server (mcp.js): off until turned on in Settings. A change it is asked for goes to the page, which
+  // keeps it as a draft job; the page answers nothing back, so a closed window means the job can't be added.
+  mcp.register(fromApp, {
+    dir: () => app.getPath("userData"),
+    encrypt: (t) => (safeStorage.isEncryptionAvailable() ? "e:" + safeStorage.encryptString(t).toString("base64") : "p:" + t),
+    decrypt: (t) => (t.startsWith("e:") ? safeStorage.decryptString(Buffer.from(t.slice(2), "base64")) : t.replace(/^p:/, "")),
+    ctx: { loadData, auditList: (q) => audit._test.list(q), audit: (x) => { try { audit._test.add(x); } catch (e) {} },
+      propose: (job) => { if (!win || win.isDestroyed() || win.webContents.isLoading()) return false; win.webContents.send("mcp:propose", job); return true; } },
+  });
   ipcMain.handle("bg:get", (e) => (fromApp(e) ? { ok: true, ...bgGet(), jobs: scheduler.count(), loginSupported: process.platform !== "linux" } : { ok: false }));
   ipcMain.handle("bg:set", (e, o) => (fromApp(e) ? bgSet(o) : { ok: false }));
   ipcMain.handle("app:close", (e) => { if (!fromApp(e)) return { ok: false }; const w = BrowserWindow.fromWebContents(e.sender); if (w) w.close(); return { ok: true }; });
@@ -205,7 +216,7 @@ async function busyNow(wc) {
   if (wc && !wc.isDestroyed()) {
     try { page = await Promise.race([wc.executeJavaScript("window.__ncBusy ? window.__ncBusy() : []"), new Promise((r) => setTimeout(() => r([]), 500))]); } catch (x) {}
   }
-  return [...(Array.isArray(page) ? page.map(String) : []), ...terminal.busy(), ...tunnels.busy(), ...sftp.busy(), ...nettools.busy(), ...diag.busy(), ...listener.busy()];
+  return [...(Array.isArray(page) ? page.map(String) : []), ...terminal.busy(), ...tunnels.busy(), ...sftp.busy(), ...nettools.busy(), ...diag.busy(), ...listener.busy(), ...snmp.busy()];
 }
 let quitting = false;   // Cmd+Q / Quit: once the window may close, the app quits too (also on a Mac)
 app.on("before-quit", () => { quitting = true; });
@@ -232,7 +243,7 @@ function createWindow() {
     const { response } = await dialog.showMessageBox(win, { type: "warning", message: "Close NetConfig?", detail: `Still running:\n• ${list.join("\n• ")}\n\nClosing NetConfig stops all of them.`, buttons: ["Keep NetConfig open", "Close NetConfig"], defaultId: 0, cancelId: 0, noLink: true });
     if (response === 1) done(); else quitting = false;
   });
-  wc.on("destroyed", () => { recording.closeFor(wc); terminal.closeFor(wc); tunnels.closeFor(wc); sftp.closeFor(wc); vnc.closeFor(wc); nettools.closeFor(wc); lookups.closeFor(wc); diag.closeFor(wc); listener.closeFor(wc); });
+  wc.on("destroyed", () => { recording.closeFor(wc); terminal.closeFor(wc); tunnels.closeFor(wc); sftp.closeFor(wc); vnc.closeFor(wc); nettools.closeFor(wc); lookups.closeFor(wc); diag.closeFor(wc); listener.closeFor(wc); snmp.closeFor(wc); });
   // Pages of the app, print previews (about:blank) and opened files (blob:) stay inside the app;
   // any other address (help links, vendor pages) opens in the computer's own browser.
   wc.setWindowOpenHandler(({ url }) => {
@@ -254,6 +265,7 @@ app.whenReady().then(() => {
   audit.register(isApp);
   recording.register(isApp);
   nettools.register(isApp);
+  snmp.register(isApp);
   lookups.register(isApp);
   listener.register(isApp);
   diag.register(isApp);

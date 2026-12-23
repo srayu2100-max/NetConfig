@@ -32,6 +32,8 @@ jobs:
       - run: npm run build
       - run: node tests/run-all.mjs
       - run: node scripts/test-nettools.cjs
+      # The SNMP engine, also checked against Net-SNMP's own agent and trap sender when they are installed.
+      - run: sudo apt-get install -y -q snmpd snmp && node scripts/test-snmp.cjs
       - run: node scripts/test-terminal.cjs
       - run: node scripts/test-highlight.mjs
       - run: node scripts/test-openssh-cert.cjs

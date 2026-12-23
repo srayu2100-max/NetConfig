@@ -78,11 +78,13 @@ export function runScript(sc: { name: string; code: string }, key: string, api: 
 // The recorder: what is typed in a session, written as a script. A password becomes sendPassword(), never its text.
 export function recordScript(api: any): () => string {
   const L: string[] = [`// Recorded in ${String(api.name).replace(/\s+/g, " ")}, ${new Date().toLocaleString("en-GB")}`];
+  // The command just before a question doesn't end at a prompt, so it is only sent; waiting for one would hang the script.
+  const asked = () => { const i = L.length - 1; if (i > 0) L[i] = L[i].replace(/^await nc\.run\(/, "await nc.send("); };
   const un = api.lines(({ text, hidden, prompt }) => { const p = prompt.trim();
-    if (hidden) { L.push(`await nc.waitFor(/${/passphrase/i.test(p) ? "passphrase" : /secret/i.test(p) ? "secret" : "password"}/i);`, "await nc.sendPassword();"); return; }
+    if (hidden) { asked(); L.push(`await nc.waitFor(/${/passphrase/i.test(p) ? "passphrase" : /secret/i.test(p) ? "secret" : "password"}/i);`, "await nc.sendPassword();"); return; }
     if (/[#>$%]$/.test(p) || !p) { if (text.trim()) L.push(`await nc.run(${JSON.stringify(text)});`); return; }
-    // A question ("Proceed? [confirm]"): the command before it doesn't end at a prompt, so it is only sent.
-    const i = L.length - 1; if (i > 0) L[i] = L[i].replace(/^await nc\.run\(/, "await nc.send("); L.push(`await nc.waitFor(${JSON.stringify(p.slice(-40))});`, `await nc.send(${JSON.stringify(text)});`); });
+    // A question ("Proceed? [confirm]").
+    asked(); L.push(`await nc.waitFor(${JSON.stringify(p.slice(-40))});`, `await nc.send(${JSON.stringify(text)});`); });
   return () => { un(); return L.length > 1 ? L.join("\n") + "\n" : ""; };
 }
 // Which sessions a button shows for: "" all, "s:<id>" one session, "f:<folder>" a folder.

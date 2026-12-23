@@ -57,9 +57,18 @@ export function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
     if (ch === "\x7f" || ch === "\b") { lineR.current = lineR.current.slice(0, -1); continue; }
     if (ch === "\x15" || ch === "\x03") { lineR.current = ""; continue; }
     if (ch >= " ") lineR.current += ch; } };
+  // Agent mode (AskAi.tsx): one approved command typed and sent, then what the device answers until it is quiet
+  // (--More-- is answered with a space). It goes through out(), so the audit log has it, marked "AI agent".
+  const agentRun = async (cmd) => { if (!writer.current) throw { message: "Connect first: the agent sends its commands on this session." };
+    if (lineR.current) out("\x15"); const start = stat.current.log.length; out(cmd + EOL[optR.current.eol], { via: "AI agent" }); let len = -1, still = 0; const t0 = Date.now();
+    while (Date.now() - t0 < 60000) { await new Promise(r => setTimeout(r, 250)); const L = stat.current.log;
+      if (/(--\s?More\s?--|---- More ----)\s*$/.test(plainText(L.slice(-60)))) { out(" ", { via: "AI agent" }); still = 0; continue; }
+      if (L.length === len) { still += 250; if (still >= 1200) break; } else { still = 0; len = L.length; } }
+    return plainText(stat.current.log.slice(start)).slice(-8000); };
   const askAi = (q) => { setAiOpen(true); setTimeout(() => aiApi.current && aiApi.current.ask(q), 0); };
   const whyFailed = () => { const f = failR.current; askAi(f ? `Why did "${f.cmd}" fail, and how do I fix it?` : "Explain the last output."); };
   const whyR = useRef(whyFailed); whyR.current = whyFailed;
+  const explainR = useRef(() => {}); explainR.current = () => { setAiOpen(true); setTimeout(() => aiApi.current && aiApi.current.explainSel && aiApi.current.explainSel(), 0); };
   const [font, setFont] = useState(cfg.fontSize || 13), [, tick] = useState(0);
   useEffect(() => { if (!live) return; const t = setInterval(() => tick(x => x + 1), 1000); return () => clearInterval(t); }, [live]);
   useEffect(() => { if (term.current) { term.current.options.fontSize = font; try { fitR.current.fit(); } catch (e) {} } }, [font]);
@@ -177,7 +186,7 @@ export function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
   useEffect(() => { const t = new Terminal({ fontSize: cfg.fontSize || 13, fontFamily: "JetBrains Mono, Menlo, Consolas, monospace", cursorBlink: true, scrollback: 20000, theme: { background: P.term } }), fit = new FitAddon(); t.loadAddon(fit); t.open(box.current); term.current = t; fitR.current = fit;
     const ro = new ResizeObserver(() => { try { fit.fit(); } catch (e) {} if (remote.current) DT.resize(remote.current, t.cols, t.rows); }); ro.observe(box.current); t.onResize(({ cols, rows }) => recorder.current.size(cols, rows));
     t.onSelectionChange(() => { const x = t.getSelection(); if (x && navigator.clipboard) navigator.clipboard.writeText(x).catch(() => {}); });
-    t.attachCustomKeyEventHandler(e => { if (e.type !== "keydown") return true; if (e.ctrlKey && e.shiftKey && e.code === "KeyC") { const x = t.getSelection(); if (x && navigator.clipboard) navigator.clipboard.writeText(x); return false; } if (e.ctrlKey && e.shiftKey && e.code === "KeyV") { paste(); return false; } if (e.ctrlKey && !e.shiftKey && !e.altKey && e.code === "KeyI") { e.preventDefault(); whyR.current(); return false; } return true; });
+    t.attachCustomKeyEventHandler(e => { if (e.type !== "keydown") return true; if (e.ctrlKey && e.shiftKey && e.code === "KeyC") { const x = t.getSelection(); if (x && navigator.clipboard) navigator.clipboard.writeText(x); return false; } if (e.ctrlKey && e.shiftKey && e.code === "KeyV") { paste(); return false; } if (e.ctrlKey && !e.shiftKey && !e.altKey && e.code === "KeyI") { e.preventDefault(); whyR.current(); return false; } if (e.ctrlKey && e.shiftKey && e.code === "KeyE") { e.preventDefault(); explainR.current(); return false; } return true; });
     const cm = (e) => { if (!writer.current) return; e.preventDefault(); paste(); }; box.current.addEventListener("contextmenu", cm);
     if (serial) t.writeln(`\x1b[33m${s.name}\x1b[0m — console cable. Press Connect USB Hardware and choose the USB serial port.`);
     else if (remoteOk) { t.writeln(`\x1b[36m${s.name}\x1b[0m — ${(PROTO[s.proto] || PROTO.ssh)[0]} to ${s.host}${s.port ? `:${s.port}` : ""}`); t.writeln("Press Connect."); }
@@ -356,7 +365,8 @@ export function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
         <button type="button" aria-label="Hide" onClick={() => setFail(null)} className="text-slate-400 hover:text-white"><X className="w-3 h-3" /></button></div></div>}</div>
       {files && <Files key={s.id} name={s.name} setNote={setNote} onClose={() => setFiles(false)} open={() => { const c = credsR.current || {}; return desktop().sftp.open({ session: s.name, host: s.host, port: +(s.port || PORT[s.proto] || 22), user: c.user || s.user, ...(s.proto === "ftp" ? { proto: "ftp" } : {}),
         password: c.password, passphrase: c.passphrase, auth: s.auth || "password", keyPath: s.keyPath || "", oldSsh: s.oldSsh !== false, pqOnly: !!s.pqOnly, ...(c.jump ? { jump: c.jump } : {}) }); }} />}
-      {aiOpen && <div className="font-sans flex"><AskAiPanel device setNote={setNote} onClose={() => setAiOpen(false)} api={aiApi}
+      {aiOpen && <div className="font-sans flex"><AskAiPanel device setNote={setNote} onClose={() => setAiOpen(false)} api={aiApi} host={serial ? "" : s.host}
+        selection={() => (term.current ? term.current.getSelection() : "")} run={agentRun}
         put={(c) => { if (!writer.current) return setNote("Connect first, then put the command in."); if (lineR.current) out("\x15"); out(c, { via: "Ask AI" }); term.current && term.current.focus(); setNote("The command is in the terminal: press Enter to send it to the device."); }}
         context={() => ({ where: serial ? `a console cable session to a network device (${baud} baud)` : `a ${(PROTO[s.proto] || PROTO.ssh)[0]} session to the network device ${s.host}${s.name && s.name !== s.host ? ` ("${s.name}")` : ""}`,
           forWhat: "this device's own command line (work out the brand and its software from the prompt and the output: Cisco IOS or NX-OS, Aruba, HPE, Juniper, Fortinet, MikroTik, Huawei, Ruijie, Linux and so on; if it isn't clear, say which brand you assumed)",
