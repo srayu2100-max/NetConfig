@@ -10,7 +10,7 @@ const os = require("os");
 const crypto = require("crypto");
 
 const FILE = () => path.join(app.getPath("userData"), "audit-log.jsonl");
-const KINDS = new Set(["connect", "disconnect", "command", "send", "transfer", "change"]);
+const KINDS = new Set(["connect", "disconnect", "command", "send", "transfer", "change", "record"]);
 const hashOf = (prev, e) => crypto.createHash("sha256").update(prev + "\n" + JSON.stringify(e)).digest("hex");
 let last = null;   // { seq, hash } of the newest line, read once
 const user = () => { try { return os.userInfo().username; } catch (e) { return ""; } };
@@ -25,7 +25,7 @@ const clip = (v, n) => String(v == null ? "" : v).replace(/[\u0000-\u0008\u000b-
 function add(o) {
   const t = tail();
   const e = { seq: t.seq + 1, at: new Date().toISOString(), user: user(), computer: os.hostname(), kind: KINDS.has(o.kind) ? o.kind : "command",
-    session: clip(o.session, 80), host: clip(o.host, 120), proto: clip(o.proto, 12), text: clip(o.text, 4000), ...(o.via ? { via: clip(o.via, 40) } : {}) };
+    session: clip(o.session, 80), host: clip(o.host, 120), proto: clip(o.proto, 12), text: clip(o.text, 4000), ...(o.via ? { via: clip(o.via, 40) } : {}), ...(o.rec ? { rec: clip(o.rec, 48) } : {}) };   // rec: the session recording it is in (recording.js)
   const line = { ...e, prev: t.hash, hash: hashOf(t.hash, e) };
   fs.mkdirSync(path.dirname(FILE()), { recursive: true });
   fs.appendFileSync(FILE(), JSON.stringify(line) + "\n");
@@ -51,6 +51,7 @@ function list(q) {
     let e; try { e = JSON.parse(l); } catch (x) { continue; }
     const t = Date.parse(e.at); if (t < from || t > to) continue;
     if (q.session && e.session !== q.session) continue;
+    if (q.rec && e.rec !== q.rec) continue;
     if (text && !`${e.session} ${e.host} ${e.text} ${e.user} ${e.kind}`.toLowerCase().includes(text)) continue;
     out.push(e); if (out.length >= max) break;
   }

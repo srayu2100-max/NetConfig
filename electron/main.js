@@ -17,6 +17,7 @@ const sftp = require("./sftp");
 const vnc = require("./vnc");
 const rdp = require("./rdp");
 const audit = require("./audit");
+const recording = require("./recording");
 const nettools = require("./nettools");
 const lookups = require("./lookups");
 const diag = require("./diag");
@@ -230,7 +231,7 @@ function createWindow() {
     const { response } = await dialog.showMessageBox(win, { type: "warning", message: "Close NetConfig?", detail: `Still running:\n• ${list.join("\n• ")}\n\nClosing NetConfig stops all of them.`, buttons: ["Keep NetConfig open", "Close NetConfig"], defaultId: 0, cancelId: 0, noLink: true });
     if (response === 1) done(); else quitting = false;
   });
-  wc.on("destroyed", () => { terminal.closeFor(wc); tunnels.closeFor(wc); sftp.closeFor(wc); vnc.closeFor(wc); nettools.closeFor(wc); lookups.closeFor(wc); diag.closeFor(wc); });
+  wc.on("destroyed", () => { recording.closeFor(wc); terminal.closeFor(wc); tunnels.closeFor(wc); sftp.closeFor(wc); vnc.closeFor(wc); nettools.closeFor(wc); lookups.closeFor(wc); diag.closeFor(wc); });
   // Pages of the app, print previews (about:blank) and opened files (blob:) stay inside the app;
   // any other address (help links, vendor pages) opens in the computer's own browser.
   wc.setWindowOpenHandler(({ url }) => {
@@ -250,6 +251,7 @@ app.whenReady().then(() => {
   vnc.register(isApp);
   rdp.register(isApp);
   audit.register(isApp);
+  recording.register(isApp);
   nettools.register(isApp);
   lookups.register(isApp);
   diag.register(isApp);
@@ -294,4 +296,4 @@ app.whenReady().then(() => {
 });
 
 app.on("window-all-closed", () => { if (process.platform !== "darwin" && !(bgGet().keep && !quitting)) app.quit(); });
-app.on("will-quit", () => scheduler.stop());
+app.on("will-quit", () => { recording.stopAll(); scheduler.stop(); });

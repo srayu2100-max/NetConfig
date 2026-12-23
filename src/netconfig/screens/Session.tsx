@@ -16,7 +16,8 @@ import { Usb, Folder, X, Copy, KeyRound, Plug, Unplug, Monitor, Download } from 
 import { AUTO, P, PROTO, PORT, parseJump, loadMacros, saveMacros, PWPROMPT, parseLogon, cmdOf, BLOCKED, getConsole, urlOf } from "../shared";
 import { Files } from "./Files";
 import { AskAiPanel, AskAiButton, AI_C, plainText, FAILED, type AskApi } from "./AskAi";
-import { Sparkles } from "lucide-react";
+import { Sparkles, Circle } from "lucide-react";
+import { useRecorder } from "../recorder";
 
 // ---------- a session tab ----------
 // The serial terminal in NetConfig (owner, 17 Nov 2026): the same features as Talio Terminal — port settings, what Enter
@@ -37,8 +38,11 @@ export function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
   const [adhoc, setAdhoc] = useState<string | null>(null), hl = useMemo(() => makeHighlighter(optionsFor(cfg, s, adhoc || "")), [cfg, s.hlSet, adhoc]), hlR = useRef(hl); hlR.current = hl;
   const repaint = () => { const t = term.current; if (!t || t.buffer.active.type !== "normal") return; const log = stat.current.log.slice(-400000); t.reset(); t.write(hlR.current(log)); };
   useEffect(() => { if (adhoc != null) { const k = setTimeout(repaint, 250); return () => clearTimeout(k); } }, [adhoc]);
+  // Session recording (../recorder.ts): what the device shows, with its time, for Tools › Session recordings.
+  const rec1 = useRecorder(() => ({ session: s.name, host: s.proto === "serial" ? "console cable" : s.host, proto: s.proto }), () => term.current, (m) => setNote(m), (m) => setErr(m)), recorder = useRef(rec1); recorder.current = rec1;
+  const autoRec = () => !!(s.record || cfgR.current.recAuto);
   // Everything the device sends: kept for the log (and the log with the time on each line), shown with coloured words.
-  const got = (text) => { tailR.current = (tailR.current + text).slice(-160); stat.current.log += text; stat.current.tlog += stampR.current(text); if (stat.current.log.length > 4e6) stat.current.log = stat.current.log.slice(-3e6); if (stat.current.tlog.length > 5e6) stat.current.tlog = stat.current.tlog.slice(-4e6);
+  const got = (text) => { recorder.current.data(text); tailR.current = (tailR.current + text).slice(-160); stat.current.log += text; stat.current.tlog += stampR.current(text); if (stat.current.log.length > 4e6) stat.current.log = stat.current.log.slice(-3e6); if (stat.current.tlog.length > 5e6) stat.current.tlog = stat.current.tlog.slice(-4e6);
     term.current.write(hlR.current(text)); if (logonR.current) stepLogon(text); watch(text); };
   // Ask AI (owner, 20 Dec 2026: "all AI need to suppoert all session"): the panel beside the terminal, and an "Ask AI
   // why" line when a command's answer looks like an error (% Invalid input, timed out…). Ctrl+I asks.
@@ -66,10 +70,11 @@ export function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
   // The audit log (desktop app): every line sent to the device, with where it came from (typed, broadcast, snippet or
   // Send to console, logon action). A line typed at a password prompt, and passwords from the vault, are logged hidden.
   const AU = desktop() && desktop().audit, auR = useRef({ buf: "", esc: 0, via: "" }), tailR = useRef("");
-  const audit = (kind, text, via = "") => { if (AU) AU.add({ kind, session: s.name, host: serial ? `console cable ${baud} baud` : s.host, proto: s.proto, text, via }).catch(() => {}); };
+  const audit = (kind, text, via = "") => { const rid = recorder.current.id(); if (rid && (kind === "command" || kind === "send")) recorder.current.mark(text, via);
+    if (AU) AU.add({ ...(rid ? { rec: rid } : {}), kind, session: s.name, host: serial ? `console cable ${baud} baud` : s.host, proto: s.proto, text, via }).catch(() => {}); };
   const flushLine = (via) => { const A = auR.current, line = A.buf; A.buf = ""; if (!line.trim()) return;
     audit("command", PWPROMPT.test(tailR.current) ? "[hidden: typed at a password prompt]" : line, via || A.via); };
-  const feed = (str, via) => { if (!AU) return; const A = auR.current;
+  const feed = (str, via) => { if (!AU && !recorder.current.id()) return; const A = auR.current;
     for (const ch of str) {
       if (A.esc) { if (A.esc === 1 && ch !== "[" && ch !== "O") A.esc = 0; else if (A.esc === 1) A.esc = 2; else if (/[@-~]/.test(ch)) A.esc = 0; continue; }
       if (ch === "\x1b") { A.esc = 1; continue; }
@@ -154,8 +159,10 @@ export function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
     if (m.text.includes("{password}") && pw == null) return; const parts = m.text.split(/(?<=[\r\n])/);
     for (const part of parts) { if (!writer.current) break; const t = part.split("{password}").join(pw || ""); out(t, part.includes("{password}") ? { hidden: part.split("{password}").join("[hidden]"), via: "macro" } : { via: "macro" }); await new Promise(r => setTimeout(r, Math.max(50, +cfgR.current.pasteDelay || 200))); }
     audit("send", `played macro "${name}"`, "macro"); };
-  const macroBar = <>{rec == null ? <button type="button" data-rec disabled={!live} onClick={() => { recR.current = ""; setRec("on"); }} title="Record what you type, to play it again later" className="px-2 py-0.5 rounded text-[10px] bg-slate-700 disabled:opacity-50">● Rec</button>
-      : rec === "on" ? <button type="button" data-recstop onClick={stopRec} className="px-2 py-0.5 rounded text-[10px] bg-red-700 text-white animate-pulse">■ Stop recording</button>
+  const recBtn = rec1.can && (rec1.on ? <button type="button" data-sessrecstop onClick={() => rec1.stop()} title="This session is being recorded. Press to stop; the recording is in Tools › Session recordings." className="px-2 py-0.5 rounded text-[10px] bg-red-700 text-white flex items-center gap-1"><Circle className="w-2.5 h-2.5 fill-current animate-pulse" />Recording</button>
+    : <button type="button" data-sessrec disabled={!live} onClick={() => rec1.start()} title="Record what this session shows, to play it again as it happened (Tools › Session recordings)" className="px-2 py-0.5 rounded text-[10px] bg-slate-700 disabled:opacity-50 flex items-center gap-1"><Circle className="w-2.5 h-2.5 text-red-400 fill-current" />Record</button>);
+  const macroBar = <>{recBtn}{rec == null ? <button type="button" data-rec disabled={!live} onClick={() => { recR.current = ""; setRec("on"); }} title="Record what you type, to play it again later" className="px-2 py-0.5 rounded text-[10px] bg-slate-700 disabled:opacity-50">Record macro</button>
+      : rec === "on" ? <button type="button" data-recstop onClick={stopRec} className="px-2 py-0.5 rounded text-[10px] bg-red-700 text-white animate-pulse">■ Stop macro</button>
       : <span className="flex items-center gap-1"><input aria-label="Macro name" autoFocus className="nc2-in h-6 rounded px-1 text-[10px] w-28" value={macName} placeholder="Macro name" onChange={(e) => setMacName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") keepMac(); }} /><button type="button" data-reckeep onClick={keepMac} className="px-2 py-0.5 rounded text-[10px] bg-blue-600 text-white">Keep</button><button type="button" onClick={() => { recR.current = null; setRec(null); }} className="px-1 text-[10px] text-slate-400">✕</button></span>}
     {macros.length > 0 && <select aria-label="Play a macro" className="nc2-in h-6 rounded px-1 text-[10px]" value="" disabled={!live} onChange={(e) => { if (e.target.value === "__del") return; playMac(e.target.value); }}><option value="">Macros ▸</option>{macros.map(m => <option key={m.name} value={m.name}>▶ {m.name}</option>)}</select>}</>;
   // Several lines, hidden characters or a download run by a shell are shown first; slow consoles get one line at a time.
@@ -163,7 +170,7 @@ export function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
   const pasteNow = async (slow) => { const p = pend; setPend(null); if (!p || !writer.current) return; const eol = EOL[optR.current.eol];
     if (!slow) { out(p.text.replace(/\r?\n/g, eol)); return; } for (const l of p.lines) { if (!writer.current) break; out(l + eol); await new Promise(r => setTimeout(r, Math.max(20, +cfgR.current.pasteDelay || 200))); } if (term.current) term.current.focus(); };
   useEffect(() => { const t = new Terminal({ fontSize: cfg.fontSize || 13, fontFamily: "JetBrains Mono, Menlo, Consolas, monospace", cursorBlink: true, scrollback: 20000, theme: { background: P.term } }), fit = new FitAddon(); t.loadAddon(fit); t.open(box.current); term.current = t; fitR.current = fit;
-    const ro = new ResizeObserver(() => { try { fit.fit(); } catch (e) {} if (remote.current) DT.resize(remote.current, t.cols, t.rows); }); ro.observe(box.current);
+    const ro = new ResizeObserver(() => { try { fit.fit(); } catch (e) {} if (remote.current) DT.resize(remote.current, t.cols, t.rows); }); ro.observe(box.current); t.onResize(({ cols, rows }) => recorder.current.size(cols, rows));
     t.onSelectionChange(() => { const x = t.getSelection(); if (x && navigator.clipboard) navigator.clipboard.writeText(x).catch(() => {}); });
     t.attachCustomKeyEventHandler(e => { if (e.type !== "keydown") return true; if (e.ctrlKey && e.shiftKey && e.code === "KeyC") { const x = t.getSelection(); if (x && navigator.clipboard) navigator.clipboard.writeText(x); return false; } if (e.ctrlKey && e.shiftKey && e.code === "KeyV") { paste(); return false; } if (e.ctrlKey && !e.shiftKey && !e.altKey && e.code === "KeyI") { e.preventDefault(); whyR.current(); return false; } return true; });
     const cm = (e) => { if (!writer.current) return; e.preventDefault(); paste(); }; box.current.addEventListener("contextmenu", cm);
@@ -179,7 +186,7 @@ export function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
     if (!serialAllowed()) return setErr(BLOCKED);
     try { const p = await (navigator.serial as any).requestPort(); await p.open({ baudRate: baud, dataBits: +opt.dbits, stopBits: +opt.sbits, parity: opt.parity, flowControl: opt.flow }); port.current = p; writer.current = p.writable.getWriter();
       const info = p.getInfo ? p.getInfo() : {}; stat.current = { ...stat.current, since: Date.now(), adapter: info.usbVendorId ? `USB ${info.usbVendorId.toString(16).padStart(4, "0")}:${(info.usbProductId || 0).toString(16).padStart(4, "0")}` : "Serial port" };
-      setLive(true); term.current.writeln(`\r\n[connected at ${baud} baud]`); term.current.focus(); startLogon(); audit("connect", `console cable connected at ${baud} baud`);
+      setLive(true); term.current.writeln(`\r\n[connected at ${baud} baud]`); term.current.focus(); startLogon(); recorder.current.connected(autoRec()); audit("connect", `console cable connected at ${baud} baud`);
       (async () => { const dec = new TextDecoder(); while (port.current === p && p.readable) { const r = p.readable.getReader(); port.current.reader = r; try { for (;;) { const { value, done } = await r.read(); if (done) break; stat.current.inB += value.length; incoming(value, dec); } }
         catch (e) { if (port.current === p) term.current.write(`\r\n\x1b[31m[${e && e.name === "BreakError" ? "break received" : e && e.name === "FramingError" ? "framing error: check the speed" : e && e.name === "ParityError" ? "parity error: check the parity" : `read error: ${(e && e.message) || ""}`}]\x1b[0m\r\n`); }
         finally { try { r.releaseLock(); } catch (e) {} } if (!writer.current) break; } })(); }
@@ -189,7 +196,7 @@ export function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
   const saveLog = () => { const text = cfgR.current.logTimes !== false ? stat.current.tlog : stat.current.log; if (!text) return;
     const name = `${s.name} ${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.log`.replace(/[\\/:*?"<>|]/g, "_"), data = new Blob([text], { type: "text/plain" });
     if (S.downloads) S.downloads.save({ filename: name, data }).then(() => setNote(`${name} is in your downloads.`)).catch(() => {}); else { const a = document.createElement("a"); a.href = URL.createObjectURL(data); a.download = name; a.click(); } };
-  const disconnect = async () => { userEnd.current = true; stopRetry(); logonR.current = null; if (remote.current || port.current) audit("disconnect", "Disconnect pressed"); if (cfgR.current.autoLog && (remote.current || port.current)) saveLog(); if (remote.current) { const id = remote.current; remote.current = null; writer.current = null; try { await DT.close(id); } catch (e) {} if (term.current) term.current.writeln("\r\n[disconnected]"); setLive(false); return; }
+  const disconnect = async () => { userEnd.current = true; stopRetry(); logonR.current = null; if (remote.current || port.current) audit("disconnect", "Disconnect pressed"); recorder.current.ended(); if (cfgR.current.autoLog && (remote.current || port.current)) saveLog(); if (remote.current) { const id = remote.current; remote.current = null; writer.current = null; try { await DT.close(id); } catch (e) {} if (term.current) term.current.writeln("\r\n[disconnected]"); setLive(false); return; }
     const p = port.current; writer.current && (() => { try { writer.current.releaseLock(); } catch (e) {} })(); writer.current = null; port.current = null;
     try { if (p && p.reader) await p.reader.cancel(); } catch (e) {} try { p && await p.close(); } catch (e) {} if (p && term.current) term.current.writeln("\r\n[disconnected]"); setLive(false); };
   const cred = s.cred && vault && (vault.items || {})[s.cred];
@@ -201,7 +208,7 @@ export function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
       if (otpCred && vkey && /code|otp|token|verification|one.?time/i.test(p.prompt)) { try { const code = await totp(await C.open(vkey, otpCred)); t.writeln(`${p.prompt.trim()} [one-time code filled in from the vault]`); audit("connect", "one-time code from the vault", "sign-in"); out2.push(code); continue; } catch (e) { t.writeln(`\x1b[31m[the one-time code key couldn't be used: ${(e && e.message) || e}]\x1b[0m`); } }
       const a = await ask(p.prompt.replace(/\s*$/, " "), !p.echo); if (a == null) return null; out2.push(a); }
     return out2; };
-  const secret = async () => { if (!cred) return null; if (!vkey) { setNote("Unlock the vault first (Vault)."); return null; } try { return await C.open(vkey, cred); } catch (e) { setNote("That password couldn't be read."); return null; } };
+  const secret = async () => { if (!cred) return null; if (!vkey) { setNote("Unlock the vault first (Vault)."); return null; } try { const pw = await C.open(vkey, cred); recorder.current.hide(pw); return pw; } catch (e) { setNote("That password couldn't be read."); return null; } };
   // A line typed in the terminal before connecting (user name, password): the password is not shown. Ctrl+C stops.
   const ask = (label, hide) => new Promise<string | null>((res) => { const t = term.current; let buf = ""; t.write(label); t.focus();
     askR.current = (d) => { for (const ch of d) {
@@ -253,7 +260,7 @@ export function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
       else if (auth === "password") { if (cred) password = await secret();
         if (password == null) { password = await ask(`${user}@${s.host}'s password: `, true); if (password == null) return; } } }
     t.writeln(`[connecting to ${s.host}:${port}${jump ? ` through ${jump.host}:${jump.port}` : ""}${auth === "key" ? " with the key file" : auth === "agent" ? " with the SSH agent" : sys ? ` with ${AUTHS[auth]}` : ""}…]`);
-    const onEnd = (end) => { if (!remote.current || remote.current !== (end && end.id)) return; audit("disconnect", (end && end.message) || "disconnected"); remote.current = null; writer.current = null; logonR.current = null; setLive(false);
+    const onEnd = (end) => { if (!remote.current || remote.current !== (end && end.id)) return; audit("disconnect", (end && end.message) || "disconnected"); recorder.current.ended(); remote.current = null; writer.current = null; logonR.current = null; setLive(false);
       t.writeln(`\r\n[${(end && end.message) || "disconnected"}]`); if (end && end.code === "hostkey_changed") setKeyChanged(end.host || true); if (cfgR.current.autoLog) saveLog();
       if (end && end.lost && s.reconnect && !userEnd.current) retry(); };
     let r = null;
@@ -267,9 +274,9 @@ export function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
       break; }
     if (!r || !r.ok) { const m = (r && r.message) || "The connection couldn't be opened."; t.writeln(`\x1b[31m[${m}]\x1b[0m`); setErr(m); if (r && r.code === "hostkey_changed") setKeyChanged(r.host || true);
       if (again && r && r.code !== "hostkey_changed") retry(); return; }
-    credsR.current = { user, password, jump, passphrase }; retryR.current.n = 0;
+    credsR.current = { user, password, jump, passphrase }; recorder.current.hide(password, passphrase, jump && jump.password); retryR.current.n = 0;
     remote.current = r.id; writer.current = { write: async (b) => DT.write(r.id, new TextDecoder().decode(b)), releaseLock() {} };
-    stat.current = { ...stat.current, since: Date.now(), adapter: (PROTO[s.proto] || PROTO.ssh)[0] }; setLive(true); DT.resize(r.id, t.cols, t.rows); t.focus(); startLogon();
+    stat.current = { ...stat.current, since: Date.now(), adapter: (PROTO[s.proto] || PROTO.ssh)[0] }; setLive(true); DT.resize(r.id, t.cols, t.rows); t.focus(); recorder.current.connected(autoRec()); startLogon();
     audit("connect", `${again ? "reconnected" : "connected"} as ${user || "(no user)"}${auth !== "password" ? ` with ${auth === "key" ? "the key file" : auth === "agent" ? "the SSH agent" : AUTHS[auth]}` : ""}${jump ? ` through ${jump.host}` : ""}`); };
   const retry = () => { const R = retryR.current; if (R.n >= 5) { term.current.writeln("\x1b[33m[gave up reconnecting after 5 tries; press Connect]\x1b[0m"); stopRetry(); return; }
     const wait = 3000 * 2 ** R.n; R.n++; term.current.writeln(`\x1b[33m[reconnecting in ${wait / 1000} s (try ${R.n} of 5)…]\x1b[0m`);

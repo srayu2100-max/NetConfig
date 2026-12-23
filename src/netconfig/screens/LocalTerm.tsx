@@ -4,9 +4,10 @@ import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
 import { desktopTerm } from "../../lib/desktop";
 import { aiReady, aiWhyNot, askAi } from "../../lib/ai";
-import { Sparkles, X, RotateCcw } from "lucide-react";
+import { Sparkles, X, RotateCcw, Circle } from "lucide-react";
+import { useRecorder } from "../recorder";
 import { AskAiPanel, AskAiButton, AI_C, plainText as plain, FAILED, type AskApi } from "./AskAi";
-import { P } from "../shared";
+import { P, PWPROMPT } from "../shared";
 import { makeHighlighter, optionsFor } from "../highlight";
 
 // A terminal on this computer (owner, 20 Dec 2026: "can add terminal in ?", "and lest AI Assistance helping",
@@ -34,8 +35,10 @@ export function LocalTerm({ s, tk, reg, setNote, cfg, onClose, openSettings }) {
 
   // Coloured words (../highlight.ts), like a device session: IP addresses in ping and ipconfig, errors, your rules.
   const hl = useMemo(() => makeHighlighter(optionsFor(cfg, s)), [cfg, s.hlSet]), hlR = useRef(hl); hlR.current = hl;
+  // Session recording (../recorder.ts), as in a device session.
+  const rec1 = useRecorder(() => ({ session: s.name, host: "this computer", proto: "local" }), () => term.current, setNote, setNote), recorder = useRef(rec1); recorder.current = rec1; const cfgR = useRef(cfg); cfgR.current = cfg;
   // What the shell sends: shown, kept (plain text, for the AI), and watched for a command that failed.
-  const got = (d: string) => { const t = term.current; if (!t) return; t.write(hlR.current(d)); const p = plain(d); logR.current = (logR.current + p).slice(-60000);
+  const got = (d: string) => { const t = term.current; if (!t) return; recorder.current.data(d); t.write(hlR.current(d)); const p = plain(d); logR.current = (logR.current + p).slice(-60000);
     const c = cmdR.current; if (c) { c.out = (c.out + p).slice(-6000); clearTimeout(c.t); c.t = setTimeout(() => { if (cmdR.current !== c) return; cmdR.current = null; const body = c.out.split(c.cmd).join("");
       if (FAILED.test(body)) setFail({ cmd: c.cmd, out: body.slice(-3000) }); }, 700); } };
   const write = (d: string) => { if (idR.current && DT) DT.write(idR.current, d); };
@@ -54,19 +57,19 @@ export function LocalTerm({ s, tk, reg, setNote, cfg, onClose, openSettings }) {
     if (ch === "\x7f" || ch === "\b") { lineR.current = lineR.current.slice(0, -1); continue; }
     if (ch === "\x15" || ch === "\x03") { lineR.current = ""; continue; }
     if (ch >= " ") lineR.current += ch; } };
-  const entered = (line: string) => { setFail(null); setHash(null); const l = line.trim(); if (l && !l.startsWith("#")) cmdR.current = { cmd: l, out: "", t: null }; else cmdR.current = null; };
+  const entered = (line: string) => { setFail(null); setHash(null); const l = line.trim(); if (l && !PWPROMPT.test(logR.current.slice(-160))) recorder.current.mark(l); if (l && !l.startsWith("#")) cmdR.current = { cmd: l, out: "", t: null }; else cmdR.current = null; };
   // Erase what is on the prompt line, then (optionally) type a command there without running it.
   const erase = (n: number) => { if (!n) return; lineR.current = lineR.current.slice(0, Math.max(0, lineR.current.length - n)); if (modeR.current === "lines") term.current.write("\b \b".repeat(n)); else write("\x7f".repeat(n)); };
   const type = (c: string) => { if (modeR.current === "lines") { lineR.current += c; term.current.write(c); } else { write(c); lineR.current += c; } };
 
   const start = async () => { if (!DT || idR.current || state === "starting") return; const t = term.current; setState("starting"); setFail(null); setHash(null);
     const r = await DT.open({ proto: "local", shell, cwd: s.cwd || "", cols: t.cols, rows: t.rows }, (d) => got(typeof d === "string" ? d : new TextDecoder().decode(d)),
-      (end) => { if (!idR.current || idR.current !== (end && end.id)) return; idR.current = null; setState("ended"); t.writeln(`\r\n\x1b[90m[${(end && end.message) || "the shell ended"}. Press Restart to open it again.]\x1b[0m`); });
+      (end) => { if (!idR.current || idR.current !== (end && end.id)) return; idR.current = null; recorder.current.ended(); setState("ended"); t.writeln(`\r\n\x1b[90m[${(end && end.message) || "the shell ended"}. Press Restart to open it again.]\x1b[0m`); });
     if (!r || !r.ok) { setState("ended"); t.writeln(`\x1b[31m[${(r && r.message) || "The terminal couldn't be started."}]\x1b[0m`); return; }
-    idR.current = r.id; modeR.current = r.mode || "pty"; setInfo(r); setState("on"); lineR.current = "";
+    idR.current = r.id; modeR.current = r.mode || "pty"; setInfo(r); setState("on"); lineR.current = ""; recorder.current.connected(!!(s.record || cfgR.current.recAuto));
     if (r.mode === "lines") t.writeln(`\x1b[90m[${r.shell.name}: type a command and press Enter. Full-screen programs need the terminal add-on, which this copy of NetConfig doesn't have.]\x1b[0m`);
     DT.resize(r.id, t.cols, t.rows); t.focus(); };
-  const stop = () => { const id = idR.current; idR.current = null; if (id && DT) DT.close(id); };
+  const stop = () => { const id = idR.current; idR.current = null; recorder.current.ended(); if (id && DT) DT.close(id); };
   const restart = () => { stop(); setState("off"); setTimeout(() => startR.current(), 50); };
   const startR = useRef(start); startR.current = start;
 
@@ -96,7 +99,7 @@ WHAT: what it does, in one short plain sentence`);
 
   useEffect(() => { const t = new Terminal({ fontSize: cfg.fontSize || 13, fontFamily: "JetBrains Mono, Menlo, Consolas, monospace", cursorBlink: true, scrollback: 20000, theme: { background: P.term } }), fit = new FitAddon();
     t.loadAddon(fit); t.open(box.current!); term.current = t; fitR.current = fit;
-    const ro = new ResizeObserver(() => { try { fit.fit(); } catch (e) {} setSize(`${t.cols} × ${t.rows}`); if (idR.current && DT) DT.resize(idR.current, t.cols, t.rows); }); ro.observe(box.current!);
+    const ro = new ResizeObserver(() => { try { fit.fit(); } catch (e) {} setSize(`${t.cols} × ${t.rows}`); if (idR.current && DT) DT.resize(idR.current, t.cols, t.rows); }); ro.observe(box.current!); t.onResize(({ cols, rows }) => recorder.current.size(cols, rows));
     t.onSelectionChange(() => { const x = t.getSelection(); if (x && navigator.clipboard) navigator.clipboard.writeText(x).catch(() => {}); });
     t.attachCustomKeyEventHandler((e) => { if (e.type !== "keydown") return true;
       if (e.ctrlKey && e.shiftKey && e.code === "KeyC") { const x = t.getSelection(); if (x && navigator.clipboard) navigator.clipboard.writeText(x); return false; }
@@ -137,6 +140,8 @@ WHAT: what it does, in one short plain sentence`);
           <select aria-label="Shell" data-ltshell className="bg-transparent text-slate-100 text-[11.5px] border-0 outline-none" value={shell} onChange={(e) => { setShell(e.target.value); if (idR.current || state === "ended") { stop(); setState("off"); term.current && term.current.writeln(`\r\n\x1b[90m[switching to ${(shells.find(x => x.id === e.target.value) || {}).name}]\x1b[0m`); } }}>
             {shells.map((x) => <option key={x.id} value={x.id} style={{ background: P.panel }}>{x.name}</option>)}</select></label>}{sep}
         <AskAiButton on={aiOpen} toggle={() => setAiOpen(o => !o)} />
+        {rec1.can && <>{sep}{rec1.on ? <button type="button" data-sessrecstop onClick={() => rec1.stop()} title="Press to stop; the recording is in Tools › Session recordings" className="text-[12px] text-red-300 inline-flex items-center gap-1"><Circle className="w-2.5 h-2.5 fill-current animate-pulse" />Recording</button>
+          : <button type="button" data-sessrec disabled={state !== "on"} onClick={() => rec1.start()} title="Record what this terminal shows, to play it again" className={`${linkBtn} inline-flex items-center gap-1`}><Circle className="w-2.5 h-2.5 text-red-400 fill-current" />Record</button>}</>}
         {sep}<button type="button" data-ltcopy onClick={copy} className={linkBtn}>Copy</button>{sep}<button type="button" onClick={paste} className={linkBtn}>Paste</button>{sep}
         <button type="button" data-ltclear onClick={() => { term.current && term.current.clear(); }} className={linkBtn}>Clear</button>{sep}
         {state === "ended" ? <><button type="button" data-ltrestart onClick={restart} className={`${linkBtn} inline-flex items-center gap-1`}><RotateCcw className="w-3 h-3" />Restart</button>{sep}</> : null}

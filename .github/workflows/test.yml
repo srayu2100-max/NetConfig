@@ -38,6 +38,7 @@ jobs:
       - run: node scripts/test-tunnels.cjs
       - run: node scripts/test-sftp.cjs
       - run: node scripts/test-audit.cjs
+      - run: node scripts/test-recording.cjs
       - run: node scripts/test-xmodem.mjs
       - run: node scripts/test-commands.mjs
       - run: node scripts/test-vnc.cjs
