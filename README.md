@@ -12,7 +12,7 @@ cloud (a licence key with online activation checks in with the Talio Enterprise 
   an SSH terminal (download, upload, new folder, rename, delete). FTP opens in the computer's own program.
   The box at the top (Ctrl+K) connects (`admin@10.0.0.1`, `telnet 10.0.0.1 23`, `com3:9600`), runs a tool (`ping 10.0.0.1`,
   `trace 10.0.0.1`, `ports 10.0.0.1`, `subnet 10.0.0.0/22`) or finds a tool or session by name. Exit asks first while
-  sessions, tunnels or servers are still running. A sessions list with folders, split view, and Import sessions from PuTTY, MobaXterm, SecureCRT or CSV.
+  sessions, tunnels or servers are still running. A sessions list grouped by workspace, split view, and Import sessions from PuTTY, MobaXterm, SecureCRT or CSV.
 - **Audit log** (Tools): every connection, every line sent to a device (typed, broadcast, snippet, logon action, Send
   to console) and every SFTP file moved, with the computer's user. Passwords are logged hidden. Each entry is chained
   to the one before by its SHA-256 hash, so Check the log finds an entry changed or removed; Export CSV for an audit.
@@ -26,8 +26,8 @@ cloud (a licence key with online activation checks in with the Talio Enterprise 
   run on one open session or several. Record script writes one from what you type. A script has no access to files, the
   network or passwords: `sendPassword()` has the app type the session's vault password, and every line sent is in the
   audit log under the script's name. A script or a saved command can be a button under the terminal, shown in every
-  session, one folder or one session.
-- **Send to chosen sessions** (Broadcast, Snippets and Scripts): this session, the ones on screen, a folder, a saved
+  session, one workspace or one session.
+- **Send to chosen sessions** (Broadcast, Snippets and Scripts): this session, the ones on screen, a workspace, a saved
   group or all of them. Save group keeps the ticked sessions under a name.
 - **Team folder** (Settings): sessions, snippets, scripts, devices and the IP plan shared through a file share or cloud
   drive, encrypted with the team's passphrase (AES-256-GCM). The newest change to each record wins. Vault passwords, key
@@ -79,8 +79,11 @@ cloud (a licence key with online activation checks in with the Talio Enterprise 
 - **Links:** ssh://, telnet:// and sftp:// links in a browser, a wiki or a ticket can open in NetConfig (Settings › Links
   from other apps, off at first). It shows the address and asks before it connects.
 - **Macros and workspaces:** ● Rec in a session records what you type; keep it under a name and play it from Macros in
-  any session (a vault password is kept as {password}, never the password). Workspaces, beside the tabs, saves the open tabs and
-  the split view under a name and opens them again, connecting the sessions.
+  any session (a vault password is kept as {password}, never the password). The sessions list is grouped by workspace: New
+  workspace names and colours a group and picks its devices (saved sessions, open tabs, or the Devices list), Open all
+  opens and connects the whole group, and + adds a device to it. A device can be in several workspaces. Save tabs as
+  workspace, beside the tabs, keeps the open devices, tools and split view. Folders of older and imported sessions
+  become workspaces.
 - **Network:** Devices, config Backups with the differences between versions, AI Config (an AI
   writes and explains the steps for any device and reads the errors you paste; Settings › AI Config chooses Claude with
   your own Anthropic API key, kept encrypted on the computer, or a free local model in Ollama; with neither, NetConfig's

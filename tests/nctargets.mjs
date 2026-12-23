@@ -1,4 +1,4 @@
-// Sending to chosen sessions (the market report's Nice 31): all, none, on screen, a folder, a saved group; in the
+// Sending to chosen sessions (the market report's Nice 31): all, none, on screen, a workspace, a saved group; in the
 // broadcast bar, Snippets and Scripts.
 import { chromium } from "playwright"; import { APP } from "./_serve.mjs"; import fs from "fs";
 const errors = [], ok = (c, m, x) => { if (!c) errors.push(m); console.log((c ? "  ✓ " : "  ✗ ") + m + (c || x === undefined ? "" : ": " + JSON.stringify(x))); };
@@ -22,7 +22,7 @@ await p.click('[data-rib="multi"]'); await W(); let g = await cmd(); ok(g === "1
 await p.click(`${bar} [data-pick="none"]`); await W(150); g = await cmd(); ok(g === "" && /Choose at least one/.test(await p.locator("#ncfNote").innerText()), "None sends nothing and says so", g);
 await p.click(`${bar} [data-pick="screen"]`); await W(150); g = await cmd(); ok(g === "3", "On screen: only the open tab", g);
 await p.click('[data-rib="split"]'); await W(300); await p.click(`${bar} [data-pick="screen"]`); await W(150); g = await cmd(); ok(g === "23", "On screen in a split view: both", g);
-await choose("Site A"); g = await cmd(); ok(g === "12", "a folder: its sessions", g);
+await choose("Site A"); g = await cmd(); ok(g === "12", "a workspace: its sessions", g);
 await p.click(`${bar} [data-pick="none"]`); for (const n of ["Core", "Edge"]) await p.check(`${bar} [data-bc="${n}"]`);
 await p.click(`${bar} [data-groupnew]`); await p.fill(`${bar} [aria-label="Group name"]`, "Routers"); await p.click(`${bar} [data-groupsave]`); await W(300);
 await p.click(`${bar} [data-pick="all"]`); await W(150); await choose("Routers"); g = await cmd(); ok(g === "13", "a saved group: its sessions", g); if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/5-groups.png` });
@@ -30,7 +30,7 @@ await got(); await p.click('[data-term="Edge"] .xterm'); await p.keyboard.type("
 console.log("Snippets and scripts");
 await p.click("#ncfBcOff"); await p.click('[data-rib="snippets"]'); await W(300);
 const snip = async (label) => { const v = await p.locator("#ncfSnipTo option", { hasText: label }).getAttribute("value"); await p.selectOption("#ncfSnipTo", v); await got(); await p.click('[data-snip="Clock"] button >> nth=0'); await W(150); return got(); };
-g = [await snip("This session"), await snip("Sessions on screen"), await snip("Every connected"), await snip("Site B"), await snip("Routers")].join(); ok(g === "3,23,123,3,13", "a snippet goes to this session, the screen, all, a folder, a group", g);
+g = [await snip("This session"), await snip("Sessions on screen"), await snip("Every connected"), await snip("Site B"), await snip("Routers")].join(); ok(g === "3,23,123,3,13", "a snippet goes to this session, the screen, all, a workspace, a group", g);
 await p.click('[data-rib="tools"]'); await W(); await p.click('#ncfToolbox [data-tool="scripts"]'); await W(300); await p.click("[data-scriptnew]"); await W(150);
 const v = await p.locator("#ncfScripts [data-quickpick] option", { hasText: "Routers" }).getAttribute("value"); await p.selectOption("#ncfScripts [data-quickpick] select", v); await p.fill('#ncfScripts [aria-label="Script"]', 'await nc.send("show clock")'); await got(); await p.click("[data-scriptrun]"); await W(600); g = await got(); ok(g === "13", "a script runs on a group", g);
 await p.click('[data-rib="multi"]'); await W(); await choose("Routers"); await p.click(`${bar} [data-groupdel]`); await p.click(`${bar} [data-groupdel]`); await W(300); ok(!(await p.locator(`${bar} select option`, { hasText: "Routers" }).count()) && await p.locator('#ncfTree [data-session="Edge"]').count() === 1, "Delete asks again, then removes the group and keeps its sessions");

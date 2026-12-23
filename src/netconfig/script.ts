@@ -87,5 +87,5 @@ export function recordScript(api: any): () => string {
     asked(); L.push(`await nc.waitFor(${JSON.stringify(p.slice(-40))});`, `await nc.send(${JSON.stringify(text)});`); });
   return () => { un(); return L.length > 1 ? L.join("\n") + "\n" : ""; };
 }
-// Which sessions a button shows for: "" all, "s:<id>" one session, "f:<folder>" a folder.
-export const showsFor = (on: string, s: any) => !on || (!!s && (on === `s:${s.id}` || (on.startsWith("f:") && on.slice(2) === (s.folder || ""))));
+// Which sessions a button shows for: "" all, "s:<id>" one session, "f:<name>" the sessions in a workspace of that name (inWs: the names of its workspaces, given by NetConfig.tsx).
+export const showsFor = (on: string, s: any) => !on || (!!s && (on === `s:${s.id}` || (on.startsWith("f:") && (s.inWs || []).includes(on.slice(2)))));

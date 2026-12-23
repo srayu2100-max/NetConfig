@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { newId, put, me } from "../../suite/data";
 import * as C from "../nc";
 import { check, customRules, drift } from "../compliance";
@@ -8,6 +8,8 @@ import { search as cfgSearch, rollback as cfgRollback, SAVE } from "../cfgtools"
 import { RefreshCw, X, History, Upload, Download, Search, Undo2, CalendarClock } from "lucide-react";
 import { COL, hotelName, ago, P, btn, inp } from "../shared";
 import { DiffExplain } from "./DiffExplain";
+import { hideSecrets } from "../nccm/secrets";
+import { quiet } from "../nccm/quiet";
 
 // ---------- config backups ----------
 // The command that prints the whole config, and the one that turns paging off first, per vendor.
@@ -15,9 +17,13 @@ export const SHOWCFG = { ios: ["terminal length 0", "show running-config"], cbs:
   comware: ["screen-length disable", "display current-configuration"], huawei: ["screen-length 0 temporary", "display current-configuration"], junos: ["", "show configuration | display set | no-more"],
   fortios: ["", "show full-configuration"], mikrotik: ["", "/export"] };
 export const RULES_KEY = "netconfig.customRules";
-export function Backups({ devices, configs, setNote, live = () => [], sendTo = null, onRollback = null, openSchedules = null }) {
+export function Backups({ devices, configs, setNote, live = () => [], sendTo = null, onRollback = null, openSchedules = null, focus = null }: any) {
   const [dev, setDev] = useState(devices[0] ? devices[0].id : ""), [text, setText] = useState(""), [a, setA] = useState(null), [b, setB] = useState(null), [busy, setBusy] = useState(""), [from, setFrom] = useState("");
   const [custom, setCustom] = useState(() => { try { return localStorage.getItem(RULES_KEY) || ""; } catch (e) { return ""; } }), [alert, setAlert] = useState(null);
+  useEffect(() => { if (focus && focus.id) { setDev(focus.id); setA(null); setB(null); } }, [focus && focus.n]);
+  // What changed shows secrets hidden and the lines devices rewrite by themselves left out (NCCM design, 23 Dec 2026).
+  const [reveal, setReveal] = useState(false), [noNoise, setNoNoise] = useState(true);
+  const shown = (t) => { const q = noNoise ? quiet(t) : String(t || ""); return reveal ? q : hideSecrets(q).text; };
   const vers = configs.filter(c => c.device === dev).sort((x, y) => String(y.at).localeCompare(String(x.at)));
   const D = devices.find(d => d.id === dev), extra = customRules(custom);
   const keep = async (txt = text, d = D) => { if (!d) return; const t = C.clean(txt); if (!t) return setNote("Paste the device's configuration first.");
@@ -49,7 +55,7 @@ export function Backups({ devices, configs, setNote, live = () => [], sendTo = n
     for (const d of devices) { const hit = L.find(([, c]: any) => c.host && d.ip && c.host === d.ip) || L.find(([, c]: any) => c.name === d.name); if (!hit) continue;
       const t = await fetchFrom(hit[0], d); if (!t) { out.push({ name: d.name, r: "no answer" }); continue; } out.push({ name: d.name, r: await keepAndGit(t, d) }); }
     setSweep(out); if (!out.length) setNote("No connected session matches a device's management IP or name. Connect to the devices first."); };
-  const A = vers.find(v => v.id === a) || vers[1], B = vers.find(v => v.id === b) || vers[0], parts = A && B && A.id !== B.id ? C.diff(A.text, B.text) : null;
+  const A = vers.find(v => v.id === a) || vers[1], B = vers.find(v => v.id === b) || vers[0], parts = A && B && A.id !== B.id ? C.diff(shown(A.text), shown(B.text)) : null;
   const res = B && D ? check(B.text, D.vendor, extra) : null;
   const summary = devices.map(d => { const vs = configs.filter(c => c.device === d.id).sort((x, y) => String(y.at).localeCompare(String(x.at))); if (!vs[0]) return { d, none: true };
     const r = check(vs[0].text, d.vendor, extra), df = vs[1] ? drift(vs[1].text, vs[0].text) : null; return { d, last: vs[0], r, df }; });
@@ -103,7 +109,10 @@ export function Backups({ devices, configs, setNote, live = () => [], sendTo = n
           <td className="whitespace-nowrap"><label><input type="radio" name="ncfA" checked={(A || {}).id === v.id} onChange={() => setA(v.id)} /> from</label> <label><input type="radio" name="ncfB" checked={(B || {}).id === v.id} onChange={() => setB(v.id)} /> to</label></td>
           {onRollback && <td>{i > 0 && <button type="button" data-rollback={i} className="underline whitespace-nowrap inline-flex items-center gap-1" title="Send the commands that turn the device back into this version, through Run on many (dry run first)" onClick={() => rollTo(v)}><Undo2 className="w-3 h-3" />Roll back to this</button>}</td>}</tr>; })}</tbody></table>
         {!vers.length && <p className="text-xs" style={{ color: P.muted }}>No versions kept yet.</p>}</div>
-      <div className="space-y-3"><div className="space-y-1"><b className="text-sm">What changed</b>{!parts ? <p className="text-xs" style={{ color: P.muted }}>{vers.length < 2 ? "Keep two versions to compare them." : "Choose two different versions."}</p> :
+      <div className="space-y-3"><div className="space-y-1"><div className="flex flex-wrap items-center gap-2"><b className="text-sm">What changed</b><span className="flex-1" />
+          <label className="text-xs flex items-center gap-1" style={{ color: P.muted }}><input type="checkbox" checked={noNoise} onChange={(e) => setNoNoise(e.target.checked)} />Hide noise (change time, size, NTP drift)</label>
+          <button type="button" id="ncfReveal" className={btn} onClick={() => { if (!reveal) { const Dk2 = desktop(); if (Dk2 && Dk2.audit && D) Dk2.audit.add({ kind: "view", session: "Config backups", host: D.ip || D.name, proto: "", via: "show secrets", text: `Secrets shown in ${D.name}'s config` }); } setReveal(!reveal); }}>{reveal ? "Hide secrets" : "Show secrets"}</button></div>
+          {!reveal && <p className="text-[11px]" style={{ color: P.muted }}>Passwords, keys and SNMP communities are hidden here. Show secrets is written to the audit log.</p>}{!parts ? <p className="text-xs" style={{ color: P.muted }}>{vers.length < 2 ? "Keep two versions to compare them." : "Choose two different versions."}</p> :
         <pre className="text-[11px] font-mono rounded-md p-2 max-h-[40vh] overflow-y-auto" id="ncfDiff" style={{ background: P.inp, border: `1px solid ${P.line}` }}>{parts.map((p, i) => p.added || p.removed ? <span key={i} style={{ display: "block", background: p.added ? "rgba(22,163,74,.18)" : "rgba(220,38,38,.18)" }}>{p.value.replace(/\n$/, "").split("\n").map(l => `${p.added ? "+ " : "- "}${l}`).join("\n")}</span>
           : <span key={i} style={{ display: "block", opacity: 0.55 }}>{p.value.split("\n").length > 7 ? `  … ${p.value.split("\n").length - 1} lines the same …` : p.value.replace(/\n$/, "").split("\n").map(l => `  ${l}`).join("\n")}</span>)}</pre>}
         {parts && <DiffExplain device={D} from={A} to={B} configs={configs} />}</div>

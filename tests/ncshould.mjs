@@ -41,7 +41,7 @@ check(devs.length === 2 && c1 && c1.ip === "10.0.0.2" && c1.vendor === "ios" && 
 check(!(await p.evaluate(() => JSON.stringify(localStorage))).includes("good"), "the token isn't saved");
 
 // Config history in Git.
-await p.click('[data-rib="backups"]'); await W(); await p.click('#ncfGitHistory button:has-text("Choose a folder")'); await W(200);
+await p.click('[data-rib="backups"]'); await W(); await p.click('[data-nccm-tab="history"]'); await W(300); await p.click('#ncfGitHistory button:has-text("Choose a folder")'); await W(200);
 await p.check('#ncfGitHistory input[type=checkbox]'); await W(100);
 await p.selectOption('#ncfBackups [aria-label="Device"]', { label: "My network · Core-SW-01" }).catch(async () => p.selectOption('#ncfBackups [aria-label="Device"]', { index: 1 })); await W();
 await p.fill("#ncfConfig", "hostname Core-SW-01\nvlan 10\n"); await p.click("#ncfKeep"); await W(1000);

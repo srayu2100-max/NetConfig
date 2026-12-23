@@ -115,7 +115,7 @@ if (/Approved by Me and Somchai/.test(await p.locator("#ncfJobSend").innerText()
 await p.uncheck("#ncfJobsTwo"); await W(200);
 
 console.log("\nExplain a config change (Config backups)");
-await p.click('[data-rib="backups"]'); await W(400); await p.selectOption('#ncfBackups [aria-label="Device"]', "d2"); await W(500);
+await p.click('[data-rib="backups"]'); await W(400); await p.click('[data-nccm-tab="history"]'); await W(300); await p.selectOption('#ncfBackups [aria-label="Device"]', "d2"); await W(500);
 { const risk = await p.locator("#ncfDiffRisk").getAttribute("data-risk").catch(() => ""), fl = await p.locator("#ncfDiffFlags [data-flag]").allInnerTexts();
   if (risk === "high" && fl.some(t => /ip access-group WAN-IN/.test(t)) && fl.some(t => /ip route 0\.0\.0\.0/.test(t)) && fl.some(t => /\+ shutdown/.test(t))) ok("without the AI: high risk, with the removed ACL and route and the shutdown flagged"); else bad(`risk ${risk}: ${fl.join(" | ")}`); }
 await p.click("#ncfDiffExplain"); await W(800);

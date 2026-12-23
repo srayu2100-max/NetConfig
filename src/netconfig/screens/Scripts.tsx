@@ -10,10 +10,10 @@ import { QuickPick } from "../targets";
 import { CircleHelp } from "lucide-react";
 
 export const useRuns = () => { const [, t] = useState(0); useEffect(() => onRuns(() => t((x) => x + 1)), []); return RUNS; };
-// "Show for": every session, a folder, or one session. Snippets and scripts on the button bar share it.
-export function ShowFor({ value, set, sessions }) { const folders = [...new Set<string>((sessions || []).map((s) => s.folder || "").filter(Boolean))].sort();
+// "Show for": every session, a workspace, or one session. Snippets and scripts on the button bar share it.
+export function ShowFor({ value, set, sessions }) { const spaces = [...new Set<string>((sessions || []).flatMap((s) => s.inWs || []))].sort();
   return <select aria-label="Show the button for" className="nc2-in h-7 rounded px-1 text-[11px]" value={value || ""} onChange={(e) => set(e.target.value)}><option value="">in every session</option>
-    {folders.length > 0 && <optgroup label="Folder">{folders.map((f) => <option key={f} value={`f:${f}`}>{f}</option>)}</optgroup>}<optgroup label="Session">{(sessions || []).map((s) => <option key={s.id} value={`s:${s.id}`}>{s.name}</option>)}</optgroup></select>; }
+    {spaces.length > 0 && <optgroup label="Workspace">{spaces.map((f) => <option key={f} value={`f:${f}`}>{f}</option>)}</optgroup>}<optgroup label="Session">{(sessions || []).map((s) => <option key={s.id} value={`s:${s.id}`}>{s.name}</option>)}</optgroup></select>; }
 // A script's question, in front of whatever is open.
 export function ScriptAsk() { const r = useRuns().find((x) => x.ask), [v, setV] = useState(""); useEffect(() => setV(""), [r && r.ask]); if (!r || !r.ask) return null; const go = (x) => r.ask && r.ask.answer(x);
   return <Modal title={`${r.name} asks (${r.session})`} I={CircleHelp} c="#A3E635" top narrow onClose={() => go(null)} ok="Close"><form onSubmit={(e) => { e.preventDefault(); go(v); }} className="space-y-3"><p className="whitespace-pre-wrap text-slate-200">{r.ask.q}</p>

@@ -271,7 +271,7 @@ export function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
   const stopRetry = () => { if (retryR.current.timer) clearTimeout(retryR.current.timer); retryR.current = { n: 0, timer: null }; };
   connR.current = remoteOk ? () => connectRemote() : null;
   useEffect(() => { if (AUTO.has(tk) && remoteOk) { const t = setTimeout(() => { if (!AUTO.delete(tk)) return; connR.current && connR.current(); }, 300); return () => clearTimeout(t); } }, []);
-  // One connection attempt at a time (Save & Launch connects by itself; a click on Connect meanwhile is ignored).
+  // One connection attempt at a time (Save and connect connects by itself; a click on Connect meanwhile is ignored).
   const busyR = useRef(false), [dialing, setDialing] = useState(false);
   const connectRemote = async (again = false) => { if (busyR.current) return; busyR.current = true; setDialing(true); try { return await connectRemote0(again); } finally { busyR.current = false; setDialing(false); } };
   const connectRemote0 = async (again = false) => { if (!DT || live || askR.current || remote.current) return; setErr(""); setKeyChanged(false); const t = term.current, port = +(s.port || PORT[s.proto]);
