@@ -95,7 +95,9 @@ jobs:
     if: always() && (needs.prepare.result == 'success' || (needs.prepare.result == 'skipped' && github.event_name != 'push'))
     permissions:
       contents: write
-    runs-on: macos-latest
+    # An Intel machine: GitHub ran short of its Apple silicon ones (macos-latest), and releases waited for hours
+    # (23 Dec 2026). The app is universal, made for Intel and Apple silicon, whichever machine builds it.
+    runs-on: macos-15-intel
     env:
       TAG: ${{ needs.prepare.outputs.tag }}
     steps:
@@ -169,6 +171,17 @@ jobs:
             [ -f "$pty/$f" ] && echo "found node-pty/$f" || { echo "MISSING node-pty/$f"; exit 1; }
           done
           [ -x "$pty/prebuilds/darwin-arm64/spawn-helper" ] && echo "spawn-helper can run" || { echo "spawn-helper is not executable"; exit 1; }
+          # Apple silicon: every program inside has an arm64 part with a valid signature (a Mac refuses to run arm64 code
+          # without one), and an x86_64 part for Intel. This machine can only run the Intel part.
+          app="$(cd "$res/../.." && pwd)"
+          for f in "$app/Contents/MacOS/NetConfig" "$app/Contents/Frameworks/Electron Framework.framework/Versions/A/Electron Framework" "$app/Contents/Frameworks/NetConfig Helper.app/Contents/MacOS/NetConfig Helper" "$app/Contents/Frameworks/NetConfig Helper (Renderer).app/Contents/MacOS/NetConfig Helper (Renderer)" "$res/iperf3/iperf3"; do
+            archs=" $(lipo -archs "$f") "; echo "$(basename "$f"):$archs"
+            case "$archs" in *" arm64 "*) ;; *) echo "MISSING arm64 in $f"; exit 1;; esac
+            case "$archs" in *" x86_64 "*) ;; *) echo "MISSING x86_64 in $f"; exit 1;; esac
+            for a in arm64 x86_64; do codesign --verify --strict --arch "$a" "$f" || { echo "BAD signature ($a) on $f"; exit 1; }; done
+          done
+          lipo -archs "$pty/prebuilds/darwin-arm64/pty.node" | grep -qw arm64 && lipo -archs "$pty/prebuilds/darwin-arm64/spawn-helper" | grep -qw arm64 && echo "node-pty has its arm64 files" || { echo "node-pty's darwin-arm64 files are not arm64"; exit 1; }
+          codesign --verify --deep --strict "$app" && echo "the app's signature is valid"
           # The built app runs a shell in node-pty's pseudo-terminal, loaded from inside app.asar as the app does it
           # (a Mac once fell back to `script` because node-pty looked for spawn-helper in the wrong folder).
           ELECTRON_RUN_AS_NODE=1 "$res/../MacOS/NetConfig" scripts/check-packaged-terminal.cjs "$asar"
