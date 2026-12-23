@@ -5,7 +5,7 @@ const DATA = fs.mkdtempSync(path.join(os.tmpdir(), "tun-")), handlers = {};
 const sent = [];
 const fake = { ipcMain: { handle: (ch, f) => { handlers[ch] = f; } }, app: { getPath: () => DATA } };
 const o = Module._load; Module._load = function (r, ...a) { return r === "electron" ? fake : o.call(this, r, ...a); };
-const { Server, utils } = require("ssh2");
+const { Server, utils } = require("ssh2"); const { ed25519 } = require("./_keys.cjs");
 const T = require("../electron/terminal.js"); T.register(() => true);
 const U = require("../electron/tunnels.js"); U.register(() => true, T.dial);
 let fail = 0; const ok = (c, m) => { console.log((c ? "  ✓ " : "  ✗ ") + m); if (!c) fail++; };
@@ -16,7 +16,7 @@ const ev = { sender: wc, senderFrame: { url: "https://netconfig.invalid/" } };
 const echo = () => new Promise((res) => { const s = net.createServer((c) => c.on("data", (d) => c.write("echo:" + d))); s.listen(0, "127.0.0.1", () => res(s)); });
 // The SSH server: direct-tcpip (for -L and -D) and tcpip-forward (for -R).
 function sshd() {
-  const srv = new Server({ hostKeys: [utils.generateKeyPairSync("ed25519").private] }, (c) => {
+  const srv = new Server({ hostKeys: [ed25519().private] }, (c) => {
     c.on("error", () => {});
     c.on("authentication", (ctx) => ctx.method === "password" && ctx.password === "pw" ? ctx.accept() : ctx.reject(["password"]));
     c.on("ready", () => {
