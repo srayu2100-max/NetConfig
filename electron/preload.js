@@ -37,6 +37,10 @@ const job = (ch) => async (opts, handlers) => {
 
 // Lookups (lookups.js): the SMTP test reports each line { at, dir: "c" | "s" | "info" | "err", text } as it goes.
 const smtpL = new Map();   // job id -> onLine
+const diagL = new Map(), fsL = new Set();   // MTR / TLS grade job id -> handler; file server log listeners
+ipcRenderer.on("diag:mtr", (_e, id, x) => { const f = diagL.get(id); if (f) { try { f(x); } catch (e) {} } if (x && x.kind === "end") diagL.delete(id); });
+ipcRenderer.on("diag:tls", (_e, id, x) => { const f = diagL.get(id); if (f) { try { f(x); } catch (e) {} } });
+ipcRenderer.on("diag:fs", (_e, ev) => { for (const f of fsL) { try { f(ev); } catch (e) {} } });
 ipcRenderer.on("look:smtp", (_e, id, x) => { const f = smtpL.get(id); if (f) { try { f(x); } catch (e) {} } });
 
 // Tunnels: events { id, kind: "conn" | "end" | "error", conns, message } for every running tunnel.
@@ -179,6 +183,21 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
       try { return { ...(await ipcRenderer.invoke("look:smtp", id, o || {})), id }; } finally { smtpL.delete(id); } },
     smtpStop: (id) => ipcRenderer.invoke("look:smtpStop", id),
     thisPc: () => ipcRenderer.invoke("look:thisPc"), probe: (o) => ipcRenderer.invoke("look:probe", o), snmp: (o) => ipcRenderer.invoke("look:snmp", o),
+  },
+  // Diagnostics and servers, part two (diag.js): MTR, TLS grade, the SFTP/SCP/HTTP file server, syslog rules and the
+  // uptime monitor's status page. mtr(opts, onEvent) and tlsGrade(opts, onStep) answer { ok, id, ... }; stop(id) ends one.
+  diag: {
+    mtr: async (o, onEvent) => { const id = `d${Date.now().toString(36)}${(j++).toString(36)}`; diagL.set(id, onEvent || (() => {})); const r = await ipcRenderer.invoke("diag:mtr", id, o || {}); if (!r || !r.ok) diagL.delete(id); return { ...(r || { ok: false }), id }; },
+    tlsGrade: async (o, onStep) => { const id = `d${Date.now().toString(36)}${(j++).toString(36)}`; diagL.set(id, onStep || (() => {})); try { return { ...(await ipcRenderer.invoke("diag:tlsGrade", id, o || {})), id }; } finally { diagL.delete(id); } },
+    stop: (id) => { diagL.delete(id); return ipcRenderer.invoke("diag:stop", id); },
+    files: {
+      start: (o) => ipcRenderer.invoke("diag:fsStart", o), stop: () => ipcRenderer.invoke("diag:fsStop"), status: () => ipcRenderer.invoke("diag:fsStatus"),
+      onEvent: (f) => { fsL.add(f); return () => fsL.delete(f); },
+    },
+    syslogConfig: (o) => ipcRenderer.invoke("diag:syslogConfig", o),
+    status: { start: (o) => ipcRenderer.invoke("diag:statusStart", o), stop: () => ipcRenderer.invoke("diag:statusStop"), update: (s) => ipcRenderer.invoke("diag:statusUpdate", s), state: () => ipcRenderer.invoke("diag:statusState") },
+    // notify({ source, severity, title, body, key, repeatMinutes }): through the alert hub (alerts.js) when it is there.
+    notify: (o) => ipcRenderer.invoke("diag:notify", o),
   },
   net: {
     interfaces: () => ipcRenderer.invoke("net:interfaces"),

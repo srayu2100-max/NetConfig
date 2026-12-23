@@ -20,6 +20,7 @@ const dns = require("dns");
 const os = require("os");
 const fs = require("fs");
 const path = require("path");
+const diag = require("./diag");
 
 const WIN = process.platform === "win32", MAC = process.platform === "darwin";
 const send = (wc, ch, ...a) => { if (wc && !wc.isDestroyed()) wc.send(ch, ...a); };
@@ -319,13 +320,15 @@ function syslogStart(wc, o) {
   return new Promise((resolve) => {
     syslogStop(); syslog.wc = wc; syslog.port = +o.port || 514;
     const s = dgram.createSocket("udp4");
-    s.on("message", (m, r) => { const t = m.toString("utf8").replace(/[\r\n]+$/, ""); const pri = t.match(/^<(\d{1,3})>/); const p = pri ? +pri[1] : null;
-      send(syslog.wc, "net:syslog", { at: Date.now(), from: r.address, facility: p == null ? null : p >> 3, severity: p == null ? null : SEV[p & 7], text: pri ? t.slice(pri[0].length) : t }); });
+    // Rules, one file per device and forwarding (diag.js) see every message; a rule can also drop it.
+    s.on("message", (m, r) => { const ev = diag.syslogIn(m.toString("utf8"), r.address, "udp"); if (ev) send(syslog.wc, "net:syslog", ev); });
     s.once("error", (e) => { syslog.sock = null; resolve({ ok: false, message: e.code === "EADDRINUSE" ? `Port ${syslog.port} is already used by another program. Close it, or choose another port.` : e.code === "EACCES" ? `This computer didn't allow port ${syslog.port}. Run the app as administrator, or choose a port above 1024.` : e.message }); });
-    s.bind(syslog.port, () => { syslog.sock = s; resolve({ ok: true, port: syslog.port, addresses: interfaces().map((i) => i.ip) }); });
+    // TCP and TLS input next to UDP (RFC 6587 / RFC 5425), when asked for.
+    s.bind(syslog.port, async () => { syslog.sock = s; const x = await diag.syslogExtrasStart(o, (ev) => send(syslog.wc, "net:syslog", ev));
+      resolve({ ok: true, port: syslog.port, addresses: interfaces().map((i) => i.ip), tcp: x.tcp, tls: x.tls, certSha256: x.certSha256 || "", errors: x.errors }); });
   });
 }
-function syslogStop() { if (syslog.sock) { try { syslog.sock.close(); } catch (e) {} syslog.sock = null; } return { ok: true }; }
+function syslogStop() { diag.syslogExtrasStop(); if (syslog.sock) { try { syslog.sock.close(); } catch (e) {} syslog.sock = null; } return { ok: true }; }
 
 // ---------- SNTP server (like Tftpd64's): answers time requests with this computer's clock ----------
 const sntp = { sock: null, wc: null, port: 123, served: 0 };
@@ -392,15 +395,30 @@ function dhcpPick(mac, want) {
   for (let n = lo; n <= hi; n++) { const ip = numIp(n); if (!taken.has(ip) && !c.exclude.has(ip)) return ip; }
   return null;
 }
+// Provisioning (owner, 20 Dec 2026, market report item 17): extra options as hex (option 43 for access points and
+// phones, 150, 66, ZTP URLs), a boot file by PXE client architecture (option 93) and reservations with their own boot
+// file. An extra option can be only for devices whose vendor class (option 60) contains some text, like "Cisco AP".
+const hexBytes = (h) => { const x = String(h || "").replace(/[^0-9a-f]/gi, ""); return x.length % 2 ? [] : (x.match(/../g) || []).map((v) => parseInt(v, 16)); };
+function dhcpExtras(req) {
+  const c = dhcp.cfg, op = req ? dhcpOptions(req) : {}, vc = op[60] ? op[60].toString("latin1") : "", arch = op[93] && op[93].length >= 2 ? op[93].readUInt16BE(0) : null;
+  const mac = req ? [...req.slice(28, 34)].map((x) => x.toString(16).padStart(2, "0")).join(":") : "", res = c.reservations[mac];
+  const extra = []; for (const x of c.extra) { if (x.vc && !vc.toLowerCase().includes(String(x.vc).toLowerCase())) continue; const bytes = hexBytes(x.hex); if (x.code > 0 && x.code < 255 && bytes.length && bytes.length < 256 && !extra.some((e) => e.code === x.code)) extra.push({ code: x.code, bytes }); }
+  const boot = (res && res.bootfile) || (arch != null && c.archBoot[String(arch)]) || c.bootfile;
+  return { extra, boot, vc, arch };
+}
 function dhcpReply(req, type, ip) {
-  const c = dhcp.cfg, b = Buffer.alloc(576); b[0] = 2; b[1] = 1; b[2] = 6; req.copy(b, 4, 4, 8); b.writeUInt16BE(req.readUInt16BE(10), 10);   // xid, flags
+  const c = dhcp.cfg, b = Buffer.alloc(1024), x = dhcpExtras(req); b[0] = 2; b[1] = 1; b[2] = 6; req.copy(b, 4, 4, 8); b.writeUInt16BE(req.readUInt16BE(10), 10);   // xid, flags
   ip && ip.split(".").forEach((x, i) => { b[16 + i] = +x; }); c.server.split(".").forEach((x, i) => { b[20 + i] = +x; }); req.copy(b, 24, 24, 28); req.copy(b, 28, 28, 44);
   b.writeUInt32BE(DHCP_MAGIC, 236); let i = 240;
   const opt = (code, bytes) => { b[i++] = code; b[i++] = bytes.length; for (const x of bytes) b[i++] = x; };
   const ipb = (s) => s.split(".").map(Number);
   opt(53, [type]); opt(54, ipb(c.server));
   if (type !== 6) { const lt = c.leaseSec; opt(51, [lt >>> 24 & 255, lt >>> 16 & 255, lt >>> 8 & 255, lt & 255]); opt(1, ipb(c.mask)); if (c.router) opt(3, ipb(c.router));
-    if (c.dns.length) opt(6, c.dns.flatMap(ipb)); if (c.domain) opt(15, [...Buffer.from(c.domain)]); if (c.tftp) opt(66, [...Buffer.from(c.tftp)]); if (c.bootfile) opt(67, [...Buffer.from(c.bootfile)]); }
+    const has = (code) => x.extra.some((e) => e.code === code);
+    if (c.dns.length && !has(6)) opt(6, c.dns.flatMap(ipb)); if (c.domain && !has(15)) opt(15, [...Buffer.from(c.domain)]); if (c.tftp && !has(66)) opt(66, [...Buffer.from(c.tftp)]); if (x.boot && !has(67)) opt(67, [...Buffer.from(x.boot)]);
+    if (x.boot && c.tftp && isIp(c.tftp)) c.tftp.split(".").forEach((v, k) => { b[20 + k] = +v; });   // siaddr: the PXE "next server"
+    if (x.boot) Buffer.from(x.boot).copy(b, 108, 0, 127);                                              // file: older PXE ROMs read it here
+    for (const e of x.extra) if (i + e.bytes.length + 3 < b.length) opt(e.code, e.bytes); }
   b[i++] = 255; return b.slice(0, Math.max(i, 300));
 }
 function dhcpStart(wc, o) {
@@ -409,11 +427,14 @@ function dhcpStart(wc, o) {
     const iface = interfaces().find((x) => x.ip === o.server) || interfaces()[0];
     const c = { start: String(o.start || "").trim(), count: Math.min(Math.max(+o.count || 0, 1), 1000), mask: String(o.mask || "255.255.255.0").trim(), router: String(o.router || "").trim(),
       dns: String(o.dns || "").split(/[\s,]+/).filter(isIp), domain: String(o.domain || "").trim(), leaseSec: Math.max(60, Math.round((+o.leaseHours || 24) * 3600)), server: isIp(o.server) ? o.server : iface ? iface.ip : "",
-      tftp: String(o.tftp || "").trim(), bootfile: String(o.bootfile || "").trim(), exclude: new Set(), reserved: {} };
+      tftp: String(o.tftp || "").trim(), bootfile: String(o.bootfile || "").trim(), exclude: new Set(), reserved: {}, reservations: {},
+      extra: (Array.isArray(o.extra) ? o.extra : []).map((e) => ({ code: +e.code, hex: String(e.hex || ""), vc: String(e.vc || "").trim() })).filter((e) => e.code > 0 && e.code < 255 && hexBytes(e.hex).length),
+      archBoot: Object.fromEntries(Object.entries(o.archBoot || {}).filter(([k, v]) => /^\d+$/.test(k) && String(v || "").trim()).map(([k, v]) => [k, String(v).trim()])) };
+    for (const r of Array.isArray(o.reservations) ? o.reservations : []) { const mac = normMac(r.mac); if (mac && isIp(r.ip)) { c.reserved[mac] = r.ip; c.reservations[mac] = { ip: r.ip, host: String(r.host || ""), bootfile: String(r.bootfile || "").trim() }; } }
     if (!isIp(c.start) || !isIp(c.mask) || (c.router && !isIp(c.router)) || !isIp(c.server)) return resolve({ ok: false, message: "Type the first address of the pool, the mask, the gateway and this computer's address as addresses like 192.168.10.100." });
     if (!interfaces().some((x) => x.ip === c.server)) return resolve({ ok: false, message: `This computer doesn't have the address ${c.server}. Choose one of its own addresses.` });
     if ((ipNum(c.start) & ipNum(c.mask)) >>> 0 !== (ipNum(c.server) & ipNum(c.mask)) >>> 0) return resolve({ ok: false, message: `The pool (${c.start}) is not in this computer's network (${c.server} / ${c.mask}). DHCP only reaches the network this computer is on.` });
-    c.exclude.add(c.server); if (c.router) c.exclude.add(c.router);
+    c.exclude.add(c.server); if (c.router) c.exclude.add(c.router); for (const ip of Object.values(c.reserved)) c.exclude.add(ip);
     dhcp.cfg = c;
     const s = dgram.createSocket({ type: "udp4", reuseAddr: true });
     s.on("message", (m) => {
@@ -614,4 +635,4 @@ function closeFor(wc) { for (const [, j] of jobs) { try { j.stop(); } catch (e) 
 const busy = () => [tftp.sock && (tftp.active > 0 ? `TFTP server with ${tftp.active} transfer${tftp.active === 1 ? "" : "s"} in progress` : "TFTP server"),
   syslog.sock && "Syslog server", sntp.sock && "SNTP server", dnsSrv.sock && "DNS server", dhcp.sock && "DHCP server", (cap.p || cap.win) && "Packet capture"].filter(Boolean);
 
-module.exports = { register, closeFor, busy, _test: { captureCmd, captureStart, captureStop, sntpStart, sntpStop, dnsStart, dnsStop, dhcpStart, dhcpStop, dhcpLeases, parseArp, interfaces, parsePorts, pingTime, pingAlive, normMac, dnsName, tftpStart, tftpStop, syslogStart, syslogStop, tftp, connectedOf } };
+module.exports = { register, closeFor, busy, _test: { dhcp, dhcpExtras, dhcpReply, dhcpOptions, hexBytes, captureCmd, captureStart, captureStop, sntpStart, sntpStop, dnsStart, dnsStop, dhcpStart, dhcpStop, dhcpLeases, parseArp, interfaces, parsePorts, pingTime, pingAlive, normMac, dnsName, tftpStart, tftpStop, syslogStart, syslogStop, tftp, connectedOf } };
