@@ -63,7 +63,7 @@ await choose("putty.reg", reg);
 const rowsP = await p.locator("#ncfImportRows").innerText().catch(() => "");
 if (/Core SW\s+ssh\s+netadmin@10\.99\.0\.11:22/.test(rowsP) && /Lobby console\s+serial\s+9600 baud/.test(rowsP)) ok("PuTTY .reg: an SSH session and a console session at 9600 baud"); else bad("putty: " + rowsP);
 await p.click("#ncfImportGo"); await W(600);
-if (await p.locator('#ncfTree [data-session="Core SW"]').count() && await p.locator('#ncfTree [data-session="Lobby console"]').count() && /2 sessions imported/.test(await p.locator("#ncfNote").innerText())) ok("…imported into the sessions tree, in the folder From PuTTY"); else bad("putty import");
+if (await p.locator('#ncfTree [data-ws="From PuTTY"] [data-session="Core SW"]').count() && await p.locator('#ncfTree [data-session="Lobby console"]').count() && /2 sessions imported/.test(await p.locator("#ncfNote").innerText())) ok("…imported into the sessions list, in the workspace From PuTTY"); else bad("putty import");
 const xml = `<?xml version="1.0"?><VanDyke version="3.0"><key name="Sessions"><key name="Hotel A"><key name="FW-1"><string name="Hostname">10.99.0.1</string><string name="Protocol Name">SSH2</string><dword name="[SSH2] Port">2222</dword><string name="Username">admin</string></key></key><key name="Default"><string name="Protocol Name">SSH2</string></key></key></VanDyke>`;
 await choose("securecrt.xml", xml);
 const rowsS = await p.locator("#ncfImportRows").innerText().catch(() => "");

@@ -55,8 +55,11 @@ cloud (a licence key with online activation checks in with the Talio Enterprise 
   over the console cable, or rz/sz on a server) and receives with Xmodem or Zmodem; sz on the device is noticed by
   itself. The console cable has a Hex view that shows the bytes and sends bytes typed in hex.
 - **Macros and workspaces:** ● Rec in a session records what you type; keep it under a name and play it from Macros in
-  any session (a vault password is kept as {password}, never the password). Workspaces, beside the tabs, saves the open tabs and
-  the split view under a name and opens them again, connecting the sessions.
+  any session (a vault password is kept as {password}, never the password). The sessions list is grouped by workspace: New
+  workspace names and colours a group and picks its devices (saved sessions, open tabs, or the Devices list), Open all
+  opens and connects the whole group, and + adds a device to it. A device can be in several workspaces. Save tabs as
+  workspace, beside the tabs, keeps the open devices, tools and split view. Folders of older and imported sessions
+  become workspaces.
 - **Network:** Devices, config Backups with the differences between versions, AI Config (an AI
   writes and explains the steps for any device and reads the errors you paste; Settings › AI Config chooses Claude with
   your own Anthropic API key, kept encrypted on the computer, or a free local model in Ollama; with neither, NetConfig's

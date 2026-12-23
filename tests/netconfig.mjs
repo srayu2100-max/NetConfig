@@ -29,7 +29,7 @@ if (await p.locator("#netConfig").count() && !/Talio|Secure Office/.test(await p
   const rail = await p.locator('#ncfRail button').evaluateAll(xs => xs.map(x => x.innerText.trim()).filter(Boolean));
   const acts = await p.locator('#netConfig [aria-label="Session actions"] button').evaluateAll(xs => xs.map(x => x.innerText.trim()));
   const wantRail = ["Home", "Sessions", "Devices", "Config backups", "Tools", "Wi-Fi", "Servers", "AI Config", "Setup guide", "Settings", "Help & About", "Exit"];
-  if (top.length === 2 && /Vault/.test(top[0]) && top[1] === "New session" && rail.join("|") === wantRail.join("|") && acts.join("|") === "Split|Broadcast|Snippets|Workspaces" && !(await p.locator('#netConfig [role="toolbar"]').count()))
+  if (top.length === 2 && /Vault/.test(top[0]) && top[1] === "New session" && rail.join("|") === wantRail.join("|") && acts.join("|") === "Split|Broadcast|Snippets|Save tabs as workspace" && !(await p.locator('#netConfig [role="toolbar"]').count()))
     ok("top bar: Vault, New session; menu: " + rail.join(", ") + "; beside the tabs: " + acts.join(", ")); else bad("layout: " + top.join("|") + " / " + rail.join("|") + " / " + acts.join("|")); }
 if (!(await p.locator('[data-rib="more"], [data-rib="builder"]').count())) ok("no More menu and no Config builder"); else bad("more or builder still there");
 if (await p.locator("#ncfHome").count()) ok("it opens on Home, with the sessions list and the menu"); else bad("no home");
@@ -51,12 +51,12 @@ if (await p.locator('#ncfCreds td:has-text("Core switches")').count()) ok("the r
 
 console.log("\nSessions");
 await p.click('[data-rib="session"]'); await W(); await p.click('#ncfEdit [data-proto="serial"]');
-await p.fill('#ncfEdit [aria-label="Session Name / Label *"]', "Core console"); await p.fill('#ncfEdit [aria-label="Folder"]', "Core"); await p.selectOption('#ncfEdit [aria-label="Password from the vault"]', { label: "Core switches (netadmin)" }); await p.click("#ncfSave"); await W(500);
+await p.fill('#ncfEdit [aria-label="Session Name / Label *"]', "Core console"); await p.selectOption('#ncfEdit [aria-label="Password from the vault"]', { label: "Core switches (netadmin)" }); await p.click("#ncfSave"); await W(500);
 await p.click('[data-rib="session"]'); await W();
 const protos = await p.locator("#ncfEdit [data-proto]").evaluateAll(xs => xs.map(x => x.textContent).join());
 if (protos === "SSH,Serial,SFTP,RDP,Telnet,FTP,VNC,Terminal") ok("Session window: the seven protocols (SSH, Serial, SFTP, RDP, Telnet, FTP, VNC) and a terminal on this computer"); else bad("protocols: " + protos);
 await p.click('#ncfEdit [data-proto="ssh"]'); await p.fill('#ncfEdit [aria-label="Session Name / Label *"]', "Firewall SSH"); await p.fill('#ncfEdit [aria-label="Remote Host / IP Address *"]', "10.99.0.1"); await p.fill('#ncfEdit [aria-label="Username"]', "admin"); await p.click("#ncfSave"); await W(500);
-if (await p.locator('#ncfTree [data-session="Core console"]').count() && await p.locator('#ncfTree [data-session="Firewall SSH"]').count()) ok("sessions appear in the tree, by hotel and folder"); else bad("tree");
+if (await p.locator('#ncfTree [data-session="Core console"]').count() && await p.locator('#ncfTree [data-session="Firewall SSH"]').count()) ok("sessions appear in the sessions list"); else bad("tree");
 await p.click('#ncfTree [data-session="Core console"]'); await W(800);
 const term = await p.locator('[data-term="Core console"] .xterm-rows').innerText().catch(() => "");
 if (/console cable/.test(term) && await p.locator('[data-term="Core console"] [data-connect]').count()) ok("a console session opens a terminal with Connect and the baud rate"); else bad("terminal: " + term.slice(0, 120));
@@ -121,7 +121,7 @@ await p.keyboard.press("Escape"); await W();
 
 console.log("\nMock-up layout and its tools");
 const tb = await p.locator("#netConfig [data-rib]").evaluateAll(xs => xs.map(x => x.dataset.rib).join());
-if (tb === "vaultbar,session,home,sessions,devices,backups,tools,wifian,servers,ai,guide,settings,help,exit,split,multi,snippets,workspaces") ok("redesign: Vault and New session at the top; Home, Sessions, Devices, Backups, Tools, Wi-Fi, Servers, AI Config, Setup guide, Settings, Help & About, Exit on the left; Split, Broadcast, Snippets, Workspaces beside the tabs"); else bad("layout: " + tb);
+if (tb === "vaultbar,session,home,sessions,devices,backups,tools,wifian,servers,ai,guide,settings,help,exit,split,multi,snippets,workspaces") ok("redesign: Vault and New session at the top; Home, Sessions, Devices, Backups, Tools, Wi-Fi, Servers, AI Config, Setup guide, Settings, Help & About, Exit on the left; Split, Broadcast, Snippets, Save tabs as workspace beside the tabs"); else bad("layout: " + tb);
 if (/^Open \d{2}:\d{2}:\d{2}$/.test(await p.locator("#ncfClock").innerText()) && /Console cable: connected/.test(await p.locator("#ncfStatus").innerText())) ok("time open in the status bar, and a status bar that says what is true (console cable ready)"); else bad("status: " + await p.locator("#ncfStatus").innerText());
 await p.fill("#ncfQuick", "netops@10.99.0.20:2222"); await p.press("#ncfQuick", "Enter"); await W(700);
 if (/ssh netops@10\.99\.0\.20 -p 2222/.test(await p.locator('[data-term="10.99.0.20"] .xterm-rows').innerText().catch(() => ""))) ok("Quick connect netops@10.99.0.20:2222 opens a tab with ssh netops@10.99.0.20 -p 2222"); else bad("quick connect");

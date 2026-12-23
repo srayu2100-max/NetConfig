@@ -8,7 +8,7 @@ export const openNetConfig = () => { S.netconfig = true; S.secureOffice = false;
 // Exit: in the desktop app the window is closed by the app, which asks first when sessions or servers are running
 // (window.close() from the page closed it with no question; test, 6 Dec 2026).
 export const closeNetConfig = () => { try { const d = desktop(); if (d && d.close) d.close(); else window.close(); } catch (e) {} };
-// Save & Launch and the box at the top connect at once (test, 6 Dec 2026: the tab opened and said "Press Connect").
+// Save and connect and the box at the top connect at once (test, 6 Dec 2026: the tab opened and said "Press Connect").
 // A console cable still waits for its button: choosing the port needs a click.
 export const AUTO = new Set<string>();
 export const autoConnect = (s) => { if (s && s.id && s.proto !== "serial" && desktopTerm()) AUTO.add(`s:${s.id}`); };
@@ -46,7 +46,7 @@ export function getConsole(_name, _baud, setNote) { setNote("Plug in the console
 export const urlOf = (s) => s.proto === "rdp" ? null : `${s.proto}://${s.user && s.proto !== "telnet" ? `${encodeURIComponent(s.user)}@` : ""}${s.host}${s.port && +s.port !== PORT[s.proto] ? `:${s.port}` : ""}`;
 export const SET = "netconfig.settings";
 // The Saved sessions list can be made wider or narrower by dragging its right edge (owner, 20 Dec 2026). The width is kept.
-export const SIDE_KEY = "netconfig.sideWidth", SIDE_MIN = 180, SIDE_MAX = 560, SIDE_DEF = 256;
+export const SIDE_KEY = "netconfig.sideWidth", SIDE_MIN = 180, SIDE_MAX = 560, SIDE_DEF = 320;
 export const sideWidth = () => { try { const n = Number(localStorage.getItem(SIDE_KEY)); return n >= SIDE_MIN && n <= SIDE_MAX ? n : SIDE_DEF; } catch (e) { return SIDE_DEF; } };
 export const settings = () => { try { return { fontSize: 13, baud: 9600, tftp: "", root: "C:\\TFTP-Root", ...JSON.parse(localStorage.getItem(SET) || "{}") }; } catch (e) { return { fontSize: 13, baud: 9600, tftp: "", root: "C:\\TFTP-Root" }; } };
 export const clock = () => { const d = new Date(); return `${d.toLocaleDateString("en-GB")} ${d.toLocaleTimeString("en-GB")}.${Math.floor(d.getMilliseconds() / 100)}`; };
