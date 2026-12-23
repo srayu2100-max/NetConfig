@@ -34,7 +34,7 @@ p = await open({ first: Date.now() - 27 * DAY, licensee: "Acme Hotels Co., Ltd."
 if (/12 days left/.test(await p.locator("#ncLicChip").innerText().catch(() => ""))) ok("day 28: 12 days left"); else bad("chip");
 await p.click("#ncLicChip"); await W(p); await p.fill("#ncLicKey", KEY); await p.click("#ncLicActivate"); await W(p, 800);
 if (!(await p.locator("#ncLicChip").count()) && !(await p.locator("#ncLicAsk").count())) ok("a key from the trial chip activates it, and the chip goes"); else bad("activate from chip");
-await p.click('[data-about="netcfg"]'); await W(p);
+await p.click('[data-rib="help"]'); await W(p);
 if (/Licensed to Acme Hotels Co\., Ltd\./.test(await p.locator("#aboutLicense").innerText())) ok("About: Licensed to Acme Hotels Co., Ltd."); else bad("about");
 await p.context().close();
 

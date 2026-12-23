@@ -14,7 +14,7 @@ const open = async (withAi) => {
   await p.addInitScript(`window.__SEED=${JSON.stringify(SEED)};window.__EDIT=true;window.__UID="uid-admin";` + (withAi ? `window.__SAMPLE=async (input, o) => { (window.__asks = window.__asks || []).push(input); const t = /They now say/.test(input) ? "## What it means\\nThe VLAN name has a space.\\n\`\`\`\\nvlan 20\\n name GUEST\\n\`\`\`" : ${JSON.stringify(ANSWER)}; o && o.onText && o.onText({ text: t }); return { text: t }; };` : "") + fs.readFileSync(`${DIR}/mock.js`, "utf8"));
   p.on("pageerror", e => bad("pageerror: " + e.message));
   await p.goto(APP); await p.waitForTimeout(2500);
-  await p.click('[data-rib="more"]'); await p.click('#ncfMore [data-rib="ai"]'); await p.waitForTimeout(400);
+  await p.click('#ncfRail [data-rib="ai"]'); await p.waitForTimeout(400);
   return p; };
 const Wp = (p, ms = 300) => p.waitForTimeout(ms);
 
@@ -99,7 +99,7 @@ console.log("\nSettings › AI Config in the desktop app");
         stop: async () => ({ ok: true }) } }; })();` + fs.readFileSync(`${DIR}/mock.js`, "utf8"));
   p.on("pageerror", e => bad("pageerror: " + e.message));
   await p.goto(APP); await W(2500);
-  await p.click('[data-rib="more"]'); await p.click('#ncfMore [data-rib="ai"]'); await W(400);
+  await p.click('#ncfRail [data-rib="ai"]'); await W(400);
   if (/Add your Claude API key in Settings › AI Config, or choose Gemini, ChatGPT or a free local model/.test(await p.locator("#ncfAiKeyHint").innerText().catch(() => "")) && await p.locator("#ncfAiOpenSettings").count()) ok("with no AI set up, AI Config says how to set it up, with a button to Settings"); else bad("key hint");
   await p.click("#ncfAiOpenSettings"); await W(400);
   { const t = await p.locator("#ncfAiKey").innerText().catch(() => "");
@@ -118,7 +118,7 @@ console.log("\nSettings › AI Config in the desktop app");
   if (/asks gemini-4-hydrogen/.test(await p.locator("#ncfAiGeminiModelState").innerText())) ok("another Gemini model can be typed by name"); else bad("gemini own model");
   await p.screenshot({ path: "/tmp/ncai-settings-gemini.png" });
   await p.keyboard.press("Escape"); await W(200);
-  await p.click('[data-rib="more"]'); await p.click('#ncfMore [data-rib="ai"]'); await W(400); await p.click("#ncfAiGo"); await W(400);
+  await p.click('#ncfRail [data-rib="ai"]'); await W(400); await p.click("#ncfAiGo"); await W(400);
   { const calls = await p.evaluate(() => window.__aiCalls), t = await p.locator("#ncfAi").innerText();
     if (calls.some(c => c[0] === "ask" && c[1] === "gemini") && /Ask Gemini/.test(t) && /Gemini's answer can be wrong/.test(t)) ok("AI Config then asks Gemini, and says so"); else bad("ask gemini " + JSON.stringify(calls)); }
   await p.keyboard.press("Escape"); await W(200); await p.click('[data-rib="settings"]'); await W(400);
@@ -130,7 +130,7 @@ console.log("\nSettings › AI Config in the desktop app");
   if (/AI Config asks qwen3:latest at http:\/\/127\.0\.0\.1:11434/.test(await p.locator("#ncfAiOllamaState").innerText())) ok("choosing Ollama, Find models and a model sets AI Config to that model"); else bad("ollama setting");
   await p.screenshot({ path: "/tmp/ncai-settings-ollama.png" });
   await p.keyboard.press("Escape"); await W(200);
-  await p.click('[data-rib="more"]'); await p.click('#ncfMore [data-rib="ai"]'); await W(400); await p.click("#ncfAiGo"); await W(400);
+  await p.click('#ncfRail [data-rib="ai"]'); await W(400); await p.click("#ncfAiGo"); await W(400);
   { const calls = await p.evaluate(() => window.__aiCalls), t = await p.locator("#ncfAi").innerText();
     if (calls.some(c => c[0] === "ask" && c[1] === "ollama") && /hostname SW1/.test(t) && /Ask the AI/.test(t) && /small local models/.test(t)) ok("AI Config then asks the local model, with words for a local model"); else bad("ask ollama " + JSON.stringify(calls)); }
   await p.close(); }

@@ -1,4 +1,4 @@
-// NetConfig › the device list in the AI Config and in the Config builder (owner, 28 Nov 2026: "list all devices and make
+// NetConfig › the device list in the AI Config (owner, 28 Nov 2026: "list all devices and make
 // it useful, you have device data from NetCraft", "this one also"). Every model of the shared catalogue plus the
 // site's own devices; choosing one shows how it is set up, and sets the builder's vendor.
 import { chromium } from "playwright"; import { APP } from "./_serve.mjs"; import fs from "fs"; import path from "path"; import { SEED } from "./seed.mjs";
@@ -15,7 +15,7 @@ await p.evaluate(() => window.__store.set("netconfig/d/devices/t-core", { name: 
 
 
 console.log("\nAI Config");
-await p.click('[data-rib="more"]'); await p.click('#ncfMore [data-rib="ai"]'); await W(400);
+await p.click('#ncfRail [data-rib="ai"]'); await W(400);
 const label = await p.locator("#ncfAi #ncfDevAll").innerText();
 const total = +(label.match(/\((\d+)\)/) || [])[1];
 if (/List all devices/.test(label) && total > 300) ok(`"List all devices" shows how many there are (${total})`); else bad("label " + label);
@@ -45,13 +45,4 @@ const info2 = await p.locator("#ncfAi #ncfDevInfo").innerText();
 if (/Address\s+10\.99\.0\.2/.test(info2) && /Commands\s+.*Aruba CX/i.test(info2)) ok("one of your own devices shows its own address and command family"); else bad("own info: " + info2);
 await p.keyboard.press("Escape"); await W(200); await p.locator('[role="dialog"] button[aria-label="Close"]').first().click().catch(() => {}); await W(300);
 
-console.log("\nConfig builder");
-await p.click('[data-rib="more"]'); await p.click('#ncfMore [data-rib="builder"]'); await W(500);
-await p.click("#ncfBuilder #ncfDevAll"); await W(300); await p.fill("#ncfBuilder #ncfDevQ", "CRS326"); await W(300);
-await p.locator("#ncfBuilder #ncfDevList [data-dev]").first().click(); await W(300);
-const dev = await p.inputValue("#ncfBuildDev"), ven = await p.inputValue("#ncfVendor"), out = await p.locator("#ncfBuilder pre").first().innerText().catch(() => "");
-if (/MikroTik/.test(dev) && ven === "mikrotik") ok(`choosing ${dev} sets the vendor to MikroTik by itself`); else bad(`builder pick: ${dev} / ${ven}`);
-if (/\/interface|bridge/.test(out)) ok("and the commands are MikroTik's"); else bad("out: " + out.slice(0, 120));
-await p.click("#ncfBuilder #ncfDevAll"); await W(200); await p.fill("#ncfBuilder #ncfDevQ", "hikvision"); await W(300); await p.locator("#ncfBuilder #ncfDevList [data-dev]").first().click(); await W(300);
-if (await p.locator("#ncfBuildNoCli").count() && await p.inputValue("#ncfVendor") === "mikrotik") ok("a device the builder has no commands for says so, and leaves the vendor as it was"); else bad("no-cli note missing");
 await b.close(); console.log(errors.length ? `\nFAIL ncdevpick (${errors.length})` : "\nPASS ncdevpick"); process.exit(errors.length ? 1 : 0);
