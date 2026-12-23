@@ -10,6 +10,7 @@
 const { ipcMain, app } = require("electron");
 const { Client, utils } = require("ssh2");
 const net = require("net");
+const trouble = require("./trouble");
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
@@ -21,7 +22,7 @@ const readKnown = () => { try { return JSON.parse(fs.readFileSync(KNOWN(), "utf8
 const writeKnown = (k) => { try { fs.writeFileSync(KNOWN(), JSON.stringify(k, null, 2)); } catch (e) {} };
 
 const send = (wc, ch, ...a) => { if (!wc.isDestroyed()) wc.send(ch, ...a); };
-const ended = (id, info) => { const s = sessions.get(id); if (!s) return; sessions.delete(id); send(s.wc, "term:end", id, info || {}); };
+const ended = (id, info) => { const s = sessions.get(id); if (!s) return; sessions.delete(id); if (info && info.lost) trouble.add({ level: "warning", area: "Session", text: `A session ended by itself: ${info.message}` }); send(s.wc, "term:end", id, info || {}); };
 
 function friendly(err) {
   const c = err && err.code, m = String((err && err.message) || err || "");

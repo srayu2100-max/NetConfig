@@ -5,6 +5,10 @@ NetConfig has no accounts and no analytics. It does not collect, sell or share y
 - **Your data stays on your computer.** Sessions, devices, IP plans, config backups, test results and settings are kept
   in NetConfig's own folder on your computer. Saved passwords are kept in the vault, encrypted with your master
   password. Backups go only where you save them.
+- **The problem log.** NetConfig writes errors, and each button clicked and page opened, to text files in the folder
+  "NetConfig Log" in your home folder, kept for 30 days. They stay on your computer: a report is sent only if you send
+  it. What you type is not written, and passwords NetConfig recognises are taken out. Tools › Problem log turns the
+  recording of clicks off.
 - **NetConfig connects only where you tell it to.** It opens SSH, Telnet, SFTP, FTP, VNC and console sessions to the
   devices you choose, and runs network tests (ping, port checks, speed tests) against the addresses and test servers
   you pick, such as Cloudflare's speed test (speed.cloudflare.com) or an iperf3 server.

@@ -70,6 +70,8 @@ export function DataAndUpdates({ onImport, onExport }: { onImport: () => void; o
       <div className="flex flex-wrap gap-2">
         <button type="button" className={btn} id="ncfImport" onClick={onImport}><FileInput className="w-4 h-4" />Import sessions</button>
         <button type="button" className={btn} id="ncfExport" onClick={() => say(onExport())}><FileOutput className="w-4 h-4" />Export sessions</button></div>
+      {d && d.trouble && <><p className="text-slate-400">Each day's clicks and problems are text files in the NetConfig Log folder.</p>
+        <button type="button" className={btn} id="ncfLogDir" onClick={() => say(d.trouble.openFolder().then((r) => (r && !r.ok && r.message) || ""))}><FolderOpen className="w-4 h-4" />Open the NetConfig Log folder</button></>}
       {d && <p className="text-slate-500">NetConfig also keeps a copy of its data by itself each day (the newest 14) and one before each restore, in the copies folder.</p>}
       {note && <p className="text-emerald-300" id="ncfDataNote">{note}</p>}</div>
     {info && info.version && <div className="space-y-2 pt-3 border-t border-slate-700" id="ncfUpdates"><b className="text-slate-200">Updates</b>
