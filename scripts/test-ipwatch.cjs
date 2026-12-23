@@ -15,6 +15,7 @@ ok(d.macChanged.length === 1 && d.macChanged[0].was === "aa:aa:aa:aa:aa:02", "MA
 ok(d.moved.length === 1 && d.moved[0].from === "10.0.0.3" && d.moved[0].ip === "10.0.0.9", "moved: the same MAC at another address");
 ok(dups([{ ip: "10.0.0.7", mac: "a" }, { ip: "10.0.0.7", mac: "b" }, { ip: "10.0.0.8", mac: "c" }]).map(x => x.ip).join() === "10.0.0.7", "a duplicate IP: one address, two MACs");
 const m = message(d, [], { left: false }, "Office"); ok(m && /^Office: 1 joined, 1 MAC changed, 1 moved$/.test(m.title) && !/Left:/.test(m.body) && m.severity === "warning", "the alert leaves out what is turned off, and a MAC change is a warning");
+const u = message(d, [], {}, "Office", ["aa:aa:aa:aa:aa:01"]); ok(u && /^Office: 1 unknown, 1 joined/.test(u.title) && /Unknown device joined: 10\.0\.0\.5 aa:aa:aa:aa:aa:05/.test(u.body) && u.severity === "warning", "an unknown device that joined is named and is a warning");
 ok(message({ joined: [], left: [], macChanged: [], moved: [] }, [], {}, "x") === null, "nothing changed: no alert");
 (async () => {
   let scans = [a, b], sent = [], logs = [];

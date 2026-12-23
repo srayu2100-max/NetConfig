@@ -10,6 +10,7 @@ import { desktop } from "../../lib/desktop";
 import * as C from "../nc";
 import { kindOf } from "./References";
 import { P, inp, btn } from "../theme";
+import { DhcpProvisioning, FileServer, SyslogRules, sysDefaults } from "./ServersPro";
 
 export const desktopNet = () => { const d = desktop(); return d && d.net ? d.net : null; };
 const ipNum = (ip) => String(ip || "").split(".").reduce((n, x) => n * 256 + (+x || 0), 0);
@@ -174,11 +175,14 @@ export function TftpServer({ cfg, saveCfg, setNote, sendTo = null }) {
 // ---------- Syslog server, like Tftpd64's ----------
 export function SyslogServer({ setNote }) {
   const N = desktopNet(), [on, setOn] = useState(false), [port, setPort] = useState("514"), [msgs, setMsgs] = useState([]), [q, setQ] = useState(""), [addr, setAddr] = useState([]);
+  // Rules, per-device files, forwarding and TCP / TLS input (ServersPro.tsx, electron/diag.js).
+  const [rc, setRc] = useState(sysDefaults), [showRules, setShowRules] = useState(false), [extra, setExtra] = useState<any>({}), [only, setOnly] = useState(false);
   useEffect(() => { N.syslog.status().then((s) => { setOn(!!(s && s.running)); }).catch(() => {}); return N.syslog.onEvent((m) => setMsgs(x => [...x.slice(-4999), m])); }, []);
-  const start = async () => { const r = await N.syslog.start({ port: +port || 514 }); if (!r.ok) return setNote(r.message); setOn(true); setAddr(r.addresses || []); setNote(`Syslog server is running on port ${r.port}.`); };
+  const start = async () => { const r = await N.syslog.start({ port: +port || 514, ...rc }); if (!r.ok) return setNote(r.message); setOn(true); setAddr(r.addresses || []); setExtra(r);
+    setNote(`Syslog server is running on UDP ${r.port}${r.tcp ? `, TCP ${r.tcp}` : ""}${r.tls ? `, TLS ${r.tls}` : ""}.${r.errors && r.errors.length ? ` ${r.errors.join(" ")}` : ""}`); };
   const stop = async () => { await N.syslog.stop(); setOn(false); };
   const sevC = { emerg: "text-red-400", alert: "text-red-400", crit: "text-red-400", err: "text-red-300", warning: "text-amber-300", notice: "text-sky-300", info: "text-slate-300", debug: "text-slate-500" };
-  const shown = msgs.filter(m => !q.trim() || `${m.from} ${m.severity} ${m.text}`.toLowerCase().includes(q.trim().toLowerCase()));
+  const shown = msgs.filter(m => (!only || (m.rules && m.rules.length)) && (!q.trim() || `${m.from} ${m.severity} ${m.text}`.toLowerCase().includes(q.trim().toLowerCase())));
   const save = () => saveText(`syslog ${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.txt`, msgs.map(m => `${new Date(m.at).toISOString()} ${m.from} ${m.severity || "-"} ${m.text}`).join("\r\n")).then(() => setNote("The syslog is in your downloads."), () => {});
   return <div className="rounded p-4 space-y-3 border border-sky-800" style={{ background: P.bg }} id="ncfSyslog">
     <div className="flex flex-wrap items-center gap-2"><span className="font-bold text-slate-200 flex items-center gap-1.5 mr-auto"><ScrollText className="w-4 h-4" />Syslog server on this computer</span>
@@ -188,10 +192,13 @@ export function SyslogServer({ setNote }) {
         : <button type="button" id="ncfSyslogStop" onClick={stop} className="h-8 px-4 rounded text-white font-medium bg-red-600 hover:bg-red-500 inline-flex items-center gap-1.5"><Square className="w-3.5 h-3.5" />Stop</button>}
       <input aria-label="Filter messages" className={`${inp} w-48`} placeholder="Filter" value={q} onChange={(e) => setQ(e.target.value)} />
       <button type="button" className={btn} disabled={!msgs.length} onClick={save}><Download className="w-3.5 h-3.5" />Save</button>
-      <button type="button" className={btn} disabled={!msgs.length} onClick={() => setMsgs([])}>Clear</button></div>
-    {on && addr.length > 0 && <p className="text-[11px] text-slate-300">On a switch: <span className="mono text-emerald-300">logging host {addr[0]}</span>{port !== "514" ? <> (port {port})</> : ""}</p>}
+      <button type="button" className={btn} disabled={!msgs.length} onClick={() => setMsgs([])}>Clear</button>
+      <label className="flex items-center gap-1 text-[11px] text-slate-300"><input type="checkbox" checked={only} onChange={(e) => setOnly(e.target.checked)} />Only rule matches</label>
+      <button type="button" id="ncfSyslogRulesBtn" className={btn} onClick={() => setShowRules(!showRules)}>Rules ({rc.rules.filter(r => r.on).length})</button></div>
+    {showRules && <SyslogRules cfg={rc} setCfg={setRc} running={on} />}
+    {on && addr.length > 0 && <p className="text-[11px] text-slate-300">On a switch: <span className="mono text-emerald-300">logging host {addr[0]}{extra.tcp ? ` transport tcp port ${extra.tcp}` : ""}</span>{port !== "514" && !extra.tcp ? <> (port {port})</> : ""}{extra.tls ? <> · TLS on port {extra.tls}, certificate SHA-256 <span className="mono break-all">{extra.certSha256}</span></> : ""}</p>}
     <div className="rounded border border-slate-700 h-56 overflow-y-auto mono text-[11px] p-2" id="ncfSyslogList">
-      {shown.length ? shown.slice().reverse().map((m, i) => <div key={i} className={sevC[m.severity] || "text-slate-300"}><span className="text-slate-500">{hhmmss(m.at)}</span> <span className="text-slate-400">{m.from}</span> {m.severity && <b>{m.severity}</b>} {m.text}</div>)
+      {shown.length ? shown.slice().reverse().map((m, i) => <div key={i} className={m.color ? "" : sevC[m.severity] || "text-slate-300"} style={m.color ? { color: m.color, background: m.color + "14", borderLeft: `2px solid ${m.color}`, paddingLeft: 4 } : undefined} title={m.rules && m.rules.length ? `Rules: ${m.rules.join(", ")}` : undefined}><span className="text-slate-500">{hhmmss(m.at)}</span> <span className="text-slate-400">{m.from}</span>{m.proto && m.proto !== "udp" ? <span className="text-slate-500"> {m.proto}</span> : null} {m.severity && <b>{m.severity}</b>} {m.text}</div>)
         : <span className="text-slate-500">{on ? "Waiting for messages…" : "Start it, then point the devices' logging at this computer."}</span>}</div>
     <p className="text-[11px] text-slate-500">{msgs.length} message{msgs.length === 1 ? "" : "s"}{q.trim() ? `, ${shown.length} shown` : ""}.</p>
   </div>;
@@ -214,8 +221,9 @@ const field = (label, v, set, w = "w-36", ph = "") => <label className="block sp
 
 export function DhcpServer({ setNote }) {
   const { N, st, refresh, log } = useSvc(), saved = svcCfg().dhcp || {}, [nets, setNets] = useState([]);
-  const [c, setC] = useState({ server: "", start: "", count: "50", mask: "255.255.255.0", router: "", dns: "", domain: "", leaseHours: "24", tftp: "", bootfile: "", ...saved });
+  const [c, setC] = useState({ server: "", start: "", count: "50", mask: "255.255.255.0", router: "", dns: "", domain: "", leaseHours: "24", tftp: "", bootfile: "", extra: [], archBoot: {}, reservations: [], ...saved });
   const set = (k) => (v) => setC(x => ({ ...x, [k]: v.trim ? v.trim() : v }));
+  const setProv = (p) => setC(x => { const n = { ...x, ...p }; try { const all = svcCfg(); all.dhcp = n; localStorage.setItem(SVC, JSON.stringify(all)); } catch (e) {} return n; });
   useEffect(() => { N.interfaces().then((l) => { setNets(l || []); const n = (l || [])[0]; if (n && !c.server) { const b = n.ip.split(".").slice(0, 3).join("."); setC(x => ({ ...x, server: n.ip, start: x.start || `${b}.100`, router: x.router || `${b}.1`, dns: x.dns || n.ip })); } }).catch(() => {}); }, []);
   const on = st && st.dhcp;
   const start = async () => { try { const all = svcCfg(); all.dhcp = c; localStorage.setItem(SVC, JSON.stringify(all)); } catch (e) {}
@@ -229,6 +237,7 @@ export function DhcpServer({ setNote }) {
       {field("TFTP server (option 66)", c.tftp, set("tftp"), "w-36", "for phones / PXE")}{field("Boot file (option 67)", c.bootfile, set("bootfile"), "w-36")}
       {!on ? <button type="button" id="ncfDhcpStart" onClick={start} className="h-8 px-4 rounded text-white font-medium bg-emerald-600 hover:bg-emerald-500 inline-flex items-center gap-1.5"><Play className="w-3.5 h-3.5" />Start</button>
         : <button type="button" id="ncfDhcpStop" onClick={async () => { await N.services.dhcpStop(); refresh(); }} className="h-8 px-4 rounded text-white font-medium bg-red-600 hover:bg-red-500 inline-flex items-center gap-1.5"><Square className="w-3.5 h-3.5" />Stop</button>}</div>
+    <DhcpProvisioning value={c as any} set={setProv} disabled={!!on} />
     <div className="grid md:grid-cols-2 gap-3"><div><div className="text-slate-400 text-[11px] mb-1">Addresses given ({st && st.leases ? st.leases.length : 0})</div>
       <div className="rounded border border-slate-700 h-40 overflow-y-auto mono text-[11px] p-2" id="ncfDhcpLeases">{st && st.leases && st.leases.length ? st.leases.map(l => <div key={l.mac} className="flex gap-3"><span className="text-emerald-300">{l.ip}</span><span>{l.mac}</span><span className="text-slate-400 truncate">{l.host}</span></div>) : <span className="text-slate-500">None yet.</span>}</div></div>
       <div><div className="text-slate-400 text-[11px] mb-1">Log</div><SvcLog log={log} svc="dhcp" /></div></div></div>;
@@ -267,10 +276,11 @@ export function Tftpd({ cfg, saveCfg, setNote, start = "tftp", sendTo = null, on
   const [tab, setTab] = useState(start);
   useEffect(() => { setTab(start); }, [start]);
   useEffect(() => { onTab(tab); }, [tab]);
-  const tabs = [["tftp", "TFTP server"], ["syslog", "Syslog server"], ["dhcp", "DHCP server"], ["dns", "DNS server"], ["sntp", "SNTP server"]];
+  const tabs = [["tftp", "TFTP server"], ["files", "SFTP / SCP / HTTP"], ["syslog", "Syslog server"], ["dhcp", "DHCP server"], ["dns", "DNS server"], ["sntp", "SNTP server"]];
   return <div className="space-y-3" id="ncfTftpd">
     <div className="flex gap-1 text-xs border-b border-slate-700" role="tablist">{tabs.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} data-svc={k} onClick={() => setTab(k)} className="px-3 py-1.5 rounded-t" style={tab === k ? { background: P.bg, border: `1px solid ${P.line}`, borderBottom: "none", color: "#60A5FA" } : { color: "#94A3B8" }}>{l}</button>)}</div>
     <div style={{ display: tab === "tftp" ? "" : "none" }}><TftpServer cfg={cfg} saveCfg={saveCfg} setNote={setNote} sendTo={sendTo} /></div>
+    <div style={{ display: tab === "files" ? "" : "none" }}><FileServer setNote={setNote} /></div>
     <div style={{ display: tab === "syslog" ? "" : "none" }}><SyslogServer setNote={setNote} /></div>
     {tab === "dhcp" && <div className="rounded p-4 border border-slate-700" style={{ background: P.bg }}><DhcpServer setNote={setNote} /></div>}
     {tab === "dns" && <div className="rounded p-4 border border-slate-700" style={{ background: P.bg }}><DnsServer setNote={setNote} /></div>}

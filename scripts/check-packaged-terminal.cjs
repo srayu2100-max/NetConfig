@@ -3,8 +3,8 @@
 // It loads electron/localterm.js from inside app.asar, as the app does, opens the usual shell and runs a command. It fails
 // unless node-pty gave the shell a real pseudo-terminal (a Mac once fell back to `script`, owner, 23 Dec 2026).
 const path = require("path");
-const asar = path.resolve(process.argv[2]);   // a relative path would be looked up as a package name by require
-const L = require(path.join(asar, "electron", "localterm.js"));
+const asar = process.argv[2];
+const L = require(path.resolve(asar, "electron", "localterm.js"));
 const list = L.shells();
 console.log("shells:", list.map((s) => `${s.id} (${s.path})`).join(", "));
 let out = "", end = null;
