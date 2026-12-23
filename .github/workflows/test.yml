@@ -33,6 +33,8 @@ jobs:
       - run: node tests/run-all.mjs
       - run: node scripts/test-nettools.cjs
       - run: node scripts/test-terminal.cjs
+      - run: node scripts/test-highlight.mjs
+      - run: node scripts/test-openssh-cert.cjs
       - run: node scripts/test-tunnels.cjs
       - run: node scripts/test-sftp.cjs
       - run: node scripts/test-audit.cjs
