@@ -32,6 +32,7 @@ jobs:
       - run: npm run build
       # The desktop app's own files parse and the bridge to the page is whole.
       - run: node scripts/test-load.cjs
+      - run: node scripts/test-licences.mjs
       - run: node scripts/test-lock.cjs
       - run: node scripts/test-releases.cjs
       # trzsz's and Kermit's own programs, for the file transfer test.

@@ -31,7 +31,9 @@ NetConfig has no accounts and no analytics. It does not collect, sell or share y
 - **Licence.** The licensee name and licence key you enter are kept on your computer. A licence key that needs online
   activation is sent, when you activate it and about once a week after, to the Talio Enterprise licence server with a
   one-way hash of your computer's id (not the id itself) and the computer's name, so the server can count the computers
-  the key is used on. Nothing else is sent. The free trial sends nothing.
+  the key is used on. When NetConfig starts, and every 6 hours, it also tells the Talio Licensing Portal that it is
+  installed, during the free trial too: a random install number, the computer's name, its operating system, the NetConfig
+  version and the Talio licence file, if there is one. Your sessions, devices, configs and passwords are not sent.
 - **Children.** NetConfig is a tool for network work and is not made for children.
 
 Questions: open an issue at https://github.com/srayu2100-max/NetConfig/issues.

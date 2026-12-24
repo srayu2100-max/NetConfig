@@ -34,7 +34,9 @@ if (!/web page can't|Chrome or Edge/.test(help) && /What NetConfig does/.test(he
 // About is on the same page as Help (owner, 23 and 24 Dec 2026).
 { await p.click('[data-setpart="about"]'); await W(150); const about = await p.locator("#ncfSettingsPage #ncfAbout").innerText();
   if (/Version \d/.test(about) && /Founder/.test(about) && !(await p.locator("[data-about]").count())) ok("the same page has About: the version and the founder, with no About button of its own"); else bad("about: " + about);
-  await p.click("#aboutCredits summary"); await W(150); if (await p.locator("#aboutCreditList").isVisible()) ok("and the credits"); else bad("credits"); }
+  await p.click("#aboutCredits summary"); await W(150); if (await p.locator("#aboutCreditList").isVisible()) ok("and the credits"); else bad("credits");
+  await p.click('[data-about-text="THIRD-PARTY-NOTICES.txt"]'); await W(400); const n = await p.locator("#aboutText").innerText(); await p.click('[data-about-text="LICENSE.txt"]'); await W(400); const l = await p.locator("#aboutText").innerText();
+  if (/^ssh2 \d/m.test(n) && /@novnc\/novnc/.test(n) && /All rights reserved/.test(l)) ok("About opens NetConfig's licence and the open-source licence texts"); else bad("licence texts: " + n.slice(0, 80) + " | " + l.slice(0, 80)); }
 
 await p.click('[data-rib="tools"]'); await W(); await p.click('#ncfToolbox [data-tool="wifi"]'); await W(500);
 const opts = await p.locator("#ncfWifiServer option").allInnerTexts();

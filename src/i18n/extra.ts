@@ -3,6 +3,10 @@ import { GUIDE_TX } from "./guide";
 // not have (test, 6 Dec 2026: in Thai most of these stayed English). English text → [Thai, Lao, French, Chinese].
 // Written by Claude, to be read by a native speaker of each language. "#" stands for a number.
 const X: Record<string, [string, string, string, string]> = {
+  // About: the licences
+  "NetConfig licence": ["สัญญาอนุญาต NetConfig", "ໃບອະນຸຍາດ NetConfig", "Licence de NetConfig", "NetConfig 许可"],
+  "Open-source licence texts": ["ข้อความสัญญาอนุญาตโอเพนซอร์ส", "ຂໍ້ຄວາມໃບອະນຸຍາດໂອເພນຊອດ", "Textes des licences open source", "开源许可文本"],
+  "All rights reserved.": ["สงวนลิขสิทธิ์", "ສະຫງວນລິຂະສິດ", "Tous droits réservés.", "保留所有权利。"],
   // Clearer names, More tools, the first device, and Encrypt saved data (24 Dec 2026)
   "Which port am I on?": ["ฉันต่ออยู่พอร์ตไหน?", "ຂ້ອຍຕໍ່ຢູ່ພອດໃດ?", "Sur quel port suis-je ?", "我连接在哪个端口？"],
   "What is on each port": ["มีอะไรอยู่ที่แต่ละพอร์ต", "ມີຫຍັງຢູ່ແຕ່ລະພອດ", "Ce qu'il y a sur chaque port", "每个端口连接了什么"],

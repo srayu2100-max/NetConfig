@@ -2,7 +2,7 @@
 
 NetConfig is a desktop app for macOS to set up and look after network devices: switches, routers,
 firewalls and access points. It has no sign-in and no
-cloud (a licence key with online activation checks in with the Talio Enterprise licence server; see below). Everything it saves stays on the computer it runs on.
+cloud (it only checks its licence and reports its install to the Talio Enterprise licence service; see `PRIVACY.md`). Everything it saves stays on the computer it runs on.
 
 ## What it does
 
@@ -263,6 +263,7 @@ shows the days left; Settings › General › Licence and About show who it is l
 
 ```
 npm run build
+node scripts/test-licences.mjs     # the licence texts of NetConfig and of the parts inside it
 node tests/run-all.mjs            # the screens, in Chromium (Playwright)
 node scripts/test-nettools.cjs    # ping, scans, TFTP, WiFi parsing
 node scripts/test-snmp.cjs        # SNMP v1/v2c/v3, walks, sets, traps (and against Net-SNMP when it is installed)
@@ -316,4 +317,8 @@ came from, and holds only NetConfig's own files.
 
 ## Licence
 
-MIT, see `LICENSE`.
+NetConfig is not open source: all rights reserved, see `LICENSE`. Copies published earlier with the MIT License stay
+under it. `EULA.md` is the draft of the agreement for customers; it is not in force yet.
+
+The open-source parts inside NetConfig keep their own licences. Each build collects their texts in
+`dist/THIRD-PARTY-NOTICES.txt` (`scripts/notices.mjs`), shown in Settings & Help › About.

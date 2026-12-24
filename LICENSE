@@ -1,21 +1,40 @@
-MIT License
+NetConfig Licence
 
-Copyright (c) 2026 MAX-Aitthiphol
+Copyright (c) 2026 Aitthiphol Kamolsatian. All rights reserved.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+NetConfig ("the Software": its source code, screens, texts, pictures, installers
+and the office server) belongs to the copyright owner named above. It is not
+open-source software.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+1. What you may do. You may install and use the installers and packages that the
+   owner publishes, unchanged, during the free trial or with a valid licence key
+   or licence file, for your own work or your organisation's. Where you have
+   accepted a user agreement with the owner, that agreement applies instead of
+   this paragraph.
+
+2. What you may not do. Without the owner's written permission you may not copy,
+   change, publish, distribute, sell, rent or sublicense the Software or any part
+   of it, make other software from it, or remove, change or go around its trial
+   or licence check.
+
+3. Reading the source. If the source code can be seen in a public place, that
+   does not give permission to use it, beyond what that place's own terms of
+   service require (for example, viewing and forking inside GitHub).
+
+4. Your rights by law. Nothing here takes away a right that the law gives you and
+   that cannot be given up by agreement.
+
+5. Earlier versions. Copies of NetConfig that were published with the MIT License
+   stay under the MIT License. This licence covers the versions published with
+   this text.
+
+6. Other people's software. NetConfig contains open-source parts that belong to
+   their own authors and keep their own licences. They are listed, with their
+   licence texts, in THIRD-PARTY-NOTICES.txt inside the app (Settings & Help >
+   About). Nothing here limits what those licences allow.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+IMPLIED, INCLUDING THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR
+PURPOSE AND NONINFRINGEMENT. AS FAR AS THE LAW ALLOWS, THE OWNER IS NOT LIABLE
+FOR ANY CLAIM, DAMAGE OR OTHER LIABILITY ARISING FROM THE SOFTWARE OR ITS USE,
+INCLUDING NETWORK OUTAGES, LOST DATA AND LOST PROFIT.
