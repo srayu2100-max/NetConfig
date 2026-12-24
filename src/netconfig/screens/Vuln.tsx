@@ -122,6 +122,6 @@ export function Support({ v, openFacts }: { v: Vuln; openFacts?: () => void }) {
       <p className="text-xs mt-1" style={{ color: P.muted }}>NetConfig has no public list for hardware, so type the date from the maker's notice: model, date, note. One a line; * stands for anything. You can paste rows from a CSV file.</p>
       <textarea aria-label="Hardware dates" id="ncfOwnDates" className="nc2-in w-full h-28 rounded-md p-2 text-[11px] font-mono mt-2" placeholder={"MODEL-24P-*, 2027-10-31, from the maker's notice"} value={v.own} onChange={(e) => v.setOwn(e.target.value)} />
       {errs.length > 0 && <div className="text-xs text-amber-300" role="alert" id="ncfOwnErrs">{errs.slice(0, 5).map((e, i) => <div key={i}>{e}</div>)}</div>}</Card>
-    <p className="text-[11px]" style={{ color: P.muted }}>Software dates come from endoflife.date, kept by volunteers, for Cisco IOS XE, FortiOS and RouterOS. Check the maker's notice before you plan a purchase. {openFacts ? "A version that isn't known is read under AI change jobs." : ""}</p>
+    <p className="text-[11px]" style={{ color: P.muted }}>Software dates come from endoflife.date, kept by volunteers, for Cisco IOS XE, FortiOS and RouterOS. Check the maker's notice before you plan a purchase. {openFacts ? "A version that isn't known is read under Change with AI." : ""}</p>
   </div>;
 }

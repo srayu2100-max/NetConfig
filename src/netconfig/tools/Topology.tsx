@@ -39,7 +39,7 @@ export function TopologyMap({ live = () => [], setNote = (m: string) => {} }: { 
     if (!who) return setNote("Type the name of the device this output came from (its prompt wasn't in the text)."); const n = addDevice(x, who, paste);
     if (!n) return setNote("No CDP or LLDP neighbours were found in that text."); keep(x); setPaste(""); setPname(""); setShowPaste(false); setNote(`${n} neighbour${n === 1 ? "" : "s"} of ${short(who)} added.`); };
   const addMe = () => { let nb = null; try { nb = JSON.parse(localStorage.getItem(LAST) || "null"); } catch (e) {}
-    if (!nb) return setNote("Use Switch port finder first: it hears which switch and port this computer is on.");
+    if (!nb) return setNote("Open \"Which port am I on?\" in Tools first: it hears which switch and port this computer is on.");
     const x: Topo = { nodes: { ...t.nodes }, links: [...t.links] }, sw = short(nb.name || nb.chassisId || ""); if (!sw) return;
     x.nodes["This computer"] = { name: "This computer", me: true, ip: nb.myIp || "" }; x.nodes[sw] = { ...(x.nodes[sw] || { name: sw }), ...(nb.mgmt && nb.mgmt[0] && !(x.nodes[sw] || {}).ip ? { ip: nb.mgmt[0] } : {}) };
     addLink(x, { a: "This computer", aPort: nb.iface || "", b: sw, bPort: ifShort(nb.portId || ""), via: "heard" }); keep(x); };
@@ -74,7 +74,7 @@ export function TopologyMap({ live = () => [], setNote = (m: string) => {} }: { 
       {s && <div className={`${panel} space-y-1.5`} id="ncfTopoSel"><div className="flex items-center gap-2"><span style={{ color: sk[2] }}>{(() => { const I = sk[1]; return <I className="w-4 h-4" />; })()}</span><b className="text-white break-all">{s.name}</b></div>
         <div style={muted}>{sk[0]}{s.ip ? <> · <span className="mono">{s.ip}</span></> : null}</div>{s.platform && <div className="text-slate-300">{s.platform}</div>}
         <div className="pt-1 space-y-1">{t.links.filter(l => l.a === sel || l.b === sel).map((l, i) => { const mine = l.a === sel; return <div key={i} className="mono text-[12px]"><span className="text-slate-100">{(mine ? l.aPort : l.bPort) || "?"}</span> <span style={muted}>to</span> {mine ? l.b : l.a} <span style={muted}>{(mine ? l.bPort : l.aPort) || ""}</span></div>; })}</div></div>}
-    </div> : <div className={panel} style={muted}>Connect to your core switch (console cable or SSH) and press Read: NetConfig asks it for its CDP and LLDP neighbours and draws them. Connect to more switches, or paste their output, to fill in the rest. Add this computer puts the laptop on the map at the port Switch port finder heard.</div>}
+    </div> : <div className={panel} style={muted}>Connect to your core switch (console cable or SSH) and press Read: NetConfig asks it for its CDP and LLDP neighbours and draws them. Connect to more switches, or paste their output, to fill in the rest. Add this computer puts the laptop on the map at the port that "Which port am I on?" heard.</div>}
     {names.length > 0 && <p className="m-0 text-[12px]" style={muted}>{names.length} devices, {t.links.length} links. Click a device for its ports. The map is kept on this computer.</p>}
   </div>;
 }

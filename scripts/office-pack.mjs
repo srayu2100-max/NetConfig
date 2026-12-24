@@ -2,7 +2,7 @@
 // or newer, or Docker. Nothing has to be downloaded after unpacking. Run: node scripts/office-pack.mjs [folder to put it in]
 import fs from "fs"; import path from "path"; import { execFileSync } from "child_process";
 const root = path.join(import.meta.dirname, ".."), version = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version, out = path.resolve(process.argv[2] || path.join(root, "release")), name = `NetConfig-Office-${version}`, dir = path.join(out, name);
-const FILES = ["ask", "audit", "cfgbackup", "extvault", "fips", "localterm", "mcp", "mosh", "recmask", "sysssh", "terminal", "trouble"], MODULES = ["ssh2", "asn1", "safer-buffer", "bcrypt-pbkdf", "tweetnacl", "@noble/post-quantum", "@noble/ciphers", "@noble/curves", "@noble/hashes"];
+const FILES = ["ask", "audit", "cfgbackup", "datalock", "extvault", "fips", "localterm", "mcp", "mosh", "recmask", "sysssh", "terminal", "trouble"], MODULES = ["ssh2", "asn1", "safer-buffer", "bcrypt-pbkdf", "tweetnacl", "@noble/post-quantum", "@noble/ciphers", "@noble/curves", "@noble/hashes"];
 fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(path.join(dir, "electron"), { recursive: true });
 fs.cpSync(path.join(root, "office"), path.join(dir, "office"), { recursive: true, filter: (f) => !/(Dockerfile|compose\.yml|README\.md)$/.test(f) }); for (const f of ["Dockerfile", "compose.yml", "README.md"]) fs.copyFileSync(path.join(root, "office", f), path.join(dir, f));
 for (const f of FILES) fs.copyFileSync(path.join(root, "electron", `${f}.js`), path.join(dir, "electron", `${f}.js`));

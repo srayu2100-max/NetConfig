@@ -7,7 +7,7 @@ declare const __APP_VERSION__: string;
 const A = { name: "NetConfig", line: "Network devices, sessions and configs.", suite: "Talio Enterprise Suite", founder: "Aitthiphol Kamolsatian",
   credits: [["React", "19", "MIT"], ["xterm.js (@xterm/xterm)", "6.0.0", "MIT"], ["@xterm/addon-fit", "0.11.0", "MIT"], ["jsdiff (diff)", "9.0.0", "BSD-3-Clause"], ["Lucide icons", "1.x", "ISC"],
     ["ssh2", "1.17", "MIT"], ["Electron", "45", "MIT"], ["IEEE MAC vendor list (oui-data)", "", "BSD-2-Clause"], ["iperf3 (ESnet), in the installers", "3.22", "BSD-3-Clause"], ["electron-updater", "6", "MIT"],
-    ["noVNC", "1.7", "MPL-2.0"], ["IronRDP (Devolutions)", "0.9", "MIT or Apache-2.0"], ["jsPDF", "3", "MIT"], ["zmodem.js", "0.1", "Apache-2.0"], ["trzsz", "1.1", "MIT"], ["basic-ftp", "5", "MIT"], ["@noble/post-quantum", "0.7", "MIT"], ["node-pty", "1.1", "MIT"], ["Anthropic SDK", "1", "Apache-2.0"]] };
+    ["noVNC", "1.7", "MPL-2.0"], ["IronRDP (Devolutions)", "0.9", "MIT or Apache-2.0"], ["jsPDF", "4", "MIT"], ["zmodem.js", "0.1", "Apache-2.0"], ["trzsz", "1.1", "MIT"], ["basic-ftp", "6", "MIT"], ["@noble/post-quantum", "0.7", "MIT"], ["node-pty", "1.1", "MIT"], ["Anthropic SDK", "1", "Apache-2.0"]] };
 
 // The full texts (LICENSE.txt and THIRD-PARTY-NOTICES.txt, put beside the page by vite.config.mts).
 function Texts() {

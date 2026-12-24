@@ -1,5 +1,5 @@
 // Automatic updates (electron-updater). NetConfig looks for a newer version on the GitHub Releases page named in
-// package.json (build.publish) a little after it starts, then every 10 minutes while it runs, when the computer wakes up
+// package.json (build.publish; releases.js reads it) a little after it starts, then every 10 minutes while it runs, when the computer wakes up
 // and when the network comes back, and downloads it in the background. When it is ready:
 //   - nothing is running (no connected session, tunnel, server, capture or transfer): NetConfig says it restarts in 30
 //     seconds and does, unless Not now is chosen (then it is installed the next time NetConfig closes);
@@ -17,8 +17,7 @@ const mac = require("./macupdate");
 const path = require("path");
 const fs = require("fs");
 
-const pkg = require("../package.json");
-const pub = [].concat((pkg.build && pkg.build.publish) || [])[0] || {};
+const pub = require("./releases").releases();
 const PAGE = pub.owner && pub.repo ? `https://github.com/${pub.owner}/${pub.repo}/releases/latest` : "";
 const EVERY = 10 * 60 * 1000, WAIT = 30;
 const STORE = process.windowsStore === true;

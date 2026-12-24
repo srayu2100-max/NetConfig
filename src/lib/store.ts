@@ -44,9 +44,11 @@ export async function loadStore() {
   if (testMode) data = Object.fromEntries(Object.entries(w.__SEED || {}).filter(([k]) => k.startsWith("netconfig/")));
   else if (bridge()) { try { data = (await bridge().load()) || {}; } catch (e) { data = {}; } }
   else { try { data = JSON.parse(localStorage.getItem(LS) || "{}"); } catch (e) { data = {}; } }
+  if (data["locked!"]) return "locked";   // encrypted, and the keychain didn't open it (electron/datalock.js)
   docs.clear();
   for (const [k, v] of Object.entries(data)) if (v && typeof v === "object") docs.set(k, v as Doc);
   if (testMode) w.__store = docs;   // the tests read what was saved
+  return "";
 }
 
 const parentOf = (path) => path.slice(0, path.lastIndexOf("/"));

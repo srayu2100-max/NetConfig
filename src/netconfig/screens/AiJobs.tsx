@@ -135,7 +135,7 @@ Anything the person must check first. Say "None" if nothing.`, (t) => setDraftTe
   const needType = !!J && J.risk === "high", waiting2 = two && !!J && !!J.firstBy, okSecond = !!second.trim() && !!J && !sameName(second, J.firstBy || "") && !sameName(second, (J.history || [])[0] ? J.history[0].by : "");
   return <div className="p-4 grid gap-4 lg:grid-cols-[22rem_1fr] text-xs" id="ncfJobs">
     <div className="space-y-3 min-w-0">
-      <div className="flex items-center gap-2"><h2 className="font-bold text-sm flex-1">AI change jobs</h2>
+      <div className="flex items-center gap-2"><h2 className="font-bold text-sm flex-1">Change with AI</h2>
         <label className="flex items-center gap-1.5" title="Each change needs a first approval and then a second one under another name"><input type="checkbox" id="ncfJobsTwo" checked={two} onChange={(e) => { setTwo(e.target.checked); setTwoPerson(e.target.checked); setNote(e.target.checked ? "From now on, two people approve each change." : "One approval is enough again."); }} />Two people approve</label></div>
       <p style={{ color: P.muted }}>The AI writes the change from what is true about the device: its facts, its saved config and what changed lately. Nothing is sent until you run the dry run and approve it, and every step goes into the audit log.</p>
       <select aria-label="Device" id="ncfJobsDev" className={inp} value={dev} onChange={(e) => { setDev(e.target.value); setSel(""); }}><option value="">Every device</option>{devices.map(d => <option key={d.id} value={d.id}>{d.name}{d.ip ? ` · ${d.ip}` : ""}</option>)}</select>

@@ -33,8 +33,7 @@ so it opens with a double-click and updates itself.
 
 Installed copies look for new versions on the GitHub Releases of the repository named under `build.publish` in
 `package.json` (now `srayu2100-max/NetConfig`). The app reads that page without signing in, so the repository must be
-**public**, or the releases must go to a separate public repository (then `build.publish.repo` names it, and the
-workflow needs a token that can write there).
+**public**, or the releases must go to a separate public repository (README.md, "Private code, public downloads").
 A Mac app signed with a Developer ID updates through Apple's updater; an
-unsigned one replaces NetConfig.app itself (from 1.0.1 on, and only when NetConfig is in a folder it can write, such as
+unsigned one replaces NetConfig.app itself (from 1.0.32 on, and only when NetConfig is in a folder it can write, such as
 Applications). If macOS blocks that, turn NetConfig on in System Settings › Privacy & Security › App Management.
