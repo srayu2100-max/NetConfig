@@ -40,6 +40,9 @@ import { SwitchPort, JackTest, WakeOnLan, NetWatch, QuickCapture } from "./tools
 import { desktopNet } from "./tools/DesktopNet";
 import { desktop, desktopTerm } from "../lib/desktop";
 import { AskFloat } from "./screens/AskFloat";
+import { aiReady } from "../lib/ai";
+import { AppHelper } from "./screens/AppHelper";
+import { markUsed, used, type Facts } from "./appGuide";
 import { SettingsPage, type SettingsPart } from "./screens/SettingsPage";
 import { AiConfig, type AiView } from "./screens/AiConfig";
 import { LocalTerm } from "./screens/LocalTerm";
@@ -160,7 +163,7 @@ export function NetConfig() {
     wifi: ["wifi", "Wi-Fi and LAN", "Speed, websites and video at each location with PDF reports, plus the networks and channels around you.", Wifi],
     servers: ["tftp", desktopNet() ? "Servers on this computer" : "TFTP server", desktopNet() ? "TFTP, SFTP / SCP / HTTP, Syslog, DHCP, SNTP, DNS and iperf3, started and stopped from here." : "Firmware upgrades and config backups for switches and phones.", Server] };
   // Wi-Fi and LAN is one tool: the room test card opens its Room test, the analyzer card its Networks.
-  const openTool = (k) => { if (/^snmp(mib|walk|trap|graph|ports)$/.test(k)) setSnmpGo(g => ({ v: k, n: g.n + 1 }));
+  const openTool = (k) => { markUsed(`t:${k}`); if (/^snmp(mib|walk|trap|graph|ports)$/.test(k)) setSnmpGo(g => ({ v: k, n: g.n + 1 }));
     if (k === "wifi" || k === "wifian") setWifiGo(g => ({ v: k === "wifi" ? "test" : "networks", n: g.n + 1 }));
     const hk = HEAD[KEY[k] || k] ? HEAD[KEY[k] || k][0] : k;
     if (TAB[k]) return openTab(KEY[k] || k, TAB[k], TICON[hk] || Calculator, toolColor(hk));
@@ -199,6 +202,17 @@ export function NetConfig() {
     ["servers", "Servers", Server, () => openServers("tftp"), cur === "servers"],
     ["ai", "AI Config", Sparkles, () => openAi(), cur === "ai"], ["-", "gap"],
     ["settings", "Settings & Help", Settings, () => openSet(), cur === "settings"]];
+  // Ask AI about NetConfig itself (AppHelper.tsx): the places its answers open, and what Scan reads (appGuide.ts).
+  const [helper, setHelper] = useState(false), helpChat = useRef([]);
+  const goTo = (go: string) => { markUsed(go); setModal(null); if (/^(new|serial|import|workspaces)$/.test(go)) setHelper(false);   // these open a window over the page; the chat is kept
+    if (go.startsWith("t:")) return openTool(go.slice(2)); if (go.startsWith("set:")) return openSet(go.slice(4) as SettingsPart); if (go === "guide") return openAi("guide"); if (go === "ai") return openAi("job");
+    if (go === "new") return newSession(); if (go === "serial") return setEdit({ kind: "session", v: { proto: "serial", baud: cfg.baud, name: "Console cable", hotel: S.adminScope ?? 0, port: null } }); if (go === "terminal") return openTerminal();
+    const r: any = RAIL.find(x => x[0] === go), a: any = ACTIONS.find(x => x[0] === go); if (r) r[3](); else if (a) a[3](); };
+  const appFacts = async (): Promise<Facts> => { const D = desktop() as any, week = Date.now() - 7 * 864e5; let schedule: boolean | null = null;
+    if (D && D.scheduler) try { const r = await D.scheduler.list("config-backup"); schedule = !!r && (r.jobs || []).some(j => j.enabled !== false); } catch (e) {}
+    const t = tabs.find(x => x.k === cur);
+    return { page: !t ? "Home" : t.k.startsWith("s:") ? "a session" : t.t, sessions: sessions.length, telnet: sessions.filter(s => s.proto === "telnet").length, devices: (devices || []).length,
+      unbacked: (devices || []).filter(d => !configs.some(c => c.device === d.id && new Date(c.at).getTime() > week)).length, vault: !!vault, ai: aiReady(), workspaces: wsData.list.length, vlans: (vlans || []).length, schedule, used: used() }; };
   // The box at the top: an address connects (Quick connect); anything else finds a place, a tool or a saved session (Ctrl+K).
   const quickRef = useRef<HTMLInputElement>(null), [qi, setQi] = useState(0);
   const looksLikeAddr = (v) => /^\s*((ssh|telnet|sftp|ftp|rdp)(:\/\/|\s+)|[^\s@]+@|com\d+|\/dev\/|\d{1,3}(\.\d{1,3}){3}|\[?[0-9a-f]*:[0-9a-f:]+\]?$)/i.test(v);
@@ -396,7 +410,7 @@ export function NetConfig() {
     </footer>
     {wsBox && <WorkspaceBox key={wsBox.id} start={wsBox} rows={wsRows()} list={wsData.list} onSave={saveWsBox} onClose={() => setWsBox(null)} />}
     {modal === "import" && <Modal menu title="Import sessions from PuTTY, MobaXterm, SecureCRT or CSV" I={FileInput} c="#94A3B8" onClose={() => setModal(null)}><ImportSessions hotel={S.adminScope ?? 0} existing={sessions} sessCol={COL.sessions} setNote={setNote} onDone={() => setModal(null)} /></Modal>}
-    {cur !== "ai" && <AskFloat onOpen={() => openAi()} />}
+    {helper ? <AppHelper goTo={goTo} facts={appFacts} onClose={() => setHelper(false)} chat={helpChat} /> : <AskFloat onOpen={() => setHelper(true)} />}
     <ScriptAsk />
     <LinkAsk sessions={sessions} open={(s, saved) => { if (!saved) setQuickS(x => ({ ...x, [s.id]: s })); autoConnect(s); launch(s); }} />
     {edit && edit.kind === "session" && <SessionModal v={edit.v} vault={vault} cfg={cfg} workspaces={wsData.list} inWs={edit.v.id ? wsData.list.filter(w => w.ids.includes(edit.v.id)).map(w => w.id) : edit.ws || []} onSaved={(id, ws) => setWs(l => putIn(l, id, ws))} onClose={(s) => { setEdit(null); if (s) { autoConnect(s); launch(s); } }} setNote={setNote} />}
