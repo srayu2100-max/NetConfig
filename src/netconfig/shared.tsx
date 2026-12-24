@@ -53,8 +53,9 @@ export const clock = () => { const d = new Date(); return `${d.toLocaleDateStrin
 
 
 export { btn, pri, inp };
-export function Modal({ title, I, c, children, onClose, wide, narrow, top, ok = "Close" }: any) {
-  return <div className={`absolute inset-0 ${top ? "z-[70]" : "z-50"} grid place-items-center p-4`} style={{ background: "rgba(0,0,0,.7)", backdropFilter: "blur(4px)" }} role="dialog" aria-modal="true" aria-label={title} id="ncfModal">
+// menu: the menu on the left stays free beside the window (NetConfig.tsx lifts it above), so the window keeps clear of it.
+export function Modal({ title, I, c, children, onClose, wide, narrow, top, menu, ok = "Close" }: any) {
+  return <div className={`absolute inset-0 ${top ? "z-[70]" : "z-50"} grid place-items-center p-4 ${menu ? "pl-24" : ""}`} style={{ background: "rgba(0,0,0,.7)", backdropFilter: "blur(4px)" }} role="dialog" aria-modal={menu ? undefined : "true"} aria-label={title} id="ncfModal">
     <div className={`w-full ${wide ? "max-w-4xl" : narrow ? "max-w-xl" : "max-w-3xl"} rounded-xl overflow-hidden shadow-2xl flex flex-col max-h-[85vh] border border-slate-700`} style={{ background: P.panel }}>
       <div className="px-5 py-3 flex items-center justify-between text-xs" style={{ background: P.bg, borderBottom: `1px solid ${P.line}` }}><h3 className="font-semibold flex items-center gap-2" style={{ color: c }}><I className="w-4 h-4" />{title}</h3>
         <button type="button" aria-label="Close" onClick={onClose} className="text-slate-400 hover:text-white"><X className="w-4 h-4" /></button></div>

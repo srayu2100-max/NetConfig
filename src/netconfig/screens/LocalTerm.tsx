@@ -29,7 +29,7 @@ export function LocalTerm({ s, tk, reg, setNote, cfg, onClose, openSettings }) {
   const DT = desktopTerm(), box = useRef<HTMLDivElement>(null), term = useRef<any>(null), fitR = useRef<any>(null), idR = useRef<string | null>(null);
   const [state, setState] = useState<"off" | "starting" | "on" | "ended">("off"), [info, setInfo] = useState<any>(null), [size, setSize] = useState("");
   const [shells, setShells] = useState<any[]>([]), [shell, setShell] = useState<string>(s.shell || ""), [home, setHome] = useState(""), [platform, setPlatform] = useState("");
-  const modeR = useRef("pty"), logR = useRef(""), lineR = useRef(""), escR = useRef(0), cmdR = useRef<{ cmd: string; out: string; t: any } | null>(null);
+  const gone = useRef(false), modeR = useRef("pty"), logR = useRef(""), lineR = useRef(""), escR = useRef(0), cmdR = useRef<{ cmd: string; out: string; t: any } | null>(null);
   const [fail, setFail] = useState<{ cmd: string; out: string } | null>(null), [hash, setHash] = useState<{ q: string; cmd?: string; what?: string; busy?: boolean; err?: string } | null>(null), hashR = useRef<any>(null); hashR.current = hash;
   const [aiOpen, setAiOpen] = useState(!!s.aiSide), aiApi = useRef<AskApi | null>(null);
   const shellName = () => (info && info.shell && info.shell.name) || (shells.find(x => x.id === shell) || {}).name || "Terminal";
@@ -66,6 +66,7 @@ export function LocalTerm({ s, tk, reg, setNote, cfg, onClose, openSettings }) {
   const start = async () => { if (!DT || idR.current || state === "starting") return; const t = term.current; setState("starting"); setFail(null); setHash(null);
     const r = await DT.open({ proto: "local", shell, cwd: s.cwd || "", cols: t.cols, rows: t.rows }, (d) => got(typeof d === "string" ? d : new TextDecoder().decode(d)),
       (end) => { if (!idR.current || idR.current !== (end && end.id)) return; idR.current = null; recorder.current.ended(); setState("ended"); t.writeln(`\r\n\x1b[90m[${(end && end.message) || "the shell ended"}. Press Restart to open it again.]\x1b[0m`); });
+    if (gone.current) { if (r && r.ok) DT.close(r.id); return; }   // the tab was closed while the shell was starting: end it, or it runs on unseen
     if (!r || !r.ok) { setState("ended"); t.writeln(`\x1b[31m[${(r && r.message) || "The terminal couldn't be started."}]\x1b[0m`); return; }
     idR.current = r.id; modeR.current = r.mode || "pty"; setInfo(r); setState("on"); lineR.current = ""; recorder.current.connected(!!(s.record || cfgR.current.recAuto));
     if (r.mode === "lines") t.writeln(`\x1b[90m[${r.shell.name}: type a command and press Enter. Full-screen programs need the terminal add-on, which this copy of NetConfig doesn't have.]\x1b[0m`);
@@ -115,7 +116,7 @@ WHAT: what it does, in one short plain sentence`);
     if (!DT) { t.writeln("\x1b[36mTerminal\x1b[0m: a terminal on this computer needs the NetConfig desktop app for macOS."); }
     reg({ host: "", name: s.name, log: () => logR.current, live: () => !!idR.current, connect: () => startR.current(),
       raw: (d) => write(d), write: (text, _via) => { if (idR.current) { if (modeR.current === "lines") { term.current.write(text + "\r\n"); write(text.replace(/\n/g, "\r\n") + "\r\n"); } else write(text.replace(/\n/g, "\r") + "\r"); } else t.writeln("\r\n[the terminal isn't running: commands weren't sent]"); } });
-    const el = box.current!; return () => { ro.disconnect(); el.removeEventListener("contextmenu", cm); stop(); t.dispose(); }; }, []);
+    const el = box.current!; return () => { ro.disconnect(); el.removeEventListener("contextmenu", cm); gone.current = true; stop(); t.dispose(); }; }, []);
   // Autocomplete (../suggest.ts): grey text after the cursor.
   const typeR = useRef<any>(() => {}), sugR = useRef<any>(null);
   sugR.current = useSuggest({ term: () => term.current, on: () => !!idR.current, type: (x) => typeR.current(x), cfg, where: `${shellName()} on this computer`, screen: () => logR.current });

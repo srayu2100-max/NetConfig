@@ -11,7 +11,7 @@ p.on("pageerror", e => bad("pageerror: " + e.message));
 await p.goto(APP); await p.waitForTimeout(2500);
 const W = (ms = 300) => p.waitForTimeout(ms);
 
-await p.click('#ncfRail [data-rib="guide"]'); await W(400);
+await p.click('#ncfRail [data-rib="ai"]'); await W(300); await p.click('[data-aiview="guide"]'); await W(400);
 const vendors = await p.locator("#ncfGuideVendor option").allInnerTexts();
 if (vendors.some(v => /^Cisco \(\d+\)/.test(v)) && vendors.some(v => /^HPE \(\d+\)/.test(v)) && ["Fortinet", "MikroTik", "Ubiquiti", "TP-Link", "Huawei", "Juniper"].every(n => vendors.some(v => v.startsWith(n)))) ok("the vendor list has Cisco, HPE and the other popular vendors: " + vendors.slice(1).map(v => v.split(" (")[0]).join(", ")); else bad("vendors " + vendors);
 const cisco = await p.locator('#ncfModelList [data-model]').evaluateAll(xs => xs.map(x => x.dataset.model));
@@ -32,13 +32,16 @@ if (/port default vlan/.test(await p.locator("#ncfSteps").innerText()) && /Vlani
 await p.fill("#ncfGuideQ", "Instant On"); await W(); await p.click('#ncfModelList [data-model^="Aruba Instant On"]'); await W(300);
 const io = await p.locator("#ncfSteps").innerText();
 if (/Add it to the app/.test(io) && /Instant On app/.test(io) && !(await p.locator("#ncfSteps [data-step=cable]").count())) ok("Instant On is set up in its app: the steps say where to click, with no console cable"); else bad("instant on " + io.slice(0, 300));
-// No builder yet: the manual, and Open in AI Config with the model filled in
+// No builder yet: the manual, and Choose a job with the model filled in
 await p.fill("#ncfGuideQ", "PA-4"); await W(); await p.click('#ncfModelList [data-model^="PA-400"]'); await W(300);
 if (await p.locator("#ncfGuideNone").count()) ok("a model without a builder (Palo Alto) says to follow its manual, and keeps the glossary open"); else bad("none");
 await p.click("#ncfGuideAsk"); await W(400);
 const v = await p.locator('#ncfAi #ncfAiDev').inputValue();
-if (/^Palo Alto Networks PA-410$/.test(v)) ok("Open in AI Config opens it with the model filled in"); else bad("ai preset " + v);
+if (/^Palo Alto Networks PA-410$/.test(v)) ok("Choose a job for it opens the jobs with the model filled in"); else bad("ai preset " + v);
 const opts = +((await p.locator("#ncfAi #ncfDevAll").innerText()).match(/\((\d+)\)/) || [])[1]; if (opts > 100) ok(`the AI Config's device list has ${opts} names`); else bad("device list " + opts);
+// One device for both halves of the page (owner, 24 Dec 2026: "Merge Setup guide and AI Config").
+await p.fill("#ncfAiDev", "MikroTik CRS305-1G-4S+IN"); await W(200); await p.click('[data-aiview="guide"]'); await W(300);
+{ const h = await p.locator("#ncfGuideModel h3").innerText(); if (/MikroTik/.test(h) && await p.locator("#ncfGuide").isVisible() && !(await p.locator("#ncfAi").isVisible())) ok(`a device typed in Choose a job is the one the Setup guide shows (${h})`); else bad("guide follows: " + h); }
 await b.close();
 console.log(errors.length ? `\nFAIL — ${errors.length} problem(s)` : "\nOK — NetConfig setup guide and model catalogue");
 process.exit(errors.length ? 1 : 0);

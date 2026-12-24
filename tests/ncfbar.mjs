@@ -16,13 +16,23 @@ const state = () => p.evaluate(() => { const rail = document.querySelector("#ncf
   const rect = (k) => { const e = rail.querySelector(`[data-rib="${k}"]`); return e ? e.getBoundingClientRect() : null; };
   return { inRail: [...rail.querySelectorAll("[data-rib]")].map(e => e.dataset.rib), page: document.documentElement.scrollWidth > vw + 1,
     exit: !!rect("exit") && rect("exit").bottom <= vh, toolbar: !!document.querySelector('#netConfig [role="toolbar"]') }; });
-const PLACES = ["home", "sessions", "devices", "backups", "tools", "wifian", "servers", "ai", "guide", "settings", "help", "exit"];
+const PLACES = ["home", "sessions", "devices", "backups", "tools", "wifian", "servers", "ai", "settings", "help", "exit"];
 for (const [w, h, label] of [[1600, 900, "wide"], [1100, 800, "narrow"], [820, 700, "small"]]) { await p.setViewportSize({ width: w, height: h }); await W(500);
   const s = await state();
   if (!s.page && !s.toolbar && s.exit && PLACES.join() === s.inRail.join()) ok(`${label} (${w}×${h}): the whole menu and Exit are on screen, no sideways scroll`); else bad(`${label}: ${JSON.stringify(s)}`); }
 await p.setViewportSize({ width: 1600, height: 900 }); await W(400);
-{ await p.click('#ncfRail [data-rib="guide"]'); await W(400); const g = await p.locator("#ncfGuide").isVisible(); await p.click('#ncfRail [data-rib="ai"]'); await W(400); const a = await p.locator("#ncfAi").isVisible(); await p.keyboard.press("Escape"); await W(200);
-  if (g && a) ok("Setup guide and AI Config open from the menu"); else bad(`guide ${g} ai ${a}`); }
+// The menu always answers (owner, 24 Dec 2026: "side menu button not working"): the Settings, Help and AI Config windows
+// covered it. Each button is pressed with the mouse where it is drawn, from inside each of the others.
+{ const at = async (k) => { const r = await p.locator(`#ncfRail [data-rib="${k}"]`).boundingBox(); await p.mouse.click(r.x + r.width / 2, r.y + r.height / 2); await W(250); };
+  const now = () => p.evaluate(() => [...document.querySelectorAll('#ncfRail [aria-pressed="true"]')].map(e => e.dataset.rib).join());
+  const go = ["home", "devices", "backups", "tools", "wifian", "servers", "ai"], wrong = [];
+  for (const k of [...go, "settings", "help"]) { await at(k); if (await now() !== (k === "settings" || k === "help" ? `ai,${k}` : k)) wrong.push(`${k}: ${await now()}`); }
+  for (const w of ["settings", "help"]) for (const k of go) { await at(w); if (!(await p.locator("#ncfModal").count())) wrong.push(`${w} did not open`); await at(k); if (await now() !== k || await p.locator("#ncfModal").count()) wrong.push(`${k} from ${w}: ${await now()}`); }
+  if (!wrong.length) ok("every place in the menu opens, also while the Settings or Help window is open, and only that place is marked"); else bad("menu: " + wrong.join(" | "));
+  await p.setViewportSize({ width: 900, height: 600 }); await at("help"); const clear = await p.evaluate(() => document.querySelector("#ncfModal > div").getBoundingClientRect().left >= document.querySelector("#ncfRail").getBoundingClientRect().right);
+  if (clear) ok("in the smallest window the Help window keeps clear of the menu"); else bad("help over the menu"); await p.keyboard.press("Escape"); await p.setViewportSize({ width: 1600, height: 900 }); await W(200); }
+{ await p.click('#ncfRail [data-rib="ai"]'); await W(300); const a = await p.locator("#ncfAi").isVisible(); await p.click('[data-aiview="guide"]'); await W(200); const g = await p.locator("#ncfGuide").isVisible();
+  if (g && a && !(await p.locator("#ncfModal").count())) ok("AI Config is one page with the jobs and the Setup guide"); else bad(`guide ${g} ai ${a}`); }
 { const find = async (w) => { await p.fill("#ncfQuick", w); await W(200); const t = (await p.locator("#ncfFind [role=option]").allInnerTexts()).join("|"); await p.fill("#ncfQuick", ""); return t; };
   if (!/builder/i.test(await find("config")) && /Run on many/.test(await find("run on many")) && /Export sessions/.test(await find("export")) && /Vault/.test(await find("vault")) && /New workspace/.test(await find("workspaces"))) ok("the box at the top still finds Run on many, Export sessions, Vault and New workspace, and no Config builder"); else bad("find " + await find("config")); }
 // Games are gone, and IP plan and IP Scanner are in Tools (owner, 28 Nov 2026: "Remove Game", "IP Plan IPScanner move it into Tools").
@@ -58,4 +68,11 @@ await p.setViewportSize({ width: 1600, height: 900 }); await W(400);
   await p.click('#ncfToolbox [data-tool="syslog"]'); await W(300);
   if (/run in the NetConfig desktop app/.test(await p.locator("#ncfNote").innerText().catch(() => ""))) ok("in a browser, a desktop-only server says it runs in the desktop app"); else bad("syslog note");
   await p.click('#ncfToolbox [data-group="all"]'); }
+// The floating AI Copilot button (owner, 24 Dec 2026: "make it floating and can move location").
+{ const C = "#ncfCopilot", box = () => p.locator(C).boundingBox(); await p.click('#ncfRail [data-rib="home"]'); await W(200); const a = await box();
+  await p.mouse.move(a.x + 30, a.y + 15); await p.mouse.down(); await p.mouse.move(a.x - 200, a.y - 200, { steps: 4 }); await p.mouse.move(a.x - 370, a.y - 385, { steps: 4 }); await p.mouse.up(); await W(200); const c = await box();
+  if (Math.abs(a.x - c.x - 400) < 2 && Math.abs(a.y - c.y - 400) < 2 && await p.locator(C).count()) ok("the AI Copilot button moves where it is dragged, and dragging doesn't open anything"); else bad("drag " + JSON.stringify([a, c]));
+  await p.setViewportSize({ width: 900, height: 600 }); await W(200); const s = await box(); if (s.x >= 0 && s.y >= 0 && s.x + s.width <= 900 && s.y + s.height <= 600) ok("it stays on screen in the smallest window"); else bad("off screen " + JSON.stringify(s)); await p.setViewportSize({ width: 1600, height: 900 }); await W(200);
+  await p.reload(); await W(2500); const r = await box(), kept = await p.evaluate(() => JSON.parse(localStorage.getItem("netconfig.copilot"))); if (Math.abs(r.x + r.width + kept.right - 1600) < 2 && Math.abs(r.x - c.x) < 2) ok("its place is kept after the app is opened again"); else bad("kept " + JSON.stringify([c, r, kept]));
+  await p.click(C); await W(300); if (await p.locator("#ncfAi").isVisible() && !(await p.locator(C).count())) ok("a click opens AI Config, where the button is hidden"); else bad("copilot click"); }
 await b.close(); console.log(errors.length ? `\nFAIL ncfbar (${errors.length})` : "\nPASS ncfbar"); process.exit(errors.length ? 1 : 0);
