@@ -68,6 +68,10 @@ cloud (a licence key with online activation checks in with the Talio Enterprise 
   first; each hole can be marked not relevant, confirmed or planned, and that goes to the audit log. Support dates come
   from endoflife.date (IOS XE, FortiOS, RouterOS) and from your own list for hardware. Both export to CSV. Only a software
   name and version are sent, and only when you press the button (`electron/vuln.js`, `src/netconfig/nccm/vuln.ts`).
+- **Your company's systems** (24 Dec 2026): device passwords can stay in HashiCorp Vault, CyberArk (Central Credential Provider),
+  Azure Key Vault or 1Password Connect and are read when they are needed (Vault, `electron/extvault.js`). **Tickets**: make a
+  ServiceNow or Jira ticket from a safe change, a finding or a known hole; a safe change writes its result on it (Settings,
+  `electron/tickets.js`). **Send back to NetBox** (Devices): serial, software version and backup date, after a comparison.
 - **Tunnels:** SSH port forwarding (-L, -R and a SOCKS proxy, -D) runs inside the app and keeps running until Stop.
 - **Run on many:** Broadcast sends the same keys to several sessions. Snippets are saved commands with fill-in values.
   Tools › Run on many sends a template or script to many devices, with a dry run and checks before and after.
@@ -231,6 +235,7 @@ node scripts/test-fips.cjs         # FIPS mode, at every place that connects
 node scripts/test-team.mjs         # the team folder: its merge and its encrypted files
 node scripts/test-rdp.mjs          # Remote Desktop, against FreeRDP's server (apt install xvfb xterm freerdp3-shadow-x11)
 node scripts/test-mosh.cjs        # Mosh, against the real mosh-server (apt install mosh), over a link that loses packets
+node scripts/test-links-out.cjs   # company vaults, tickets and writing back to NetBox (stand-in servers)
 node scripts/test-stig.mjs        # the DISA STIG pack, the evidence mappings and the audit report
 node scripts/test-vuln.cjs        # known holes and support dates: versions, features, and the lists (stand-in servers)
 node scripts/test-audit.cjs       # the audit log and its hash chain

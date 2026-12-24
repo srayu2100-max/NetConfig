@@ -186,7 +186,15 @@ const ITER = 600000;
 async function keyFrom(pass, salt) { const base = await crypto.subtle.importKey("raw", enc.encode(pass), "PBKDF2", false, ["deriveKey"]);
   return crypto.subtle.deriveKey({ name: "PBKDF2", salt, iterations: ITER, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]); }
 export async function seal(key, text) { const iv = crypto.getRandomValues(new Uint8Array(12)); const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, enc.encode(text))); return { iv: b64(iv), ct: b64(ct) }; }
-export async function open(key, box) { return dec.decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: un64(box.iv) }, key, un64(box.ct))); }
+const openBox = async (key, box) => dec.decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: un64(box.iv) }, key, un64(box.ct)));
+// An item of kind "external" keeps where the password is in the company's own vault; the desktop app reads it each time (electron/extvault.js).
+export const REF = "ncref:", refOf = (src: string, path: string, field: string) => REF + JSON.stringify({ src, path, field });
+export async function open(key, box) { const s = await openBox(key, box); if (box.kind !== "external") return s;
+  const X = (window as any).netconfigDesktop?.extvault, fail = (m: string) => Object.assign(new Error(m), { vault: true }); if (!X) throw fail("Company vaults need the desktop app.");
+  let r: any; try { r = await X.read(JSON.parse(s.slice(REF.length))); } catch (e) { throw fail("The company vault couldn't be read."); } if (!r || !r.ok) throw fail((r && r.message) || "The company vault couldn't be read."); return r.value as string; }
+// For a scheduled job: the reference itself, so the job reads the password when it runs.
+export const openOrRef = async (key, box) => (box.kind === "external" ? openBox(key, box) : open(key, box));
+export const readNote = (e: any) => (e && e.vault ? e.message : "That password couldn't be read.");
 // Kept on this computer only, encrypted with the master password.
 const vaultDoc = async () => S.db.doc("netconfig/local/ncvault");
 export async function vaultLoad() { const d = await (await vaultDoc()).get(); return d && d.exists ? d.data() : null; }

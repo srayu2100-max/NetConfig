@@ -255,7 +255,7 @@ export function NetConfig() {
     {t.k.startsWith("s:") && inApp(sessOf(t.k.slice(2))) && <RdpView s={sessOf(t.k.slice(2))} vault={vault} vkey={vkey} setNote={setNote} reg={(api) => { consoles.current[t.k] = api; }} />}
     {t.k.startsWith("s:") && sessOf(t.k.slice(2)) && sessOf(t.k.slice(2)).proto === "local" && <LocalTerm s={sessOf(t.k.slice(2))} tk={t.k} reg={(api) => { consoles.current[t.k] = api; }} setNote={setNote} cfg={cfg} onClose={() => closeTab(t.k)} openSettings={() => setModal("settings")} />}
     {t.k.startsWith("s:") && sessOf(t.k.slice(2)) && sessOf(t.k.slice(2)).proto !== "vnc" && sessOf(t.k.slice(2)).proto !== "local" && !inApp(sessOf(t.k.slice(2))) && <Session s={sessOf(t.k.slice(2))} tk={t.k} bc={bcRef} reg={(api) => { consoles.current[t.k] = api; }} vault={vault} vkey={vkey} setNote={setNote} cfg={cfg} />}
-    {t.k === "devices" && <Devices rows={devices} configs={configs} sessions={sessions} setEdit={setEdit} openTab={openTab} />}
+    {t.k === "devices" && <Devices rows={devices} facts={facts} configs={configs} sessions={sessions} setEdit={setEdit} openTab={openTab} />}
     {t.k === "ipam" && <Ipam vlans={vlans} prefixes={prefixes} ips={ips} setEdit={setEdit} setNote={setNote} />}
     {t.k === "tools" && <ToolsHub open={openTool} />}
     {t.k === "check" && <CheckHost sendTo={sendTo} live={live} />}

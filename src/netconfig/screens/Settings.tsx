@@ -6,6 +6,7 @@ import { DataAndUpdates } from "./DataBox";
 import { LicenseSettings } from "./License";
 import { McpSettings } from "./McpSettings";
 import { HighlightSettings } from "./Highlight";
+import { TicketSettings } from "./Tickets";
 import { TeamSettings } from "./Team";
 import { P, btn, inp } from "../shared";
 import { btnSm } from "../theme";
@@ -48,6 +49,7 @@ export function SettingsBox({ cfg, saveCfg, onImport, onExport, team }: { cfg: a
     <LicenseSettings />
     <AiKeySettings />
     <McpSettings />
+    <TicketSettings />
     <FipsSettings />
     <LinkSettings />
     {team && <TeamSettings team={team} />}

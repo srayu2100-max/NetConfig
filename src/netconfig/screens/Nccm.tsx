@@ -20,6 +20,7 @@ import { render, fieldsOf, checkValues } from "../nccm/template";
 import { plan, script, waves } from "../nccm/safe";
 import * as St from "../nccm/store";
 import { Pill, Card, Code, download } from "../nccm/ui";
+import { TicketButton, ticketNote, type Made } from "./Tickets";
 import { AuditReport } from "./AuditReport";
 import { useVuln, Holes, Support } from "./Vuln";
 
@@ -107,7 +108,8 @@ function Security({ findings, wv, setWv, devices, toSafe }) {
   return <div className="p-4 space-y-3" id="ncfSecurity">
     <div className="flex flex-wrap items-center gap-2 text-xs"><Pill s="high">{high} high</Pill><Pill s="medium">{med} medium</Pill><span style={{ color: P.muted }}>· {list.filter(f => f.w).length} with a workaround · secrets are hidden in every line shown</span>
       <span className="flex-1" /><select aria-label="Device" className={`${inpText} !w-48`} value={only} onChange={(e) => setOnly(e.target.value)}><option value="">All devices</option>{devices.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}</select>
-      <button type="button" className={btn} onClick={csv}><Download className="w-4 h-4" />Export CSV</button></div>
+      <button type="button" className={btn} onClick={csv}><Download className="w-4 h-4" />Export CSV</button>
+      <TicketButton id="ncfSecTicket" disabled={!list.some(f => !f.w)} title={`Network security: ${high} high and ${med} medium findings${only ? ` on ${(devices.find(d => d.id === only) || {}).name}` : ""}`} text={() => { const o = list.filter(f => !f.w); return o.slice(0, 100).map(f => `[${f.sev}] ${f.deviceName}, line ${f.line}: ${f.title}\n  ${f.text}\n  Fix: ${f.fix.replace(/\n/g, " / ")}`).join("\n") + (o.length > 100 ? `\n… and ${o.length - 100} more` : ""); }} /></div>
     {!list.length ? <p className="text-xs" style={{ color: P.muted }}>No weak passwords, Telnet or old SSH found in the newest backups.</p> :
     <Card className="!p-1 overflow-x-auto"><table className="w-full text-xs" id="ncfFindings"><thead><tr><th>Level</th><th>Finding</th><th>Device</th><th>Line (secret hidden) and fix</th><th></th></tr></thead>
       <tbody>{list.map((f, i) => <tr key={`${f.device}-${f.id}-${f.line}-${i}`} data-finding={f.id} data-dev={f.deviceName}><td><Pill s={f.sev} /></td>
@@ -150,7 +152,8 @@ function Compliance({ comp, fw, setFw, dr, own, devices, toSafe }) {
         {row.failing.length > 0 && <><table className="w-full text-xs mt-2"><tbody>{row.failing.map(f => <tr key={f.device}><td className="align-top font-semibold w-28">{f.device}</td><td className="font-mono text-[11px]">{f.lines.map((l, i) => <div key={i}>{l}</div>)}</td></tr>)}</tbody></table>
           <div className="text-xs mt-2" style={{ color: P.muted }}>Fix</div><Code>{[...new Set<string>(row.failing.flatMap(f => f.fix).map((x: string) => x.replace(/\s+$/, "")))].join("\n")}</Code>
           {fixLines.length > 0 && <button type="button" className={`${pri} mt-2`} id="ncfFixControl" onClick={() => toSafe({ title: `${row.code} ${row.control.title}`, devices: row.failing.map(f => (devices.find(d => d.name === f.device) || {}).id).filter(Boolean), lines: fixLines.join("\n") })}>Fix {row.failing.length === 1 ? "it" : `all ${row.failing.length}`} with a dry run</button>}
-          <p className="text-[11px] mt-2" style={{ color: P.muted }}>Opens Safe change with these devices and the fix lines. Lines with &lt;…&gt; need your values first. Nothing is sent before you check the dry run.</p></>}</Card>}</div>}
+          <p className="text-[11px] mt-2" style={{ color: P.muted }}>Opens Safe change with these devices and the fix lines. Lines with &lt;…&gt; need your values first. Nothing is sent before you check the dry run.</p>
+          <div className="flex flex-wrap items-center gap-1 mt-2"><TicketButton key={row.control.id} id="ncfCompTicket" title={`${fwName} ${row.code}: ${row.control.title}`} text={() => row.failing.map(f => `${f.device}: ${f.lines.join("; ")}`).join("\n") + `\n\nFix:\n${[...new Set(row.failing.flatMap(f => f.fix))].join("\n")}`} /></div></>}</Card>}</div>}
   </div>;
 }
 
@@ -195,12 +198,12 @@ function Safe({ devices, configs, live, setNote, preset }) {
   const LV = live();
   const [pick, setPick] = useState<string[]>([]), [lines, setLines] = useState(""), [title, setTitle] = useState(""), [canary, setCanary] = useState(""), [batch, setBatch] = useState(1), [mins, setMins] = useState(5);
   const [reason, setReason] = useState(""), [check, setCheck] = useState(""), [steps, setSteps] = useState<Step[]>([]), [running, setRunning] = useState(false), [ask, setAsk] = useState(false), [who, setWho] = useState(""), [pin, setPin] = useState(""), [err, setErr] = useState("");
-  const stop = useRef(false);
-  useEffect(() => { if (!preset) return; setPick(preset.devices); setLines(preset.lines); setTitle(preset.title); setCanary(preset.devices[0] || ""); setSteps([]); setAsk(false); }, [preset && preset.at]);
+  const stop = useRef(false), [ticket, setTicket] = useState<Made | null>(null), told = useRef<Step[]>([]);
+  useEffect(() => { if (!preset) return; setTicket(null); setPick(preset.devices); setLines(preset.lines); setTitle(preset.title); setCanary(preset.devices[0] || ""); setSteps([]); setAsk(false); }, [preset && preset.at]);
   const chosen = devices.filter(d => pick.includes(d.id)), first = chosen.find(d => d.id === canary) || chosen[0];
   const P1 = first ? plan(first.vendor, lines, mins, check ? check.split("\n") : undefined) : null;
   const noSession = chosen.filter(d => !sessionFor(LV, d));
-  const log = (s: Step) => setSteps(x => { const i = x.findIndex(y => y.dev === s.dev && y.step === s.step); if (i < 0) return [...x, s]; const n = x.slice(); n[i] = s; return n; });
+  const log = (s: Step) => { const k = told.current.findIndex(y => y.dev === s.dev && y.step === s.step); if (k < 0) told.current.push(s); else told.current[k] = s; return setSteps(x => { const i = x.findIndex(y => y.dev === s.dev && y.step === s.step); if (i < 0) return [...x, s]; const n = x.slice(); n[i] = s; return n; }); };
   const appr = approvalPrefs();
   const start = async () => { setErr("");
     if (!chosen.length || !lines.trim()) return setErr("Choose the devices and write the change first.");
@@ -208,7 +211,7 @@ function Safe({ devices, configs, live, setNote, preset }) {
     if (noSession.length) return setErr(`Connect to ${noSession.map(d => d.name).join(", ")} first (a session at its management IP or with its name).`);
     let by = me(); if (appr.mode === "second") { if (!who.trim() || who.trim().toLowerCase() === String(me()).toLowerCase()) return setErr("A second person types their name and the approval PIN.");
       if (!appr.hash || (await pinHash(pin, appr.salt)) !== appr.hash) return setErr("That approval PIN isn't right."); by = who.trim(); }
-    setAsk(false); setRunning(true); setSteps([]); stop.current = false; const D = desktop();
+    setAsk(false); setRunning(true); setSteps([]); told.current = []; stop.current = false; const D = desktop();
     const audit = (d, text) => { if (D && D.audit) D.audit.add({ kind: "change", session: "Safe change", host: d.ip || d.name, proto: "", via: "safe change", text: `${text} · reason: ${reason.trim()} · approved by ${by}` }); };
     const read = async (c, d) => { const [pg, show] = SHOWCFG[d.vendor] || SHOWCFG.ios; if (pg) await runCmd(c, pg, 600, 5000); let out = await runCmd(c, show, 2500, 120000);
       const ls = out.split("\n"); if (ls.length && ls[0].includes(show.slice(0, 12))) ls.shift(); if (ls.length && /[#>$\]]\s*$/.test(ls[ls.length - 1])) ls.pop(); return ls.join("\n").trim(); };
@@ -241,7 +244,10 @@ function Safe({ devices, configs, live, setNote, preset }) {
       for (const l of [...p.confirm, ...(p.save ? p.save.split("\n") : [])]) await runCmd(c, l, 1500, 60000);
       L("Confirm and save", "ok", [...p.confirm, p.save].filter(Boolean).join(" · ") || "Done."); audit(d, `${title || "change"}: ${p.body.length} lines, checked and confirmed`); return true; };
     try { for (const wave of waves(chosen, first, batch)) { const ok = await Promise.all(wave.map(one)); if (ok.some(x => !x) || stop.current) { setNote("Safe change stopped: the devices after this one were not changed."); break; } } }
-    finally { setRunning(false); } };
+    finally { setRunning(false);
+      // The ticket made here gets the result, unless its number was taken out of the reason.
+      if (ticket && reason.includes(ticket.key)) { const w = { ok: "done", fail: "FAILED", run: "not finished", wait: "waiting" }; ticketNote(ticket, `NetConfig safe change, ${new Date().toLocaleString("en-GB")}, by ${me()}, approved by ${by}\n${told.current.map(x => `${x.name} · ${x.step}: ${w[x.state]}. ${x.text}`).join("\n")}`)
+        .then((r) => setNote(r && r.ok ? `The result is on ${ticket.key}.` : `The result couldn't be written on ${ticket.key}: ${(r && r.message) || "no answer"}`)).catch(() => {}); } } };
   const icon = (s) => s === "ok" ? "✓" : s === "fail" ? "✕" : s === "run" ? "…" : "○";
   return <div className="p-4 grid gap-3 xl:grid-cols-[1fr_480px]" id="ncfSafe">
     <Card><div className="flex items-center gap-2"><b className="text-sm">Safe change</b>{title && <span className="text-xs" style={{ color: P.muted }}>{title}</span>}</div>
@@ -252,6 +258,8 @@ function Safe({ devices, configs, live, setNote, preset }) {
         <label className="text-xs"><span style={{ color: P.muted }}>Then, at a time</span><input aria-label="Batch size" type="number" min={1} max={20} className={inpText + " w-full"} value={batch} onChange={(e) => setBatch(+e.target.value || 1)} /></label>
         <label className="text-xs"><span style={{ color: P.muted }}>Go back by itself after (min)</span><input aria-label="Revert minutes" type="number" min={1} max={120} className={inpText + " w-full"} value={mins} onChange={(e) => setMins(+e.target.value || 5)} /></label></div>
       <label className="text-xs block mt-3"><span style={{ color: P.muted }}>Reason or ticket (written to the audit log)</span><input aria-label="Reason" id="ncfSafeReason" className={inpText + " w-full"} value={reason} placeholder="CHG-2291 · close Telnet on VTY lines" onChange={(e) => setReason(e.target.value)} /></label>
+      <div className="flex flex-wrap items-center gap-1 mt-1"><TicketButton id="ncfSafeTicket" disabled={!chosen.length || !lines.trim()} title={title || `Network change on ${chosen.length} device${chosen.length === 1 ? "" : "s"}`} text={() => `Devices: ${chosen.map(d => `${d.name}${d.ip ? ` (${d.ip})` : ""}`).join(", ")}\nFirst: ${first ? first.name : ""}, then ${batch} at a time\nGoes back by itself after ${mins} minutes where the device can\n\nChange:\n${lines}\n\nCheck after:\n${check || (P1 ? P1.check.join("\n") : "")}`}
+        after={(t) => { setTicket(t); setReason(r => (r.trim() ? `${t.key} · ${r}` : `${t.key} · ${title || "network change"}`)); }} /></div>
       <label className="text-xs block mt-3"><span style={{ color: P.muted }}>The change (config lines, without conf t / end)</span><textarea aria-label="Change" id="ncfSafeLines" className="nc2-in w-full h-32 rounded-md p-2 text-[11px] font-mono" value={lines} onChange={(e) => setLines(e.target.value)} /></label>
       <label className="text-xs block mt-2"><span style={{ color: P.muted }}>Check after (one command a line; empty = the vendor's interface list)</span><textarea aria-label="Check commands" className="nc2-in w-full h-12 rounded-md p-2 text-[11px] font-mono" value={check} placeholder={P1 ? P1.check.join("\n") : ""} onChange={(e) => setCheck(e.target.value)} /></label>
       {P1 && <><div className="text-xs mt-3" style={{ color: P.muted }}>Dry run · {first.name}</div><Code id="ncfSafeDry">{hideSecrets(script(P1).join("\n")).text}</Code>
