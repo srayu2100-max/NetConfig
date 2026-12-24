@@ -281,7 +281,7 @@ export function NetConfig() {
     {t.k === "ports" && <CommonPorts />}
     {t.k === "password" && <PasswordGen setNote={setNote} />}
     {t.k === "ipscan" && <IpScanner live={live} setNote={setNote} addScan={addScan} prefixes={prefixes} ips={ips} connect={quick} devices={devices || []} />}
-    {t.k === "backups" && <ConfigHub devices={devices} configs={configs} setNote={setNote} live={live} sendTo={sendTo} onRollback={(p) => { setBulkPreset(p); openTool("bulk"); }} openSchedules={openSched} />}
+    {t.k === "backups" && <ConfigHub devices={devices} configs={configs} facts={facts} openFacts={() => openTool("jobs")} setNote={setNote} live={live} sendTo={sendTo} onRollback={(p) => { setBulkPreset(p); openTool("bulk"); }} openSchedules={openSched} />}
     {t.k === "ai" && <AiConfig go={aiGo} ai={{ sendTo, setNote, devices: devices || [], openSettings: () => setModal("settings") }} guide={{ start: S.ncGuide, vlans, prefixes, sendTo, setNote, onConsole: (name, baud) => setEdit({ kind: "session", v: { proto: "serial", baud, name, hotel: S.adminScope ?? 0, port: null } }),
       onDownloadConsole: (name, baud) => getConsole(name, baud, setNote) }} />}
     {t.k === "subnet" && <Tools />}

@@ -59,6 +59,12 @@ cloud (a licence key with online activation checks in with the Talio Enterprise 
   NetBox or Nautobot with an API token (not saved) and adds the chosen ones with their IP, vendor, role, site and
   serial. **Approval before a run** (Run on many): one click, typing RUN and the number of devices with every line
   shown, or a second person's name and approval PIN; who approved goes to the audit log.
+- **Known holes and End of support** (Config backups): Check now compares each device's software version with NVD (the US
+  list of security holes, CVE) and CISA's list of holes attackers use, for Cisco IOS, IOS XE and NX-OS, Junos, FortiOS,
+  AOS-CX and RouterOS. The newest backup shows whether the feature a hole is in is configured, so what is urgent comes
+  first; each hole can be marked not relevant, confirmed or planned, and that goes to the audit log. Support dates come
+  from endoflife.date (IOS XE, FortiOS, RouterOS) and from your own list for hardware. Both export to CSV. Only a software
+  name and version are sent, and only when you press the button (`electron/vuln.js`, `src/netconfig/nccm/vuln.ts`).
 - **Tunnels:** SSH port forwarding (-L, -R and a SOCKS proxy, -D) runs inside the app and keeps running until Stop.
 - **Run on many:** Broadcast sends the same keys to several sessions. Snippets are saved commands with fill-in values.
   Tools › Run on many sends a template or script to many devices, with a dry run and checks before and after.
@@ -222,6 +228,7 @@ node scripts/test-fips.cjs         # FIPS mode, at every place that connects
 node scripts/test-team.mjs         # the team folder: its merge and its encrypted files
 node scripts/test-rdp.mjs          # Remote Desktop, against FreeRDP's server (apt install xvfb xterm freerdp3-shadow-x11)
 node scripts/test-mosh.cjs        # Mosh, against the real mosh-server (apt install mosh), over a link that loses packets
+node scripts/test-vuln.cjs        # known holes and support dates: versions, features, and the lists (stand-in servers)
 node scripts/test-audit.cjs       # the audit log and its hash chain
 node scripts/test-license.cjs     # the trial, licence keys, the back-end guard and online activation
 node scripts/test-xmodem.mjs       # Xmodem, Xmodem-1K and Ymodem send and receive, and the hex view

@@ -14,6 +14,9 @@ NetConfig has no accounts and no analytics. It does not collect, sell or share y
   you pick, such as Cloudflare's speed test (speed.cloudflare.com) or an iperf3 server.
 - **The Wi-Fi and LAN video test** streams a public test video (by default Akamai's test stream at
   dash.akamaized.net, or a stream address you type), as a video app would. NetConfig sends it nothing else.
+- **Known holes and End of support** (Config backups). When you press the button, NetConfig asks NVD (nvd.nist.gov) about
+  each software name and version your devices run, and downloads public lists from CISA (cisa.gov) and endoflife.date.
+  No device names, addresses, serial numbers or configs are sent. An NVD key you add is sent to NVD only.
 - **Updates.** NetConfig looks for new versions on its GitHub Releases page. This doesn't send your data.
 - **Licence.** The licensee name and licence key you enter are kept on your computer. A licence key that needs online
   activation is sent, when you activate it and about once a week after, to the Talio Enterprise licence server with a
@@ -23,4 +26,4 @@ NetConfig has no accounts and no analytics. It does not collect, sell or share y
 
 Questions: open an issue at https://github.com/srayu2100-max/NetConfig/issues.
 
-Last changed: 23 December 2026.
+Last changed: 24 December 2026.
