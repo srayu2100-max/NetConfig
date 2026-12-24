@@ -207,9 +207,17 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
   // Company password vaults (extvault.js) and ticket systems (tickets.js). Their own secrets never come back to the page.
   extvault: { list: () => ipcRenderer.invoke("xv:list"), save: (o) => ipcRenderer.invoke("xv:save", o || {}), remove: (id) => ipcRenderer.invoke("xv:remove", String(id)), read: (ref) => ipcRenderer.invoke("xv:read", ref || {}), test: (ref) => ipcRenderer.invoke("xv:test", ref || {}) },
   tickets: { get: () => ipcRenderer.invoke("tick:cfg"), save: (o) => ipcRenderer.invoke("tick:cfgSave", o || null), create: (o) => ipcRenderer.invoke("tick:make", o || {}), comment: (t, text) => ipcRenderer.invoke("tick:comment", t, String(text || "")), state: (t) => ipcRenderer.invoke("tick:state", t), test: () => ipcRenderer.invoke("tick:test") },
+  // The office server (office.js): its token and the devices' sign-ins never come to the page.
+  office: Object.fromEntries(["get", "connect", "stop", "customers", "choose", "devices", "send", "run", "pull", "off", "open"].map((k) => [k, (a) => ipcRenderer.invoke(`office:${k}`, a)])),
+  // NETCONF, RESTCONF and gNMI (devapi.js). onStep hears what a NETCONF change is doing, onLive the values of a gNMI live view.
+  deviceApi: { ...Object.fromEntries(["ncCaps", "ncRead", "ncChange", "restconf", "gnCaps", "gnGet", "gnWatch"].map((k) => [k, (o) => ipcRenderer.invoke(`dapi:${k}`, o || {})])), gnStop: (id) => ipcRenderer.invoke("dapi:gnStop", { id }),
+    onStep: (f) => { const h = (_e, t) => f(t); ipcRenderer.on("dapi:step", h); return () => ipcRenderer.removeListener("dapi:step", h); }, onLive: (f) => { const h = (_e, id, x) => f(id, x); ipcRenderer.on("dapi:gn", h); return () => ipcRenderer.removeListener("dapi:gn", h); } },
+  // Batfish, on a computer of theirs (batfish.js): checks kept configs and a planned change without reaching a device.
+  batfish: { run: (o) => ipcRenderer.invoke("bf:run", o || {}), stop: () => ipcRenderer.invoke("bf:stop"), onStep: (f) => { const h = (_e, t) => f(t); ipcRenderer.on("bf:step", h); return () => ipcRenderer.removeListener("bf:step", h); } },
+  awake: (on) => ipcRenderer.invoke("awake:set", !!on),
+  report: { pdf: (name, html) => ipcRenderer.invoke("report:pdf", String(name || ""), String(html || "")) },   // the audit report as a PDF (report.js)
   // Known security holes and end-of-support dates (vuln.js): status() is what is kept here; check(cpe, force) asks NVD about one
   // software version; eol(force) reads the end-of-support dates; setKey(key) keeps the person's own NVD key.
-  report: { pdf: (name, html) => ipcRenderer.invoke("report:pdf", String(name || ""), String(html || "")) },   // the audit report as a PDF (report.js)
   vuln: { status: () => ipcRenderer.invoke("vuln:status"), check: (cpe, force) => ipcRenderer.invoke("vuln:check", String(cpe || ""), !!force),
     eol: (force) => ipcRenderer.invoke("vuln:eol", !!force), setKey: (k) => ipcRenderer.invoke("vuln:key", String(k || "")) },
   files: {

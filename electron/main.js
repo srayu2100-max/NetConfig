@@ -302,7 +302,8 @@ app.whenReady().then(() => {
   cfggit.register(isApp);
   netbox.register(isApp);
   vuln.register(isApp);
-  for (const m of ["report", "extvault", "tickets"]) require(`./${m}`).register(isApp);
+  require("./office").setup(isApp, { scheduler, loadData, inbox: cfgbackup.inbox, may: license.usable });   // the office server (office/)
+  for (const m of ["report", "extvault", "tickets", "awake", "devapi", "batfish"]) require(`./${m}`).register(isApp);
   if (bgGet().keep) makeTray();
   // The app's own address is answered from the files inside the app; every other https address goes out as usual.
   protocol.handle("https", (req) => {

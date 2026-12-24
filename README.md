@@ -72,6 +72,22 @@ cloud (a licence key with online activation checks in with the Talio Enterprise 
   Azure Key Vault or 1Password Connect and are read when they are needed (Vault, `electron/extvault.js`). **Tickets**: make a
   ServiceNow or Jira ticket from a safe change, a finding or a known hole; a safe change writes its result on it (Settings,
   `electron/tickets.js`). **Send back to NetBox** (Devices): serial, software version and backup date, after a comparison.
+- **Firmware upgrade** (24 Dec 2026, Config backups › Firmware): guided, for Catalyst 9200, 9300 and 9500 with IOS XE 16.12 or
+  later in install mode. Check and copy (backup, space, stack, hash, unpack) without an outage; Switch over restarts one switch at
+  a time, compares ports, neighbours and routes, and commits, or stops and asks. The switch's own timer goes back if nobody
+  commits (`src/netconfig/nccm/firmware.ts`). Tested against a pretend switch only.
+- **Test offline** (24 Dec 2026, Config backups › Test offline): Batfish on a computer of yours reads the saved configs and says
+  what is wrong in them and what a change would stop or open, before it reaches a device (`electron/batfish.js`,
+  `src/netconfig/nccm/offline.ts`; Cisco, Juniper and FortiGate; tested with a real Batfish 2026.08.27). Virtual lab files: the
+  saved configs and the Topology map as a Containerlab lab (`nccm/lab.ts`; checked against Containerlab's own schema, not started
+  with real device images). Passwords and keys are hidden or left out in both.
+- **Office server** (24 Dec 2026, `office/`, Settings › Office server): a server on a computer of yours that backs up configs day and
+  night, keeps customers apart, has viewer, operator and admin rights, company sign-in (OpenID Connect), collectors for other
+  sites, alerts, an audit log and an API. NetConfig connects to it with a code and takes its new configs into Config backups
+  (`electron/office.js`). Each release has it as `NetConfig-Office-….tar.gz`; [office/README.md](office/README.md) tells how to
+  install it. Tested with a pretend switch and a stand-in sign-in provider, not yet with Entra ID, Google or Okta.
+- **Device APIs** (24 Dec 2026, Tools): NETCONF with a dry run and a change that goes back by itself, RESTCONF, and gNMI once or
+  live, read only (`electron/devapi.js`, `netconf.js`, `gnmi.js`). Tested against stand-in devices only.
 - **Tunnels:** SSH port forwarding (-L, -R and a SOCKS proxy, -D) runs inside the app and keeps running until Stop.
 - **Run on many:** Broadcast sends the same keys to several sessions. Snippets are saved commands with fill-in values.
   Tools › Run on many sends a template or script to many devices, with a dry run and checks before and after.
@@ -238,6 +254,10 @@ node scripts/test-fips.cjs         # FIPS mode, at every place that connects
 node scripts/test-team.mjs         # the team folder: its merge and its encrypted files
 node scripts/test-rdp.mjs          # Remote Desktop, against FreeRDP's server (apt install xvfb xterm freerdp3-shadow-x11)
 node scripts/test-mosh.cjs        # Mosh, against the real mosh-server (apt install mosh), over a link that loses packets
+node scripts/test-firmware.mjs    # the guided firmware upgrade against a pretend Catalyst stack
+node scripts/test-device-apis.cjs  # NETCONF, RESTCONF and gNMI (stand-in devices)
+node scripts/test-office.cjs         # the office server: rights, customers kept apart, collector, company sign-in (stand-ins)
+node --import ./scripts/_ts-resolve.mjs scripts/test-offline.mjs  # Batfish, the config after a change, virtual lab files
 node scripts/test-links-out.cjs   # company vaults, tickets and writing back to NetBox (stand-in servers)
 node scripts/test-stig.mjs        # the DISA STIG pack, the evidence mappings and the audit report
 node scripts/test-vuln.cjs        # known holes and support dates: versions, features, and the lists (stand-in servers)

@@ -29,7 +29,7 @@ await p.click("#ncfSave"); await W(800); const cb = p.locator('[data-term="Core 
 const cfg = "hostname Core-SW-01\nenable password cisco\nusername admin password 7 0822455D0A16\nline vty 0 15\n transport input telnet ssh\nsnmp-server community public RO\nntp clock-period 17179870\n";
 await p.evaluate((c) => { window.__cfg = c; }, cfg);
 await p.click('[data-rib="backups"]'); await W();
-if (await p.locator('[data-nccm-tab]').count() === 8) ok("Config backups has the eight tabs"); else bad("tabs: " + await p.locator('[data-nccm-tab]').count());
+if (await p.locator('[data-nccm-tab]').count() === 10) ok("Config backups has the ten tabs"); else bad("tabs: " + await p.locator('[data-nccm-tab]').count());
 await p.click('[data-nccm-tab="history"]'); await W(300);
 await p.selectOption('#ncfBackups [aria-label="Device"]', { index: 1 }); await W();
 await p.selectOption('#ncfBackups [aria-label="Connected session"]', { index: 1 }); await p.click("#ncfGetCfg"); await W(3500); await p.click("#ncfKeep"); await W(600);

@@ -1,0 +1,17 @@
+services:
+  office:
+    build: .
+    restart: unless-stopped
+    ports: ["8443:8443"]
+    volumes: ["data:/data"]
+    environment:
+      # The name people type to reach this server; it goes in the certificate it makes.
+      OFFICE_HOST: netconfig.company.local
+      # The time zone of the daily backup.
+      TZ: Etc/UTC
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+volumes:
+  data:

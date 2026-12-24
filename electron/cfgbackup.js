@@ -158,4 +158,4 @@ function setup({ scheduler, dial, loadData, isApp }) {
   ipcMain.handle("cfg:ack", (e, ids) => (fromApp(e) ? ack(ids) : { ok: false }));
 }
 
-module.exports = { setup, readConfig, _test: { clean, sha, lineDiff, readInbox, ack, latest, SHOWCFG } };
+module.exports = { setup, readConfig, inbox: { list: readInbox, add: addInbox }, _test: { clean, sha, lineDiff, readInbox, ack, latest, SHOWCFG } };

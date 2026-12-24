@@ -206,7 +206,7 @@ export function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
     else { t.writeln(`\x1b[36m${s.name}\x1b[0m — ${(PROTO[s.proto] || PROTO.ssh)[0]} to ${s.host}${s.port ? `:${s.port}` : ""}`); t.writeln(""); t.writeln(DT && (s.proto === "ftp" || s.proto === "sftp") ? "Press Open the files to browse, download and upload." : DT ? "The desktop app connects SSH and Telnet itself; it can't open this kind of connection." : "A page inside claude.ai can't open this connection itself."); t.writeln(s.proto === "rdp" ? "Download the .rdp file above, or run this on Windows:" : "Run this in your own terminal:"); t.writeln(""); t.writeln(`  \x1b[32m${cmd}\x1b[0m`); t.writeln(""); t.writeln("Copy command and Copy password are above."); }
     const typing = d => { if (askR.current) { askR.current(d); return; } if (xferR.current) { if (d === "\x03") xferR.current.cancel(); return; } if (!writer.current) return; sugR.current.before(d); if (d === "\r") d = EOL[optR.current.eol]; out(d); if (optR.current.echo) t.write(d.replace(/\r(?!\n)/g, "\r\n"));
       const b = bc && bc.current; if (b && b.on && b.keys.has(tk)) b.send(tk, d); }; typeR.current = typing; t.onData(typing);
-    reg({ host: s.host || "", log: () => stat.current.log, raw: (d) => { if (writer.current) out(d, { via: "broadcast" }); }, write: (text, via = "sent from NetConfig") => { if (writer.current) out(text.replace(/\n/g, "\r") + "\r", { via }); else t.writeln("\r\n[not connected: commands weren't sent]"); }, live: () => !!writer.current, name: s.name, tap: (f) => tapOn(taps, f), lines: (f) => tapOn(lineTaps, f), type: (t, via) => { if (writer.current) out(t, { via }); }, password: async (via) => { const p = await secretR.current(); if (!p || !writer.current) return false; out(p + "\r", { hidden: "[hidden: the vault password]", via }); return true; }, connect: () => connR.current && connR.current() });
+    reg({ host: s.host || "", log: () => stat.current.log, raw: (d) => { if (writer.current) out(d, { via: "broadcast" }); }, write: (text, via = "sent from NetConfig") => { if (writer.current) out(text.replace(/\n/g, "\r") + "\r", { via }); else t.writeln("\r\n[not connected: commands weren't sent]"); }, live: () => !!writer.current, name: s.name, tap: (f) => tapOn(taps, f), lines: (f) => tapOn(lineTaps, f), type: (t, via) => { if (writer.current) out(t, { via }); }, password: async (via) => { const p = await secretR.current(); if (!p || !writer.current) return false; out(p + "\r", { hidden: "[hidden: the vault password]", via }); return true; }, connect: () => connR.current && connR.current(), again: () => connR.current && connR.current("once"), drop: () => disconnect() });
     const el = box.current; return () => { ro.disconnect(); el.removeEventListener("contextmenu", cm); disconnect(); t.dispose(); }; }, []);
   // Autocomplete (../suggest.ts): grey text after the cursor.
   const typeR = useRef<any>(() => {}), sugR = useRef<any>(null);
@@ -269,12 +269,13 @@ export function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
   // with the same sign-in after 3, 6, 12, 24 and 48 seconds.
   const credsR = useRef(null), retryR = useRef({ n: 0, timer: null }), userEnd = useRef(false);
   const stopRetry = () => { if (retryR.current.timer) clearTimeout(retryR.current.timer); retryR.current = { n: 0, timer: null }; };
-  connR.current = remoteOk ? () => connectRemote() : null;
+  // "once": with the user and password typed before, without the tries of Reconnect (the firmware upgrade tries by itself).
+  connR.current = remoteOk ? (again: any = false) => connectRemote(again) : null;
   useEffect(() => { if (AUTO.has(tk) && remoteOk) { const t = setTimeout(() => { if (!AUTO.delete(tk)) return; connR.current && connR.current(); }, 300); return () => clearTimeout(t); } }, []);
   // One connection attempt at a time (Save and connect connects by itself; a click on Connect meanwhile is ignored).
   const busyR = useRef(false), [dialing, setDialing] = useState(false);
-  const connectRemote = async (again = false) => { if (busyR.current) return; busyR.current = true; setDialing(true); try { return await connectRemote0(again); } finally { busyR.current = false; setDialing(false); } };
-  const connectRemote0 = async (again = false) => { if (!DT || live || askR.current || remote.current) return; setErr(""); setKeyChanged(false); const t = term.current, port = +(s.port || PORT[s.proto]);
+  const connectRemote = async (again: any = false) => { if (busyR.current) return; busyR.current = true; setDialing(true); try { return await connectRemote0(again); } finally { busyR.current = false; setDialing(false); } };
+  const connectRemote0 = async (again: any = false) => { if (!DT || live || askR.current || remote.current) return; setErr(""); setKeyChanged(false); const t = term.current, port = +(s.port || PORT[s.proto]);
     userEnd.current = false; if (!again) stopRetry();
     const auth = s.proto === "ssh" ? (["key", "agent", "fido", "cert", "pkcs11", "kerberos"].includes(s.auth) ? s.auth : "password") : "password", sys = ["fido", "cert", "pkcs11", "kerberos"].includes(auth);
     let user = s.user || "", password = null, jump = null, passphrase = "";
@@ -304,7 +305,7 @@ export function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
         const pp = await ask(`Passphrase for the key ${String(s.keyPath).split(/[\\/]/).pop()}: `, true); if (pp == null) return; passphrase = pp; continue; }
       break; }
     if (!r || !r.ok) { const m = (r && r.message) || "The connection couldn't be opened."; t.writeln(`\x1b[31m[${m}]\x1b[0m`); setErr(m); if (r && r.code === "hostkey_changed") setKeyChanged(r.host || true);
-      if (again && r && r.code !== "hostkey_changed") retry(); return; }
+      if (again === true && r && r.code !== "hostkey_changed") retry(); return; }
     credsR.current = { user, password, jump, passphrase }; recorder.current.hide(password, passphrase, jump && jump.password); retryR.current.n = 0;
     remote.current = r.id; writer.current = { write: async (b) => DT.write(r.id, new TextDecoder().decode(b)), releaseLock() {} };
     stat.current = { ...stat.current, since: Date.now(), adapter: (PROTO[s.proto] || PROTO.ssh)[0] }; setLive(true); DT.resize(r.id, t.cols, t.rows); t.focus(); recorder.current.connected(autoRec()); startLogon();

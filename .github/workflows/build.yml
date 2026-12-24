@@ -192,10 +192,12 @@ jobs:
           # has no Bluetooth to hear, but the script must load CoreBluetooth and answer with its state.
           /usr/libexec/PlistBuddy -c "Print :NSBluetoothAlwaysUsageDescription" "$app/Contents/Info.plist"
           ELECTRON_RUN_AS_NODE=1 "$res/../MacOS/NetConfig" scripts/check-mac-bluetooth.cjs "$asar"
+      # The office server and collector (office/), for a computer with Node.js or Docker.
+      - run: node scripts/office-pack.mjs
       - name: Put the installer on the release
         if: env.TAG != ''
         shell: bash
-        run: gh release upload "$TAG" release/*.dmg release/*.zip release/*.blockmap release/latest-mac.yml --repo "$GITHUB_REPOSITORY" --clobber
+        run: gh release upload "$TAG" release/*.dmg release/*.zip release/*.blockmap release/latest-mac.yml release/NetConfig-Office-*.tar.gz --repo "$GITHUB_REPOSITORY" --clobber
         env:
           GH_TOKEN: ${{ github.token }}
       - uses: actions/upload-artifact@v4
