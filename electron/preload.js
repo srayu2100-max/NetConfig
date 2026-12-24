@@ -105,7 +105,9 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
     // backup(local settings) answers { ok, name, records }; restore() answers { ok, records, local } once the data
     // file is replaced (the page then reloads), or { ok: false, message } when the file isn't a backup.
     backup: (local) => ipcRenderer.invoke("store:backup", local || {}),
-    restore: () => ipcRenderer.invoke("store:restore"),
+    restore: (code) => ipcRenderer.invoke("store:restore", code || ""),
+    // "Encrypt saved data" (datalock.js): lock("status" | "begin" | "on", last part | "off" | "unlock", code).
+    lock: (what, v) => ipcRenderer.invoke("store:lock", what, v),
     openBackups: () => ipcRenderer.invoke("store:openBackups"),
   },
   // The licence (license.js): status() answers { kind: "new" | "trial" | "ended" | "licensed", ... }; trial(licensee)

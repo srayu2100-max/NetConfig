@@ -209,11 +209,11 @@ const KEY_INFO: Record<Keyed, { label: string; says: string; where: string; ph: 
 };
 function KeyBox({ prov, say }: { prov: Keyed; say: (r: { ok: boolean; message?: string }, good: string) => void }) {
   const [k, setK] = useState(""), info = KEY_INFO[prov], st = AI.keys[prov] || { hasKey: false, hint: "" }, name = providerName(prov);
-  const save = async (v: string) => { const r = await setAiKey(v, prov); setK(""); say(r, v ? `The key is saved. AI Config now asks ${name}.` : "The key is removed."); };
+  const save = async (v: string) => { const r = await setAiKey(v, prov); setK(""); say(r, v ? `The key is saved. Set up with AI now asks ${name}.` : "The key is removed."); };
   const id = prov === "claude" ? "" : prov === "gemini" ? "Gemini" : "Openai";   // Claude's ids are the ones it always had
   return <div className="space-y-2" id={`ncfAi${prov === "claude" ? "Claude" : id}Box`}>
     <p className="text-slate-400">{info.where}</p>
-    <p className="text-slate-400" id={`ncfAi${id}KeyState`}>{st.hasKey ? `A key is saved (${st.hint}). It is kept encrypted on this computer only.` : "No key is saved: AI Config shows NetConfig's own commands, without AI."}</p>
+    <p className="text-slate-400" id={`ncfAi${id}KeyState`}>{st.hasKey ? `A key is saved (${st.hint}). It is kept encrypted on this computer only.` : "No key is saved: Set up with AI shows NetConfig's own commands, without AI."}</p>
     <div className="flex gap-2"><input type="password" id={`ncfAi${id}KeyIn`} aria-label={`${name} API key`} autoComplete="off" spellCheck={false} className="nc2-in h-8 rounded px-2.5 text-xs flex-1 mono" value={k} onChange={(e) => setK(e.target.value)} placeholder={info.ph} />
       <button type="button" className={btn} id={`ncfAi${id}KeySave`} disabled={!k.trim()} onClick={() => save(k)}><KeyRound className="w-4 h-4" />Save key</button>
       {st.hasKey && <button type="button" className={btn} id={`ncfAi${id}KeyDel`} onClick={() => save("")}>Remove</button>}</div>
@@ -224,14 +224,14 @@ function ModelPick({ prov, say }: { prov: "gemini" | "openai"; say: (r: { ok: bo
   const cur = prov === "gemini" ? AI.geminiModel : AI.openaiModel, list = (prov === "gemini" ? AI.geminiModels : AI.openaiModels) || [];
   const [other, setOther] = useState(!!cur && !list.includes(cur)), [typed, setTyped] = useState(cur && !list.includes(cur) ? cur : "");
   const id = prov === "gemini" ? "Gemini" : "Openai", field = prov === "gemini" ? "geminiModel" : "openaiModel";
-  const pick = async (m: string) => say(await setAiProvider({ provider: prov, [field]: m }), `AI Config now asks ${providerName(prov)} with ${m}.`);
+  const pick = async (m: string) => say(await setAiProvider({ provider: prov, [field]: m }), `Set up with AI now asks ${providerName(prov)} with ${m}.`);
   return <div className="space-y-1.5"><label className="block space-y-1"><span className="text-slate-400">Model</span>
     <select id={`ncfAi${id}Model`} className="nc2-in h-8 rounded px-2.5 text-xs w-full mono" value={other ? "__other" : cur} onChange={(e) => { if (e.target.value === "__other") setOther(true); else { setOther(false); pick(e.target.value); } }}>
       {list.map((m, i) => <option key={m} value={m}>{m}{i === 0 ? " (best)" : i === list.length - 1 ? " (fastest, lowest cost)" : ""}</option>)}
       <option value="__other">Another model (type its name)…</option></select></label>
     {other && <div className="flex gap-2"><input id={`ncfAi${id}ModelOwn`} aria-label="Model name" className="nc2-in h-8 rounded px-2.5 text-xs flex-1 mono" value={typed} onChange={(e) => setTyped(e.target.value.slice(0, 120))} placeholder={list[0] || "model name"} />
       <button type="button" className={btn} id={`ncfAi${id}ModelUse`} disabled={!typed.trim()} onClick={() => pick(typed.trim())}>Use</button></div>}
-    <p className="text-slate-400" id={`ncfAi${id}ModelState`}>AI Config asks {cur || list[0]}.</p></div>;
+    <p className="text-slate-400" id={`ncfAi${id}ModelState`}>Set up with AI asks {cur || list[0]}.</p></div>;
 }
 export function AiKeySettings() {
   const [msg, setMsg] = useState(""), [, redraw] = useState(0);
@@ -245,20 +245,20 @@ export function AiKeySettings() {
     ["gemini", "ncfAiProvGemini", KEY_INFO.gemini.label, KEY_INFO.gemini.says],
     ["openai", "ncfAiProvOpenai", KEY_INFO.openai.label, KEY_INFO.openai.says],
     ["ollama", "ncfAiProvOllama", "A free local model, with Ollama", "No cost and nothing leaves your network, but small models get commands wrong more often."]];
-  return <div className="space-y-2 pt-3 border-t border-slate-700" id="ncfAiKey"><b className="text-slate-200">AI Config</b>
+  return <div className="space-y-2 pt-3 border-t border-slate-700" id="ncfAiKey"><b className="text-slate-200">Set up with AI</b>
     {!aiAvailable() ? <p className="text-slate-400">AI needs the NetConfig desktop app.</p> : <>
-      <p className="text-slate-400">AI Config asks an AI to write the steps for any switch, router or firewall, explain them, and read the errors you paste. Choose which AI:</p>
+      <p className="text-slate-400">Set up with AI asks an AI to write the steps for any switch, router or firewall, explain them, and read the errors you paste. Choose which AI:</p>
       <div className="space-y-1.5" role="radiogroup" aria-label="Which AI">{choices.map(([p, id, label, says]) =>
-        <label key={p} className="flex items-start gap-2 cursor-pointer"><input type="radio" name="ncfAiProv" id={id} checked={prov === p} onChange={async () => say(await setAiProvider({ provider: p }), `AI Config now uses ${p === "ollama" ? "Ollama" : providerName(p)}.`)} />
+        <label key={p} className="flex items-start gap-2 cursor-pointer"><input type="radio" name="ncfAiProv" id={id} checked={prov === p} onChange={async () => say(await setAiProvider({ provider: p }), `Set up with AI now uses ${p === "ollama" ? "Ollama" : providerName(p)}.`)} />
           <span><b className="text-slate-200">{label}</b> <span className="text-slate-400">{says}</span>{p !== "ollama" && AI.keys[p] && AI.keys[p].hasKey && <span className="text-emerald-300"> Key saved.</span>}</span></label>)}</div>
       {prov !== "ollama" ? <KeyBox key={prov} prov={prov} say={say} />
       : <div className="space-y-2" id="ncfAiOllamaBox">
         <p className="text-slate-400">Install Ollama from ollama.com, then a model, for example <code className="mono">ollama pull qwen3</code>. Larger models give better commands.</p>
         <div className="flex gap-2"><input id="ncfAiOllamaUrl" aria-label="Ollama address" className="nc2-in h-8 rounded px-2.5 text-xs flex-1 mono" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="http://127.0.0.1:11434" />
           <button type="button" className={btn} id="ncfAiOllamaFind" disabled={busy} onClick={find}>{busy ? "Looking…" : "Find models"}</button></div>
-        {opts.length > 0 && <label className="block space-y-1"><span className="text-slate-400">Model</span><select id="ncfAiOllamaModel" className="nc2-in h-8 rounded px-2.5 text-xs w-full mono" value={AI.ollamaModel} onChange={async (e) => say(await setAiProvider({ provider: "ollama", ollamaUrl: url, ollamaModel: e.target.value }), `AI Config now asks ${e.target.value}.`)}>
+        {opts.length > 0 && <label className="block space-y-1"><span className="text-slate-400">Model</span><select id="ncfAiOllamaModel" className="nc2-in h-8 rounded px-2.5 text-xs w-full mono" value={AI.ollamaModel} onChange={async (e) => say(await setAiProvider({ provider: "ollama", ollamaUrl: url, ollamaModel: e.target.value }), `Set up with AI now asks ${e.target.value}.`)}>
           {!AI.ollamaModel && <option value="">Choose a model…</option>}{opts.map(m => <option key={m} value={m}>{m}</option>)}</select></label>}
-        <p className="text-slate-400" id="ncfAiOllamaState">{AI.ollamaModel ? `AI Config asks ${AI.ollamaModel} at ${AI.ollamaUrl}.` : "No model is chosen yet: press Find models."}</p></div>}
+        <p className="text-slate-400" id="ncfAiOllamaState">{AI.ollamaModel ? `Set up with AI asks ${AI.ollamaModel} at ${AI.ollamaUrl}.` : "No model is chosen yet: press Find models."}</p></div>}
       {msg && <p className="text-emerald-300" id="ncfAiKeyNote">{msg}</p>}</>}
   </div>;
 }

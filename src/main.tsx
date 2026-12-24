@@ -9,6 +9,7 @@ import { NetConfig } from "./netconfig/NetConfig";
 import { jsPDF } from "jspdf";
 import { startDomTx } from "./i18n/dom";
 import { Broken } from "./netconfig/screens/Problems";
+import { Unlock } from "./netconfig/screens/DataLock";
 import { LicenseGate, useLicense } from "./netconfig/screens/License";
 
 // The Wi-Fi reports and the survey PDF (wifiReport.ts, Wifi.tsx) use the PDF maker from window.jspdf.
@@ -24,4 +25,4 @@ try { for (const k of Object.keys(localStorage)) if (k.startsWith("talio.netconf
 // trial has ended only a Talio Enterprise licence key opens NetConfig.
 function App() { const [, tick] = useState(0); useEffect(() => onBump(() => tick(x => x + 1)), []); const lic = useLicense(); return <><NetConfig /><LicenseGate st={lic} /></>; }
 
-loadStore().then(() => { createRoot(document.getElementById("root")!).render(<Broken whole><App /></Broken>); startDomTx(); });
+loadStore().then((state) => { createRoot(document.getElementById("root")!).render(<Broken whole>{state === "locked" ? <Unlock /> : <App />}</Broken>); startDomTx(); });

@@ -23,7 +23,7 @@ const fromOld = (w: any, i: number): Workspace => { const tabs = Array.isArray(w
   return { id: newId(), name: String(w.name || `Workspace ${i + 1}`), color: colorAt(i), ids: tabs.filter(t => t.k.startsWith("s:")).map(t => t.k.slice(2)), pages: tabs.filter(t => isPage(t.k)), cur: w.cur || null, split: w.split || null }; };
 // The Setup guide became part of AI Config (24 Dec 2026): a workspace that kept its page opens AI Config instead.
 const noGuide = (w: Workspace): Workspace => (w.pages || []).some(p => p.k === "guide") ? { ...w, cur: w.cur === "guide" ? "ai" : w.cur, split: w.split === "guide" ? "ai" : w.split,
-  pages: w.pages.map(p => p.k === "guide" ? { ...p, k: "ai", t: "AI Config" } : p).filter((p, i, l) => l.findIndex(x => x.k === p.k) === i) } : w;
+  pages: w.pages.map(p => p.k === "guide" ? { ...p, k: "ai", t: "Set up with AI" } : p).filter((p, i, l) => l.findIndex(x => x.k === p.k) === i) } : w;
 export const loadWs = (): WsData => { try { const v = JSON.parse(localStorage.getItem(WS_KEY) || "null");
     if (Array.isArray(v)) return { v: 2, list: v.map(fromOld).map(noGuide), adopted: [] };
     if (v && Array.isArray(v.list)) return { v: 2, list: v.list.map(noGuide), adopted: Array.isArray(v.adopted) ? v.adopted : [] }; } catch (e) {}

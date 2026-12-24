@@ -35,7 +35,7 @@ await p.setViewportSize({ width: 1600, height: 900 }); await W(400);
 { await p.click('#ncfRail [data-rib="settings"]'); const seen = {}; for (const [k, id] of [["general", "#ncfLang"], ["terminal", "#ncfSetTimes"], ["ai", "#ncfAiKey"], ["data", "#ncfData"], ["help", "#ncfHelp"], ["about", "#ncfAbout"]]) { await p.click(`[data-setpart="${k}"]`); await W(120); seen[k] = await p.locator(id).isVisible(); }
   if (Object.values(seen).every(Boolean) && await p.locator('#ncfRail [data-rib="help"]').count() === 0) ok("Settings & Help is one page: General, Terminal, AI, Your data, Help and About"); else bad("settings page " + JSON.stringify(seen)); }
 { await p.click('#ncfRail [data-rib="ai"]'); await W(300); const a = await p.locator("#ncfAi").isVisible(); await p.click('[data-aiview="guide"]'); await W(200); const g = await p.locator("#ncfGuide").isVisible();
-  if (g && a && !(await p.locator("#ncfModal").count())) ok("AI Config is one page with the jobs and the Setup guide"); else bad(`guide ${g} ai ${a}`); }
+  if (g && a && !(await p.locator("#ncfModal").count())) ok("Set up with AI is one page with the jobs and the Setup guide"); else bad(`guide ${g} ai ${a}`); }
 { const find = async (w) => { await p.fill("#ncfQuick", w); await W(200); const t = (await p.locator("#ncfFind [role=option]").allInnerTexts()).join("|"); await p.fill("#ncfQuick", ""); return t; };
   if (!/builder/i.test(await find("config")) && /Run on many/.test(await find("run on many")) && /Export sessions/.test(await find("export")) && /Vault/.test(await find("vault")) && /New workspace/.test(await find("workspaces"))) ok("the box at the top still finds Run on many, Export sessions, Vault and New workspace, and no Config builder"); else bad("find " + await find("config")); }
 // Games are gone, and IP plan and IP Scanner are in Tools (owner, 28 Nov 2026: "Remove Game", "IP Plan IPScanner move it into Tools").
@@ -54,20 +54,23 @@ await p.setViewportSize({ width: 1600, height: 900 }); await W(400);
   const top = await p.locator("#ncfTopTools [data-tool]").evaluateAll(es => es.map(e => e.dataset.tool));
   if (top.join() === "ipscan,check,find,subnet,tftp,ipam") ok("Tools › Most used: IP Scanner, Check a host, Find a device, Subnet calculator, TFTP server, IP plan"); else bad("most used " + top);
   // Tools redesign (owner, 20 Dec 2026): every tool once on the front page, each card with its icon, and five group chips.
+  // More tools (24 Dec 2026): the seldom used ones are folded until asked for.
+  if (!(await p.locator('#ncfRestTools [data-tool="ports"]').count()) && /Show 6 more tools/.test(await p.locator("#ncfMoreTools").innerText())) ok("More tools is folded: Show 6 more tools"); else bad("more tools"); await p.click("#ncfMoreTools"); await W(200);
+  if (await p.locator("#ncfToolbox").getByText("New", { exact: true }).count() <= 3) ok("New marks only what is new"); else bad("New badges");
   const rest = await p.locator("#ncfRestTools [data-tool]").evaluateAll(es => es.map(e => e.dataset.tool)), all = [...top, ...rest];
   // The count comes from the All tools chip, so a new tool doesn't break this check (33 with the packet listener tools).
   const count = +((await p.locator('#ncfToolbox [data-group="all"]').innerText()).match(/\d+/) || [0])[0];
   if (count >= 33 && all.length === count && new Set(all).size === count && !rest.some(k => top.includes(k)) && !all.includes("wifian")) ok(`the front page lists all ${count} tools once: the six most used, then the rest (one Wi-Fi and LAN card, not two)`); else bad("front " + count + " " + all);
   if (await p.locator("#ncfToolbox [data-tool] svg").count() >= count) ok("every tool card has an icon"); else bad("icons");
   const chips = await p.locator("#ncfToolbox [data-group]").evaluateAll(es => es.map(e => e.dataset.group));
-  if (chips.join() === "all,find,test,snmp,wifi,manage,dns,sec,plan,serve,ref") ok("category chips: All tools, Find devices, Test & monitor, SNMP, Wi-Fi, Manage devices, DNS & email, Security, Plan addresses, Servers, References"); else bad("chips " + chips);
+  if (chips.join() === "all,find,test,snmp,wifi,manage,dns,sec,plan,serve,ref") ok("category chips: All tools, Find devices, Test & monitor, SNMP, Wi-Fi, Manage devices, DNS & email, Security, Plan addresses, Servers, More tools"); else bad("chips " + chips);
   await p.fill("#ncfToolSearch", "heatmap"); await W(200); const hits = await p.locator("#ncfToolbox [data-tool]").evaluateAll(es => es.map(e => e.dataset.tool));
   if (hits.length === 1 && hits[0] === "heatmap") ok("search 'heatmap' leaves the Floor heatmap tool"); else bad("search " + hits);
   await p.press("#ncfToolSearch", "Enter"); await W(400);
   if (await p.locator("#ncfHeatmap").isVisible()) ok("Enter opens the first match in its own tab"); else bad("enter did not open");
   await p.click('#netConfig [data-rib="tools"]'); await W(300); await p.fill("#ncfToolSearch", ""); await p.click('#ncfToolbox [data-group="serve"]'); await W(200);
   const srv = await p.locator("#ncfToolbox [data-tool]").evaluateAll(es => es.map(e => e.dataset.tool));
-  if (srv.join() === "tftp,files,syslog,dhcp,sntp,iperf,dns") ok("the Servers group lists TFTP, SFTP / SCP / HTTP, Syslog, DHCP, SNTP, iperf3 and DNS, by rank"); else bad("servers " + srv);
+  if (srv.join() === "tftp,files,syslog,dhcp,iperf") ok("the Servers group lists TFTP, SFTP / SCP / HTTP, Syslog, DHCP and iperf3, by rank"); else bad("servers " + srv);
   await p.click('#ncfToolbox [data-tool="syslog"]'); await W(300);
   if (/run in the NetConfig desktop app/.test(await p.locator("#ncfNote").innerText().catch(() => ""))) ok("in a browser, a desktop-only server says it runs in the desktop app"); else bad("syslog note");
   await p.click('#ncfToolbox [data-group="all"]'); }

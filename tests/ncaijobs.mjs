@@ -156,5 +156,5 @@ await p.click('[data-aichip="Explain selection"]'); await W(600);
   if (/Explain this, from the terminal/.test(q) || /Select some text/.test(await p.locator("body").innerText())) ok("Explain selection asks about the selected text (or says to select some)"); else bad("explain selection: " + q.slice(0, 200)); }
 
 await b.close();
-console.log(errors.length ? `FAIL: ${errors.length}` : "PASS: AI change jobs and the terminal agent");
+console.log(errors.length ? `FAIL: ${errors.length}` : "PASS: Change with AI and the terminal agent");
 process.exit(errors.length ? 1 : 0);

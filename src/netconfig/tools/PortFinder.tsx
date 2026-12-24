@@ -92,7 +92,7 @@ function useListen() {
 // ======================================================================================================================
 export function SwitchPort() {
   const u = useIfaces(), { st, start, stop } = useListen(), C = toolColor("switchport");
-  if (!lis()) return <div className="px-6 pb-6 text-[13px]"><DesktopOnly what="Switch port finder" /></div>;
+  if (!lis()) return <div className="px-6 pb-6 text-[13px]"><DesktopOnly what="Which port am I on?" /></div>;
   const cur = u.list.find(i => i.name === u.iface);
   return <div className="px-6 pb-6 space-y-3 text-[13px]" id="ncfSwitchPort">
     <div className={`${panel} flex flex-wrap items-end gap-3`}><IfacePick u={u} disabled={st.on} />

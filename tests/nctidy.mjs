@@ -9,7 +9,7 @@ await p.addInitScript(`window.__SEED=${JSON.stringify(SEED)};window.__EDIT=true;
 p.on("pageerror", e => bad("pageerror: " + e.message)); const W = (ms = 250) => p.waitForTimeout(ms);
 await p.goto(APP); await W(1500);
 const out = () => p.evaluate(() => { const r = document.querySelector("#ncfPanes").getBoundingClientRect(); return [...document.querySelectorAll("#ncfPanes button, #ncfPanes input, #ncfPanes select")].filter(e => { const x = e.getBoundingClientRect(); return x.width && x.right > r.right + 1; }).map(e => e.id || e.innerText); });
-for (const [k, t] of [["devices", "Devices"], ["backups", "Config backups"], ["ai", "AI Config"], ["settings", "Settings & Help"]]) { await p.click(`#ncfRail [data-rib="${k}"]`); await W();
+for (const [k, t] of [["devices", "Devices"], ["backups", "Config backups"], ["ai", "Set up with AI"], ["settings", "Settings & Help"]]) { await p.click(`#ncfRail [data-rib="${k}"]`); await W();
   const h = await p.locator("[data-pagehead] h1:visible").allInnerTexts(), o = await out(); if (h.join() === t && !o.length) ok(`${t}: the shared title, and nothing sticks out`); else bad(`${k}: ${h} / ${o}`); }
 await p.click('#ncfRail [data-rib="servers"]'); await W(600); await p.click("#ncfTftpPick"); await p.click("#ncfTftpRecvPick"); await W();
 if (await p.evaluate(() => window.__picks) === 2 && !(await out()).length) ok("both Browse buttons of the TFTP server can be pressed, and stay inside the page"); else bad("browse " + await out());

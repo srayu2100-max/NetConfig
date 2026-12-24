@@ -4,7 +4,7 @@
 // Port check on one target), Find a device (maker, switch port and VLAN of a MAC or IP, plus the whole switch table) and
 // the WiFi analyzer (Wifi.tsx). Every card keeps its data-tool name, so a tool is found the same way it always was.
 import { useEffect, useMemo, useState } from "react";
-import { Braces, Search, Radar, Copy, Activity, SearchCheck, Calculator, HardDriveDownload, Table2, Gauge, ScrollText, Wifi, Split, PlugZap, Route, Network, KeyRound,
+import { Braces, ChevronDown, Search, Radar, Copy, Activity, SearchCheck, Calculator, HardDriveDownload, Table2, Gauge, ScrollText, Wifi, Split, PlugZap, Route, Network, KeyRound,
   ListOrdered, ListChecks, CalendarClock, Clock, Globe, Timer, FolderTree, ListTree, BellRing, ChartLine, Antenna, Grid3x3, ScanSearch, Cable, Power, ShieldAlert, FileSearch, Workflow, Map as MapIcon, Server, BookOpen, LayoutGrid, Sparkles, ArrowRight, ArrowLeft, Play, Laptop, HeartPulse, AtSign, MailCheck, ShieldCheck, LockKeyhole, Layers, FileClock, HardDrive, Waypoints, HardDriveUpload, Send, Webhook, ChartNoAxesColumn, MonitorPlay, FileCode2, Bug } from "lucide-react";
 import { MtrView } from "./Mtr";
 import * as C from "../nc";
@@ -14,61 +14,62 @@ import { P as T, inp, btn } from "../theme";
 
 const P = { ...T, panel: T.card };
 
-// [data-tool, name, what it does, group, rank, tag, search words]
+// [data-tool, name, what it does, group, rank, tag, search words]. Tag "New" only what came with the newest version: on
+// 28 of 47 tools it said nothing.
 export const TOOLS: [string, string, string, string, number, string, string][] = [
   ["ipscan", "IP Scanner", "Every device on a network: IP, MAC, maker, name, open ports, in the IP plan or not.", "find", 1, "Merged", "lan scan network scanner arp nmap devices"],
   ["check", "Check a host", "Ping, Traceroute, Port check and a continuous MTR path view on one screen, with the same target.", "test", 2, "Merged", "ping traceroute tracert port scan nmap reachable mtr pathping pingplotter winmtr jitter mos packet loss path"],
-  ["find", "Find a device", "Type a MAC or IP: the maker, the switch port and the VLAN it is on.", "find", 3, "Merged", "mac address vendor oui maker port vlan where plugged"],
+  ["find", "Find a device", "Look for one device by its MAC or IP: the maker, the switch port and the VLAN it is on.", "find", 3, "Merged", "mac address vendor oui maker port vlan where plugged"],
   ["subnet", "Subnet calculator", "Network, mask, wildcard, first and last host, broadcast, hosts.", "plan", 4, "", "ip calculator cidr mask wildcard"],
   ["tftp", "TFTP server", "Firmware upgrades and config backups for switches and phones.", "serve", 5, "Desktop", "firmware upgrade backup tftpd64 ftp"],
   ["ipam", "IP plan", "Your VLANs and subnets, with every planned address.", "plan", 7, "", "ipam vlan subnet addresses"],
-  ["wifi", "Wi-Fi and LAN", "Speed, websites and video at each location with PDF reports, plus the networks and channels around you.", "wifi", 8, "New", "speed test wifi wi-fi lan bandwidth latency jitter video website report room wireless wlan ssid bssid channel analyzer netspot iperf roaming"],
+  ["wifi", "Wi-Fi and LAN", "Speed, websites and video at each location with PDF reports, plus the networks and channels around you.", "wifi", 8, "", "speed test wifi wi-fi lan bandwidth latency jitter video website report room wireless wlan ssid bssid channel analyzer netspot iperf roaming"],
   ["syslog", "Syslog server", "Collects the log messages switches and firewalls send, over UDP, TCP or TLS, with rules that highlight, alert or hide, and a file per device.", "serve", 9, "Desktop", "logs syslog kiwi rules regex alert forward tcp tls 6514 per host"],
   // Toolkit, the report's Should and Nice items (owner, 23 Dec 2026): Toolkit.tsx, electron/toolkit.js.
-  ["packet", "Packet sender", "Send text or hex over TCP, UDP or TLS and see the answer, or listen on a port to see what devices send.", "test", 13.5, "New", "packet sender tcp udp tls raw socket netcat nc listener hex banner test firewall"],
-  ["http", "HTTP / REST tester", "Any request to a device's API: method, headers, body, sign-in, with DNS, connect, TLS and first-byte times.", "test", 13.6, "New", "http rest api postman curl restconf json request get post put patch delete header token"],
+  ["packet", "Packet sender", "Send text or hex over TCP, UDP or TLS and see the answer, or listen on a port to see what devices send.", "test", 13.5, "", "packet sender tcp udp tls raw socket netcat nc listener hex banner test firewall"],
+  ["http", "HTTP / REST tester", "Any request to a device's API: method, headers, body, sign-in, with DNS, connect, TLS and first-byte times.", "test", 13.6, "", "http rest api postman curl restconf json request get post put patch delete header token"],
   ["deviceapi", "Device APIs", "NETCONF, RESTCONF and gNMI: read a device's config and live values, and send a NETCONF change that is checked first and goes back by itself.", "manage", 6.6, "New", "netconf restconf gnmi grpc yang api telemetry streaming openconfig candidate commit confirmed xml json iosxe junos"],
-  ["flow", "Flow collector", "NetFlow, IPFIX and sFlow from routers and firewalls: top talkers, conversations and applications.", "test", 13.7, "New", "netflow ipfix sflow flow collector top talkers bandwidth usage conversation application jflow"],
-  ["iperf", "iperf3 server", "The other end for a speed test, on this computer.", "serve", 17.5, "New", "iperf iperf3 server speed test bandwidth throughput"],
-  ["files", "SFTP / SCP / HTTP server", "Firmware too big for TFTP: switches copy with SCP or HTTP, people with SFTP or a browser, from one folder.", "serve", 5.5, "New", "sftp scp http https file server firmware upload download copy large image"],
-  ["heatmap", "Floor heatmap", "Load a floor plan and walk it: a map of Wi-Fi signal and speed, in 3D too, with planned access points and a PDF report. GPS outdoors, and Bluetooth.", "wifi", 8.5, "New", "wifi wireless heatmap heat map floor plan survey walk coverage signal dead spot netspot ekahau access point ap planning 3d gps outdoor outdoors gpx kml bluetooth ble beacon ibeacon"],
+  ["flow", "Flow collector", "NetFlow, IPFIX and sFlow from routers and firewalls: top talkers, conversations and applications.", "test", 13.7, "", "netflow ipfix sflow flow collector top talkers bandwidth usage conversation application jflow"],
+  ["iperf", "iperf3 server", "The other end for a speed test, on this computer.", "serve", 17.5, "", "iperf iperf3 server speed test bandwidth throughput"],
+  ["files", "SFTP / SCP / HTTP server", "Firmware too big for TFTP: switches copy with SCP or HTTP, people with SFTP or a browser, from one folder.", "serve", 5.5, "", "sftp scp http https file server firmware upload download copy large image"],
+  ["heatmap", "Floor heatmap", "Load a floor plan and walk it: a map of Wi-Fi signal and speed, in 3D too, with planned access points and a PDF report. GPS outdoors, and Bluetooth.", "wifi", 8.5, "", "wifi wireless heatmap heat map floor plan survey walk coverage signal dead spot netspot ekahau access point ap planning 3d gps outdoor outdoors gpx kml bluetooth ble beacon ibeacon"],
   ["vlsm", "VLSM planner", "Splits one network into right-sized subnets, each with its gateway.", "plan", 11, "", "vlsm subnetting split"],
   ["poe", "PoE budget", "Can the switch power all its phones, access points and cameras?", "ref", 12, "", "poe power watts budget"],
   ["tunnel", "Tunneling", "SSH port forwarding, to reach a device behind another.", "test", 13, "", "ssh tunnel port forward socks jump"],
   ["dhcp", "DHCP server", "Gives addresses on a bench or a new switch, with option 43 for access points, phone and PXE boot options, ZTP and reservations.", "serve", 14, "Desktop", "dhcp addresses pool option 43 66 150 pxe ztp zero touch provisioning wlc controller reservation boot"],
-  ["password", "Password generator", "Strong passwords for devices and Wi-Fi.", "sec", 15, "", "password generator"],
+  ["password", "Password generator", "Strong passwords for devices and Wi-Fi.", "ref", 15, "", "password generator"],
   ["ports", "Common ports", "Which port each service uses.", "ref", 16, "", "ports services well known"],
-  ["sntp", "SNTP server", "The time for devices that cannot reach the internet.", "serve", 17, "Desktop", "ntp sntp time clock"],
-  ["dns", "DNS server", "Answers names on a network with no internet.", "serve", 18, "Desktop", "dns names"],
+  ["sntp", "SNTP server", "The time for devices that cannot reach the internet.", "ref", 17, "Desktop", "ntp sntp time clock"],
+  ["dns", "DNS server", "Answers names on a network with no internet.", "ref", 18, "Desktop", "dns names"],
   // Added after comparing NetConfig with network engineers' tool lists (owner, 20 Dec 2026: "ok add it"): NetTools.tsx.
-  ["dnslookup", "DNS lookup", "nslookup and dig, reverse lookups, MX, SPF, DKIM and DMARC checks, and who owns an IP or domain (WHOIS).", "dns", 4.5, "New", "dns nslookup dig mx ns txt spf dkim dmarc ptr reverse whois rdap asn owner domain expiry email records cname soa"],
-  ["smtp", "Mail server test", "An SMTP session line by line: TLS, login and a test email, plus a spam blacklist check of your IP.", "dns", 10.5, "New", "smtp email mail server tls starttls 25 465 587 send test blacklist dnsbl spamhaus spam bounce"],
-  ["thispc", "This computer", "IP settings, gateway, DNS servers, routes, listening ports and the ARP table (ipconfig, netstat).", "find", 6.5, "New", "ipconfig ifconfig route print ip route netstat ss listening open ports arp adapter gateway mac my ip public ip"],
-  ["monitor", "Uptime monitor", "Watches switches, servers and websites with ping, port, web or SNMP checks, and alerts you when one goes down.", "test", 6.8, "New", "monitor uptime down alert dude prtg solarwinds snmp ping watch availability"],
-  ["ssl", "Certificate check", "When an HTTPS certificate expires, who issued it, whether it is trusted, and a TLS grade like SSL Labs (protocols, ciphers, HSTS, OCSP, chain).", "sec", 12.5, "New", "ssl tls https certificate cert expiry expire issuer chain grade ssllabs cipher hsts ocsp stapling forward secrecy ct transparency"],
+  ["dnslookup", "DNS lookup", "nslookup and dig, reverse lookups, MX, SPF, DKIM and DMARC checks, and who owns an IP or domain (WHOIS).", "dns", 4.5, "", "dns nslookup dig mx ns txt spf dkim dmarc ptr reverse whois rdap asn owner domain expiry email records cname soa"],
+  ["smtp", "Mail server test", "An SMTP session line by line: TLS, login and a test email, plus a spam blacklist check of your IP.", "dns", 10.5, "", "smtp email mail server tls starttls 25 465 587 send test blacklist dnsbl spamhaus spam bounce"],
+  ["thispc", "This computer", "IP settings, gateway, DNS servers, routes, listening ports and the ARP table (ipconfig, netstat).", "find", 6.5, "", "ipconfig ifconfig route print ip route netstat ss listening open ports arp adapter gateway mac my ip public ip"],
+  ["monitor", "Uptime monitor", "Watches switches, servers and websites with ping, port, web or SNMP checks, and alerts you when one goes down.", "test", 6.8, "", "monitor uptime down alert dude prtg solarwinds snmp ping watch availability"],
+  ["ssl", "Certificate check", "When an HTTPS certificate expires, who issued it, whether it is trusted, and a TLS grade like SSL Labs (protocols, ciphers, HSTS, OCSP, chain).", "sec", 12.5, "", "ssl tls https certificate cert expiry expire issuer chain grade ssllabs cipher hsts ocsp stapling forward secrecy ct transparency"],
   // SNMP tools (market report, Dec 2026, Must #8): Snmp.tsx, on the SNMP engine (electron/snmp.js).
-  ["snmpgraph", "Interface and CPU graphs", "Live traffic, errors and status of every port, plus CPU and memory, read over SNMP.", "snmp", 7.1, "New", "snmp graph graphs interface traffic bandwidth utilization mrtg cacti prtg cpu memory load counters bps port"],
-  ["snmpmib", "MIB browser", "Browse the MIB tree, load your makers' MIB files, and get or set any object on a device.", "snmp", 7.2, "New", "snmp mib browser oid get set getnext mib file load ireasoning object"],
-  ["snmpwalk", "SNMP walk", "A device's objects or tables over SNMP v1, v2c or v3, named by MIB, as a list or a table, with CSV export.", "snmp", 7.3, "New", "snmp walk snmpwalk bulkwalk getbulk table oid mib dump v3 arp mac lldp"],
-  ["snmptrap", "Trap receiver", "Receives SNMP traps and informs (v1, v2c, v3) from switches and firewalls, named and searchable.", "snmp", 7.4, "New", "snmp trap traps receiver inform snmptrapd 162 notification linkdown alert"],
-  ["snmpports", "Switch port map", "Which switch port every device is plugged into, with MAC history, last seen, moves and unknown-device alerts.", "snmp", 7.5, "New", "switch port map mac address table fdb cam bridge where plugged last seen rogue unknown device moves arp"],
+  ["snmpgraph", "Interface and CPU graphs", "Live traffic, errors and status of every port, plus CPU and memory, read over SNMP.", "snmp", 7.1, "", "snmp graph graphs interface traffic bandwidth utilization mrtg cacti prtg cpu memory load counters bps port"],
+  ["snmpmib", "MIB browser", "Browse the MIB tree, load your makers' MIB files, and get or set any object on a device.", "snmp", 7.2, "", "snmp mib browser oid get set getnext mib file load ireasoning object"],
+  ["snmpwalk", "SNMP walk", "A device's objects or tables over SNMP v1, v2c or v3, named by MIB, as a list or a table, with CSV export.", "snmp", 7.3, "", "snmp walk snmpwalk bulkwalk getbulk table oid mib dump v3 arp mac lldp"],
+  ["snmptrap", "Trap receiver", "Receives SNMP traps and informs (v1, v2c, v3) from switches and firewalls, named and searchable.", "snmp", 7.4, "", "snmp trap traps receiver inform snmptrapd 162 notification linkdown alert"],
+  ["snmpports", "What is on each port", "Which switch port every device is plugged into, with MAC history, last seen, moves and unknown-device alerts.", "snmp", 7.5, "", "switch port map mac address table fdb cam bridge where plugged last seen rogue unknown device moves arp"],
   // Moved here from the More menu (owner, 23 Dec 2026).
   ["bulk", "Run on many", "One set of commands sent to many connected devices, with a dry run first and checks before and after.", "manage", 6.2, "", "bulk mass push template script many devices multiple commands batch config vlan"],
   // AI change jobs (21 Dec 2026): the AI writes a change from the device's facts and saved config, a person dry-runs and approves it.
-  ["jobs", "AI change jobs", "The AI writes a change from the device's facts and saved config; you run the dry run and approve it before it is sent, with a rollback ready.", "manage", 6.5, "New", "ai change job approve dry run rollback facts show version inventory grounded mcp agent propose"],
+  ["jobs", "Change with AI", "The AI writes a change from the device's facts and saved config; you run the dry run and approve it before it is sent, with a rollback ready.", "manage", 6.5, "", "ai change job approve dry run rollback facts show version inventory grounded mcp agent propose"],
   ["sched", "Schedules and alerts", "Config backups that run by themselves each night, with alerts to email, Slack, Teams, Telegram, Discord, LINE or ntfy when a config changes.", "manage", 6.3, "Desktop", "schedule scheduled backup nightly cron job alert alerts notify notification email slack teams telegram discord line ntfy webhook tray background"],
   ["audit", "Audit log", "Every connection and every command sent to a device, with who sent it and when.", "manage", 10, "Desktop", "audit log history commands sent who when compliance export csv"],
-  ["scripts", "Scripts", "Write or record a script that types commands, reads the answers and decides what to do, on one session or many.", "manage", 6.25, "New", "script scripting javascript automate automation macro recorder securecrt python expect button"],
-  ["problems", "Problem log", "What went wrong in NetConfig, what was done just before, and what to try. Every click is kept in a daily text file.", "manage", 10.1, "New", "problem log error crash bug report troubleshoot fix issue trouble click track history txt support"],
-  ["recordings", "Session recordings", "Play a recorded session again as it happened, at any speed, from any command. Encrypted, with the passwords NetConfig recognises taken out.", "manage", 10.2, "New", "record recording replay playback session video asciinema audit terminal history"],
+  ["scripts", "Scripts", "Write or record a script that types commands, reads the answers and decides what to do, on one session or many.", "manage", 6.25, "", "script scripting javascript automate automation macro recorder securecrt python expect button"],
+  ["problems", "Problem log", "What went wrong in NetConfig, what was done just before, and what to try. Every click is kept in a daily text file.", "manage", 10.1, "", "problem log error crash bug report troubleshoot fix issue trouble click track history txt support"],
+  ["recordings", "Session recordings", "Play a recorded session again as it happened, at any speed, from any command. Encrypted, with the passwords NetConfig recognises taken out.", "manage", 10.2, "", "record recording replay playback session video asciinema audit terminal history"],
   ["transfer", "Transfer time", "How long a file takes at a given speed.", "ref", 19, "", "transfer time speed file size"],
   // The packet listener (market report, 20 Dec 2026, Must 9 and 21; owner: "Ok"): PortFinder.tsx and electron/listener.js.
-  ["switchport", "Switch port finder", "Which switch, port and VLAN this computer is plugged into, from the switch's own LLDP or CDP announcements.", "find", 3.5, "New", "lldp cdp neighbor neighbour switch port vlan voice vlan which port am i on wall jack patch linkrunner"],
-  ["jacktest", "Network jack test", "One press at a wall jack: link speed, DHCP (and any rogue DHCP server), gateway, DNS, the internet and the switch port.", "test", 2.5, "New", "autotest linkrunner jack port test cable drop dhcp rogue dhcp server gateway dns link speed duplex"],
-  ["netwatch", "Rogue DHCP and IP conflict watch", "Keeps watch while open: a DHCP server that shouldn't be there, two devices on one IP, or the gateway's MAC changing (ARP spoofing).", "sec", 13, "New", "rogue dhcp server watch monitor duplicate ip conflict arp spoofing gateway mac change security alarm"],
-  ["topology", "Topology map", "How the switches, routers, access points and phones connect, port to port, from their CDP and LLDP neighbour tables.", "find", 7.5, "New", "topology map diagram lldp cdp neighbors neighbours network map uplink trunk auvik netbrain"],
-  ["qcapture", "Quick capture", "Capture a minute of traffic to a Wireshark file, see what is on the wire at a glance, and ask the AI to explain it.", "test", 11.5, "New", "packet capture pcap pcapng wireshark tcpdump pktmon sniff traffic analyze ai explain dns sni top talkers"],
-  ["wol", "Wake-on-LAN", "Wakes a sleeping computer with a magic packet to its MAC address, from a saved list or the IP plan.", "test", 9.5, "New", "wol wake on lan magic packet power on boot remote wake sleeping computer secureon"],
+  ["switchport", "Which port am I on?", "The switch, port and VLAN this computer is plugged into, from the switch's own LLDP or CDP announcements.", "find", 3.5, "", "lldp cdp neighbor neighbour switch port vlan voice vlan which port am i on wall jack patch linkrunner"],
+  ["jacktest", "Network jack test", "One press at a wall jack: link speed, DHCP (and any rogue DHCP server), gateway, DNS, the internet and the switch port.", "test", 2.5, "", "autotest linkrunner jack port test cable drop dhcp rogue dhcp server gateway dns link speed duplex"],
+  ["netwatch", "Rogue DHCP and IP conflict watch", "Keeps watch while open: a DHCP server that shouldn't be there, two devices on one IP, or the gateway's MAC changing (ARP spoofing).", "sec", 13, "", "rogue dhcp server watch monitor duplicate ip conflict arp spoofing gateway mac change security alarm"],
+  ["topology", "Topology map", "How the switches, routers, access points and phones connect, port to port, from their CDP and LLDP neighbour tables.", "find", 7.5, "", "topology map diagram lldp cdp neighbors neighbours network map uplink trunk auvik netbrain"],
+  ["qcapture", "Quick capture", "Capture a minute of traffic to a Wireshark file, see what is on the wire at a glance, and ask the AI to explain it.", "test", 11.5, "", "packet capture pcap pcapng wireshark tcpdump pktmon sniff traffic analyze ai explain dns sni top talkers"],
+  ["wol", "Wake-on-LAN", "Wakes a sleeping computer with a magic packet to its MAC address, from a saved list or the IP plan.", "test", 9.5, "", "wol wake on lan magic packet power on boot remote wake sleeping computer secureon"],
 ];
 export const TOP = ["ipscan", "check", "find", "subnet", "tftp", "ipam"];
 // Tools redesign (owner, 20 Dec 2026: "make the icon, make more attractive"): every tool has an icon, and its tile takes
@@ -79,14 +80,15 @@ export const TICON: Record<string, any> = { ipscan: Radar, check: Activity, find
   switchport: Network, jacktest: Cable, wol: Power, netwatch: ShieldAlert, qcapture: FileSearch, topology: Workflow,
   snmpgraph: ChartLine, snmpmib: FolderTree, snmpwalk: ListTree, snmptrap: BellRing, snmpports: Cable, jobs: ListChecks, packet: Send, http: Webhook, flow: ChartNoAxesColumn, iperf: Gauge };
 // [key, name, what the group is for, colour, icon, short name for its filter chip]
+// "ref" is More tools (24 Dec 2026): the seldom used ones, folded on the front page; search and the chip always show them.
 // Categories (owner, 20 Dec 2026: "organise the tools by category also"), like the sections of an online tools site.
 export const GROUPS: [string, string, string, string, any, string][] = [["find", "Find devices", "Who is on the network, and where", "#60A5FA", ScanSearch, "Find devices"],
   ["test", "Test a connection", "Is it up, and how do we get there", "#34D399", Activity, "Test & monitor"],
   ["snmp", "SNMP", "Read, walk and watch devices over SNMP", "#E879F9", Antenna, "SNMP"], ["wifi", "Wi-Fi", "Speed, coverage and the networks around you", "#2DD4BF", Wifi, "Wi-Fi"],
   ["manage", "Manage devices", "Send commands to many at once, and see what was sent", "#A3E635", HardDrive, "Manage devices"],
-  ["dns", "DNS and email", "Names, mail servers and mail records", "#F472B6", AtSign, "DNS & email"], ["sec", "Security", "Certificates and passwords", "#FB923C", ShieldCheck, "Security"],
+  ["dns", "DNS and email", "Names, mail servers and mail records", "#F472B6", AtSign, "DNS & email"], ["sec", "Security", "Certificates, and what should not be on the network", "#FB923C", ShieldCheck, "Security"],
   ["plan", "Plan addresses", "Subnets and the IP plan", "#A78BFA", MapIcon, "Plan addresses"],
-  ["serve", "Servers on this computer", "Start and stop from here", "#FBBF24", Server, "Servers"], ["ref", "Handy references", "Quick sums and look-ups", "#F87171", BookOpen, "References"]];
+  ["serve", "Servers on this computer", "Start and stop from here", "#FBBF24", Server, "Servers"], ["ref", "More tools", "Used now and then", "#F87171", BookOpen, "More tools"]];
 export const groupOf = (k) => { const t = TOOLS.find(x => x[0] === k); return GROUPS.find(g => g[0] === (t ? t[3] : "")) || GROUPS[0]; };
 export const toolColor = (k) => groupOf(k)[3];
 const a = (c, x) => c + Math.round(x * 255).toString(16).padStart(2, "0");
@@ -129,7 +131,7 @@ const GroupSec = ({ k, l, d, c, I, children }) => <section data-groupsec={k}><di
   <h3 className="m-0 font-semibold text-[15px] text-white">{l}</h3><span style={{ color: "#8a919b" }}>{d}</span><span className="flex-1 h-px ml-2" style={{ background: "#262a30" }} /></div>
   <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fill,minmax(280px,1fr))" }}>{children}</div></section>;
 export function ToolsHub({ open }) {
-  const [q, setQ] = useState(""), [g, setG] = useState("all");
+  const [q, setQ] = useState(""), [g, setG] = useState("all"), [more, setMore] = useState(false);
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const hit = (t) => words.every(w => `${t[1]} ${t[2]} ${t[6]}`.toLowerCase().includes(w));
   const shown = TOOLS.filter(hit).filter(t => g === "all" || t[3] === g);
@@ -162,7 +164,8 @@ export function ToolsHub({ open }) {
           <div className="grid gap-3 grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6" id="ncfTopTools">{TOP.map(k => big(TOOLS.find(t => t[0] === k)))}</div></section>
         {/* The rest by category (owner, 20 Dec 2026: "organise the tools by category also"), each tool once. */}
         <div className="space-y-5" id="ncfRestTools">{GROUPS.map(([k, l, d, c, I]) => { const list = TOOLS.filter(t => t[3] === k && !TOP.includes(t[0])).sort((x, y) => x[4] - y[4]); if (!list.length) return null;
-          return <GroupSec key={k} k={k} l={l} d={d} c={c} I={I}>{list.map(row)}</GroupSec>; })}</div></>
+          return <GroupSec key={k} k={k} l={l} d={d} c={c} I={I}>{k !== "ref" || more ? list.map(row) : <button type="button" id="ncfMoreTools" aria-expanded={false} onClick={() => setMore(true)} className="nct-card text-left rounded-xl border border-[#2a2e34] px-3.5 py-3 flex items-center gap-3 min-w-0" style={{ ...vars(c), background: P.panel }}>
+            <ToolTile k="" I={ChevronDown} c={c} /><span className="flex-1 min-w-0 flex flex-col gap-0.5"><span className="font-semibold text-[13.5px] text-slate-50">Show {list.length} more tools</span><span className="text-[12px] leading-snug" style={{ color: "#9aa3ad" }}>{list.map(t => t[1]).join(", ")}</span></span></button>}</GroupSec>; })}</div></>
       : GROUPS.filter(([k]) => g === "all" || g === k).map(([k, l, d, c, I]) => { const list = shown.filter(t => t[3] === k).sort((x, y) => x[4] - y[4]); if (!list.length) return null;
         return <GroupSec key={k} k={k} l={l} d={d} c={c} I={I}>{list.map(row)}</GroupSec>; })}
       {!shown.length && <p className="text-slate-400" id="ncfToolNone">No tool matches "{q}".</p>}

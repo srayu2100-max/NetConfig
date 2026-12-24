@@ -9,6 +9,9 @@
 #   - Run it by hand with a release name such as v1.0.0 (Actions › Build installers › Run workflow), or push a tag
 #     such as v1.0.0: the installers are put on a GitHub Release of that name. A name with a dash (v1.0.0-test) makes
 #     a pre-release. Releases don't use the Artifacts storage.
+#   - With the secret DOWNLOADS_TOKEN set, each release is also published on the public NetConfig-Downloads repository, and
+#     the app looks there for updates, so this repository can be private (README.md, "Private code, public downloads").
+#     Without the secret everything stays on this repository.
 name: Build installers
 on:
   workflow_dispatch:
@@ -24,6 +27,8 @@ on:
     paths-ignore: ["**.md"]
 permissions:
   contents: read
+env:
+  DOWNLOADS: NetConfig-Downloads
 # One release at a time: a second merge waits for the first release to finish, then takes the next number.
 concurrency:
   group: ${{ github.event_name == 'pull_request' && github.ref || 'release' }}
@@ -122,6 +127,15 @@ jobs:
         if: env.TAG != ''
         shell: bash
         run: npm version --no-git-tag-version --allow-same-version "${TAG#v}"
+      # The app takes its updates from the public downloads repository once that is set up (the secret is there).
+      - name: Point the app's updates at the downloads repository
+        if: env.TAG != ''
+        shell: bash
+        run: |
+          if [ -n "$DOWNLOADS_TOKEN" ]; then npm pkg set "build.publish[0].repo=$DOWNLOADS"; fi
+          echo "Updates come from $(node -p 'require("./package.json").build.publish[0].repo')"
+        env:
+          DOWNLOADS_TOKEN: ${{ secrets.DOWNLOADS_TOKEN }}
       # iperf3 for the WiFi speed test goes inside the installer (scripts/get-iperf3.sh).
       - name: Get iperf3
         shell: bash
@@ -160,7 +174,7 @@ jobs:
         run: |
           asar=""; for a in $(find release -name app.asar -not -path '*-temp/*'); do asar="$a"; break; done; echo "$asar"
           list=$(npx --yes @electron/asar list "$asar" | tr '\\' '/')
-          for f in /electron/main.js /electron/preload.js /electron/terminal.js /electron/localterm.js /electron/nettools.js /electron/survey.js /electron/updater.js /electron/macupdate.js /dist/index.html /dist/icon.png /dist/netconfig/oui.json /node_modules/ssh2/package.json /node_modules/electron-updater/package.json; do
+          for f in /electron/main.js /electron/preload.js /electron/terminal.js /electron/localterm.js /electron/nettools.js /electron/survey.js /electron/updater.js /electron/macupdate.js /electron/releases.js /dist/index.html /dist/icon.png /dist/netconfig/oui.json /node_modules/ssh2/package.json /node_modules/electron-updater/package.json; do
             grep -qxF "$f" <<< "$list" && echo "found $f" || { echo "MISSING $f"; exit 1; }
           done
           # iperf3 and the update settings sit beside the app's files.
@@ -168,6 +182,8 @@ jobs:
           [ -f "$res/iperf3/iperf3" ] && echo "found iperf3" || { echo "MISSING iperf3 in $res/iperf3"; exit 1; }
           "$res/iperf3/iperf3" --version
           [ -f "$res/app-update.yml" ] && echo "found app-update.yml" || { echo "MISSING app-update.yml"; exit 1; }
+          # The app itself must read its update address (up to 1.0.31 it couldn't, and unsigned Macs didn't update).
+          ELECTRON_RUN_AS_NODE=1 "$res/../MacOS/NetConfig" scripts/test-releases.cjs "$asar" "$(node -p 'require("./package.json").build.publish[0].repo')"
           # The terminal's pseudo-terminal (node-pty, electron/localterm.js) sits beside app.asar.
           pty="$res/app.asar.unpacked/node_modules/node-pty"
           for f in prebuilds/darwin-arm64/pty.node prebuilds/darwin-x64/pty.node prebuilds/darwin-arm64/spawn-helper lib/index.js; do
@@ -221,6 +237,27 @@ jobs:
     env:
       TAG: ${{ needs.prepare.outputs.tag }}
     steps:
+      # The public downloads repository first: installed copies move to it with this release, so it must hold the files
+      # (readable without signing in) before the release here is published. If this fails, the release here stays a draft
+      # and nobody is updated. Its notes leave out the list of changes, which links to this repository.
+      - name: Publish on the downloads repository
+        run: |
+          [ -n "$DOWNLOADS_TOKEN" ] || { echo "No DOWNLOADS_TOKEN: the release is published on this repository only"; exit 0; }
+          to="$GITHUB_REPOSITORY_OWNER/$DOWNLOADS"
+          mkdir files
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir files
+          export GH_TOKEN="$DOWNLOADS_TOKEN"
+          pre=""; case "$TAG" in *-*) pre="--prerelease";; esac
+          gh release view "$TAG" --repo "$to" >/dev/null 2>&1 ||
+            gh release create "$TAG" --repo "$to" --draft $pre --title "NetConfig $TAG" --notes "$NOTES"
+          gh release upload "$TAG" files/* --repo "$to" --clobber
+          gh release edit "$TAG" --repo "$to" --draft=false
+          curl -fsSL --retry 6 --retry-delay 10 --retry-all-errors -o public.yml "https://github.com/$to/releases/download/$TAG/latest-mac.yml"
+          cmp public.yml files/latest-mac.yml && echo "$to serves $TAG to everyone"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DOWNLOADS_TOKEN: ${{ secrets.DOWNLOADS_TOKEN }}
+          NOTES: "Mac: the .dmg (Intel and Apple silicon). Installed copies update themselves from this page; the .yml, .blockmap and -mac.zip files are for that."
       - run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false
         env:
           GH_TOKEN: ${{ github.token }}

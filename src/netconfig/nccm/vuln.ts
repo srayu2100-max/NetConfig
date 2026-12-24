@@ -6,7 +6,7 @@ import type { Facts } from "../facts";
 export type Hole = { id: string; score: number | null; sev: string; vector: string; text: string; published: string; advisory: string; hw: string[]; hwMore: number; kev: { added: string; due: string; ransom: boolean } | null };
 export type Target = { cpe: string; label: string; product: string; release: string } | { cpe: ""; why: string };
 
-const NEED = "The full software version isn't known yet. Read the device's facts first (AI change jobs › Read from the device).";
+const NEED = "The full software version isn't known yet. Read the device's facts first (Change with AI › Read from the device).";
 // NVD writes brackets in a version with a backslash: 15.2(7)E3 is 15.2\(7\)e3.
 const esc = (v: string) => v.toLowerCase().replace(/[()]/g, "\\$&");
 const cpe = (p: string, v: string, update = "*") => `cpe:2.3:o:${p}:${esc(v)}:${update}:*:*:*:*:*:*`;

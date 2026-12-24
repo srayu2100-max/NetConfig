@@ -69,7 +69,7 @@ export function NetConfig() {
   const lic = useLicense();
   const sessions = useCol(COL.sessions), devices = useCol(COL.devices), vlans = useCol(COL.vlans), prefixes = useCol(COL.prefixes), ips = useCol(COL.ips), configs = useCol(COL.configs), firmware = useCol(COL.firmware), facts = useCol(COL.facts), jobs = useCol(COL.jobs);
   // Opened from a NetCraft device's "How to set up" (S.ncGuide): start on AI Config › Setup guide for its model.
-  const [tabs, setTabs] = useState(() => [{ k: "home", t: "Home", I: House, c: "#60A5FA" }, ...(S.ncGuide ? [{ k: "ai", t: "AI Config", I: Sparkles, c: "#22D3EE" }] : [])]), [cur, setCur] = useState(() => S.ncGuide ? "ai" : "home"), [q, setQ] = useState(""), [qc, setQc] = useState(""), [note, setNote] = useState(""), [edit, setEdit] = useState(null);
+  const [tabs, setTabs] = useState(() => [{ k: "home", t: "Home", I: House, c: "#60A5FA" }, ...(S.ncGuide ? [{ k: "ai", t: "Set up with AI", I: Sparkles, c: "#22D3EE" }] : [])]), [cur, setCur] = useState(() => S.ncGuide ? "ai" : "home"), [q, setQ] = useState(""), [qc, setQc] = useState(""), [note, setNote] = useState(""), [edit, setEdit] = useState(null);
   const [vault, setVault] = useState(undefined), [vkey, setVkey] = useState(null), [modal, setModal] = useState(null), [side, setSide] = useState(true), [sideW, setSideW] = useState(sideWidth), [split, setSplit] = useState(null), [multi, setMulti] = useState(false), [now, setNow] = useState(clock()), [cfg, setCfg] = useState(settings);
   // Config versions read by a scheduled backup while this page was closed, or just now (schedIngest.ts).
   const [bulkPreset, setBulkPreset] = useState(null);
@@ -77,7 +77,7 @@ export function NetConfig() {
   useEffect(() => { C.vaultLoad().then(v => setVault(v || null)).catch(() => setVault(null)); }, []);
   useEffect(() => { const t = setInterval(() => setNow(clock()), 1000); return () => clearInterval(t); }, []);
   // Changes proposed by outside AI agents through the local MCP server arrive as draft jobs (AiJobs.tsx).
-  useEffect(() => { const M = desktop() && desktop().mcp; if (!M) return; M.onPropose((j) => { keepProposal(j).then(() => setNote(`An outside AI agent proposed "${j.title}" for ${j.deviceName}: it waits in AI change jobs for your dry run and approval.`)); }); return () => M.onPropose(null); }, []);
+  useEffect(() => { const M = desktop() && desktop().mcp; if (!M) return; M.onPropose((j) => { keepProposal(j).then(() => setNote(`An outside AI agent proposed "${j.title}" for ${j.deviceName}: it waits in Change with AI for your dry run and approval.`)); }); return () => M.onPropose(null); }, []);
   // Time open (owner, 17 Nov 2026): starts at 00:00:00 when NetConfig opens and stops when it's closed.
   // The page in front and each window opened go to the problem log, so it reads as what the person did.
   useEffect(() => { const t = tabs.find(x => x.k === cur); if (t) step(`Page "${t.t}"`, "OPEN"); }, [cur]);
@@ -153,7 +153,7 @@ export function NetConfig() {
   // The icon of a tab opened from the rail (the old toolbar list, no longer shown, only gave these; clean-up 20 Dec 2026).
   const TB = [["devices", "", HardDrive], ["backups", "", History], ["ai", "", Sparkles], ["settings", "", Settings], ["vault", "", KeyRound], ["tools", "", Toolbox]];
   // A tool card on the Tools page: its own tab, or the servers' window.
-  const TAB = { packet: "Packet sender", http: "HTTP / REST tester", deviceapi: "Device APIs", flow: "Flow collector", snmpmib: "SNMP tools", snmpwalk: "SNMP tools", snmptrap: "SNMP tools", snmpgraph: "SNMP tools", snmpports: "SNMP tools", bulk: "Run on many", sched: "Schedules and alerts", jobs: "AI change jobs", audit: "Audit log", problems: "Problem log", recordings: "Session recordings", scripts: "Scripts", dnslookup: "DNS lookup", smtp: "Mail server test", thispc: "This computer", monitor: "Uptime monitor", ssl: "Certificate check", switchport: "Switch port finder", jacktest: "Network jack test", wol: "Wake-on-LAN", netwatch: "Rogue DHCP and IP conflict watch", qcapture: "Quick capture", topology: "Topology map", ipscan: "IP Scanner", check: "Check a host", find: "Find a device", wifian: "Wi-Fi and LAN", wifi: "Wi-Fi and LAN", heatmap: "Floor heatmap", tunnel: "Tunneling", subnet: "Subnet calculator", vlsm: "VLSM planner", ipam: "IP plan", poe: "PoE budget", password: "Password generator", ports: "Common ports", transfer: "Transfer time" };
+  const TAB = { packet: "Packet sender", http: "HTTP / REST tester", deviceapi: "Device APIs", flow: "Flow collector", snmpmib: "SNMP tools", snmpwalk: "SNMP tools", snmptrap: "SNMP tools", snmpgraph: "SNMP tools", snmpports: "SNMP tools", bulk: "Run on many", sched: "Schedules and alerts", jobs: "Change with AI", audit: "Audit log", problems: "Problem log", recordings: "Session recordings", scripts: "Scripts", dnslookup: "DNS lookup", smtp: "Mail server test", thispc: "This computer", monitor: "Uptime monitor", ssl: "Certificate check", switchport: "Which port am I on?", jacktest: "Network jack test", wol: "Wake-on-LAN", netwatch: "Rogue DHCP and IP conflict watch", qcapture: "Quick capture", topology: "Topology map", ipscan: "IP Scanner", check: "Check a host", find: "Find a device", wifian: "Wi-Fi and LAN", wifi: "Wi-Fi and LAN", heatmap: "Floor heatmap", tunnel: "Tunneling", subnet: "Subnet calculator", vlsm: "VLSM planner", ipam: "IP plan", poe: "PoE budget", password: "Password generator", ports: "Common ports", transfer: "Transfer time" };
   const KEY = { wifian: "wifi", snmpmib: "snmp", snmpwalk: "snmp", snmptrap: "snmp", snmpgraph: "snmp", snmpports: "snmp" };
   // The header of each tool's tab: [tool for its icon and colour, title, what it does, icon]; empty parts come from Tools.
   const HEAD: Record<string, any[]> = { packet: ["packet"], http: ["http"], deviceapi: ["deviceapi"], flow: ["flow"], bulk: ["bulk"], sched: ["sched"], jobs: ["jobs"], audit: ["audit"], problems: ["problems"], recordings: ["recordings"], scripts: ["scripts"], dnslookup: ["dnslookup"], smtp: ["smtp"], thispc: ["thispc"], monitor: ["monitor"], ssl: ["ssl"], switchport: ["switchport"], jacktest: ["jacktest"], wol: ["wol"], netwatch: ["netwatch"], qcapture: ["qcapture"], topology: ["topology"], ipscan: ["ipscan"], check: ["check"], find: ["find"], tunnel: ["tunnel"], ipam: ["ipam"],
@@ -188,7 +188,7 @@ export function NetConfig() {
   // AI Config is a page like the others, with the Setup guide in it (owner, 24 Dec 2026). From the menu it opens as it was left.
   // Settings and Help are one page (owner, 24 Dec 2026). It is drawn while it is in front, so what it shows is always fresh.
   const openSet = (v?: SettingsPart) => { if (v) setSetPart(v); openTab("settings", "Settings & Help", Settings, P.muted); };
-  const openAi = (v?: AiView) => { if (v) setAiGo(g => ({ v, n: g.n + 1 })); openTab("ai", "AI Config", Sparkles, P.muted); };
+  const openAi = (v?: AiView) => { if (v) setAiGo(g => ({ v, n: g.n + 1 })); openTab("ai", "Set up with AI", Sparkles, P.muted); };
   // Sessions: shows the list and goes to the open session; pressed again there, it hides the list. It is the current place
   // only while a session is in front (owner, 24 Dec 2026: it was always green, whatever page was shown).
   const lastS = useRef(""); if (cur.startsWith("s:")) lastS.current = cur;
@@ -201,7 +201,7 @@ export function NetConfig() {
     ["devices", "Devices", HardDrive, () => openTab("devices", "Devices", HardDrive, P.muted), cur === "devices"], ["backups", "Config backups", History, () => openTab("backups", "Config backups", History, P.muted), cur === "backups"],
     ["tools", "Tools", Toolbox, () => openTab("tools", "Tools", Toolbox, P.muted), cur === "tools"], ["wifian", "Wi-Fi", Wifi, () => openTool("wifi"), cur === "wifian" || cur === "wifi"],
     ["servers", "Servers", Server, () => openServers("tftp"), cur === "servers"],
-    ["ai", "AI Config", Sparkles, () => openAi(), cur === "ai"], ["-", "gap"],
+    ["ai", "Set up with AI", Sparkles, () => openAi(), cur === "ai"], ["-", "gap"],
     ["settings", "Settings & Help", Settings, () => openSet(), cur === "settings"]];
   // Ask AI about NetConfig itself (AppHelper.tsx): the places its answers open, and what Scan reads (appGuide.ts).
   const [helper, setHelper] = useState(false), helpChat = useRef([]);
@@ -300,7 +300,7 @@ export function NetConfig() {
     {t.k === "ports" && <CommonPorts />}
     {t.k === "password" && <PasswordGen setNote={setNote} />}
     {t.k === "ipscan" && <IpScanner live={live} setNote={setNote} addScan={addScan} prefixes={prefixes} ips={ips} connect={quick} devices={devices || []} />}
-    {t.k === "backups" && <ConfigHub devices={devices} configs={configs} facts={facts} openFacts={() => openTool("jobs")} setNote={setNote} live={live} conn={(k) => consoles.current[k]} sendTo={sendTo} onRollback={(p) => { setBulkPreset(p); openTool("bulk"); }} openSchedules={openSched} />}
+    {t.k === "backups" && <ConfigHub openDevices={() => openTab("devices", "Devices", HardDrive, P.muted)} devices={devices} configs={configs} facts={facts} openFacts={() => openTool("jobs")} setNote={setNote} live={live} conn={(k) => consoles.current[k]} sendTo={sendTo} onRollback={(p) => { setBulkPreset(p); openTool("bulk"); }} openSchedules={openSched} />}
     {t.k === "settings" && (cur === t.k || split === t.k) && <SettingsPage part={setPart} setPart={setSetPart} cfg={cfg} saveCfg={saveCfg} onImport={() => setModal("import")} onExport={exportSessions} team={team} onProblems={() => openTool("problems")} />}
     {t.k === "ai" && <AiConfig go={aiGo} ai={{ sendTo, setNote, devices: devices || [], openSettings: () => openSet("ai") }} guide={{ start: S.ncGuide, vlans, prefixes, sendTo, setNote, onConsole: (name, baud) => setEdit({ kind: "session", v: { proto: "serial", baud, name, hotel: S.adminScope ?? 0, port: null } }),
       onDownloadConsole: (name, baud) => getConsole(name, baud, setNote) }} />}

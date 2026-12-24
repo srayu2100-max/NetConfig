@@ -36,7 +36,7 @@ await p.click('#netConfig [data-rib="tools"]'); await W(p, 400);
 for (const k of ["switchport", "jacktest", "wol"]) if (!(await p.locator(`#ncfToolbox [data-tool="${k}"]`).count())) bad("no card " + k);
 ok("the 3 new tools each have a card");
 await p.fill("#ncfToolSearch", "lldp"); await W(p, 200);
-if ((await p.locator("#ncfToolbox [data-tool]").first().getAttribute("data-tool")) === "switchport") ok('searching "lldp" finds Switch port finder'); else bad("search lldp");
+if ((await p.locator("#ncfToolbox [data-tool]").first().getAttribute("data-tool")) === "switchport") ok('searching "lldp" finds Which port am I on?'); else bad("search lldp");
 await p.fill("#ncfToolSearch", "rogue dhcp"); await W(p, 200);
 if ((await p.locator("#ncfToolbox [data-tool]").first().getAttribute("data-tool")) === "jacktest") ok('searching "rogue dhcp" finds Network jack test'); else bad("search rogue");
 await p.fill("#ncfToolSearch", "magic packet"); await W(p, 200);
@@ -114,7 +114,7 @@ const nodes = await p.locator("#ncfTopoSvg [data-node]").evaluateAll(l => l.map(
 if (nodes === "AP-Lobby,CORE1,SW-Floor2") ok("pasted CDP output draws the device and its 2 neighbours (domain names shortened)"); else bad("nodes " + nodes);
 if (/Te1\/1\/1/.test(await p.locator("#ncfTopoSvg").innerHTML())) ok("ports are written at each end of a link, in short form"); else bad("ports");
 await p.click("#ncfTopoMe"); await W(p, 300);
-if (await p.locator('#ncfTopoSvg [data-link="This computer|SW-Floor2"]').count()) ok("Add this computer joins the laptop to the switch Switch port finder heard"); else bad("me link");
+if (await p.locator('#ncfTopoSvg [data-link="This computer|SW-Floor2"]').count()) ok("Add this computer joins the laptop to the switch Which port am I on? heard"); else bad("me link");
 await p.click('#ncfTopoSvg [data-node="CORE1"]'); await W(p, 200);
 if (/Te1\/1\/1 to SW-Floor2/.test(await p.locator("#ncfTopoSel").innerText())) ok("clicking a device lists its ports and what is on each"); else bad("sel " + await p.locator("#ncfTopoSel").innerText().catch(() => ""));
 await shot(p, "6-topology-map");
@@ -122,7 +122,7 @@ if (/CORE1/.test(await p.evaluate(() => localStorage.getItem("netconfig.topology
 
 // ---- as a web page: it says these need the desktop app ----
 const w = await page(false);
-await tool(w, "switchport"); if (await w.locator("#ncfPfDesktop").count()) ok("as a web page, Switch port finder says it needs the desktop app"); else bad("web sp");
+await tool(w, "switchport"); if (await w.locator("#ncfPfDesktop").count()) ok("as a web page, Which port am I on? says it needs the desktop app"); else bad("web sp");
 await tool(w, "wol"); if (await w.locator("#ncfPfDesktop").count()) ok("as a web page, Wake-on-LAN says it needs the desktop app"); else bad("web wol");
 
 await b.close();

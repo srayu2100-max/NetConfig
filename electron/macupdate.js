@@ -46,6 +46,7 @@ const run = (cmd, args) => new Promise((ok, no) => execFile(cmd, args, { timeout
 function zipOf(info, owner, repo) {
   const f = [].concat((info && info.files) || []).find((x) => /\.zip$/i.test(x.url || "")) || (info && /\.zip$/i.test(info.path || "") ? { url: info.path, sha512: info.sha512 } : null);
   if (!f) return null;
+  if (!/^https:\/\//.test(f.url) && !(owner && repo)) throw new Error("NetConfig doesn't know where its releases are");
   const url = /^https:\/\//.test(f.url) ? f.url : `https://github.com/${owner}/${repo}/releases/download/v${info.version}/${encodeURIComponent(f.url)}`;
   return { url, sha512: f.sha512 || "", size: f.size || 0 };
 }
@@ -122,4 +123,4 @@ function lastResult() {
 
 const ready = () => (pending ? pending.version : "");
 
-module.exports = { needed, canReplace, download, install, lastResult, ready };
+module.exports = { zipOf, needed, canReplace, download, install, lastResult, ready };

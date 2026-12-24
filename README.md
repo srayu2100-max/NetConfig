@@ -113,7 +113,7 @@ cloud (a licence key with online activation checks in with the Talio Enterprise 
   opens and connects the whole group, and + adds a device to it. A device can be in several workspaces. Save tabs as
   workspace, beside the tabs, keeps the open devices, tools and split view. Folders of older and imported sessions
   become workspaces.
-- **Network:** Devices, config Backups with the differences between versions, AI Config (an AI
+- **Network:** Devices, config Backups with the differences between versions, Set up with AI (an AI
   writes and explains the steps for any device and reads the errors you paste; Settings › AI chooses Claude with
   your own Anthropic API key, kept encrypted on the computer, or a free local model in Ollama; with neither, NetConfig's
   own commands for the job, step by step), with the Setup guide for each model on the same page.
@@ -121,7 +121,7 @@ cloud (a licence key with online activation checks in with the Talio Enterprise 
   answer comes with buttons that open the place. **Scan my app** checks how NetConfig is set up, says what to do next and
   how, and shows features to try. Without an AI it searches the built-in guide (`src/netconfig/appGuide.ts`). The AI is
   sent the question, the guide and counts (such as the number of devices), never names, addresses or passwords.
-- **AI grounded in device facts** (Tools › Manage devices › AI change jobs): NetConfig reads each device's facts (model, software
+- **AI grounded in device facts** (Tools › Manage devices › Change with AI): NetConfig reads each device's facts (model, software
   version, serial, modules) from show version and show inventory or the vendor's own commands, pasted output, a config
   backup or SNMP sysDescr. The AI is given those facts, the newest config (passwords and keys hidden) and what changed
   since the one before. Whatever it writes becomes a change job: a dry run marks each line against the saved config
@@ -172,6 +172,12 @@ In one file, `netconfig-data.json`, in the app's own folder:
 |---------|--------|
 | Mac     | `~/Library/Application Support/NetConfig` |
 
+**Encrypt saved data** (Settings › Your data, off at first) encrypts that file, the daily copies, scheduled configs still
+waiting and new backup files (AES-256-GCM). The key is in the Mac's keychain and a recovery code opens it elsewhere. When
+neither gives the key, NetConfig asks and saves nothing over the data (`electron/datalock.js`). Not covered: a Git history
+folder you choose, and the audit log. It is a switch because, until the app is signed by Apple, macOS can ask for the Mac's
+password after each update.
+
 **Back up all data** (Settings › Your data) saves every record and setting in one file; **Restore from
 backup** puts it back, on this computer or another one. NetConfig also keeps a copy of its data by itself once a day
 (the newest 14) and one just before each restore, in the `backups` folder beside the data file (Settings › Open the
@@ -193,10 +199,24 @@ it in the background. With no session running, NetConfig then restarts into it b
 in the pull request. A change to `.md` files only, or a merge whose message has `[no release]`, makes no release.
 You can also run **Build installers** by hand with a release name such as `v1.2.0`, or push such a tag.
 
-An unsigned Mac copy updates itself too, from version 1.0.1
-on, when NetConfig is in the Applications folder (not run from the .dmg); a Mac copy of 1.0.0 needs the 1.0.1 .dmg
-installed once by hand. The releases must be readable without signing in, so the repository named under
-`build.publish` in `package.json` must be public. Signing the installer is described in [SIGNING.md](SIGNING.md).
+An unsigned Mac copy updates itself too, from version 1.0.32
+on, when NetConfig is in the Applications folder (not run from the .dmg). Up to 1.0.31 it didn't know where to download
+from, so those copies need the newest .dmg installed once by hand. The releases must be readable without signing in, so
+the repository they are on must be public. Signing the installer is described in [SIGNING.md](SIGNING.md).
+
+### Private code, public downloads
+
+The code can be private while the installers stay public, on a second repository named `NetConfig-Downloads`:
+
+1. Make the public repository `NetConfig-Downloads` in the same account, with a README (a release needs a first commit).
+2. Make a fine-grained access token for that repository only, with **Contents: Read and write**, and save it in this
+   repository as the Actions secret `DOWNLOADS_TOKEN`.
+3. The next release is published on both repositories, and the app in it looks for updates on `NetConfig-Downloads`.
+4. Give installed copies time to take that release, then make this repository private. A copy that is older than it finds
+   no updates afterwards and needs the new .dmg once by hand.
+
+The token has an end date: renew it before then, or releases stop with an error at "Publish on the downloads repository"
+(nothing is published half-way). Without the secret, releases stay on this repository only.
 
 ## Build it yourself
 
@@ -261,6 +281,7 @@ node --import ./scripts/_ts-resolve.mjs scripts/test-offline.mjs  # Batfish, the
 node scripts/test-links-out.cjs   # company vaults, tickets and writing back to NetBox (stand-in servers)
 node scripts/test-stig.mjs        # the DISA STIG pack, the evidence mappings and the audit report
 node scripts/test-vuln.cjs        # known holes and support dates: versions, features, and the lists (stand-in servers)
+node scripts/test-lock.cjs        # Encrypt saved data: the keychain, the recovery code, and never saving over locked data
 node scripts/test-audit.cjs       # the audit log and its hash chain
 node scripts/test-license.cjs     # the trial, licence keys, the back-end guard and online activation
 node scripts/test-xmodem.mjs       # Xmodem, Xmodem-1K and Ymodem send and receive, and the hex view
@@ -276,7 +297,7 @@ node scripts/test-services.cjs    # DHCP, DNS, SNTP (as administrator / root: po
   - `NetConfig.tsx` — the window: menu, tabs, the box at the top and the status bar. `shared.tsx` holds what several
     screens use (records, sessions, the pop-up window), and `theme.ts` the colours and the button and box styles.
   - `screens/` — one file per screen: a session tab, Devices, Config backups, Vault, Settings & Help (`SettingsPage.tsx`),
-    the session window, AI Config (`AiConfig.tsx`: jobs in `AiHelper.tsx`, the Setup guide in `Guide.tsx`), Run on many and the others.
+    the session window, Set up with AI (`AiConfig.tsx`: jobs in `AiHelper.tsx`, the Setup guide in `Guide.tsx`), Run on many and the others.
   - `tools/` — one file per tool in Tools: the Tools page (`Hub.tsx`), IP Scanner, Subnet tools, IP plan, Tunneling,
     the servers, the references, Wi-Fi and LAN with the Floor heatmap, and the SNMP tools (`Snmp.tsx`, with the MIB
     tree and MIB file reader in `mib.ts`, and the switch-port map in `PortMap.tsx`).
