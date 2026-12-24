@@ -18,7 +18,7 @@ function ask(o) {
   return new Promise((res, rej) => {
     const u = new URL(o.url), body = o.body == null ? null : Buffer.isBuffer(o.body) || typeof o.body === "string" ? Buffer.from(o.body) : Buffer.from(JSON.stringify(o.body));
     const headers = { Accept: "application/json", "User-Agent": "NetConfig", ...(body ? { "Content-Type": "application/json", "Content-Length": body.length } : {}), ...(o.headers || {}) };
-    const opt = { method: o.method || "GET", headers, agent: false, ...(u.protocol === "https:" ? { ...(systemCas().length || o.ca ? { ca: [...systemCas(), ...(systemCas().length ? [] : tls.rootCertificates), ...(o.ca ? [o.ca] : [])] } : {}), cert: o.cert, key: o.key, pfx: o.pfx, passphrase: o.passphrase, checkServerIdentity: o.checkServerIdentity, ...(o.pin ? { rejectUnauthorized: false } : {}) } : {}) };
+    const opt = { method: o.method || "GET", headers, agent: false, ...(u.protocol === "https:" ? { ...(systemCas().length || o.ca ? { ca: [...systemCas(), ...(systemCas().length ? [] : tls.rootCertificates), ...(o.ca ? [o.ca] : [])] } : {}), cert: o.cert, key: o.key, pfx: o.pfx, passphrase: o.passphrase, ...(o.checkServerIdentity ? { checkServerIdentity: o.checkServerIdentity } : {}), ...(o.pin ? { rejectUnauthorized: false } : {}) } : {}) };
     const req = (u.protocol === "https:" ? https : http).request(u, opt, (r) => {
       const parts = []; let n = 0; const max = o.max || 20e6;
       r.on("data", (d) => { n += d.length; if (n > max) { req.destroy(new Error("The answer is too long.")); return; } parts.push(d); });
@@ -41,4 +41,6 @@ function why(e, who) {
   return `${who}: ${m}`;
 }
 const readPem = (file) => { if (!file) return undefined; let b; try { if (fs.statSync(file).size > 1e6) throw 0; b = fs.readFileSync(file); } catch (e) { throw new Error(`The file ${file} couldn't be opened.`); } return b; };
-module.exports = { ask, base, why, readPem };
+// For a TLS connection that isn't HTTPS (gnmi.js): the same list of trusted issuers.
+const rootCas = () => { const s = systemCas(); return s.length ? s : undefined; };
+module.exports = { ask, base, why, readPem, rootCas };

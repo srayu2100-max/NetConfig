@@ -14,6 +14,12 @@ const fails = async (p, re) => { try { await p; return false; } catch (e) { retu
   const throws = (f) => { try { f(); return false; } catch (e) { return true; } };
   ok(throws(() => base("http://vault.example.com")) && throws(() => base("https://u:p@x.example.com")) && base("https://x.example.com/a/") === "https://x.example.com/a", "a password never goes to a plain http address");
 
+  // Over HTTPS, as every real server is (24 Dec 2026: this was missing, and an option Node refuses broke every HTTPS call).
+  { const cp = require("child_process"), https = require("https"), k = path.join(dir, "k.pem"), c = path.join(dir, "ca.pem"); cp.execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", k, "-out", c, "-days", "9", "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost"], { stdio: "ignore" });
+    let hits = 0; const s = https.createServer({ key: fs.readFileSync(k), cert: fs.readFileSync(c) }, (q, r) => { hits++; r.end(JSON.stringify({ data: { data: { password: "tls" }, metadata: {} } })); }); await new Promise((r) => s.listen(0, "localhost", r)); const u = `https://localhost:${s.address().port}`;
+    const a = X.save({ type: "hashicorp", name: "TLS", url: u, auth: "token", secret: "t", ca: c }), b = X.save({ type: "hashicorp", name: "TLS2", url: u, auth: "token", secret: "t" });
+    ok(await X.read({ src: a.connection.id, path: "secret/x", field: "password" }) === "tls" && hits === 1, "HTTPS works with the company's own CA file"); ok(await fails(X.read({ src: b.connection.id, path: "secret/x", field: "password" }), /isn't trusted/) && hits === 1, "without it, an unknown certificate is refused before anything is sent"); s.close(); }
+
   // HashiCorp: a token, KV version 2 then version 1; a role that signs in once and is asked again only when its token ends.
   F = (x) => (x.u === "/v1/secret/data/net/core" && x.h["x-vault-token"] === "t0k" && x.h["x-vault-namespace"] === "ops" ? [200, { data: { data: { password: "s3cret!", user: "admin" }, metadata: {} } }] : x.u === "/v1/kv1/old" ? [200, { data: { password: "v1pw" } }] : x.u === "/v1/secret/data/no" || x.u === "/v1/secret/no" ? [403, {}] : [404, {}]);
   const h = X.save({ type: "hashicorp", name: "HQ Vault", url: U, namespace: "ops", auth: "token", secret: "t0k" }), H = h.connection;
