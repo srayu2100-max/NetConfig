@@ -8,5 +8,6 @@ fs.cpSync(path.join(root, "office"), path.join(dir, "office"), { recursive: true
 for (const f of FILES) fs.copyFileSync(path.join(root, "electron", `${f}.js`), path.join(dir, "electron", `${f}.js`));
 // ssh2 as patched for NetConfig (patches/). Its compiled parts are left out: they fit one kind of computer, and it works without them.
 for (const m of MODULES) fs.cpSync(path.join(root, "node_modules", m), path.join(dir, "node_modules", m), { recursive: true, filter: (f) => !/\/(build|src|test|examples|\.github)(\/|$)|\.(node|map|d\.ts)$/.test(f.slice(path.join(root, "node_modules", m).length)) });
-fs.writeFileSync(path.join(dir, "package.json"), JSON.stringify({ name: "netconfig-office", version, private: true, engines: { node: ">=22.13" }, scripts: { start: "node office/main.js serve" } }, null, 2));
+fs.copyFileSync(path.join(root, "LICENSE"), path.join(dir, "LICENSE"));   // the libraries' own licence files are in node_modules
+fs.writeFileSync(path.join(dir, "package.json"), JSON.stringify({ name: "netconfig-office", version, private: true, license: "SEE LICENSE IN LICENSE", engines: { node: ">=22.13" }, scripts: { start: "node office/main.js serve" } }, null, 2));
 execFileSync("tar", ["-czf", `${name}.tar.gz`, name], { cwd: out, env: { ...process.env, COPYFILE_DISABLE: "1" } }); fs.rmSync(dir, { recursive: true, force: true }); console.log(path.join(out, `${name}.tar.gz`), `${(fs.statSync(path.join(out, `${name}.tar.gz`)).size / 1e6).toFixed(1)} MB`);

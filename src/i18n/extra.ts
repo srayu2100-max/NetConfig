@@ -3,6 +3,10 @@ import { GUIDE_TX } from "./guide";
 // not have (test, 6 Dec 2026: in Thai most of these stayed English). English text → [Thai, Lao, French, Chinese].
 // Written by Claude, to be read by a native speaker of each language. "#" stands for a number.
 const X: Record<string, [string, string, string, string]> = {
+  // About: the licences
+  "NetConfig licence": ["สัญญาอนุญาต NetConfig", "ໃບອະນຸຍາດ NetConfig", "Licence de NetConfig", "NetConfig 许可"],
+  "Open-source licence texts": ["ข้อความสัญญาอนุญาตโอเพนซอร์ส", "ຂໍ້ຄວາມໃບອະນຸຍາດໂອເພນຊອດ", "Textes des licences open source", "开源许可文本"],
+  "All rights reserved.": ["สงวนลิขสิทธิ์", "ສະຫງວນລິຂະສິດ", "Tous droits réservés.", "保留所有权利。"],
   // Home
   "What do you want to do?": ["คุณต้องการทำอะไร?", "ທ່ານຕ້ອງການເຮັດຫຍັງ?", "Que voulez-vous faire ?", "您想做什么？"],
   "Pick one to start.": ["เลือกหนึ่งอย่างเพื่อเริ่ม", "ເລືອກອັນໜຶ່ງເພື່ອເລີ່ມ", "Choisissez pour commencer.", "选择一项开始。"],
