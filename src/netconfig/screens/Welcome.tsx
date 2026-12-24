@@ -14,7 +14,7 @@ export function Welcome({ sessions, devices, configs, vault, cfg, launch, openTo
   return <div className="min-h-full p-8 lg:px-10" style={{ background: P.bg }} id="ncfHome"><style>{TOOL_CSS}</style>
     <div className="max-w-[1180px] flex flex-col gap-7">
       <div><h1 className="m-0 text-[26px] font-bold text-white">What do you want to do?</h1><p className="mt-1.5 text-[14px]" style={{ color: P.muted }}>Pick one to start.</p></div>
-      <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(240px,1fr))" }}>
+      <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(205px,1fr))" }}>
         <button type="button" data-home="serial" onClick={onSerial} className={card} style={{ background: P.panel, borderColor: P.line, ["--c40" as any]: "#4ade8066" }}><ToolTile k="" I={Cable} c="#4ade80" size={48} /><strong className="text-[16px] text-white">Plug in a console cable</strong>
           <span className="text-[13px] leading-relaxed" style={{ color: P.muted }}>For a new or reset switch. {desktopTerm() ? `It opens at ${cfg.baud} baud.` : "Needs Chrome or Edge on a computer."}</span><span className="mt-auto text-[13px] font-semibold flex items-center gap-1" style={{ color: "#5fd897" }}>Open the console <ArrowRight className="w-3.5 h-3.5" /></span></button>
         <button type="button" data-home="new" onClick={onNew} className={card} style={{ background: P.panel, borderColor: P.line, ["--c40" as any]: "#7cc4ff66" }}><ToolTile k="" I={TerminalSquare} c="#7cc4ff" size={48} /><strong className="text-[16px] text-white">Connect over the network</strong>

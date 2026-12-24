@@ -1,6 +1,7 @@
 // NCCM tabs in Config backups (the NCCM design, 23 Dec 2026): Overview, History (the backups screen), Security,
 // Compliance, Golden config and Safe change. Everything here reads the newest kept config of each device, so it works
 // on backups taken by hand, by the scheduler or after a syslog "config changed" message.
+import { PageHead } from "../PageHead";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ShieldAlert, ListChecks, Target, Play, Square, LayoutDashboard, Bug, CalendarClock, History as HistoryIcon, Download, ShieldCheck } from "lucide-react";
 import { newId, put, me } from "../../suite/data";
@@ -48,8 +49,8 @@ export function ConfigHub(props) {
   const TABS: [string, string, any, string][] = [["overview", "Overview", LayoutDashboard, ""], ["history", "History", HistoryIcon, ""], ["security", "Security", ShieldAlert, String(open.length)],
     ["vuln", "Known holes", Bug, String(vuln.first.length)], ["support", "End of support", CalendarClock, String(vuln.ended)],
     ["compliance", "Compliance", ListChecks, comp.score == null ? "" : `${comp.score}%`], ["golden", "Golden config", Target, String(offGold)], ["safe", "Safe change", ShieldCheck, ""]];
-  return <div id="ncfNccm">
-    <div className="flex flex-wrap gap-1.5 px-4 pt-4" role="tablist" aria-label="Config backups">{TABS.map(([k, label, Icon, n]) => <button key={k} type="button" role="tab" aria-selected={tab === k} data-nccm-tab={k} onClick={() => setTab(k)}
+  return <div id="ncfNccm" className="px-2 pb-4"><div className="-mx-2"><PageHead I={HistoryIcon} title="Config backups" desc="Every version of each device's config: what changed, what is risky, and how to go back." /></div>
+    <div className="flex flex-wrap gap-1.5 px-4" role="tablist" aria-label="Config backups">{TABS.map(([k, label, Icon, n]) => <button key={k} type="button" role="tab" aria-selected={tab === k} data-nccm-tab={k} onClick={() => setTab(k)}
       className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full text-xs" style={tab === k ? { background: "#173322", border: "1px solid #2fb36d77", color: "#e6ffe9" } : { background: P.panel, border: `1px solid ${P.line}`, color: P.muted }}>
       <Icon className="w-3.5 h-3.5" />{label}{n && n !== "0" ? <span className="px-1.5 rounded-full text-[10px]" style={{ background: "#262d31" }}>{n}</span> : null}</button>)}</div>
     {tab === "overview" && <Overview rows={rows} comp={comp} fw={fw} findings={findings} drift={drift} offGold={offGold} vuln={vuln} open={(id) => { setFocus({ id, n: Date.now() }); setTab("history"); }} />}
@@ -71,7 +72,7 @@ function Overview({ rows, comp, fw, findings, drift, offGold, vuln, open }) {
   const devScore = (i) => { const cells = comp.rows.map(r => r.cells[i]).filter(c => c !== "na"); return cells.length ? Math.round(100 * cells.filter(c => c === "pass").length / cells.length) : null; };
   const Tile = ({ l, n, d, id }) => <Card className="flex-1 min-w-[180px]" id={id}><div className="text-xs" style={{ color: P.muted }}>{l}</div><div className="text-2xl font-bold mt-0.5">{n}</div><div className="text-xs mt-0.5">{d}</div></Card>;
   return <div className="p-4 space-y-3" id="ncfOverview">
-    <div className="flex flex-wrap gap-3">
+    <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(200px,1fr))" }}>
       <Tile id="ncfTileBackups" l="Devices backed up" n={<>{backed} <span className="text-base" style={{ color: P.muted }}>of {rows.length}</span></>} d={rows.length - backed ? <span className="text-red-400">{rows.length - backed} never backed up</span> : <span style={{ color: P.muted }}>all of them</span>} />
       <Tile id="ncfTileChanged" l="Changed in the last 24 h" n={day} d={<span style={{ color: P.muted }}>compared with the version before, noise ignored</span>} />
       <Tile id="ncfTileCompliance" l={`Compliance (${(FRAMEWORKS.find(f => f.id === fw) || FRAMEWORKS[0]).name})`} n={comp.score == null ? "—" : `${comp.score}%`} d={<span style={{ color: P.muted }}>{comp.passed} of {comp.total} checks pass</span>} />
@@ -254,7 +255,7 @@ function Safe({ devices, configs, live, setNote, preset }) {
       <div className="mt-2 space-y-1" id="ncfSafeSteps">{steps.map((s, i) => <div key={i} className="flex gap-2 text-xs" data-step={s.step} data-state={s.state}><span className="w-5 h-5 rounded-full grid place-items-center flex-none text-[11px] font-bold" style={{ background: s.state === "ok" ? "#14532d" : s.state === "fail" ? "#7f1d1d" : "#1e3a5f", color: "#e6e8ea" }}>{icon(s.state)}</span>
         <div><b>{s.name} · {s.step}</b><div style={{ color: P.muted }}>{s.text}</div></div></div>)}</div>
       {err && <p className="text-xs text-red-400 mt-2" id="ncfSafeErr">{err}</p>}
-      <div className="flex gap-2 mt-3">{!running ? (!ask ? <button type="button" className={pri} id="ncfSafeStart" disabled={!chosen.length || !lines.trim()} onClick={() => { setErr(""); setAsk(true); }}><Play className="w-4 h-4" />Start the safe change</button> :
+      <div className="flex gap-2 mt-3">{!running ? (!ask ? <button type="button" className={pri} id="ncfSafeStart" disabled={!chosen.length || !lines.trim()} title={!chosen.length ? "Tick a connected device first" : !lines.trim() ? "Write the change first" : undefined} onClick={() => { setErr(""); setAsk(true); }}><Play className="w-4 h-4" />Start the safe change</button> :
         <div className="space-y-2 w-full text-xs"><p>Change <b>{chosen.length}</b> device{chosen.length === 1 ? "" : "s"}, {first.name} first?</p>
           {appr.mode === "second" && <div className="flex gap-2"><input aria-label="Second person" className={inpText} placeholder="Second person's name" value={who} onChange={(e) => setWho(e.target.value)} /><input aria-label="Approval PIN" type="password" className={inpText} placeholder="Approval PIN" value={pin} onChange={(e) => setPin(e.target.value)} /></div>}
           <div className="flex gap-2"><button type="button" className={pri} id="ncfSafeGo" onClick={start}>Yes, start</button><button type="button" className={btn} onClick={() => setAsk(false)}>Cancel</button></div></div>)

@@ -144,7 +144,7 @@ const FIXES = [
   [/authentication|sign-in|login|password|passphrase|401|403/i, "The sign-in was refused. Check the user name and password in the vault, and that this user may sign in from this computer."],
   [/ECONNRESET|EPIPE|connection dropped|connection lost|socket hang up/i, "The connection was cut. Check the cable or Wi-Fi and the device's session limit, then connect again."],
   [/certificate|self.signed|CERT_/i, "The certificate isn't trusted by this computer. Check its expiry date and who issued it."],
-  [/trial has ended|licen[cs]e/i, "Enter a licence key in Settings › Licence."],
+  [/trial has ended|licen[cs]e/i, "Enter a licence key in Settings › General › Licence."],
   [/ENOENT|no such file|isn't installed|not installed|not found/i, "A file or program it needs isn't there. Check the folder or program chosen in that tool."],
 ];
 const fixFor = (e) => { if (e.level === "info") return ""; const t = `${e.code || ""} ${e.text}`; const f = FIXES.find(([re]) => re.test(t)); return f ? f[1] : ""; };

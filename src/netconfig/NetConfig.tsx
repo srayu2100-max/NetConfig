@@ -393,7 +393,7 @@ export function NetConfig() {
               ["multi", "Broadcast", Radio, toggleBc, multi], ["snippets", "Snippets", ListChecks, () => setSnip(x => !x), snip], ["workspaces", "Save tabs as workspace", LayoutGrid, saveTabs, false]].map(([k, l, I, f, on]: any) =>
               <button key={k} type="button" data-rib={k} onClick={f} aria-pressed={on} className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md text-[12px] hover:text-white" style={{ background: on ? "#1f2a24" : undefined, color: on ? "#fff" : P.muted, border: `1px solid ${on ? P.accent : "transparent"}` }}><I className="w-3.5 h-3.5" />{l}</button>)}</span></div>
         <div className="flex-1 min-h-0 flex" id="ncfPanes" style={{ background: P.term }}>
-          {tabs.map(t => <div key={t.k} className="min-h-0 overflow-y-auto" style={{ display: cur === t.k || split === t.k ? "block" : "none", flex: 1, order: cur === t.k ? 0 : 1, borderLeft: split === t.k && cur !== t.k ? `2px solid ${P.line}` : "none" }}><Broken name={t.t}>{tabView(t)}</Broken></div>)}
+          {tabs.map(t => <div key={t.k} className="min-h-0 overflow-y-auto" style={{ display: cur === t.k || split === t.k ? "block" : "none", flex: 1, order: cur === t.k ? 0 : 1, borderLeft: split === t.k && cur !== t.k ? `2px solid ${P.line}` : "none" }}><Broken name={t.t}>{tabView(t)}</Broken>{!t.k.startsWith("s:") && <div aria-hidden className="h-16" />}</div>)}
         </div>
         <ButtonBar send={sendSnip} openSnippets={() => setSnip(true)} session={cur.startsWith("s:") ? withWs(sessOf(cur.slice(2))) : null} run={runHere} />
       </main>
@@ -405,7 +405,7 @@ export function NetConfig() {
       {(() => { const n = (window as any).__ncBusy ? (window as any).__ncBusy().length : 0; return <span className={n ? "text-emerald-400" : ""} id="ncfCable">● Console cable: {!serialAllowed() ? ("serial" in navigator ? "not allowed in this window" : "not available") : n ? "connected" : "not connected"}</span>; })()}
       <span>{live().length} session{live().length === 1 ? "" : "s"} connected</span><span>TFTP: {cfg.tftp ? cfg.tftp : "off"}</span>
       <span>{sessions.length} saved sessions · {devices.length} devices</span>
-      {fipsOn && <span className="ml-3 text-emerald-400" id="ncfFips" title="Only approved algorithms are used (Settings › FIPS mode)">FIPS mode</span>}
+      {fipsOn && <span className="ml-3 text-emerald-400" id="ncfFips" title="Only approved algorithms are used (Settings › Security and links › FIPS mode)">FIPS mode</span>}
       <span className="ml-auto">Saved on this computer only · no account</span><span className="mono" id="ncfClock" title={`NetConfig has been open since ${new Date(opened.current).toLocaleTimeString("en-GB")}`}>Open {upTxt}</span>
     </footer>
     {wsBox && <WorkspaceBox key={wsBox.id} start={wsBox} rows={wsRows()} list={wsData.list} onSave={saveWsBox} onClose={() => setWsBox(null)} />}

@@ -19,7 +19,7 @@ await p.goto(APP); await W(2500);
 // Colours of the words on the screen of a session: { text: css colour }.
 const colours = (sel) => p.evaluate((sel) => { const o = {}; document.querySelectorAll(`${sel} .xterm-rows span`).forEach((s) => { const t = s.textContent.trim(); if (t) o[t] = (s.getAttribute("style") || "") + " " + s.className; }); return o; }, sel);
 
-// ---- Settings › Highlight rules ----
+// ---- Settings › Terminal › Highlight rules ----
 await p.click('[data-rib="settings"]'); await p.click('[data-setpart="terminal"]'); await W(600);
 const kinds = await p.locator("#ncfHlKinds input[type=checkbox]").count();
 if (kinds >= 9 && await p.locator("#ncfSetHl").isChecked()) ok(`built-in colours are on, with ${kinds} kinds to turn off one by one`); else bad("kinds " + kinds);

@@ -8,7 +8,7 @@ import { kindOf, changes, inConfigMode, maskSecrets } from "../grounding";
 
 // Ask AI beside a terminal (owner, 20 Dec 2026: "terminal with AI", "all AI need to suppoert all session"): the
 // terminal on this computer (LocalTerm.tsx) and the SSH, Telnet and console cable sessions (Session.tsx). The AI
-// is the one chosen in Settings › AI Config (lib/ai.ts). It reads what the terminal shows: explain the output, why
+// is the one chosen in Settings › AI (lib/ai.ts). It reads what the terminal shows: explain the output, why
 // a command failed, the next step, or any question in plain words. Each command comes with Put in terminal, which
 // types it; it only runs when the person presses Enter.
 export const AI_C = "#A78BFA";
@@ -101,7 +101,7 @@ Answer in plain, short sentences, in Markdown. Lead with the answer. Give each c
       <div className="flex items-center gap-2 h-10 px-2.5 rounded-lg" style={{ background: "#0d1013", border: `1px solid ${P.line}` }}>
         <input aria-label="Ask the AI" data-aiask className="flex-1 min-w-0 bg-transparent border-0 outline-none text-[12.5px] text-slate-100" value={q} onChange={(e) => setQ(e.target.value)} placeholder={device ? 'Ask in plain words, e.g. "why is port 5 down?"' : 'Ask in plain words, e.g. "what is using port 443?"'} />
         {busy ? <button type="button" aria-label="Stop" onClick={() => stopAi()} className="text-slate-300 hover:text-white"><Square className="w-4 h-4" /></button> : <button type="submit" aria-label="Ask" style={{ color: AI_C }}><Send className="w-4 h-4" /></button>}</div>
-      <p className="m-0 mt-1.5 text-[10.5px]" style={{ color: P.muted }}>Uses the AI chosen in Settings › AI Config. Only the terminal's text and your question are sent; passwords typed at a prompt aren't shown, so they never are.</p></form></>}
+      <p className="m-0 mt-1.5 text-[10.5px]" style={{ color: P.muted }}>Uses the AI chosen in Settings › AI. Only the terminal's text and your question are sent; passwords typed at a prompt aren't shown, so they never are.</p></form></>}
   </aside>;
 }
 

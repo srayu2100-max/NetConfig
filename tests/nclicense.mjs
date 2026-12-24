@@ -53,7 +53,7 @@ for (const [name, key, want, what] of [["Someone Else", KEY, /someone else/, "an
 await p.fill("#ncLicName", "acme hotels co., ltd."); await p.fill("#ncLicKey", KEY); await p.click("#ncLicActivate"); await W(p, 800);
 if (!(await p.locator("#ncLicGate").count())) ok("the right licensee and key open NetConfig"); else bad("right key");
 await p.click('[data-rib="settings"]'); await W(p, 500);
-if (/Licensed to\s*Acme Hotels Co\., Ltd\.[\s\S]*10 seats/.test(await p.locator("#ncLicSettings").innerText())) ok("Settings › Licence: licensee, edition and seats"); else bad("settings");
+if (/Licensed to\s*Acme Hotels Co\., Ltd\.[\s\S]*10 seats/.test(await p.locator("#ncLicSettings").innerText())) ok("Settings › General › Licence: licensee, edition and seats"); else bad("settings");
 await p.click("#ncLicRemove"); await p.click("#ncLicRemoveYes"); await W(p, 800);
 if (await p.locator("#ncLicGate").count()) ok("Remove the key: the trial was used, so NetConfig asks again"); else bad("remove");
 await p.context().close();
@@ -76,7 +76,7 @@ await p.context().close();
 p = await open({ first: Date.now() - 400 * DAY, licensee: "Lotus Hotel", key: LIC({ expires: ymd(Date.now() - 2 * DAY) }) });
 if (/Licence ended/.test(await p.locator("#ncLicRenew").innerText().catch(() => "")) && !(await p.locator("#ncLicGate").count())) ok("ended 2 days ago: still open in the grace days, with a red reminder"); else bad("grace chip");
 await p.click('[data-rib="settings"]'); await W(p, 500);
-if (/NetConfig locks in [56] days/.test(await p.locator("#ncLicWarn").innerText().catch(() => ""))) ok("Settings › Licence: NetConfig locks in 5 days"); else bad("grace settings");
+if (/NetConfig locks in [56] days/.test(await p.locator("#ncLicWarn").innerText().catch(() => ""))) ok("Settings › General › Licence: NetConfig locks in 5 days"); else bad("grace settings");
 await p.context().close();
 p = await open({ first: Date.now() - 400 * DAY, licensee: "Lotus Hotel", key: LIC({ expires: ymd(Date.now() - 9 * DAY) }) });
 if (/ended on/.test(await p.locator("#ncLicGate").innerText().catch(() => ""))) ok("past the grace days: locked, asking for the renewed file"); else bad("expired lock");

@@ -150,7 +150,7 @@ Anything the person must check first. Say "None" if nothing.`, (t) => setDraftTe
       {D && <section className="rounded-lg p-3 space-y-2" style={card}><b>What should change?</b>
         <textarea id="ncfJobAsk" aria-label="The change" className="nc2-in w-full h-20 rounded p-2 text-xs" value={ask} onChange={(e) => setAsk(e.target.value.slice(0, 2000))} placeholder="For example: add VLAN 50 CCTV and put ports 1 to 8 on it" />
         <div className="flex flex-wrap gap-1.5">{busy && busy.includes("writing") ? <button type="button" className={btn} onClick={stopAi}><Square className="w-3.5 h-3.5" />Stop</button>
-          : <button type="button" id="ncfJobDraft" className={pri} disabled={!!busy || !ask.trim()} onClick={draft}><Sparkles className="w-3.5 h-3.5" />Draft with AI</button>}
+          : <button type="button" id="ncfJobDraft" className={pri} disabled={!!busy || !ask.trim()} title={ask.trim() ? undefined : "Say what should change first"} onClick={draft}><Sparkles className="w-3.5 h-3.5" />Draft with AI</button>}
           <button type="button" className={btn} id="ncfJobOwn" disabled={!!busy} onClick={() => create({ title: ask.trim() || "My change", request: ask.trim(), source: "person" })}>Write it myself</button></div>
         {!aiReady() && <p className="flex gap-1.5 items-start" style={{ color: P.muted }}><CircleAlert className="w-3.5 h-3.5 shrink-0 text-amber-300" />{aiWhyNot()} <button type="button" className="underline text-cyan-300" onClick={openSettings}>Settings</button></p>}
         {draftText && <pre className="mono text-[11px] whitespace-pre-wrap max-h-48 overflow-y-auto rounded p-2" id="ncfJobDraftText" style={{ background: P.inp, color: P.muted }}>{draftText}</pre>}</section>}

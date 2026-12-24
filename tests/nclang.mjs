@@ -1,4 +1,4 @@
-// NetConfig's screen language (owner, 6 Dec 2026): Settings › Select System Language turns the screens into Lao,
+// NetConfig's screen language (owner, 6 Dec 2026): Settings › General turns the screens into Lao,
 // Thai, French or Chinese, is remembered on this computer, and English puts every word back.
 import { chromium } from "playwright"; import { APP } from "./_serve.mjs"; import path from "path"; import { SEED } from "./seed.mjs";
 const DIR = import.meta.dirname, ROOT = path.resolve(DIR, "..");
