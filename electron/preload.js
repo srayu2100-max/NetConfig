@@ -203,6 +203,10 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
   },
   // Devices from NetBox or Nautobot (netbox.js): devices({ url, token, site, status }) answers { ok, rows } or { ok: false, message }.
   netbox: { devices: (o) => ipcRenderer.invoke("nb:devices", o || {}) },
+  // Known security holes and end-of-support dates (vuln.js): status() is what is kept here; check(cpe, force) asks NVD about one
+  // software version; eol(force) reads the end-of-support dates; setKey(key) keeps the person's own NVD key.
+  vuln: { status: () => ipcRenderer.invoke("vuln:status"), check: (cpe, force) => ipcRenderer.invoke("vuln:check", String(cpe || ""), !!force),
+    eol: (force) => ipcRenderer.invoke("vuln:eol", !!force), setKey: (k) => ipcRenderer.invoke("vuln:key", String(k || "")) },
   files: {
     // name, bytes (Uint8Array) -> { ok, name, path } or { ok: false } when the person cancelled
     save: (name, bytes) => ipcRenderer.invoke("file:save", name, bytes),

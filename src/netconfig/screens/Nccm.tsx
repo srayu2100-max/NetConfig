@@ -2,10 +2,9 @@
 // Compliance, Golden config and Safe change. Everything here reads the newest kept config of each device, so it works
 // on backups taken by hand, by the scheduler or after a syslog "config changed" message.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ShieldAlert, ListChecks, Target, Play, Square, LayoutDashboard, History as HistoryIcon, Download, ShieldCheck } from "lucide-react";
+import { ShieldAlert, ListChecks, Target, Play, Square, LayoutDashboard, Bug, CalendarClock, History as HistoryIcon, Download, ShieldCheck } from "lucide-react";
 import { newId, put, me } from "../../suite/data";
 import { desktop } from "../../lib/desktop";
-import { saveDocAsk } from "../../pdf/store";
 import * as C from "../nc";
 import { COL, ago, P, btn } from "../shared";
 import { pri, inpWide, inpText } from "../theme";
@@ -19,18 +18,15 @@ import { compareGolden } from "../nccm/golden";
 import { render, fieldsOf, checkValues } from "../nccm/template";
 import { plan, script, waves } from "../nccm/safe";
 import * as St from "../nccm/store";
+import { Pill, Card, Code, download } from "../nccm/ui";
+import { useVuln, Holes, Support } from "./Vuln";
 
 type Preset = { at: number; title: string; devices: string[]; lines: string };
-const sevColor = { high: ["#7f1d1d", "#fecaca"], medium: ["#713f12", "#fde68a"], low: ["#1e3a5f", "#bfdbfe"] };
-const Pill = ({ s, children = null }) => { const [bg, fg] = sevColor[s] || ["#262d31", "#cbd3d8"]; return <span className="px-1.5 rounded text-[10px] font-semibold" style={{ background: bg, color: fg }}>{children || s}</span>; };
-const Card = ({ children, className = "", id = undefined }) => <div id={id} className={`rounded-lg p-3 ${className}`} style={{ background: P.panel, border: `1px solid ${P.line}` }}>{children}</div>;
-const Code = ({ children, id = undefined }) => <pre id={id} className="text-[11px] font-mono rounded-md p-2 whitespace-pre-wrap" style={{ background: P.term, border: `1px solid ${P.line}` }}>{children}</pre>;
-const download = async (name: string, text: string, type = "text/csv") => { try { await saveDocAsk(new File([text], name, { type })); } catch (e) {} };
 const sessionFor = (live, d) => live.find(([, c]: any) => c.host && d.ip && c.host === d.ip) || live.find(([, c]: any) => c.name === d.name) || null;
 const placeholder = (l: string) => /<[^>]+>|…/.test(l);
 
 export function ConfigHub(props) {
-  const { devices, configs, setNote, live } = props;
+  const { devices, configs, setNote, live, facts = [], openFacts } = props;
   const [tab, setTab] = useState("overview"), [focus, setFocus] = useState(null), [preset, setPreset] = useState<Preset | null>(null);
   const [fw, setFwS] = useState<FrameworkId>(() => (St.framework() as FrameworkId)), setFw = (v) => { setFwS(v); St.setFramework(v); };
   const [wv, setWvS] = useState(St.waivers), setWv = (v) => { setWvS(v); St.setWaivers(v); };
@@ -47,16 +43,20 @@ export function ConfigHub(props) {
   const drift = useMemo(() => Object.fromEntries(rows.map(({ d, last }) => { const u = use[d.id], g = u && gold.find(x => x.id === u.golden);
     if (!g || !last) return [d.id, null]; const r = render(g.text, { hostname: d.name, ...u.values }); return [d.id, r.error ? null : { g, r, cmp: compareGolden(d.vendor, r.text, last.text, g.allow) }]; })), [rows, use, gold]);
   const offGold = Object.values(drift).filter((x: any) => x && (x.cmp.missing.length + x.cmp.extra.length)).length;
+  const vuln = useVuln(rows, facts);
   const toSafe = (p: Omit<Preset, "at">) => { setPreset({ ...p, at: Date.now() }); setTab("safe"); };
   const TABS: [string, string, any, string][] = [["overview", "Overview", LayoutDashboard, ""], ["history", "History", HistoryIcon, ""], ["security", "Security", ShieldAlert, String(open.length)],
+    ["vuln", "Known holes", Bug, String(vuln.first.length)], ["support", "End of support", CalendarClock, String(vuln.ended)],
     ["compliance", "Compliance", ListChecks, comp.score == null ? "" : `${comp.score}%`], ["golden", "Golden config", Target, String(offGold)], ["safe", "Safe change", ShieldCheck, ""]];
   return <div id="ncfNccm">
     <div className="flex flex-wrap gap-1.5 px-4 pt-4" role="tablist" aria-label="Config backups">{TABS.map(([k, label, Icon, n]) => <button key={k} type="button" role="tab" aria-selected={tab === k} data-nccm-tab={k} onClick={() => setTab(k)}
       className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full text-xs" style={tab === k ? { background: "#173322", border: "1px solid #2fb36d77", color: "#e6ffe9" } : { background: P.panel, border: `1px solid ${P.line}`, color: P.muted }}>
       <Icon className="w-3.5 h-3.5" />{label}{n && n !== "0" ? <span className="px-1.5 rounded-full text-[10px]" style={{ background: "#262d31" }}>{n}</span> : null}</button>)}</div>
-    {tab === "overview" && <Overview rows={rows} comp={comp} fw={fw} findings={findings} drift={drift} offGold={offGold} open={(id) => { setFocus({ id, n: Date.now() }); setTab("history"); }} />}
+    {tab === "overview" && <Overview rows={rows} comp={comp} fw={fw} findings={findings} drift={drift} offGold={offGold} vuln={vuln} open={(id) => { setFocus({ id, n: Date.now() }); setTab("history"); }} />}
     {tab === "history" && <Backups {...props} focus={focus} />}
     {tab === "security" && <Security findings={findings} wv={wv} setWv={setWv} devices={devices} toSafe={toSafe} />}
+    {tab === "vuln" && <Holes v={vuln} devices={devices} openFacts={openFacts} />}
+    {tab === "support" && <Support v={vuln} openFacts={openFacts} />}
     {tab === "compliance" && <Compliance comp={comp} fw={fw} setFw={setFw} dr={dr} own={own} devices={devices} toSafe={toSafe} />}
     {tab === "golden" && <GoldenTab devices={devices} rows={rows} gold={gold} setGold={setGold} use={use} setUse={setUse} drift={drift} toSafe={toSafe} />}
     {tab === "safe" && <Safe devices={devices} configs={configs} live={live} setNote={setNote} preset={preset} />}
@@ -64,7 +64,7 @@ export function ConfigHub(props) {
 }
 
 // ---------- Overview ----------
-function Overview({ rows, comp, fw, findings, drift, offGold, open }) {
+function Overview({ rows, comp, fw, findings, drift, offGold, vuln, open }) {
   const backed = rows.filter(r => r.last).length, day = rows.filter(r => r.last && r.prev && Date.now() - new Date(r.last.at).getTime() < 864e5).length;
   const high = findings.filter(f => !f.w && f.sev === "high").length, med = findings.filter(f => !f.w && f.sev === "medium").length, acc = findings.filter(f => f.w).length;
   const offLines: number = (Object.values(drift) as any[]).reduce((n: number, x: any) => n + (x ? x.cmp.missing.length + x.cmp.extra.length : 0), 0);
@@ -76,6 +76,8 @@ function Overview({ rows, comp, fw, findings, drift, offGold, open }) {
       <Tile id="ncfTileChanged" l="Changed in the last 24 h" n={day} d={<span style={{ color: P.muted }}>compared with the version before, noise ignored</span>} />
       <Tile id="ncfTileCompliance" l={`Compliance (${(FRAMEWORKS.find(f => f.id === fw) || FRAMEWORKS[0]).name})`} n={comp.score == null ? "—" : `${comp.score}%`} d={<span style={{ color: P.muted }}>{comp.passed} of {comp.total} checks pass</span>} />
       <Tile id="ncfTileSecurity" l="Security findings" n={high + med} d={<><span className="text-red-400">{high} high</span> · <span className="text-amber-300">{med} medium</span>{acc ? ` · ${acc} with workaround` : ""}</>} />
+      <Tile id="ncfTileHoles" l="Known holes to fix first" n={vuln.at ? vuln.first.length : "—"} d={<span style={{ color: P.muted }}>{vuln.at ? `${vuln.rows.filter(r => !(r.mark && r.mark.state === "na")).length} listed for these versions` : "not checked yet"}</span>} />
+      <Tile id="ncfTileSupport" l="Support has ended" n={vuln.known ? vuln.ended : "—"} d={<span style={{ color: P.muted }}>{vuln.known ? `${vuln.soon} more within a year` : "no dates yet"}</span>} />
       <Tile id="ncfTileGolden" l="Off the golden config" n={offGold} d={<span style={{ color: P.muted }}>{offLines} line{offLines === 1 ? "" : "s"} to fix in total</span>} /></div>
     {!rows.length ? <p className="text-xs" style={{ color: P.muted }}>Add devices first (Devices), then back them up.</p> :
     <Card className="!p-1 overflow-x-auto"><table className="w-full text-xs" id="ncfOverviewTable"><thead><tr><th>Device</th><th>Last backup</th><th>Last change</th><th>Compliance</th><th>Security</th><th>Off golden config</th><th></th></tr></thead>
