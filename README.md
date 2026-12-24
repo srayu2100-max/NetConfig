@@ -93,8 +93,11 @@ cloud (a licence key with online activation checks in with the Talio Enterprise 
 - **Network:** Devices, config Backups with the differences between versions, AI Config (an AI
   writes and explains the steps for any device and reads the errors you paste; Settings › AI chooses Claude with
   your own Anthropic API key, kept encrypted on the computer, or a free local model in Ollama; with neither, NetConfig's
-  own commands for the job, step by step), with the Setup guide for each model on the same page. The Ask AI button opens it; it floats over
-  every page and can be dragged anywhere.
+  own commands for the job, step by step), with the Setup guide for each model on the same page.
+- **Ask AI about NetConfig** (the button that floats over every page; drag it anywhere): ask how to do something and the
+  answer comes with buttons that open the place. **Scan my app** checks how NetConfig is set up, says what to do next and
+  how, and shows features to try. Without an AI it searches the built-in guide (`src/netconfig/appGuide.ts`). The AI is
+  sent the question, the guide and counts (such as the number of devices), never names, addresses or passwords.
 - **AI grounded in device facts** (Tools › Manage devices › AI change jobs): NetConfig reads each device's facts (model, software
   version, serial, modules) from show version and show inventory or the vendor's own commands, pasted output, a config
   backup or SNMP sysDescr. The AI is given those facts, the newest config (passwords and keys hidden) and what changed
