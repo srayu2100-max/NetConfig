@@ -93,7 +93,7 @@ cloud (a licence key with online activation checks in with the Talio Enterprise 
 - **Network:** Devices, config Backups with the differences between versions, AI Config (an AI
   writes and explains the steps for any device and reads the errors you paste; Settings › AI Config chooses Claude with
   your own Anthropic API key, kept encrypted on the computer, or a free local model in Ollama; with neither, NetConfig's
-  own commands for the job, step by step), with the Setup guide for each model on the same page. The AI Copilot button opens it; it floats over
+  own commands for the job, step by step), with the Setup guide for each model on the same page. The Ask AI button opens it; it floats over
   every page and can be dragged anywhere.
 - **AI grounded in device facts** (Tools › Manage devices › AI change jobs): NetConfig reads each device's facts (model, software
   version, serial, modules) from show version and show inventory or the vendor's own commands, pasted output, a config
@@ -243,7 +243,7 @@ node scripts/test-services.cjs    # DHCP, DNS, SNTP (as administrator / root: po
   computer; `src/lib/files.ts` saves files with the computer's own Save dialog. Inside `src/netconfig/`:
   - `NetConfig.tsx` — the window: menu, tabs, the box at the top and the status bar. `shared.tsx` holds what several
     screens use (records, sessions, the pop-up window), and `theme.ts` the colours and the button and box styles.
-  - `screens/` — one file per screen: a session tab, Devices, Config backups, Vault, Settings and Help,
+  - `screens/` — one file per screen: a session tab, Devices, Config backups, Vault, Settings & Help (`SettingsPage.tsx`),
     the session window, AI Config (`AiConfig.tsx`: jobs in `AiHelper.tsx`, the Setup guide in `Guide.tsx`), Run on many and the others.
   - `tools/` — one file per tool in Tools: the Tools page (`Hub.tsx`), IP Scanner, Subnet tools, IP plan, Tunneling,
     the servers, the references, Wi-Fi and LAN with the Floor heatmap, and the SNMP tools (`Snmp.tsx`, with the MIB

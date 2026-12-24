@@ -76,7 +76,7 @@ await p.fill("#ncfAiDev", "Palo Alto Networks PA-410"); await p.click("#ncfAiGo"
 if (await p.locator("#ncfAiNone").count() && !(await p.locator("#ncfAiOut section").count())) ok("a device without a builder says so and points to the Setup guide"); else bad("none");
 { const t = await p.locator("#ncfAi").innerText();
   if (/AI needs the NetConfig desktop app/.test(t) && !(await p.locator("#ncfAiMore").count()) && !/hotel/i.test(t)) ok("without AI the page says AI needs the desktop app, and offers no Ask Claude box"); else bad("no-AI words: " + t.slice(-300)); }
-await p.keyboard.press("Escape"); await W(200); await p.click('[data-rib="settings"]'); await W(400);
+await p.keyboard.press("Escape"); await W(200); await p.click('[data-rib="settings"]'); await p.click('[data-setpart="ai"]'); await W(400);
 if (/AI needs the NetConfig desktop app/.test(await p.locator("#ncfAiKey").innerText().catch(() => ""))) ok("Settings › AI Config says the key needs the desktop app"); else bad("settings ai box");
 }
 
@@ -121,7 +121,7 @@ console.log("\nSettings › AI Config in the desktop app");
   await p.click('#ncfRail [data-rib="ai"]'); await W(400); await p.click("#ncfAiGo"); await W(400);
   { const calls = await p.evaluate(() => window.__aiCalls), t = await p.locator("#ncfAi").innerText();
     if (calls.some(c => c[0] === "ask" && c[1] === "gemini") && /Ask Gemini/.test(t) && /Gemini's answer can be wrong/.test(t)) ok("AI Config then asks Gemini, and says so"); else bad("ask gemini " + JSON.stringify(calls)); }
-  await p.keyboard.press("Escape"); await W(200); await p.click('[data-rib="settings"]'); await W(400);
+  await p.keyboard.press("Escape"); await W(200); await p.click('[data-rib="settings"]'); await p.click('[data-setpart="ai"]'); await W(400);
   await p.check("#ncfAiProvOpenai"); await W(300);
   if (/platform\.openai\.com/.test(await p.locator("#ncfAiOpenaiBox").innerText()) && /No key is saved/.test(await p.locator("#ncfAiOpenaiKeyState").innerText()) && await p.inputValue("#ncfAiOpenaiModel") === "gpt-6.3-astra") ok("choosing ChatGPT asks for an OpenAI key, with OpenAI's flagship model chosen"); else bad("openai box");
   await p.screenshot({ path: "/tmp/ncai-settings-openai.png" });

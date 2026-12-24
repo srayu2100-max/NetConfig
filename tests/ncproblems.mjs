@@ -17,7 +17,7 @@ is(s.some(x => /^CHANGE\|Typed in "Remote Host \/ IP Address \*" \(13 characters
 await p.keyboard.press("Escape"); await W(); is((await steps()).some(x => /^KEY\|Escape/.test(x)), "keys like Escape are recorded");
 await p.evaluate(() => { setTimeout(() => { throw new Error("page broke"); }, 0); Promise.reject(new Error("promise broke")); }); await W();
 is((await probs()).filter(x => /broke/.test(x.text) && x.detail).length === 2, "an error in the page and a failed promise reach the log", await probs());
-await p.click('[data-rib="help"]'); await W(); await p.click("#ncfHelpProblems"); await W(600);
+await p.click('[data-rib="settings"]'); await p.click('[data-setpart="help"]'); await W(); await p.click("#ncfHelpProblems"); await W(600);
 is(await p.locator('[data-toolhead="problems"]').isVisible() && await p.locator("[data-problem]").count() === 2 && /What to try: Check the port/.test(await p.locator("#ncfProbRows").innerText()), "Help opens the Problem log page, with what to try");
 await p.click('[data-problem="warning"] button'); is(/Button Connect/.test(await p.locator("#ncfProbRows").innerText()), "Details shows what was done just before");
 if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT });
@@ -26,7 +26,7 @@ await p.click("#ncfProbText"); await W(); is(!(await p.isChecked("#ncfProbText")
 await p.click("#ncfProbFolder"); is(await p.evaluate(() => window.__f === 1), "the NetConfig Log folder opens from the page");
 await p.selectOption('[aria-label="Which problems"]', "error"); await W(); is(await p.locator("[data-problem]").count() === 1, "only errors can be shown");
 await p.click("#ncfProbClear"); await W(200); const kept = await p.evaluate(() => !window.__c); await p.click("#ncfProbClear"); await W(); is(kept && await p.locator("[data-problem]").count() === 0, "Empty the log asks for a second press");
-await p.evaluate(() => { window.__f = 0; }); await p.click('[data-rib="settings"]'); await W(); await p.click("#ncfLogDir"); is(await p.evaluate(() => window.__f === 1), "and from Settings, Your data"); await p.keyboard.press("Escape"); await W();
+await p.evaluate(() => { window.__f = 0; }); await p.click('[data-rib="settings"]'); await p.click('[data-setpart="data"]'); await W(); await p.click("#ncfLogDir"); is(await p.evaluate(() => window.__f === 1), "and from Settings, Your data"); await p.keyboard.press("Escape"); await W();
 await p.evaluate(() => { window.__f = 0; }); await p.fill("#ncfQuick", "log folder"); await W(200); await p.keyboard.press("Enter"); await W(200); is(await p.evaluate(() => window.__f === 1), "and from the box at the top");
 // One page fails while it is drawn: only its tab says so.
 await p.evaluate(() => { window.netconfigDesktop.audit = { get list() { throw new Error("audit page broke"); }, verify: async () => { throw new Error("x"); } }; Object.defineProperty(window.netconfigDesktop, "audit", { get() { throw new Error("audit page broke"); } }); });

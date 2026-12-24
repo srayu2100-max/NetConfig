@@ -169,6 +169,10 @@ const X: Record<string, [string, string, string, string]> = {
   "Back up or restore…": ["สำรองหรือกู้คืน…", "ສຳຮອງ ຫຼື ກູ້ຄືນ…", "Sauvegarder ou restaurer…", "备份或恢复…"],
   "Got it": ["เข้าใจแล้ว", "ເຂົ້າໃຈແລ້ວ", "Compris", "知道了"],
   // AI Config: the jobs and the Setup guide on one page
+  "Settings & Help": ["การตั้งค่าและความช่วยเหลือ", "ການຕັ້ງຄ່າ ແລະ ຊ່ວຍເຫຼືອ", "Paramètres et aide", "设置与帮助"],
+  "Terminal": ["เทอร์มินัล", "ເທີມິນອລ", "Terminal", "终端"],
+  "About NetConfig": ["เกี่ยวกับ NetConfig", "ກ່ຽວກັບ NetConfig", "À propos de NetConfig", "关于 NetConfig"],
+  "Security and links": ["ความปลอดภัยและลิงก์", "ຄວາມປອດໄພ ແລະ ລິ້ງ", "Sécurité et liens", "安全与链接"],
   "Choose a job": ["เลือกงาน", "ເລືອກວຽກ", "Choisir une tâche", "选择任务"],
   "Choose a job for it": ["เลือกงานสำหรับอุปกรณ์นี้", "ເລືອກວຽກສຳລັບອຸປະກອນນີ້", "Choisir une tâche pour cet appareil", "为此设备选择任务"],
   "Set up a switch, router or firewall, step by step.": ["ตั้งค่าสวิตช์ เราเตอร์ หรือไฟร์วอลล์ทีละขั้นตอน", "ຕັ້ງຄ່າສະວິດ, ເຣົາເຕີ ຫຼື ໄຟວໍ ເທື່ອລະຂັ້ນ", "Configurez un switch, un routeur ou un pare-feu, pas à pas.", "逐步设置交换机、路由器或防火墙。"],

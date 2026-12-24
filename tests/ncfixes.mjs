@@ -28,15 +28,13 @@ else bad("zzzz opened a session or said nothing");
 await box("telnet 10.99.0.9 2323");
 if (await p.locator('[data-term="10.99.0.9"]').count() && /10\.99\.0\.9:2323/.test(await p.locator('[data-term="10.99.0.9"]').innerText())) ok("telnet 10.99.0.9 2323 (port after a space) opens Telnet on that port"); else bad("telnet with a port: " + await tabs());
 
-await p.click('[data-rib="help"]'); await W(300);
+await p.click('[data-rib="settings"]'); await p.click('[data-setpart="help"]'); await W(300);
 const help = await p.locator("#ncfHelp").innerText();
 if (!/web page can't|Chrome or Edge/.test(help) && /What NetConfig does/.test(help) && /ping 10\.0\.0\.1/.test(help)) ok("Help describes the desktop app and the box at the top, not a web page"); else bad("help: " + help.slice(0, 300));
-// Help and About are one window (owner, 23 Dec 2026).
-{ const about = await p.locator("#ncfModal #ncfAbout").innerText();
-  if (/Version \d/.test(about) && /Founder/.test(about) && !(await p.locator("[data-about]").count())) ok("the same window has About: the version and the founder, with no About button of its own"); else bad("about: " + about);
+// About is on the same page as Help (owner, 23 and 24 Dec 2026).
+{ await p.click('[data-setpart="about"]'); await W(150); const about = await p.locator("#ncfSettingsPage #ncfAbout").innerText();
+  if (/Version \d/.test(about) && /Founder/.test(about) && !(await p.locator("[data-about]").count())) ok("the same page has About: the version and the founder, with no About button of its own"); else bad("about: " + about);
   await p.click("#aboutCredits summary"); await W(150); if (await p.locator("#aboutCreditList").isVisible()) ok("and the credits"); else bad("credits"); }
-await p.keyboard.press("Escape"); await W(200);
-if (!(await p.locator("#ncfModal").count())) ok("Escape closes it"); else bad("help still open");
 
 await p.click('[data-rib="tools"]'); await W(); await p.click('#ncfToolbox [data-tool="wifi"]'); await W(500);
 const opts = await p.locator("#ncfWifiServer option").allInnerTexts();

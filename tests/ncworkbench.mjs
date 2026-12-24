@@ -57,7 +57,7 @@ await p.click(`${T} [data-pastebar] button:has-text("Cancel")`); await W();
 
 console.log("\nImport sessions");
 const reg = `Windows Registry Editor Version 5.00\r\n\r\n[HKEY_CURRENT_USER\\Software\\SimonTatham\\PuTTY\\Sessions\\Core%20SW]\r\n"HostName"="10.99.0.11"\r\n"PortNumber"=dword:00000016\r\n"Protocol"="ssh"\r\n"UserName"="netadmin"\r\n\r\n[HKEY_CURRENT_USER\\Software\\SimonTatham\\PuTTY\\Sessions\\Lobby%20console]\r\n"Protocol"="serial"\r\n"SerialSpeed"=dword:00002580\r\n`;
-const choose = async (name, text) => { await p.click('[data-rib="settings"]'); await W(200); await p.click('#ncfImport'); await W();
+const choose = async (name, text) => { await p.click('[data-rib="settings"]'); await p.click('[data-setpart="data"]'); await W(200); await p.click('#ncfImport'); await W();
   const [fc] = await Promise.all([p.waitForEvent("filechooser"), p.click('#ncfImport label:has-text("Choose a file")')]); await fc.setFiles({ name, mimeType: "text/plain", buffer: Buffer.from(text) }); await W(500); };
 await choose("putty.reg", reg);
 const rowsP = await p.locator("#ncfImportRows").innerText().catch(() => "");

@@ -28,7 +28,7 @@ if (await p.locator("#netConfig").count() && !/Talio|Secure Office/.test(await p
 { const top = await p.locator('#netConfig header button').evaluateAll(xs => xs.map(x => x.innerText.trim()).filter(Boolean));
   const rail = await p.locator('#ncfRail button').evaluateAll(xs => xs.map(x => x.innerText.trim()).filter(Boolean));
   const acts = await p.locator('#netConfig [aria-label="Session actions"] button').evaluateAll(xs => xs.map(x => x.innerText.trim()));
-  const wantRail = ["Home", "Sessions", "Devices", "Config backups", "Tools", "Wi-Fi", "Servers", "AI Config", "Settings", "Help & About", "Exit"];
+  const wantRail = ["Home", "Sessions", "Devices", "Config backups", "Tools", "Wi-Fi", "Servers", "AI Config", "Settings & Help", "Exit"];
   if (top.length === 2 && /Vault/.test(top[0]) && top[1] === "New session" && rail.join("|") === wantRail.join("|") && acts.join("|") === "Split|Broadcast|Snippets|Save tabs as workspace" && !(await p.locator('#netConfig [role="toolbar"]').count()))
     ok("top bar: Vault, New session; menu: " + rail.join(", ") + "; beside the tabs: " + acts.join(", ")); else bad("layout: " + top.join("|") + " / " + rail.join("|") + " / " + acts.join("|")); }
 if (!(await p.locator('[data-rib="more"], [data-rib="builder"]').count())) ok("no More menu and no Config builder"); else bad("more or builder still there");
@@ -121,7 +121,7 @@ await p.keyboard.press("Escape"); await W();
 
 console.log("\nMock-up layout and its tools");
 const tb = await p.locator("#netConfig [data-rib]").evaluateAll(xs => xs.map(x => x.dataset.rib).join());
-if (tb === "vaultbar,session,home,sessions,devices,backups,tools,wifian,servers,ai,settings,help,exit,split,multi,snippets,workspaces") ok("redesign: Vault and New session at the top; Home, Sessions, Devices, Backups, Tools, Wi-Fi, Servers, AI Config, Settings, Help & About, Exit on the left; Split, Broadcast, Snippets, Save tabs as workspace beside the tabs"); else bad("layout: " + tb);
+if (tb === "vaultbar,session,home,sessions,devices,backups,tools,wifian,servers,ai,settings,exit,split,multi,snippets,workspaces") ok("redesign: Vault and New session at the top; Home, Sessions, Devices, Backups, Tools, Wi-Fi, Servers, AI Config, Settings & Help, Exit on the left; Split, Broadcast, Snippets, Save tabs as workspace beside the tabs"); else bad("layout: " + tb);
 if (/^Open \d{2}:\d{2}:\d{2}$/.test(await p.locator("#ncfClock").innerText()) && /Console cable: connected/.test(await p.locator("#ncfStatus").innerText())) ok("time open in the status bar, and a status bar that says what is true (console cable ready)"); else bad("status: " + await p.locator("#ncfStatus").innerText());
 await p.fill("#ncfQuick", "netops@10.99.0.20:2222"); await p.press("#ncfQuick", "Enter"); await W(700);
 if (/ssh netops@10\.99\.0\.20 -p 2222/.test(await p.locator('[data-term="10.99.0.20"] .xterm-rows').innerText().catch(() => ""))) ok("Quick connect netops@10.99.0.20:2222 opens a tab with ssh netops@10.99.0.20 -p 2222"); else bad("quick connect");
@@ -159,10 +159,10 @@ await p.click('[data-rib="split"]'); await W(300);
 const vis = await p.locator("#netConfig main [data-tabk]").count(), panes = await p.evaluate(() => [...document.querySelectorAll("#ncfPanes > div")].filter(d => d.style.display !== "none").length);
 if (panes === 2) ok("Split shows two tabs side by side"); else bad("split: " + panes + "/" + vis);
 await p.click('[data-rib="split"]');
-await p.click('[data-rib="settings"]'); await W(200); await p.click('#ncfExport'); await W(600);
+await p.click('[data-rib="settings"]'); await p.click('[data-setpart="data"]'); await W(200); await p.click('#ncfExport'); await W(600);
 if (await p.evaluate(async () => (window.__saves || []).some(n => /^NetConfig sessions .*\.json$/.test(n)) && !/"cred"|password/i.test(await window.__lastBlob.text()))) ok("Export saves the sessions as a file (without passwords)"); else bad("export: " + await p.locator("#ncfNote").innerText().catch(() => ""));
 if (!(await p.locator('[data-rib="x"], [data-rib="tftp"], [data-rib="tunnel"]').count())) ok("X server, TFTP/FTP and Tunneling are no longer toolbar buttons (they are in Tools)"); else bad("x");
-await p.keyboard.press("Escape"); await W();
+await p.click('[role=tab] [aria-label="Close Settings & Help"]'); await W();
 if (!/MobaXterm|UNREGISTERED/i.test(await p.locator("#netConfig").innerText())) ok("branded NetConfig: no other product's name on screen"); else bad("branding");
 if (process.env.SHOTS) { await p.click('[data-tabk="s:' + (await p.evaluate(() => [...window.__store.entries()].find(([k, v]) => /netconfig\/d\/sessions/.test(k) && v.name === "Core console")[0].split("/").pop())) + '"]'); await W(400); await p.screenshot({ path: `${process.env.SHOTS}/netconfig.png` }); }
 console.log("\nVault reset (forgot the master password)");
