@@ -16,8 +16,8 @@ export function AiConfig({ go, guide, ai }: { go: { v: AiView; n: number }; guid
   useEffect(() => { setView(go.v); }, [go.n]);
   const tell = (name: string) => setToAi(x => ({ name, n: x.n + 1 }));
   return <div id="ncfAiPage">
-    <PageHead I={Sparkles} title="AI Config" desc="Set up a switch, router or firewall, step by step.">
-      <div role="group" aria-label="AI Config" className="inline-flex rounded-lg p-0.5 gap-0.5" style={{ background: P.inp, border: `1px solid ${P.line}` }}>
+    <PageHead I={Sparkles} title="Set up with AI" desc="Set up a switch, router or firewall, step by step.">
+      <div role="group" aria-label="Set up with AI" className="inline-flex rounded-lg p-0.5 gap-0.5" style={{ background: P.inp, border: `1px solid ${P.line}` }}>
         {([["job", "Choose a job", Sparkles], ["guide", "Setup guide", BookOpen]] as const).map(([k, l, I]) => <button key={k} type="button" data-aiview={k} aria-pressed={view === k} onClick={() => setView(k)}
           className="inline-flex items-center gap-1.5 h-8 px-3 rounded-md text-[12.5px] font-medium hover:text-white" style={{ background: view === k ? "#1f2a24" : undefined, color: view === k ? "#fff" : P.muted }}><I className="w-4 h-4" style={{ color: view === k ? P.accent : undefined }} />{l}</button>)}</div>
     </PageHead>

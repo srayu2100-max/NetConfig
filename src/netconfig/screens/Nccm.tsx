@@ -32,7 +32,7 @@ export const sessionFor = (live, d) => live.find(([, c]: any) => c.host && d.ip 
 const placeholder = (l: string) => /<[^>]+>|…/.test(l);
 
 export function ConfigHub(props) {
-  const { devices, configs, setNote, live, conn, facts = [], openFacts } = props;
+  const { devices, configs, setNote, live, conn, facts = [], openFacts, openDevices } = props;
   const [tab, setTab] = useState("overview"), [focus, setFocus] = useState(null), [preset, setPreset] = useState<Preset | null>(null);
   const [fw, setFwS] = useState<FrameworkId>(() => (St.framework() as FrameworkId)), setFw = (v) => { setFwS(v); St.setFramework(v); };
   const [wv, setWvS] = useState(St.waivers), setWv = (v) => { setWvS(v); St.setWaivers(v); };
@@ -54,10 +54,13 @@ export function ConfigHub(props) {
   const TABS: [string, string, any, string][] = [["overview", "Overview", LayoutDashboard, ""], ["history", "History", HistoryIcon, ""], ["security", "Security", ShieldAlert, String(open.length)],
     ["vuln", "Known holes", Bug, String(vuln.first.length)], ["support", "End of support", CalendarClock, String(vuln.ended)],
     ["compliance", "Compliance", ListChecks, comp.score == null ? "" : `${comp.score}%`], ["golden", "Golden config", Target, String(offGold)], ["safe", "Safe change", ShieldCheck, ""], ["offline", "Test offline", FlaskConical, ""], ["firmware", "Firmware", HardDriveDownload, ""]];
-  return <div id="ncfNccm" className="px-2 pb-4"><div className="-mx-2"><PageHead I={HistoryIcon} title="Config backups" desc="Every version of each device's config: what changed, what is risky, and how to go back." /></div>
-    <div className="flex flex-wrap gap-1.5 px-4" role="tablist" aria-label="Config backups">{TABS.map(([k, label, Icon, n]) => <button key={k} type="button" role="tab" aria-selected={tab === k} data-nccm-tab={k} onClick={() => setTab(k)}
+  const head = <div className="-mx-2"><PageHead I={HistoryIcon} title="Config backups" desc="Every version of each device's config: what changed, what is risky, and how to go back." /></div>;
+  if (!devices.length && !configs.length) return <div id="ncfNccm" className="px-2 pb-4">{head}<Start openDevices={openDevices} /></div>;
+  return <div id="ncfNccm" className="px-2 pb-4">{head}
+    {/* Ten tabs in a row were hard to read (owner, 24 Dec 2026: "unclear"): three named groups, and none before there is a device. */}
+    <div className="flex flex-wrap gap-x-5 gap-y-2.5 px-4" role="tablist" aria-label="Config backups">{TABS_IN.map(([g, keys]) => <div key={g} role="group" aria-label={g} data-nccm-group={g}><div className="text-[11px] mb-1" style={{ color: P.muted }}>{g}</div><div className="flex flex-wrap gap-1.5">{TABS.filter(t => keys.includes(t[0])).map(([k, label, Icon, n]) => <button key={k} type="button" role="tab" aria-selected={tab === k} data-nccm-tab={k} onClick={() => setTab(k)}
       className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full text-xs" style={tab === k ? { background: "#173322", border: "1px solid #2fb36d77", color: "#e6ffe9" } : { background: P.panel, border: `1px solid ${P.line}`, color: P.muted }}>
-      <Icon className="w-3.5 h-3.5" />{label}{n && n !== "0" ? <span className="px-1.5 rounded-full text-[10px]" style={{ background: "#262d31" }}>{n}</span> : null}</button>)}</div>
+      <Icon className="w-3.5 h-3.5" />{label}{n && n !== "0" ? <span className="px-1.5 rounded-full text-[10px]" style={{ background: "#262d31" }}>{n}</span> : null}</button>)}</div></div>)}</div>
     {tab === "overview" && <Overview rows={rows} comp={comp} fw={fw} findings={findings} drift={drift} offGold={offGold} vuln={vuln} configs={configs} open={(id) => { setFocus({ id, n: Date.now() }); setTab("history"); }} />}
     {tab === "history" && <Backups {...props} focus={focus} />}
     {tab === "security" && <Security findings={findings} wv={wv} setWv={setWv} devices={devices} toSafe={toSafe} />}
@@ -70,6 +73,13 @@ export function ConfigHub(props) {
     {tab === "firmware" && <Firmware devices={devices} configs={configs} facts={facts} live={live} conn={conn} />}
   </div>;
 }
+
+const TABS_IN: [string, string[]][] = [["Backups", ["overview", "history"]], ["Check", ["security", "vuln", "support", "compliance", "golden"]], ["Change", ["safe", "offline", "firmware"]]];
+
+// ---------- Before the first device ----------
+const Start = ({ openDevices }) => <div className="px-4" id="ncfBackupStart"><Card className="max-w-xl"><b className="text-base">Start with one device</b>
+  <ol className="my-3 space-y-2 text-[13px] list-decimal pl-5"><li>Add a switch, router or firewall.</li><li>Connect to it and keep its config.</li><li>Come back here to see changes, risks and how to undo them.</li></ol>
+  <button type="button" className={pri} id="ncfBackupAdd" onClick={openDevices}>Open Devices</button></Card></div>;
 
 // ---------- Overview ----------
 function Overview({ rows, comp, fw, findings, drift, offGold, vuln, configs, open }) {

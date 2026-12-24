@@ -38,7 +38,7 @@ if (await p.locator("#ncfGuideNone").count()) ok("a model without a builder (Pal
 await p.click("#ncfGuideAsk"); await W(400);
 const v = await p.locator('#ncfAi #ncfAiDev').inputValue();
 if (/^Palo Alto Networks PA-410$/.test(v)) ok("Choose a job for it opens the jobs with the model filled in"); else bad("ai preset " + v);
-const opts = +((await p.locator("#ncfAi #ncfDevAll").innerText()).match(/\((\d+)\)/) || [])[1]; if (opts > 100) ok(`the AI Config's device list has ${opts} names`); else bad("device list " + opts);
+const opts = +((await p.locator("#ncfAi #ncfDevAll").innerText()).match(/\((\d+)\)/) || [])[1]; if (opts > 100) ok(`the Set up with AI's device list has ${opts} names`); else bad("device list " + opts);
 // One device for both halves of the page (owner, 24 Dec 2026: "Merge Setup guide and AI Config").
 await p.fill("#ncfAiDev", "MikroTik CRS305-1G-4S+IN"); await W(200); await p.click('[data-aiview="guide"]'); await W(300);
 { const h = await p.locator("#ncfGuideModel h3").innerText(); if (/MikroTik/.test(h) && await p.locator("#ncfGuide").isVisible() && !(await p.locator("#ncfAi").isVisible())) ok(`a device typed in Choose a job is the one the Setup guide shows (${h})`); else bad("guide follows: " + h); }

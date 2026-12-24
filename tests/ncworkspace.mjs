@@ -92,6 +92,6 @@ is(JSON.stringify((await saved()).list.map(w => w.name)) === JSON.stringify(befo
   is(r.hit && r.side === 180, "the workspace menu is not cut off in the narrowest list", r); await p.keyboard.press("Escape"); }
 // A workspace that kept the old Setup guide page opens AI Config instead.
 { const q = await (await b.newContext()).newPage(); await q.addInitScript(`window.__SEED={};window.__EDIT=true;window.__UID="uid-admin";localStorage.setItem("netconfig.workspaces",'{"v":2,"adopted":[],"list":[{"id":"g","name":"G","color":"#34D399","ids":[],"pages":[{"k":"guide","t":"Setup guide","c":"#fff"}],"cur":"guide"}]}');${stub}` + mock);
-  await q.goto(APP); await q.waitForTimeout(2000); await q.click('#ncfTree [data-ws="G"] [data-wsopen]'); await q.waitForTimeout(400); is(await q.locator("#ncfAiPage").isVisible() && await q.locator('[data-tabk="guide"]').count() === 0, "a workspace with the old Setup guide page opens AI Config", 0); await q.close(); }
+  await q.goto(APP); await q.waitForTimeout(2000); await q.click('#ncfTree [data-ws="G"] [data-wsopen]'); await q.waitForTimeout(400); is(await q.locator("#ncfAiPage").isVisible() && await q.locator('[data-tabk="guide"]').count() === 0, "a workspace with the old Setup guide page opens Set up with AI", 0); await q.close(); }
 await b.close();
 console.log(errors.length ? `\nFAIL — ${errors.length} problem(s)` : "\nPASS"); process.exit(errors.length ? 1 : 0);

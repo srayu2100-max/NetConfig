@@ -113,7 +113,7 @@ cloud (a licence key with online activation checks in with the Talio Enterprise 
   opens and connects the whole group, and + adds a device to it. A device can be in several workspaces. Save tabs as
   workspace, beside the tabs, keeps the open devices, tools and split view. Folders of older and imported sessions
   become workspaces.
-- **Network:** Devices, config Backups with the differences between versions, AI Config (an AI
+- **Network:** Devices, config Backups with the differences between versions, Set up with AI (an AI
   writes and explains the steps for any device and reads the errors you paste; Settings › AI chooses Claude with
   your own Anthropic API key, kept encrypted on the computer, or a free local model in Ollama; with neither, NetConfig's
   own commands for the job, step by step), with the Setup guide for each model on the same page.
@@ -121,7 +121,7 @@ cloud (a licence key with online activation checks in with the Talio Enterprise 
   answer comes with buttons that open the place. **Scan my app** checks how NetConfig is set up, says what to do next and
   how, and shows features to try. Without an AI it searches the built-in guide (`src/netconfig/appGuide.ts`). The AI is
   sent the question, the guide and counts (such as the number of devices), never names, addresses or passwords.
-- **AI grounded in device facts** (Tools › Manage devices › AI change jobs): NetConfig reads each device's facts (model, software
+- **AI grounded in device facts** (Tools › Manage devices › Change with AI): NetConfig reads each device's facts (model, software
   version, serial, modules) from show version and show inventory or the vendor's own commands, pasted output, a config
   backup or SNMP sysDescr. The AI is given those facts, the newest config (passwords and keys hidden) and what changed
   since the one before. Whatever it writes becomes a change job: a dry run marks each line against the saved config
@@ -171,6 +171,12 @@ In one file, `netconfig-data.json`, in the app's own folder:
 | System  | Folder |
 |---------|--------|
 | Mac     | `~/Library/Application Support/NetConfig` |
+
+**Encrypt saved data** (Settings › Your data, off at first) encrypts that file, the daily copies, scheduled configs still
+waiting and new backup files (AES-256-GCM). The key is in the Mac's keychain and a recovery code opens it elsewhere. When
+neither gives the key, NetConfig asks and saves nothing over the data (`electron/datalock.js`). Not covered: a Git history
+folder you choose, and the audit log. It is a switch because, until the app is signed by Apple, macOS can ask for the Mac's
+password after each update.
 
 **Back up all data** (Settings › Your data) saves every record and setting in one file; **Restore from
 backup** puts it back, on this computer or another one. NetConfig also keeps a copy of its data by itself once a day
@@ -261,6 +267,7 @@ node --import ./scripts/_ts-resolve.mjs scripts/test-offline.mjs  # Batfish, the
 node scripts/test-links-out.cjs   # company vaults, tickets and writing back to NetBox (stand-in servers)
 node scripts/test-stig.mjs        # the DISA STIG pack, the evidence mappings and the audit report
 node scripts/test-vuln.cjs        # known holes and support dates: versions, features, and the lists (stand-in servers)
+node scripts/test-lock.cjs        # Encrypt saved data: the keychain, the recovery code, and never saving over locked data
 node scripts/test-audit.cjs       # the audit log and its hash chain
 node scripts/test-license.cjs     # the trial, licence keys, the back-end guard and online activation
 node scripts/test-xmodem.mjs       # Xmodem, Xmodem-1K and Ymodem send and receive, and the hex view
@@ -276,7 +283,7 @@ node scripts/test-services.cjs    # DHCP, DNS, SNTP (as administrator / root: po
   - `NetConfig.tsx` — the window: menu, tabs, the box at the top and the status bar. `shared.tsx` holds what several
     screens use (records, sessions, the pop-up window), and `theme.ts` the colours and the button and box styles.
   - `screens/` — one file per screen: a session tab, Devices, Config backups, Vault, Settings & Help (`SettingsPage.tsx`),
-    the session window, AI Config (`AiConfig.tsx`: jobs in `AiHelper.tsx`, the Setup guide in `Guide.tsx`), Run on many and the others.
+    the session window, Set up with AI (`AiConfig.tsx`: jobs in `AiHelper.tsx`, the Setup guide in `Guide.tsx`), Run on many and the others.
   - `tools/` — one file per tool in Tools: the Tools page (`Hub.tsx`), IP Scanner, Subnet tools, IP plan, Tunneling,
     the servers, the references, Wi-Fi and LAN with the Floor heatmap, and the SNMP tools (`Snmp.tsx`, with the MIB
     tree and MIB file reader in `mib.ts`, and the switch-port map in `PortMap.tsx`).

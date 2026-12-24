@@ -40,7 +40,7 @@ await p.click('[data-rib="tools"]'); await W(); await p.click('#ncfToolbox [data
 const opts = await p.locator("#ncfWifiServer option").allInnerTexts();
 if (!opts.some(o => /This app/.test(o)) && !/This device reports/.test(await p.locator("#ncfWifi").innerText())) ok("the speed test has no \"This app\" server (it measured the disk) and no \"This device reports 4G\" guess"); else bad("speed servers: " + opts.join(" | "));
 
-await p.click('[data-rib="tools"]'); await W(); await p.click('#ncfToolbox [data-tool="ports"]'); await W(400);
+await p.click('[data-rib="tools"]'); await W(); await p.click('#ncfToolbox [data-group="ref"]'); await p.click('#ncfToolbox [data-tool="ports"]'); await W(400);
 const ports = await p.locator("body").innerText();
 if ((ports.match(/^8080\t/gm) || []).length === 1) ok("Common ports lists 8080 once"); else bad("8080 listed " + (ports.match(/^8080\t/gm) || []).length + " times");
 

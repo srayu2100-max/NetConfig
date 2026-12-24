@@ -182,9 +182,10 @@ async function save(w) {
 const AREA = { store: "Your data", file: "Saving a file", term: "Session", sftp: "File browser", tun: "Tunnel", vnc: "VNC", rdp: "Remote Desktop", net: "Network tools", look: "Lookups and mail test", snmp: "SNMP", lis: "Port finder and capture",
   diag: "Diagnostics and servers", tk: "Toolkit", ai: "AI", mcp: "Local MCP server", license: "Licence", app: "Window and updates", sched: "Schedules", alerts: "Alerts", cfg: "Config backups", nb: "NetBox", ipwatch: "IP Scanner", audit: "Audit log", rec: "Session recording", bg: "Running in the background" };
 const areaOf = (ch) => AREA[ch.split(":")[0]] || ch;
+// store:lock and store:restore are called with a recovery code, so what they are called with is never written.
 // Answers that are part of normal use, and calls made many times a second: not problems, and not steps.
 const NORMAL = new Set(["need_passphrase", "dev", "store"]);
-const QUIET = /^(trouble:|rec:|audit:|store:(load|save)$|app:info$|term:(write|writeBin|resize|binary|answer|shells|agent|kerberos|pkcs11)$|vnc:send$|license:status$|look:probe$|sched:list$|cfg:inbox$|bg:get$|ai:status$|alerts:(settings|history)$|.*[sS]tatus$|.*:ifaces$|net:interfaces$|tk:flowSummary$)/;
+const QUIET = /^(trouble:|rec:|audit:|store:(load|save|lock|restore)$|app:info$|term:(write|writeBin|resize|binary|answer|shells|agent|kerberos|pkcs11)$|vnc:send$|license:status$|look:probe$|sched:list$|cfg:inbox$|bg:get$|ai:status$|alerts:(settings|history)$|.*[sS]tatus$|.*:ifaces$|net:interfaces$|tk:flowSummary$)/;
 // Wraps ipcMain.handle, so every channel registered after this is watched. Its answer and its error reach the page as before.
 function watch() {
   if (ipcMain.__ncWatch) return; ipcMain.__ncWatch = true;

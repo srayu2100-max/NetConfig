@@ -14,7 +14,7 @@ await p.goto(APP); await W(2500);
 await p.evaluate(() => window.__store.set("netconfig/d/devices/t-core", { name: "Core-SW1", hotel: 0, role: "Core switch", vendor: "aruba", model: "6300M", ip: "10.99.0.2", mac: "", location: "", updatedAt: new Date().toISOString() }));
 
 
-console.log("\nAI Config");
+console.log("\nSet up with AI");
 await p.click('#ncfRail [data-rib="ai"]'); await W(400);
 const label = await p.locator("#ncfAi #ncfDevAll").innerText();
 const total = +(label.match(/\((\d+)\)/) || [])[1];

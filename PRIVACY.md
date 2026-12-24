@@ -4,7 +4,7 @@ NetConfig has no accounts and no analytics. It does not collect, sell or share y
 
 - **Your data stays on your computer.** Sessions, devices, IP plans, config backups, test results and settings are kept
   in NetConfig's own folder on your computer. Saved passwords are kept in the vault, encrypted with your master
-  password. Backups go only where you save them.
+  password. Backups go only where you save them. Saved configs are not encrypted unless you turn on Encrypt saved data (Settings › Your data).
 - **The problem log.** NetConfig writes errors, and each button clicked and page opened, to text files in the folder
   "NetConfig Log" in your home folder, kept for 30 days. They stay on your computer: a report is sent only if you send
   it. What you type is not written, and passwords NetConfig recognises are taken out. Tools › Problem log turns the

@@ -38,6 +38,7 @@ const cfgbackup = require("./cfgbackup");
 const cfggit = require("./cfggit");
 const netbox = require("./netbox");
 const vuln = require("./vuln");
+const lock = require("./datalock");
 
 const HOST = "netconfig.invalid";
 const START = `https://${HOST}/index.html`;
@@ -70,7 +71,9 @@ async function serveLocal(url) {
 // ---- NetConfig's records on this computer ----
 const DATA = () => path.join(app.getPath("userData"), "netconfig-data.json");
 function loadData() {
-  try { return JSON.parse(fs.readFileSync(DATA(), "utf8")); } catch (e) {
+  try { const o = lock.open(fs.readFileSync(DATA())), d = JSON.parse(o.text); lock.follow(o); return d; } catch (e) {
+    // Encrypted, and the keychain didn't give the key: not empty and not damaged. Nothing is saved until it is opened.
+    if (e.code === "LOCKED") { lock.setStuck(); return {}; }
     if (e.code !== "ENOENT") trouble.problem("Your data", e, { text: `NetConfig's data file couldn't be read, so it opened empty. ${e instanceof SyntaxError ? "The file is damaged; a copy of it is kept beside it." : e.message} Settings › Your data can restore a daily copy.` });
     // A damaged file is kept beside the new one, so nothing is lost.
     try { if (fs.existsSync(DATA())) fs.copyFileSync(DATA(), `${DATA()}.damaged-${Date.now()}`); } catch (x) {}
@@ -79,11 +82,12 @@ function loadData() {
 }
 let writing = Promise.resolve();
 function saveData(obj) {
+  if (lock.isStuck()) return Promise.resolve({ ok: false, message: "NetConfig's data is locked." });
   const text = JSON.stringify(obj);
   writing = writing.then(async () => {
     const tmp = `${DATA()}.tmp`;
     await fs.promises.mkdir(path.dirname(DATA()), { recursive: true });
-    await fs.promises.writeFile(tmp, text, "utf8");
+    await fs.promises.writeFile(tmp, lock.seal(text), { mode: 0o600 });
     await fs.promises.rename(tmp, DATA());   // the old file stays whole until the new one is written
     return { ok: true };
   }).catch((e) => { trouble.problem("Your data", e, { text: `NetConfig couldn't save your data: ${e.message}` }); return { ok: false }; });
@@ -118,21 +122,27 @@ async function autoCopy() {
 // Records are saved at "collection/id" keys under netconfig/; anything else in a file is not NetConfig's.
 const isData = (d) => d && typeof d === "object" && !Array.isArray(d) && Object.entries(d).every(([k, v]) => k.startsWith("netconfig/") && v && typeof v === "object");
 async function backup(e, local) {
-  await writing;
+  await writing; if (lock.isStuck()) return { ok: false };
   const data = loadData(), w = BrowserWindow.fromWebContents(e.sender);
   const keep = {}; for (const [k, v] of Object.entries(local && typeof local === "object" ? local : {})) if (/^netconfig\./.test(k) && typeof v === "string") keep[k] = v;
   const file = { kind: KIND, v: 1, app: app.getVersion(), made: new Date().toISOString(), records: Object.keys(data).length, data, local: keep };
   const r = await dialog.showSaveDialog(w, { title: "Back up all NetConfig data", defaultPath: path.join(app.getPath("documents"), `NetConfig backup ${day()}.json`), filters: [{ name: "NetConfig backup", extensions: ["json"] }] });
   if (r.canceled || !r.filePath) return { ok: false };
-  await fs.promises.writeFile(r.filePath, JSON.stringify(file), "utf8");
-  return { ok: true, name: path.basename(r.filePath), records: file.records };
+  await fs.promises.writeFile(r.filePath, lock.seal(JSON.stringify(file)));
+  return { ok: true, name: path.basename(r.filePath), records: file.records, locked: lock.on() };
 }
-async function restore(e) {
+let waitCode = "";   // an encrypted backup chosen on a computer whose keychain can't open it: the page asks for its code
+async function restore(e, code) {
   const w = BrowserWindow.fromWebContents(e.sender);
-  const r = await dialog.showOpenDialog(w, { title: "Restore NetConfig from a backup", defaultPath: app.getPath("documents"), properties: ["openFile"], filters: [{ name: "NetConfig backup", extensions: ["json"] }] });
+  if (lock.isStuck()) return { ok: false, message: "NetConfig's data is locked." };
+  const r = code && waitCode ? { canceled: false, filePaths: [waitCode] } : await dialog.showOpenDialog(w, { title: "Restore NetConfig from a backup", defaultPath: app.getPath("documents"), properties: ["openFile"], filters: [{ name: "NetConfig backup", extensions: ["json"] }] });
   if (r.canceled || !r.filePaths[0]) return { ok: false };
   let file;
-  try { file = JSON.parse(await fs.promises.readFile(r.filePaths[0], "utf8")); } catch (x) { return { ok: false, message: "That file isn't a NetConfig backup." }; }
+  waitCode = "";
+  try { file = JSON.parse(lock.open(await fs.promises.readFile(r.filePaths[0]), code).text); } catch (x) {
+    if (x.code === "LOCKED") { waitCode = r.filePaths[0]; return { ok: false, needCode: true, message: code ? x.message : "This backup is encrypted. Type its recovery code to open it." }; }
+    return { ok: false, message: "That file isn't a NetConfig backup." };
+  }
   // A backup made with Back up all data, or one of the copies NetConfig keeps by itself (the data file as it is).
   const data = file && file.kind === KIND ? file.data : file, local = file && file.kind === KIND && file.local && typeof file.local === "object" ? file.local : {};
   if (!isData(data)) return { ok: false, message: "That file isn't a NetConfig backup." };
@@ -144,6 +154,31 @@ async function restore(e) {
   const before = await copyNow("before-restore");
   await saveData(data); team.afterRestore();
   return { ok: true, records: n, local, before: before ? path.basename(before) : "" };
+}
+
+// ---- Encrypt saved data (datalock.js) ----
+// Every file that holds configs beside the data file: the daily copies and the scheduled backups waiting for the page.
+const lockedFiles = async () => [...await lock.listCopies(BACKUPS()), cfgbackup.INBOX()];
+// Turning it on: begin shows the recovery code, confirm (its last part typed back) encrypts. What is on the disk is read
+// first and written again, so a page that saves meanwhile only writes the newer records after it.
+async function lockOn(last) {
+  if (lock.on() || lock.isStuck()) return { ok: false, message: "Encryption is already on." };
+  await writing; const data = loadData(), c = lock.confirm(last); if (!c.ok) return c;
+  const s = await saveData(data); if (!s.ok) { c.undo(); return { ok: false, message: "The data couldn't be saved, so nothing was changed." }; }
+  return { ok: true, left: await lock.sweep(await lockedFiles()) };
+}
+async function lockOff() {
+  if (!lock.on()) return { ok: false, message: "Encryption is not on." };
+  await writing; const data = loadData(); if (lock.isStuck()) return { ok: false, message: "NetConfig's data is locked." };
+  // The copies first, while their key is still at hand; the data file last, so a stop halfway leaves encryption on.
+  const files = await lockedFiles(), back = lock.pause(), left = await lock.sweep(files);
+  const s = await saveData(data); if (!s.ok) { back.undo(); return { ok: false, message: "The data couldn't be saved, so encryption is still on." }; }
+  back.done(); return { ok: true, left };
+}
+// The recovery code, when the keychain didn't open the data.
+function unlock(code) {
+  try { const o = lock.open(fs.readFileSync(DATA()), String(code || "")), d = JSON.parse(o.text); lock.adopt(o); return saveData(d).then((r) => ({ ok: r.ok, message: r.ok ? "" : "The data couldn't be saved." })); }
+  catch (e) { return { ok: false, message: e.code === "LOCKED" ? e.message : "The data file is damaged. Settings › Your data can restore a daily copy." }; }
 }
 
 // ---- Keep running in the background (the scheduler, 21 Dec 2026) ----
@@ -191,7 +226,11 @@ function register() {
   license.guard();
   license.register(fromApp);
   trouble.register(isApp);
-  ipcMain.handle("store:load", (e) => (fromApp(e) ? loadData() : {}));
+  // The page is told when the data is locked, so it asks for the recovery code instead of opening empty (src/lib/store.ts).
+  ipcMain.handle("store:load", (e) => { if (!fromApp(e)) return {}; const d = loadData(); return lock.isStuck() ? { "locked!": true } : d; });
+  ipcMain.handle("store:lock", async (e, what, v) => { if (!fromApp(e)) return { ok: false };
+    if (what === "begin") return lock.begin(); if (what === "on") return lockOn(v); if (what === "off") return lockOff(); if (what === "unlock") return unlock(v);
+    return { ok: true, on: lock.on(), stuck: lock.isStuck(), can: lock.hasKeychain() }; });
   ipcMain.handle("store:save", (e, obj) => (fromApp(e) && obj && typeof obj === "object" ? saveData(obj) : { ok: false }));
   // Save a file NetConfig made: the computer's own Save dialog, in Downloads by default.
   ipcMain.handle("file:save", async (e, name, bytes) => {
@@ -204,7 +243,7 @@ function register() {
     return { ok: true, name: path.basename(r.filePath), path: r.filePath };
   });
   ipcMain.handle("store:backup", (e, local) => (fromApp(e) ? backup(e, local) : { ok: false }));
-  ipcMain.handle("store:restore", (e) => (fromApp(e) ? restore(e) : { ok: false }));
+  ipcMain.handle("store:restore", (e, code) => (fromApp(e) ? restore(e, code) : { ok: false }));
   ipcMain.handle("store:openBackups", async (e) => { if (!fromApp(e)) return { ok: false }; await fs.promises.mkdir(BACKUPS(), { recursive: true }); return { ok: !(await shell.openPath(BACKUPS())) }; });
   ai.setup(fromApp);
   // The local MCP server (mcp.js): off until turned on in Settings. A change it is asked for goes to the page, which
@@ -294,7 +333,9 @@ app.whenReady().then(() => {
     for (const w of BrowserWindow.getAllWindows()) list.push(...(await busyNow(w.webContents)));
     return [...new Set(list)];
   });
-  autoCopy();
+  // The key of an encrypted data file is known before any scheduled job or the office server writes a config.
+  { let b = null; try { const f = fs.openSync(DATA(), "r"); b = Buffer.alloc(64); fs.readSync(f, b, 0, 64, 0); fs.closeSync(f); } catch (e) { b = null; } if (b && lock.isLocked(b)) loadData(); }
+  autoCopy().then(async () => { if (lock.on()) await lock.sweep(await lockedFiles()); }).catch(() => {});
   // The alert hub and the scheduler (roadmap E1): jobs run here in the main process, also with the window hidden.
   alerts.register(isApp);
   scheduler.register(isApp, alerts);

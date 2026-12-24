@@ -77,7 +77,7 @@ const TOOLS = [
     inputSchema: { type: "object", properties: { vlan: { type: "integer", description: "Only this VLAN id." }, query: str("Only subnets or addresses whose name, IP or MAC contains this text.") } }, annotations: RO },
   { name: "read_audit_log", title: "Audit log", description: "The newest entries of NetConfig's tamper-evident audit log: who connected to or sent what to which device, and when.",
     inputSchema: { type: "object", properties: { query: str("Only entries containing this text."), limit: { type: "integer", minimum: 1, maximum: 200, description: "How many (default 50)." } } }, annotations: RO },
-  { name: "propose_change", title: "Propose a change", description: "Propose a config change for one device. It becomes a DRAFT job in NetConfig › AI change jobs; a person must run its dry run against the saved config and approve it before anything is sent. This tool never sends anything to a device.",
+  { name: "propose_change", title: "Propose a change", description: "Propose a config change for one device. It becomes a DRAFT job in NetConfig › Change with AI; a person must run its dry run against the saved config and approve it before anything is sent. This tool never sends anything to a device.",
     inputSchema: { type: "object", properties: { device: str("The device's name, IP address or id."), title: str("A short title, e.g. Add VLAN 50 for cameras."), summary: str("What the change does and why, in one or two sentences."),
       commands: arr("The device commands, one per item, in order (enter and leave config mode and save as the device needs)."), verify: arr("Show commands that prove it worked."), rollback: arr("Commands that undo the change."),
       risk: { type: "string", enum: ["low", "medium", "high"] } }, required: ["device", "title", "commands"] },
@@ -138,7 +138,7 @@ function callTool(name, a, ctx) {
     const job = { id: crypto.randomBytes(6).toString("hex"), device: d.id, deviceName: d.name, title: String(a.title || "Proposed change").slice(0, 120), request: String(a.title || "").slice(0, 500), summary: String(a.summary || "").slice(0, 4000),
       commands: cmds, verify: lines(a.verify), rollback: lines(a.rollback), risk: ["low", "medium", "high"].includes(a.risk) ? a.risk : "medium", client: ctx.client || "" };
     if (!ctx.propose(job)) return fail("NetConfig's window isn't open, so the job can't be added. Open NetConfig and try again.");
-    return text({ job: job.id, status: "draft", device: d.name, message: "The change is a draft job in NetConfig › AI change jobs. A person must run its dry run and approve it there; nothing has been sent to the device." }); }
+    return text({ job: job.id, status: "draft", device: d.name, message: "The change is a draft job in NetConfig › Change with AI. A person must run its dry run and approve it there; nothing has been sent to the device." }); }
   return null;
 }
 

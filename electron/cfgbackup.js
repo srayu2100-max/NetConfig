@@ -14,6 +14,7 @@ const fs = require("fs");
 const path = require("path");
 const net = require("net");
 const crypto = require("crypto");
+const lock = require("./datalock");
 
 const INBOX = () => path.join(app.getPath("userData"), "config-inbox.json");
 // The command that turns paging off and the one that prints the whole config, per vendor (as in Backups.tsx).
@@ -112,9 +113,11 @@ function lineDiff(a, b) {
 }
 
 // ---------- the inbox of new versions for the page ----------
-const readInbox = () => { try { const v = JSON.parse(fs.readFileSync(INBOX(), "utf8")); return Array.isArray(v) ? v : []; } catch (e) { return []; } };
-const writeInbox = (v) => { try { fs.mkdirSync(path.dirname(INBOX()), { recursive: true }); fs.writeFileSync(INBOX(), JSON.stringify(v)); } catch (e) {} };
-function addInbox(rec) { const v = readInbox(); v.push(rec); writeInbox(v.slice(-2000));
+// Encrypted like the data file when "Encrypt saved data" is on (datalock.js). While that is locked nothing is added, so a
+// version waiting here is never written over.
+const readInbox = () => { try { const v = JSON.parse(lock.open(fs.readFileSync(INBOX())).text); return Array.isArray(v) ? v : []; } catch (e) { return []; } };
+const writeInbox = (v) => { try { fs.mkdirSync(path.dirname(INBOX()), { recursive: true }); fs.writeFileSync(INBOX(), lock.seal(JSON.stringify(v)), { mode: 0o600 }); } catch (e) {} };
+function addInbox(rec) { if (lock.isStuck()) throw new Error("NetConfig's data is locked: open NetConfig and type the recovery code"); const v = readInbox(); v.push(rec); writeInbox(v.slice(-2000));
   for (const w of (BrowserWindow.getAllWindows ? BrowserWindow.getAllWindows() : [])) { try { if (!w.isDestroyed()) w.webContents.send("cfg:new", rec); } catch (e) {} } }
 function ack(ids) { const s = new Set((Array.isArray(ids) ? ids : []).map(String)); writeInbox(readInbox().filter((r) => !s.has(r.id))); return { ok: true }; }
 
@@ -158,4 +161,4 @@ function setup({ scheduler, dial, loadData, isApp }) {
   ipcMain.handle("cfg:ack", (e, ids) => (fromApp(e) ? ack(ids) : { ok: false }));
 }
 
-module.exports = { setup, readConfig, inbox: { list: readInbox, add: addInbox }, _test: { clean, sha, lineDiff, readInbox, ack, latest, SHOWCFG } };
+module.exports = { INBOX, setup, readConfig, inbox: { list: readInbox, add: addInbox }, _test: { clean, sha, lineDiff, readInbox, ack, latest, SHOWCFG } };
