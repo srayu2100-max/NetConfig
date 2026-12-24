@@ -109,7 +109,7 @@ export function Bulk({ live, setNote, preset = null }) {
           <tbody>{LV.map(([k, c]: any) => <tr key={k} data-target={c.name}><td><input type="checkbox" aria-label={`Run on ${c.name}`} checked={!!pick[k]} onChange={(e) => setPick({ ...pick, [k]: e.target.checked })} /></td><td>{c.name}</td>
             {F.map(f => <td key={f}><input aria-label={`${f} for ${c.name}`} className={inp} value={(vals[k] || {})[f] || ""} onChange={(e) => setV(k, f, e.target.value)} /></td>)}</tr>)}</tbody></table></div>}
         <div className="flex flex-wrap gap-2"><button type="button" id="ncfBulkDry" className={btn} onClick={dryRun}><Eye className="w-3.5 h-3.5" />Dry run</button>
-          <button type="button" id="ncfBulkRun" className={pri} disabled={busy || !chosen.length} onClick={askRun}><Play className="w-3.5 h-3.5" />Run</button>
+          <button type="button" id="ncfBulkRun" className={pri} disabled={busy || !chosen.length} title={chosen.length ? undefined : "Connect the sessions first, then tick them above"} onClick={askRun}><Play className="w-3.5 h-3.5" />Run</button>
           {busy && <button type="button" className={btn} onClick={() => { stopR.stop = true; }}><Square className="w-3.5 h-3.5" />Stop</button>}
           {Object.keys(res).length > 0 && !busy && <button type="button" id="ncfBulkSave" className={btn} onClick={() => saveOut()}><Download className="w-3.5 h-3.5" />Save all output</button>}</div>
         {confirm && <div role="alertdialog" id="ncfBulkConfirm" className="rounded p-2 space-y-2" style={{ background: "#3a2c12", border: "1px solid #6b4f1a", color: "#ffd48a" }}>

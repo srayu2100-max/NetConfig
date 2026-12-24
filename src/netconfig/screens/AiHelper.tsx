@@ -4,7 +4,7 @@
 // you know) and, on the right, the answer laid out as steps: each step's commands in their own box with Copy and Send
 // to console, a tick to mark it done, how to check it worked and how to undo it. Under the answer, paste an error or
 // ask a question and the AI answers with the earlier answer in mind. The AI is Claude, Google Gemini or ChatGPT with
-// the person's own API key, or a free local model in Ollama (Settings › AI Config, lib/ai.ts); with none, the commands
+// the person's own API key, or a free local model in Ollama (Settings › AI, lib/ai.ts); with none, the commands
 // NetConfig's own builder knows are shown instead.
 import { useEffect, useState } from "react";
 import { S } from "../../lib/live";
@@ -182,11 +182,11 @@ Use the vendor's current CLI syntax. If this device is set up in a web page or a
       <div id="ncfAiOut" className="rounded-lg min-h-[16rem]" style={{ background: P.inp, border: `1px solid ${P.line}`, padding: out ? 10 : 0 }}>
         {out ? <Answer text={out} sendTo={sendTo} setNote={setNote} idp="main" />
           : busy ? <p className="p-4 text-xs" style={{ color: P.muted }}>{Who} is writing your steps…</p>
-          : none ? <div className="p-4 text-xs space-y-2" id="ncfAiNone"><p className="flex gap-2 text-amber-300"><CircleAlert className="w-4 h-4 shrink-0" />NetConfig has no commands for this job on this device yet.</p><p style={{ color: P.muted }}>Choose your device from the list (Cisco, Aruba, MikroTik, FortiGate, Juniper and others have commands), open the Setup guide for the steps by model, or set up AI in Settings › AI Config (your Claude, Gemini or ChatGPT API key, or a free local model) so the AI writes the steps for any device.</p><button type="button" id="ncfAiToGuide" className={btn} onClick={onGuide}><BookOpen className="w-4 h-4" />Setup guide</button></div>
+          : none ? <div className="p-4 text-xs space-y-2" id="ncfAiNone"><p className="flex gap-2 text-amber-300"><CircleAlert className="w-4 h-4 shrink-0" />NetConfig has no commands for this job on this device yet.</p><p style={{ color: P.muted }}>Choose your device from the list (Cisco, Aruba, MikroTik, FortiGate, Juniper and others have commands), open the Setup guide for the steps by model, or set up AI in Settings › AI (your Claude, Gemini or ChatGPT API key, or a free local model) so the AI writes the steps for any device.</p><button type="button" id="ncfAiToGuide" className={btn} onClick={onGuide}><BookOpen className="w-4 h-4" />Setup guide</button></div>
           : <ol className="p-5 space-y-3 text-[12.5px]" style={{ color: P.muted }}>
               {[["Choose your device", "Pick it from the list so the commands fit it. It also shows which cable to use and how to log in."], ["Choose the job", "Press one of the buttons, or choose from the full list."], ["Press Show me the steps", "You get each step with its commands. Copy them, or send them to the switch over the console cable, and tick each step when it's done."]].map(([t, d], i) =>
                 <li key={t} className="flex gap-3"><span className="w-6 h-6 rounded-full grid place-items-center text-[11px] font-bold shrink-0" style={{ border: `1px solid ${P.line}`, color: P.accent }}>{i + 1}</span><span><b className="block text-slate-200">{t}</b>{d}</span></li>)}</ol>}</div>
-      {offline && out && <p className="text-[11px] text-amber-300" id="ncfAiOffline">These are NetConfig's own commands, without the explanations. Set up AI in Settings › AI Config for explained steps and answers to errors.</p>}
+      {offline && out && <p className="text-[11px] text-amber-300" id="ncfAiOffline">These are NetConfig's own commands, without the explanations. Set up AI in Settings › AI for explained steps and answers to errors.</p>}
       {chat.map((x, i) => <div key={i} className="space-y-2" data-follow={i}><p className="flex gap-2 text-xs rounded-md p-2" style={{ background: "#1e293b" }}><MessageSquare className="w-4 h-4 shrink-0 text-cyan-300" /><span className="whitespace-pre-wrap">{x.q}</span></p>
         {x.a ? <Answer text={x.a} sendTo={sendTo} setNote={setNote} idp={`f${i}`} /> : <p className="text-xs" style={{ color: P.muted }}>{Who} is reading it…</p>}</div>)}
       {out && !offline && <div className="rounded-lg p-3 space-y-2" style={card} id="ncfAiMore"><b className="text-xs">A command gave an error, or you have a question?</b>
@@ -196,7 +196,7 @@ Use the vendor's current CLI syntax. If this device is set up in a web page or a
   </div>;
 }
 
-// Settings › AI Config: which AI answers (owner, 20 Dec 2026: "Both, chosen in Settings"; then "seting can have option
+// Settings › AI: which AI answers (owner, 20 Dec 2026: "Both, chosen in Settings"; then "seting can have option
 // connet AI with goodle gimini, chat GPT, cloud"). Claude, Google Gemini or ChatGPT, each with the person's own API key,
 // kept by the desktop app (encrypted on this computer, never shown to the page again: only its last four characters),
 // or a free model in Ollama on this computer or the network. Gemini and ChatGPT also take a model. Opened as a plain

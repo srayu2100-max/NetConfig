@@ -21,7 +21,7 @@ const FTP_CIPHERS = "ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:E
 const TLS = { minVersion: "TLSv1.2", maxVersion: "TLSv1.2", ciphers: FTP_CIPHERS, ecdhCurve: "P-256:P-384:P-521" };
 const WHY = { telnet: "Telnet sends passwords in the clear", ftp: "this server offers FTP without TLS, which sends passwords in the clear", vnc: "VNC's own encryption isn't approved", mosh: "Mosh encrypts with AES-OCB, which isn't approved",
   rdp: "Remote Desktop inside the app signs in with methods that aren't approved (NTLM)", snmp: "SNMP v1 and v2c send the community in the clear. Use v3 with SHA and AES", snmp3: "SNMP v3 needs SHA for authentication and AES for privacy here", pq: "the post-quantum key exchange includes X25519, which isn't approved" };
-const no = (k) => `FIPS mode is on, and ${WHY[k]}. (Settings › FIPS mode)`;
+const no = (k) => `FIPS mode is on, and ${WHY[k]}. (Settings › Security and links › FIPS mode)`;
 // null when `k` may be used, otherwise the answer to give.
 const refuse = (k) => on() ? { ok: false, code: "fips", message: no(k) } : null;
 // An SSH public key as it goes over the wire: null when it is strong enough, otherwise why not.

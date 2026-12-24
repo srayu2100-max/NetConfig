@@ -1,5 +1,5 @@
 // The AI behind AI Config and every other "ask AI" in NetConfig. In the desktop app it is Claude, Google Gemini or
-// ChatGPT, each asked with the person's own API key, or a free model in Ollama, as chosen in Settings › AI Config
+// ChatGPT, each asked with the person's own API key, or a free model in Ollama, as chosen in Settings › AI
 // (electron/ai.js); the page never sees a key. Opened as a plain page there is no AI, and the
 // AI Config page gives the commands NetConfig's own builder knows instead. The tests stand one in with window.__SAMPLE.
 import { desktop } from "./desktop";
@@ -34,10 +34,10 @@ export async function refreshAi() {
 export const aiAvailable = () => !!(bridge() || sample());    // this copy of NetConfig can use AI once a key is set
 export const aiReady = () => !!sample() || AI.on;
 export const aiWhyNot = () => !bridge() ? "AI needs the NetConfig desktop app."
-  : AI.provider === "ollama" ? "Choose an Ollama model in Settings › AI Config to get AI answers."
-  : AI.provider === "gemini" ? "Add your Gemini API key in Settings › AI Config, or choose another AI, to get AI answers."
-  : AI.provider === "openai" ? "Add your OpenAI API key in Settings › AI Config, or choose another AI, to get AI answers."
-  : "Add your Claude API key in Settings › AI Config, or choose Gemini, ChatGPT or a free local model, to get AI answers.";
+  : AI.provider === "ollama" ? "Choose an Ollama model in Settings › AI to get AI answers."
+  : AI.provider === "gemini" ? "Add your Gemini API key in Settings › AI, or choose another AI, to get AI answers."
+  : AI.provider === "openai" ? "Add your OpenAI API key in Settings › AI, or choose another AI, to get AI answers."
+  : "Add your Claude API key in Settings › AI, or choose Gemini, ChatGPT or a free local model, to get AI answers.";
 
 // Save (or, with "", remove) the API key of Claude (the default), Gemini or ChatGPT.
 export async function setAiKey(k: string, provider: "claude" | "gemini" | "openai" = "claude"): Promise<{ ok: boolean; message?: string }> {

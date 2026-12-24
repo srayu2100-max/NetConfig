@@ -1,3 +1,4 @@
+import { GUIDE_TX } from "./guide";
 // Screen phrases of the redesign (Home, the tools page, Servers, Help, the status bar) that the older phrase lists did
 // not have (test, 6 Dec 2026: in Thai most of these stayed English). English text → [Thai, Lao, French, Chinese].
 // Written by Claude, to be read by a native speaker of each language. "#" stands for a number.
@@ -177,7 +178,7 @@ const X: Record<string, [string, string, string, string]> = {
   "Choose a job for it": ["เลือกงานสำหรับอุปกรณ์นี้", "ເລືອກວຽກສຳລັບອຸປະກອນນີ້", "Choisir une tâche pour cet appareil", "为此设备选择任务"],
   "Set up a switch, router or firewall, step by step.": ["ตั้งค่าสวิตช์ เราเตอร์ หรือไฟร์วอลล์ทีละขั้นตอน", "ຕັ້ງຄ່າສະວິດ, ເຣົາເຕີ ຫຼື ໄຟວໍ ເທື່ອລະຂັ້ນ", "Configurez un switch, un routeur ou un pare-feu, pas à pas.", "逐步设置交换机、路由器或防火墙。"],
   "Show or hide the sessions list": ["แสดงหรือซ่อนรายการเซสชัน", "ສະແດງ ຫຼື ເຊື່ອງລາຍການເຊສຊັນ", "Afficher ou masquer la liste des sessions", "显示或隐藏会话列表"],
-  // Settings › AI Config: Gemini and ChatGPT
+  // Settings › AI: Gemini and ChatGPT
   "FIPS mode": ["โหมด FIPS", "ໂໝດ FIPS", "Mode FIPS", "FIPS 模式"],
   "Use only algorithms approved by NIST": ["ใช้เฉพาะอัลกอริทึมที่ NIST อนุมัติ", "ໃຊ້ສະເພາະອັລກໍຣິທຶມທີ່ NIST ອະນຸມັດ", "N'utiliser que les algorithmes approuvés par le NIST", "仅使用 NIST 批准的算法"],
   // Team folder
@@ -223,6 +224,13 @@ const X: Record<string, [string, string, string, string]> = {
   "Something doesn't work?": ["มีอะไรใช้งานไม่ได้?", "ມີຫຍັງໃຊ້ງານບໍ່ໄດ້?", "Quelque chose ne marche pas ?", "有什么不工作吗？"],
   "Open the Problem log": ["เปิดบันทึกปัญหา", "ເປີດບັນທຶກບັນຫາ", "Ouvrir le journal des problèmes", "打开问题日志"],
   "Each day's clicks and problems are text files in the NetConfig Log folder.": ["การคลิกและปัญหาของแต่ละวันเป็นไฟล์ข้อความในโฟลเดอร์ NetConfig Log", "ການຄລິກ ແລະ ບັນຫາຂອງແຕ່ລະວັນເປັນໄຟລ໌ຂໍ້ຄວາມໃນໂຟນເດີ NetConfig Log", "Les clics et problèmes de chaque jour sont des fichiers texte dans le dossier NetConfig Log.", "每天的点击和问题以文本文件保存在 NetConfig Log 文件夹中。"],
+  // The page titles, and what a button says when something is missing (24 Dec 2026)
+  "Your switches, routers, firewalls and access points. Backups and change jobs work from this list.": ["สวิตช์ เราเตอร์ ไฟร์วอลล์ และแอคเซสพอยต์ของคุณ การสำรองและงานเปลี่ยนแปลงใช้รายการนี้", "ສະວິດ, ເຣົາເຕີ, ໄຟວອລ ແລະ ແອັກເຊັສພອຍຂອງທ່ານ. ການສຳຮອງ ແລະ ວຽກປ່ຽນແປງໃຊ້ລາຍການນີ້.", "Vos switches, routeurs, pare-feu et points d'accès. Les sauvegardes et les changements utilisent cette liste.", "您的交换机、路由器、防火墙和接入点。备份和变更任务都使用此列表。"],
+  "Every version of each device's config: what changed, what is risky, and how to go back.": ["ทุกเวอร์ชันของคอนฟิกแต่ละอุปกรณ์: อะไรเปลี่ยน อะไรเสี่ยง และย้อนกลับอย่างไร", "ທຸກເວີຊັນຂອງຄອນຟິກແຕ່ລະອຸປະກອນ: ຫຍັງປ່ຽນ, ຫຍັງສ່ຽງ ແລະ ຍ້ອນກັບແນວໃດ.", "Chaque version de la configuration de chaque appareil : ce qui a changé, ce qui est risqué, et comment revenir en arrière.", "每台设备配置的所有版本：哪些变了、哪些有风险、如何回退。"],
+  "Choose a part on the left. Changes are kept on this computer.": ["เลือกหัวข้อทางซ้าย การเปลี่ยนแปลงเก็บไว้ในคอมพิวเตอร์นี้", "ເລືອກຫົວຂໍ້ທາງຊ້າຍ. ການປ່ຽນແປງເກັບໄວ້ໃນຄອມພິວເຕີນີ້.", "Choisissez une rubrique à gauche. Les changements restent sur cet ordinateur.", "在左侧选择一项。更改保存在本机。"],
+  "Your device passwords, encrypted behind one master password.": ["รหัสผ่านอุปกรณ์ของคุณ เข้ารหัสด้วยรหัสผ่านหลักเดียว", "ລະຫັດຜ່ານອຸປະກອນຂອງທ່ານ ເຂົ້າລະຫັດດ້ວຍລະຫັດຜ່ານຫຼັກອັນດຽວ.", "Les mots de passe de vos appareils, chiffrés derrière un seul mot de passe maître.", "您的设备密码，用一个主密码加密。"],
+  "Fill in the box first, then press the button.": ["กรอกช่องก่อน แล้วกดปุ่ม", "ຕື່ມໃສ່ຊ່ອງກ່ອນ ແລ້ວກົດປຸ່ມ.", "Remplissez d'abord le champ, puis cliquez sur le bouton.", "请先填写输入框，再点击按钮。"],
+  "Config history in Git (optional)": ["ประวัติคอนฟิกใน Git (ไม่บังคับ)", "ປະຫວັດຄອນຟິກໃນ Git (ບໍ່ບັງຄັບ)", "Historique dans Git (facultatif)", "Git 中的配置历史（可选）"],
 };
-const col = (i: number) => Object.fromEntries(Object.entries(X).map(([k, v]) => [k, v[i]]));
+const col = (i: number) => Object.fromEntries(Object.entries({ ...GUIDE_TX, ...X }).map(([k, v]) => [k, v[i]]));
 export const EXTRA: Record<string, Record<string, string>> = { th: col(0), la: col(1), fr: col(2), zh: col(3) };

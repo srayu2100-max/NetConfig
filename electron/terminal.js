@@ -60,7 +60,7 @@ function readKey(file, passphrase) {
     if (/bad decrypt|integrity|passphrase/i.test(k.message)) return { error: { code: "bad_passphrase", message: "The passphrase for the key file is not right." } };
     return { error: { code: "key_unreadable", message: `That file is not a private key NetConfig can use: ${k.message}` } };
   }
-  const bad = fips.on() && fips.weakKey((Array.isArray(k) ? k[0] : k).getPublicSSH()); if (bad) return { error: { code: "fips", message: `FIPS mode is on, and this key file can't be used: ${bad}. (Settings › FIPS mode)` } };
+  const bad = fips.on() && fips.weakKey((Array.isArray(k) ? k[0] : k).getPublicSSH()); if (bad) return { error: { code: "fips", message: `FIPS mode is on, and this key file can't be used: ${bad}. (Settings › Security and links › FIPS mode)` } };
   return { privateKey: buf, passphrase: passphrase || undefined };
 }
 const authOf = (o) => {
@@ -82,7 +82,7 @@ function dial(o, note, onLost) {
     let done = false, keyChanged = "", jumpC = null, weak = "";
     // With an RSA key, ssh2 signs with SHA-1 for a server that doesn't say what it takes; in FIPS mode it is SHA-2 or nothing.
     const sha2 = (x) => { if (fips.on() && x._protocol) x._protocol._compatFlags |= SHA2; };
-    const weakMsg = () => ({ ok: false, code: "fips", message: `FIPS mode is on, and the SSH key of ${weak}. (Settings › FIPS mode)` });
+    const weakMsg = () => ({ ok: false, code: "fips", message: `FIPS mode is on, and the SSH key of ${weak}. (Settings › Security and links › FIPS mode)` });
     const finish = (r) => { if (!done) { done = true; resolve(r); } };
     const key = `${o.host}:${o.port}`;
     const endAll = () => { try { c.end(); } catch (e) {} if (jumpC) try { jumpC.end(); } catch (e) {} };
@@ -104,7 +104,7 @@ function dial(o, note, onLost) {
     c.on("handshake", (n) => { sha2(c); if (!done) note(`[key exchange ${n.kex}${n.kex === PQ ? " (post-quantum)" : ""}, cipher ${n.cs && n.cs.cipher}]\r\n`); });
     const changedMsg = (k) => ({ ok: false, code: "hostkey_changed", host: k, message: `The SSH key of ${k} is not the one saved before. Only trust it if you know the device was replaced or reset.` });
     c.on("error", (err) => {
-      if (!done) { endAll(); finish(weak ? weakMsg() : keyChanged ? changedMsg(keyChanged) : fips.on() && /no matching/i.test(err.message || "") ? { ok: false, code: "fips", message: `FIPS mode is on, and the device offers no approved SSH method: ${err.message}. (Settings › FIPS mode)` } : o.pqOnly && /key exchange|kex/i.test(err.message || "") ? { ok: false, code: "no_pq", message: "The device doesn't offer post-quantum key exchange (ML-KEM, OpenSSH 9.9 or later). Turn off \"Only post-quantum key exchange\" for this session to connect." } : { ok: false, message: friendly(err) }); }
+      if (!done) { endAll(); finish(weak ? weakMsg() : keyChanged ? changedMsg(keyChanged) : fips.on() && /no matching/i.test(err.message || "") ? { ok: false, code: "fips", message: `FIPS mode is on, and the device offers no approved SSH method: ${err.message}. (Settings › Security and links › FIPS mode)` } : o.pqOnly && /key exchange|kex/i.test(err.message || "") ? { ok: false, code: "no_pq", message: "The device doesn't offer post-quantum key exchange (ML-KEM, OpenSSH 9.9 or later). Turn off \"Only post-quantum key exchange\" for this session to connect." } : { ok: false, message: friendly(err) }); }
       else onLost(friendly(err));
     });
     c.on("close", () => { if (!done) { endAll(); finish({ ok: false, message: "The device closed the connection." }); } else onLost("connection closed"); });

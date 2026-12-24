@@ -1,6 +1,6 @@
 // NetConfig › AI Config: the AI behind the switch setup helper and every other "ask AI" in NetConfig (owner, 20 Dec 2026:
 // "my AI NetConfig configuration assistant is missing"; "seting can have option connet AI with goodle gimini, chat GPT,
-// cloud"). One of four, chosen in Settings › AI Config:
+// cloud"). One of four, chosen in Settings › AI:
 //   claude   Claude, asked with the person's own Anthropic API key.
 //   gemini   Google Gemini, asked with the person's own Gemini API key (Google AI Studio), Interactions API.
 //   openai   ChatGPT's models, asked with the person's own OpenAI API key, Responses API.
@@ -121,8 +121,8 @@ async function* sse(body) {
 async function httpWhy(r, who, place) {
   let m = ""; try { const j = await r.json(); m = (j.error && (j.error.message || j.error)) || j.message || ""; } catch (e) {}
   m = String(m || "").slice(0, 300);
-  if (r.status === 401 || r.status === 403 || /api.?key/i.test(m) && r.status === 400) return { code: "bad_key", message: `${who} didn't accept the API key. Check it in Settings › AI Config.${m ? ` (${m})` : ""}` };
-  if (r.status === 404) return { code: "model", message: `${who} doesn't know that model, or this key can't use it. Choose another model in Settings › AI Config.${m ? ` (${m})` : ""}` };
+  if (r.status === 401 || r.status === 403 || /api.?key/i.test(m) && r.status === 400) return { code: "bad_key", message: `${who} didn't accept the API key. Check it in Settings › AI.${m ? ` (${m})` : ""}` };
+  if (r.status === 404) return { code: "model", message: `${who} doesn't know that model, or this key can't use it. Choose another model in Settings › AI.${m ? ` (${m})` : ""}` };
   if (r.status === 429) return { code: "rate_limited", message: `${who} is busy or the key's limit or credit is used up. Try again in a minute, or check the key's billing at ${place}.` };
   return { code: "api", message: `${who} couldn't answer (${r.status}${m ? `: ${m}` : ""}). Try again.` };
 }
@@ -163,7 +163,7 @@ async function askOpenai(p, k, prompt, onText, signal) {
 
 // What went wrong, in words the page shows as they are.
 function why(e) {
-  if (e instanceof AnthropicClient.AuthenticationError) return { code: "bad_key", message: "Claude didn't accept the API key. Check it in Settings › AI Config." };
+  if (e instanceof AnthropicClient.AuthenticationError) return { code: "bad_key", message: "Claude didn't accept the API key. Check it in Settings › AI." };
   if (e instanceof AnthropicClient.PermissionDeniedError) return { code: "denied", message: "This API key isn't allowed to use Claude. Check the key's workspace in the Claude Console." };
   if (e instanceof AnthropicClient.RateLimitError) return { code: "rate_limited", message: "Claude is busy or the key's limit is reached. Try again in a minute." };
   if (e instanceof AnthropicClient.APIConnectionError) return { code: "offline", message: "NetConfig couldn't reach Claude. Check the internet connection." };
@@ -216,7 +216,7 @@ function setup(fromApp) {
     const send = (t) => { if (!e.sender.isDestroyed()) e.sender.send("ai:text", id, t); };
     const p = readPrefs();
     if (p.provider === "ollama") {
-      if (!p.ollamaModel) return { ok: false, code: "no_key", message: "Choose an Ollama model in Settings › AI Config to use AI." };
+      if (!p.ollamaModel) return { ok: false, code: "no_key", message: "Choose an Ollama model in Settings › AI to use AI." };
       const ac = new AbortController(); running.set(id, ac);
       try { return { ok: true, text: await askOllama(p, String(prompt || ""), send, ac.signal) }; }
       catch (err) { if (ac.signal.aborted) return { ok: false, code: "stopped", message: "Stopped." };
@@ -225,7 +225,7 @@ function setup(fromApp) {
     }
     if (p.provider === "gemini" || p.provider === "openai") {
       const who = NAME[p.provider], k = readKey(p.provider);
-      if (!k) return { ok: false, code: "no_key", message: `Add your ${p.provider === "gemini" ? "Gemini" : "OpenAI"} API key in Settings › AI Config to use ${who}.` };
+      if (!k) return { ok: false, code: "no_key", message: `Add your ${p.provider === "gemini" ? "Gemini" : "OpenAI"} API key in Settings › AI to use ${who}.` };
       const ac = new AbortController(); running.set(id, ac);
       try { return { ok: true, text: await (p.provider === "gemini" ? askGemini : askOpenai)(p, k, String(prompt || "").slice(0, 60000), send, ac.signal) }; }
       catch (err) { if (ac.signal.aborted) return { ok: false, code: "stopped", message: "Stopped." };
@@ -233,7 +233,7 @@ function setup(fromApp) {
       finally { running.delete(id); }
     }
     const k = readKey();
-    if (!k) return { ok: false, code: "no_key", message: "Add your Claude API key in Settings › AI Config to use AI." };
+    if (!k) return { ok: false, code: "no_key", message: "Add your Claude API key in Settings › AI to use AI." };
     const client = new AnthropicClient({ apiKey: k });
     try {
       // Server-side fallback: if Claude declines a request, the API runs it again on a fallback model by itself.

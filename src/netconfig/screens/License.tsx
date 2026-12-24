@@ -1,6 +1,6 @@
 // The NetConfig licence on screen (lib/license.ts): the window that asks for the licensee when NetConfig is first
 // opened and starts the 39-day free trial, the same window when the trial has ended (then only a Talio Enterprise
-// licence key opens NetConfig), the trial chip in the top bar, and Settings › Licence. A licence is a NetConfig key
+// licence key opens NetConfig), the trial chip in the top bar, and Settings › General › Licence. A licence is a NetConfig key
 // (NCL1.…) or a Talio Enterprise licence file (.lic) from the Talio Enterprise licence generator; the file can be
 // chosen or pasted, and its customer fills in the licensee.
 import { useEffect, useRef, useState } from "react";
@@ -90,7 +90,7 @@ export function LicenseChip({ st }: { st: LicenseState | null }) {
       <LicenseForm mode="ask" st={st} onDone={() => setOpen(false)} /></Shell>}</>;
 }
 
-// Settings › Licence: who it is licensed to, the edition and seats, or the trial days left; take the key off.
+// Settings › General › Licence: who it is licensed to, the edition and seats, or the trial days left; take the key off.
 export function LicenseSettings() {
   const st = useLicense(), [sure, setSure] = useState(false), [said, setSaid] = useState(""), [asking, setAsking] = useState(false);
   if (!st) return null;

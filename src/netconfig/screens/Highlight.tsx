@@ -1,4 +1,4 @@
-// Settings › Highlight rules (roadmap Must 6): the built-in colours, your own rule sets, and a preview.
+// Settings › Terminal › Highlight rules (roadmap Must 6): the built-in colours, your own rule sets, and a preview.
 // The rules themselves are applied by ../highlight.ts.
 import { useMemo, useState } from "react";
 import { Plus, Trash2, ArrowUp, Highlighter } from "lucide-react";

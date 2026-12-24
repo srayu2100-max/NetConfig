@@ -25,15 +25,19 @@ function Tabs({ value, set, items, c }) {
     className="h-9 px-3.5 rounded-lg inline-flex items-center gap-2 font-medium" style={value === k ? { background: a(c, .15), color: "#fff", boxShadow: `inset 0 0 0 1px ${a(c, .45)}` } : { color: "#b9bec6" }}>{I && <I className="w-4 h-4" style={{ color: value === k ? c : undefined }} />}{l}</button>)}</div>;
 }
 // The big input with its icon and the coloured Go button, as on Check a host.
+const NeedIt = () => <p role="alert" data-need className="m-0 w-full text-[12px]" style={{ color: G.warn }}>Fill in the box first, then press the button.</p>;
 function Bar({ label, value, set, onGo, go, c, I, busy = false, placeholder = "", id = "", children = null, onStop = null }) {
+  // Pressed with nothing typed, the button did nothing (owner, 24 Dec 2026: "check the dead button"): it says what is missing.
+  const [need, setNeed] = useState(false), press = () => { const none = !String(value || "").trim(); setNeed(none); if (none) { const e = document.getElementById(id); if (e) e.focus(); } else onGo(); };
   return <div className={`${panel} flex flex-wrap items-end gap-3`}>
     <label className="flex-1 min-w-[240px] flex flex-col gap-1.5 text-[12px]" style={{ color: "#9aa3ad" }}>{label}
       <span className="flex items-center gap-2.5 h-11 px-3 rounded-[10px] border border-[#343a41] focus-within:border-[#2fb36d]" style={{ background: "#0f1113" }}><I className="w-4 h-4 text-slate-500" />
         <input id={id} aria-label={label} className="flex-1 min-w-0 bg-transparent border-0 p-0 mono text-[14px] text-slate-100" style={{ outline: "none" }} value={value} placeholder={placeholder} spellCheck={false}
-          onChange={(e) => set(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !busy) onGo(); }} /></span></label>
+          onChange={(e) => set(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !busy) press(); }} /></span></label>
     {children}
     {busy && onStop ? <button type="button" onClick={onStop} className="h-11 px-5 rounded-[10px] inline-flex items-center gap-2 text-[14px] nc2-btn"><Square className="w-4 h-4" />Stop</button>
-      : <button type="button" data-go={id} disabled={busy} onClick={onGo} className="nct-go h-11 px-5 rounded-[10px] inline-flex items-center gap-2 text-[14px] disabled:opacity-60" style={vars(c)}>{busy ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}{go}</button>}
+      : <button type="button" data-go={id} disabled={busy} onClick={press} className="nct-go h-11 px-5 rounded-[10px] inline-flex items-center gap-2 text-[14px] disabled:opacity-60" style={vars(c)}>{busy ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}{go}</button>}
+    {need && !String(value || "").trim() && <NeedIt />}
   </div>;
 }
 const Pill = ({ s, children }) => { const c = s === "ok" ? G.ok : s === "warn" ? G.warn : s === "bad" ? G.bad : G.off;
@@ -170,7 +174,8 @@ function SmtpTest() {
   const [lines, setLines] = useState([]), [state, setState] = useState("idle"), [sum, setSum] = useState(null), job = useRef(""), out = useRef<HTMLDivElement>(null);
   const set = (k) => (e) => setF(x => ({ ...x, [k]: e && e.target ? (e.target.type === "checkbox" ? e.target.checked : e.target.value) : e }));
   useEffect(() => { if (out.current) out.current.scrollTop = out.current.scrollHeight; }, [lines]);
-  const run = async () => { if (!f.host.trim()) return; setLines([]); setSum(null); setState("running");
+  const [need, setNeed] = useState(false);
+  const run = async () => { setNeed(!f.host.trim()); if (!f.host.trim()) { const e = document.getElementById("ncfSmtpHost"); if (e) e.focus(); return; } setLines([]); setSum(null); setState("running");
     const r = await look().smtp({ ...f, port: +f.port }, (x) => setLines(l => [...l, x])); job.current = ""; setSum(r); setState(r.ok ? "ok" : "bad"); };
   const stop = () => { const id = job.current; if (id) look().smtpStop(id); };
   const text = lines.map(l => `${l.dir === "c" ? "C: " : l.dir === "s" ? "S: " : "   "}${l.text}`).join("\n");
@@ -190,6 +195,7 @@ function SmtpTest() {
         <span><span className="font-semibold text-slate-100 block">Send a test email</span><span style={muted}>After the login works, send a short email to check delivery.</span></span></label>
       {f.send && <div className="flex gap-2"><label className={`${lbl} flex-1`} style={{ color: "#9aa3ad" }}>From<input className={fld} value={f.from} onChange={set("from")} placeholder={f.user || "you@hotel.com"} /></label>
         <label className={`${lbl} flex-1`} style={{ color: "#9aa3ad" }}>To<input className={fld} value={f.to} onChange={set("to")} placeholder="it@hotel.com" /></label></div>}
+      {need && !f.host.trim() && <NeedIt />}
       <button type="button" id="ncfSmtpGo" disabled={state === "running"} onClick={run} className="nct-go w-full h-11 rounded-[10px] inline-flex items-center justify-center gap-2 text-[14px] disabled:opacity-60" style={vars(MAIL_C)}>{state === "running" ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}{state === "running" ? "Testing…" : "Test SMTP connection"}</button>
       <p className="m-0" style={muted}>The password goes only to that server. It isn't saved, and the log hides it.</p>
     </div>
@@ -302,7 +308,7 @@ export function ThisPc() {
 const MON_C = toolColor("monitor"), MON_KEY = "netconfig.monitor";
 // Uptime Kuma parity (market report item 13): a check can depend on another (an access point behind its switch): when
 // the parent is down the child shows "unreachable" and sends no alert of its own. Alerts go through the alert hub
-// (Settings › Alerts: email, Slack, Teams, Telegram, …) and the checks can be published as a status page on the network.
+// (Tools › Schedules and alerts: email, Slack, Teams, Telegram, …) and the checks can be published as a status page on the network.
 type Check = { id: string; name: string; kind: "ping" | "tcp" | "http" | "snmp" | "cert"; host: string; port?: number; community?: string; every: number; parent?: string; warnDays?: number; keyword?: string };
 type Hist = { at: number; ok: boolean; ms: number | null; detail: string };
 const KINDS = [["ping", "Ping"], ["tcp", "Port"], ["http", "Web page"], ["snmp", "SNMP"], ["cert", "Certificate expiry"]];
@@ -417,7 +423,7 @@ export function Monitor({ devices = [] }: { devices?: any[] }) {
       {!M.page.on ? <button type="button" id="ncfMonPageStart" className="nc2-btn h-8 px-3 rounded-md text-[12px]" onClick={async () => { M.page.port = +pagePort || 8099; const r = await startPage(); setPageErr(r.ok ? "" : r.message); }}>Publish</button>
         : <button type="button" id="ncfMonPageStop" className="nc2-btn h-8 px-3 rounded-md text-[12px]" onClick={() => stopPage()}>Stop publishing</button>}
       {M.page.on && M.page.urls.map(u => <a key={u} className="mono text-[12px]" style={{ color: G.blue }} href={u} target="_blank" rel="noreferrer">{u}</a>)}{pageErr && <span style={{ color: G.bad }}>{pageErr}</span>}</div>}
-    <p className="m-0" style={muted}>A check counts as down after two misses in a row. A check that depends on one that is down shows "unreachable" and sends no alert of its own. Alerts go to the channels in Settings › Alerts. The monitor keeps running while NetConfig is open, even with this tab closed.</p>
+    <p className="m-0" style={muted}>A check counts as down after two misses in a row. A check that depends on one that is down shows "unreachable" and sends no alert of its own. Alerts go to the channels in Tools › Schedules and alerts. The monitor keeps running while NetConfig is open, even with this tab closed.</p>
   </div>;
 }
 export const _monitorTest = { M, state, uptime, tick, eff }
