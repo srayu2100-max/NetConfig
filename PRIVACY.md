@@ -17,6 +17,9 @@ NetConfig has no accounts and no analytics. It does not collect, sell or share y
 - **Known holes and End of support** (Config backups). When you press the button, NetConfig asks NVD (nvd.nist.gov) about
   each software name and version your devices run, and downloads public lists from CISA (cisa.gov) and endoflife.date.
   No device names, addresses, serial numbers or configs are sent. An NVD key you add is sent to NVD only.
+- **Test offline and Device APIs**. Batfish gets your saved configs, with passwords and keys hidden, only at the address you typed,
+  and NetConfig deletes them there afterwards. Virtual lab files are saved on this computer only. Device APIs talks only to the
+  device you typed.
 - **Your company's systems.** If you connect HashiCorp Vault, CyberArk, Azure Key Vault, 1Password Connect, ServiceNow, Jira,
   NetBox or Nautobot, NetConfig talks to the address you typed. A ticket sends the title and text you see before you press
   Create, and the result of the safe change it belongs to. NetBox gets only the values you tick. The keys for company vaults

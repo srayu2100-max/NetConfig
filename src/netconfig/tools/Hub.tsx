@@ -4,7 +4,7 @@
 // Port check on one target), Find a device (maker, switch port and VLAN of a MAC or IP, plus the whole switch table) and
 // the WiFi analyzer (Wifi.tsx). Every card keeps its data-tool name, so a tool is found the same way it always was.
 import { useEffect, useMemo, useState } from "react";
-import { Search, Radar, Copy, Activity, SearchCheck, Calculator, HardDriveDownload, Table2, Gauge, ScrollText, Wifi, Split, PlugZap, Route, Network, KeyRound,
+import { Braces, Search, Radar, Copy, Activity, SearchCheck, Calculator, HardDriveDownload, Table2, Gauge, ScrollText, Wifi, Split, PlugZap, Route, Network, KeyRound,
   ListOrdered, ListChecks, CalendarClock, Clock, Globe, Timer, FolderTree, ListTree, BellRing, ChartLine, Antenna, Grid3x3, ScanSearch, Cable, Power, ShieldAlert, FileSearch, Workflow, Map as MapIcon, Server, BookOpen, LayoutGrid, Sparkles, ArrowRight, ArrowLeft, Play, Laptop, HeartPulse, AtSign, MailCheck, ShieldCheck, LockKeyhole, Layers, FileClock, HardDrive, Waypoints, HardDriveUpload, Send, Webhook, ChartNoAxesColumn, MonitorPlay, FileCode2, Bug } from "lucide-react";
 import { MtrView } from "./Mtr";
 import * as C from "../nc";
@@ -27,6 +27,7 @@ export const TOOLS: [string, string, string, string, number, string, string][] =
   // Toolkit, the report's Should and Nice items (owner, 23 Dec 2026): Toolkit.tsx, electron/toolkit.js.
   ["packet", "Packet sender", "Send text or hex over TCP, UDP or TLS and see the answer, or listen on a port to see what devices send.", "test", 13.5, "New", "packet sender tcp udp tls raw socket netcat nc listener hex banner test firewall"],
   ["http", "HTTP / REST tester", "Any request to a device's API: method, headers, body, sign-in, with DNS, connect, TLS and first-byte times.", "test", 13.6, "New", "http rest api postman curl restconf json request get post put patch delete header token"],
+  ["deviceapi", "Device APIs", "NETCONF, RESTCONF and gNMI: read a device's config and live values, and send a NETCONF change that is checked first and goes back by itself.", "manage", 6.6, "New", "netconf restconf gnmi grpc yang api telemetry streaming openconfig candidate commit confirmed xml json iosxe junos"],
   ["flow", "Flow collector", "NetFlow, IPFIX and sFlow from routers and firewalls: top talkers, conversations and applications.", "test", 13.7, "New", "netflow ipfix sflow flow collector top talkers bandwidth usage conversation application jflow"],
   ["iperf", "iperf3 server", "The other end for a speed test, on this computer.", "serve", 17.5, "New", "iperf iperf3 server speed test bandwidth throughput"],
   ["files", "SFTP / SCP / HTTP server", "Firmware too big for TFTP: switches copy with SCP or HTTP, people with SFTP or a browser, from one folder.", "serve", 5.5, "New", "sftp scp http https file server firmware upload download copy large image"],
@@ -73,7 +74,7 @@ export const TOP = ["ipscan", "check", "find", "subnet", "tftp", "ipam"];
 // Tools redesign (owner, 20 Dec 2026: "make the icon, make more attractive"): every tool has an icon, and its tile takes
 // the colour of its group, so the colour says what kind of tool it is.
 export const TICON: Record<string, any> = { ipscan: Radar, check: Activity, find: SearchCheck, subnet: Calculator, tftp: HardDriveDownload, ipam: Table2, wifi: Gauge, heatmap: Grid3x3,
-  syslog: ScrollText, wifian: Wifi, vlsm: Split, poe: PlugZap, tunnel: Route, dhcp: Network, password: KeyRound, ports: ListOrdered, sntp: Clock, dns: Globe, transfer: Timer,
+  syslog: ScrollText, wifian: Wifi, vlsm: Split, poe: PlugZap, tunnel: Route, deviceapi: Braces, dhcp: Network, password: KeyRound, ports: ListOrdered, sntp: Clock, dns: Globe, transfer: Timer,
   dnslookup: AtSign, smtp: MailCheck, thispc: Laptop, monitor: HeartPulse, ssl: LockKeyhole, bulk: Layers, sched: CalendarClock, audit: FileClock, problems: Bug, recordings: MonitorPlay, scripts: FileCode2, files: HardDriveUpload,
   switchport: Network, jacktest: Cable, wol: Power, netwatch: ShieldAlert, qcapture: FileSearch, topology: Workflow,
   snmpgraph: ChartLine, snmpmib: FolderTree, snmpwalk: ListTree, snmptrap: BellRing, snmpports: Cable, jobs: ListChecks, packet: Send, http: Webhook, flow: ChartNoAxesColumn, iperf: Gauge };
