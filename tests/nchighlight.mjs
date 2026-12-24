@@ -20,8 +20,7 @@ await p.goto(APP); await W(2500);
 const colours = (sel) => p.evaluate((sel) => { const o = {}; document.querySelectorAll(`${sel} .xterm-rows span`).forEach((s) => { const t = s.textContent.trim(); if (t) o[t] = (s.getAttribute("style") || "") + " " + s.className; }); return o; }, sel);
 
 // ---- Settings › Highlight rules ----
-await p.click('[aria-label="Settings"], [data-rib="settings"]').catch(() => {}); await W(600);
-if (!(await p.locator("#ncfHl").count())) { await p.locator('button:has-text("Settings")').first().click(); await W(600); }
+await p.click('[data-rib="settings"]'); await p.click('[data-setpart="terminal"]'); await W(600);
 const kinds = await p.locator("#ncfHlKinds input[type=checkbox]").count();
 if (kinds >= 9 && await p.locator("#ncfSetHl").isChecked()) ok(`built-in colours are on, with ${kinds} kinds to turn off one by one`); else bad("kinds " + kinds);
 let prev = await p.locator("#ncfHlPreview").innerHTML();
