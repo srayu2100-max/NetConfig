@@ -35,7 +35,7 @@ console.log("\nWith an AI");
 
 console.log("\nIn the chosen language");
 { const p = await open("", "la"); await p.click("#ncfScan"); await p.waitForTimeout(300);
-  const t = (await p.locator("#ncfHelper").innerText()).replace(/NetConfig|Vault|NetBox|Nautobot|SSH|Telnet|SFTP|FTP|RDP|VNC|Claude|Gemini|ChatGPT|API key|Ollama|Local MCP server|IP|AI|VLAN|USB|Slack|Teams|Telegram|Discord|LINE|ntfy/g, ""), left = t.match(/[A-Za-z]{3,}[A-Za-z ]*/g) || [];
+  const t = (await p.locator("#ncfHelper").innerText()).replace(/NetConfig|Vault|NetBox|Nautobot|SSH|Telnet|SFTP|FTP|RDP|VNC|Claude|Gemini|ChatGPT|API key|API|HashiCorp|CyberArk|Azure|1Password|ServiceNow|Jira|Ollama|Local MCP server|IP|AI|VLAN|USB|Slack|Teams|Telegram|Discord|LINE|ntfy/g, ""), left = t.match(/[A-Za-z]{3,}[A-Za-z ]*/g) || [];
   if (!left.length) ok("the window and the scan are all in Lao"); else bad("English left: " + left.join(" | "));
   const a = await ask(p, "ລະຫັດຜ່ານ"); if (await a.locator('[data-goto="vault"]').count()) ok("a Lao question finds the Vault"); else bad("lao search " + await a.innerText()); await p.context().close(); }
 await b.close(); console.log(errors.length ? `\nFAIL ncappguide (${errors.length})` : "\nPASS ncappguide"); process.exit(errors.length ? 1 : 0);
