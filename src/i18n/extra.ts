@@ -168,6 +168,11 @@ const X: Record<string, [string, string, string, string]> = {
   "Speed only, any server (iperf3)": ["เฉพาะความเร็ว เซิร์ฟเวอร์ใดก็ได้ (iperf3)", "ສະເພາະຄວາມໄວ, ເຊີບເວີໃດກໍໄດ້ (iperf3)", "Débit seul, tout serveur (iperf3)", "仅测速，任意服务器 (iperf3)"],
   "Back up or restore…": ["สำรองหรือกู้คืน…", "ສຳຮອງ ຫຼື ກູ້ຄືນ…", "Sauvegarder ou restaurer…", "备份或恢复…"],
   "Got it": ["เข้าใจแล้ว", "ເຂົ້າໃຈແລ້ວ", "Compris", "知道了"],
+  // AI Config: the jobs and the Setup guide on one page
+  "Choose a job": ["เลือกงาน", "ເລືອກວຽກ", "Choisir une tâche", "选择任务"],
+  "Choose a job for it": ["เลือกงานสำหรับอุปกรณ์นี้", "ເລືອກວຽກສຳລັບອຸປະກອນນີ້", "Choisir une tâche pour cet appareil", "为此设备选择任务"],
+  "Set up a switch, router or firewall, step by step.": ["ตั้งค่าสวิตช์ เราเตอร์ หรือไฟร์วอลล์ทีละขั้นตอน", "ຕັ້ງຄ່າສະວິດ, ເຣົາເຕີ ຫຼື ໄຟວໍ ເທື່ອລະຂັ້ນ", "Configurez un switch, un routeur ou un pare-feu, pas à pas.", "逐步设置交换机、路由器或防火墙。"],
+  "Show or hide the sessions list": ["แสดงหรือซ่อนรายการเซสชัน", "ສະແດງ ຫຼື ເຊື່ອງລາຍການເຊສຊັນ", "Afficher ou masquer la liste des sessions", "显示或隐藏会话列表"],
   // Settings › AI Config: Gemini and ChatGPT
   "FIPS mode": ["โหมด FIPS", "ໂໝດ FIPS", "Mode FIPS", "FIPS 模式"],
   "Use only algorithms approved by NIST": ["ใช้เฉพาะอัลกอริทึมที่ NIST อนุมัติ", "ໃຊ້ສະເພາະອັລກໍຣິທຶມທີ່ NIST ອະນຸມັດ", "N'utiliser que les algorithmes approuvés par le NIST", "仅使用 NIST 批准的算法"],

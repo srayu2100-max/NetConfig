@@ -1,4 +1,4 @@
-// NetConfig › Setup guide (owner, 17 Nov 2026): for someone who has never configured a switch. Pick the model (Cisco,
+// NetConfig › AI Config › Setup guide (owner, 17 Nov 2026): for someone who has never configured a switch. Pick the model (Cisco,
 // HPE Aruba / Instant On / ProCurve / Comware / Juniper, Fortinet, MikroTik, UniFi, Omada, Huawei and others), type a
 // few answers, and follow the steps in order: plug in the console cable, log in, name and secure it, give it a
 // management address, make the hotel's VLANs, set the device ports and the uplink, save, and check. Each step says
@@ -23,13 +23,16 @@ const CHECK = {
   fortios: (g) => `get system interface\nget router info routing-table all\nexecute ping ${g}`,
 };
 
-export function Guide({ start = null, vendor: _v, vlans, prefixes, sendTo, setNote, onConsole, onAsk, onDownloadConsole }: any) {
+export function Guide({ start = null, vendor: _v, vlans, prefixes, sendTo, setNote, onConsole, onAsk, onDownloadConsole, pick: from = null, onModel = () => {} }: any) {
   // start: { family: "Vendor Family", name } when NetCraft opened the guide for a device; used once.
   const [st] = useState(start), first = useMemo(() => st ? MODELS.find(x => x.name === st.family) : null, []);
   useEffect(() => { if (st) S.ncGuide = null; }, []);
   const [q, setQ] = useState(""), [ven, setVen] = useState(""), [pick, setPick] = useState(first || MODELS.find(m => /9300 \//.test((m.family as any))) || MODELS[0]);
   const [o, setO] = useState({ hotel: String(S.adminScope ?? 0), hostname: first && st && st.name ? String(st.name).replace(/[^A-Za-z0-9_-]+/g, "-").slice(0, 30) : "IDF1-SW1", user: "netadmin", mgmtVlan: "99", mgmtIp: "10.99.0.11/24", mgmtGw: "", accessVlan: "", accessPort: "", uplink: "" });
   const [done, setDone] = useState({});
+  // The device chosen in AI Config › Choose a job; one the guide has no family for leaves the guide as it is.
+  useEffect(() => { const x = from && from.n && MODELS.find(y => y.vendor === from.vendor && y.family === from.family); if (x && x.id !== pick.id) { setPick(x); setDone({}); setQ(""); setVen(""); } }, [from && from.n]);
+  const nameOf = (x) => `${x.vendor} ${String(x.models).split(/,\s*/)[0].replace(/\s*\(.*\)$/, "")}`;
   const list = useMemo(() => { const t = q.trim().toLowerCase(); return MODELS.filter(m => (!ven || m.vendor === ven) && (!t || `${m.name} ${m.models} ${m.type}`.toLowerCase().includes(t))); }, [q, ven]);
   const V = vlans.filter(v => String(v.hotel) === o.hotel).sort((a, b) => a.vid - b.vid).map(v => ({ id: v.vid, name: v.name }));
   const vl = V.length ? V : [{ id: 10, name: "Staff" }, { id: 20, name: "Guest" }, { id: 30, name: "IPTV" }];
@@ -59,7 +62,7 @@ export function Guide({ start = null, vendor: _v, vlans, prefixes, sendTo, setNo
       <select id="ncfGuideVendor" aria-label="Vendor" className={inp} value={ven} onChange={(e) => setVen(e.target.value)}><option value="">Every vendor ({MODELS.length} model families)</option>{VENDOR_NAMES.map(v => <option key={(v as any)} value={(v as any)}>{v} ({MODELS.filter(x => x.vendor === v).length})</option>)}</select>
       <div className="max-h-[62vh] overflow-y-auto rounded border divide-y" style={{ borderColor: P.line }} id="ncfModelList">
         {!list.length && <p className="p-3" style={{ color: P.muted }}>No model matches "{q}". Check the model name on its label.</p>}
-        {list.map(x => <button key={x.id} type="button" data-model={x.family} onClick={() => { setPick(x); setDone({}); }} className="w-full text-left px-2.5 py-2 hover:bg-slate-700/60" style={{ borderColor: P.line, background: x.id === m.id ? "#1E3A5F" : "transparent" }}>
+        {list.map(x => <button key={x.id} type="button" data-model={x.family} onClick={() => { setPick(x); setDone({}); onModel(nameOf(x)); }} className="w-full text-left px-2.5 py-2 hover:bg-slate-700/60" style={{ borderColor: P.line, background: x.id === m.id ? "#1E3A5F" : "transparent" }}>
           <span className="flex items-center gap-1.5"><b className="truncate">{x.vendor} {x.family}</b>{x.isNew && <span className="shrink-0 px-1.5 rounded text-[10px] font-bold bg-emerald-600 text-white">New</span>}</span>
           <span className="block truncate" style={{ color: P.muted }}>{x.type} · {x.cli && C.VENDORS[(x.cli as any)] ? (C.APP_VENDORS.includes((x.cli as any)) ? "app" : "commands") : x.cli === "web" ? "web page" : "see its manual"}</span></button>)}</div>
     </aside>
@@ -75,7 +78,7 @@ export function Guide({ start = null, vendor: _v, vlans, prefixes, sendTo, setNo
         <div className="flex flex-wrap gap-2">
           {m.port !== "none" && (blocked ? <button type="button" className={btn} id="ncfGuideDl" onClick={() => onDownloadConsole(m.family, m.baud || 9600)}><Download className="w-4 h-4" />Install the terminal app (Windows or Mac)</button>
             : <button type="button" className={btn} id="ncfGuideConsole" onClick={() => onConsole(m.family, m.baud || 9600)}><Usb className="w-4 h-4" />Open a console session ({m.baud || 9600} baud)</button>)}
-          <button type="button" className={btn} id="ncfGuideAsk" onClick={() => onAsk(`${m.vendor} ${String(m.models).split(/,\s*/)[0].replace(/\s*\(.*\)$/, "")}`)}><ListChecks className="w-4 h-4" />Open in AI Config</button>
+          <button type="button" className={btn} id="ncfGuideAsk" onClick={() => onAsk(nameOf(m))}><ListChecks className="w-4 h-4" />Choose a job for it</button>
           {all && <button type="button" className={btn} id="ncfGuideCopyAll" onClick={() => copy(all, "Every step's commands are")}><Copy className="w-4 h-4" />Copy all steps</button>}</div>
       </div>
       {!steps.length ? <div className="rounded-lg p-3 space-y-1" style={{ background: P.panel, border: `1px solid ${P.line}` }} id="ncfGuideNone">

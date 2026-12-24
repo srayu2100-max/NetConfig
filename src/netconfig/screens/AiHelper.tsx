@@ -6,12 +6,12 @@
 // ask a question and the AI answers with the earlier answer in mind. The AI is Claude, Google Gemini or ChatGPT with
 // the person's own API key, or a free local model in Ollama (Settings › AI Config, lib/ai.ts); with none, the commands
 // NetConfig's own builder knows are shown instead.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { S } from "../../lib/live";
 import { AI, aiReady, aiWhyNot, aiAvailable, aiName, aiLocal, askAi, stopAi, setAiKey, setAiProvider, listOllamaModels, providerName, type AiProvider } from "../../lib/ai";
 import * as C from "../nc";
 import { DevicePick, factsOf, ALL_DEVICES } from "./DevicePick";
-import { Sparkles, Copy, Send, Check, Rocket, Layers, Plug, Network, ShieldCheck, Save, Zap, Stethoscope, RotateCcw, ChevronDown, ChevronRight, MessageSquare, CircleAlert, Square, Settings, KeyRound } from "lucide-react";
+import { BookOpen, Sparkles, Copy, Send, Check, Rocket, Layers, Plug, Network, ShieldCheck, Save, Zap, Stethoscope, RotateCcw, ChevronDown, ChevronRight, MessageSquare, CircleAlert, Square, Settings, KeyRound } from "lucide-react";
 import { P as T, btn, inpWide as inp } from "../theme";
 
 const P = { ...T, accent: "#22D3EE" };
@@ -93,15 +93,18 @@ function Answer({ text, sendTo, setNote, idp }: { text: string; sendTo: (s: stri
           : <p key={j}>{inline(b.t)}</p>)}</div></section>; })}</div>;
 }
 
-export function AiHelper({ sendTo, setNote, preset = "", devices = [], openSettings = () => {} }: { sendTo: (s: string) => void; setNote: (s: string) => void; preset?: string; devices?: any[]; openSettings?: () => void }) {
+export function AiHelper({ sendTo, setNote, devices = [], openSettings = () => {}, pick = null, onDevice = () => {}, onGuide = () => {} }: { sendTo: (s: string) => void; setNote: (s: string) => void; devices?: any[]; openSettings?: () => void; pick?: { name: string; n: number } | null; onDevice?: (d: any) => void; onGuide?: () => void }) {
   const [dev, setDev] = useState<any>(null), [own, setOwn] = useState(false), [ask, setAsk] = useState(0), [more, setMore] = useState(false);
-  const [o, setO] = useState({ vendor: preset || "Cisco Catalyst 9300", task: "Initial setup and VLAN trunking", extra: "", new: true, hostname: "", mgmtVlan: "", mgmtIp: "", mgmtGw: "", vlans: "", ports: "" });
+  const [o, setO] = useState({ vendor: "Cisco Catalyst 9300", task: "Initial setup and VLAN trunking", extra: "", new: true, hostname: "", mgmtVlan: "", mgmtIp: "", mgmtGw: "", vlans: "", ports: "" });
   const [out, setOut] = useState(""), [none, setNone] = useState(false), [busy, setBusy] = useState(false), [offline, setOffline] = useState(false), [follow, setFollow] = useState(""), [chat, setChat] = useState<{ q: string; a: string }[]>([]);
   const ai = aiReady(), who = aiName(), Who = who.charAt(0).toUpperCase() + who.slice(1);
   // The device Claude is told about: the one picked from the list, or a catalogue model or family whose name was typed
   // in full (5 Dec 2026, "not accurate": a typed name such as "Cisco Catalyst 9300" sent Claude no facts at all).
-  const typed = String(o.vendor || "").trim().toLowerCase();
-  const known: any = dev && dev.name === o.vendor ? dev : typed ? ALL_DEVICES.find(d => d.name.toLowerCase() === typed) || ALL_DEVICES.find((d: any) => d.family && [d.family, String(d.family).split(" / ")[0]].some(f => `${d.vendor} ${f}`.toLowerCase() === typed)) || null : null;
+  const find = (name: string): any => { const typed = String(name || "").trim().toLowerCase(); return typed ? ALL_DEVICES.find(d => d.name.toLowerCase() === typed) || ALL_DEVICES.find((d: any) => d.family && [d.family, String(d.family).split(" / ")[0]].some(f => `${d.vendor} ${f}`.toLowerCase() === typed)) || null : null; };
+  const known: any = dev && dev.name === o.vendor ? dev : find(o.vendor);
+  // The same device in the Setup guide: told there when it is chosen or typed here, and taken from there (pick).
+  const tell = (d: any) => { if (d && d.family) onDevice(d); };
+  useEffect(() => { if (pick && pick.n) { setDev(null); setO(x => ({ ...x, vendor: pick.name })); } }, [pick && pick.n]);
   const facts = known ? factsOf(known) : "";
   const given = FIELDS.filter(([k]) => String(o[k] || "").trim()).map(([k, l]) => `${l}: ${String(o[k]).trim()}`).join("; ");
   const fail = (e) => (e && e.message) || `${Who} couldn't answer.`;
@@ -153,8 +156,8 @@ Use the vendor's current CLI syntax. If this device is set up in a web page or a
   return <div className="p-4 grid gap-4 lg:grid-cols-[24rem_1fr]" id="ncfAi">
     <div className="space-y-3 text-xs min-w-0">
       <section className="rounded-lg p-3 space-y-2" style={card}>{head(1, "Your device", "switch, router or firewall")}
-        <input id="ncfAiDev" aria-label="Switch, router or firewall" className={inp} value={o.vendor} onFocus={() => setAsk(n => n + 1)} onChange={(e) => setO({ ...o, vendor: e.target.value })} placeholder="Type the brand and model on its label" />
-        <DevicePick value={o.vendor} openNow={ask} own={devices.filter(d => Number(d.hotel) === Number(S.adminScope ?? 0))} onPick={(d) => { setDev(d); setO(x => ({ ...x, vendor: d.name })); }} /></section>
+        <input id="ncfAiDev" aria-label="Switch, router or firewall" className={inp} value={o.vendor} onFocus={() => setAsk(n => n + 1)} onChange={(e) => { setO({ ...o, vendor: e.target.value }); tell(find(e.target.value)); }} placeholder="Type the brand and model on its label" />
+        <DevicePick value={o.vendor} openNow={ask} own={devices.filter(d => Number(d.hotel) === Number(S.adminScope ?? 0))} onPick={(d) => { setDev(d); setO(x => ({ ...x, vendor: d.name })); tell(d); }} /></section>
       <section className="rounded-lg p-3 space-y-2" style={card}>{head(2, "What do you want to do?")}
         <div className="grid grid-cols-3 gap-1.5" id="ncfAiQuick">{QUICK.map(([t, d, I, task]) => { const on = o.task === task && !own;
           return <button key={t} type="button" data-task={task} aria-pressed={on} title={d} onClick={() => { setOwn(false); setO({ ...o, task }); }} className="rounded-md px-1.5 py-2 flex flex-col items-center gap-1 text-center transition-colors hover:bg-slate-700/60"
@@ -179,7 +182,7 @@ Use the vendor's current CLI syntax. If this device is set up in a web page or a
       <div id="ncfAiOut" className="rounded-lg min-h-[16rem]" style={{ background: P.inp, border: `1px solid ${P.line}`, padding: out ? 10 : 0 }}>
         {out ? <Answer text={out} sendTo={sendTo} setNote={setNote} idp="main" />
           : busy ? <p className="p-4 text-xs" style={{ color: P.muted }}>{Who} is writing your steps…</p>
-          : none ? <div className="p-4 text-xs space-y-2" id="ncfAiNone"><p className="flex gap-2 text-amber-300"><CircleAlert className="w-4 h-4 shrink-0" />NetConfig has no commands for this job on this device yet.</p><p style={{ color: P.muted }}>Choose your device from the list (Cisco, Aruba, MikroTik, FortiGate, Juniper and others have commands), open the Setup guide in the menu for the steps by model, or set up AI in Settings › AI Config (your Claude, Gemini or ChatGPT API key, or a free local model) so the AI writes the steps for any device.</p></div>
+          : none ? <div className="p-4 text-xs space-y-2" id="ncfAiNone"><p className="flex gap-2 text-amber-300"><CircleAlert className="w-4 h-4 shrink-0" />NetConfig has no commands for this job on this device yet.</p><p style={{ color: P.muted }}>Choose your device from the list (Cisco, Aruba, MikroTik, FortiGate, Juniper and others have commands), open the Setup guide for the steps by model, or set up AI in Settings › AI Config (your Claude, Gemini or ChatGPT API key, or a free local model) so the AI writes the steps for any device.</p><button type="button" id="ncfAiToGuide" className={btn} onClick={onGuide}><BookOpen className="w-4 h-4" />Setup guide</button></div>
           : <ol className="p-5 space-y-3 text-[12.5px]" style={{ color: P.muted }}>
               {[["Choose your device", "Pick it from the list so the commands fit it. It also shows which cable to use and how to log in."], ["Choose the job", "Press one of the buttons, or choose from the full list."], ["Press Show me the steps", "You get each step with its commands. Copy them, or send them to the switch over the console cable, and tick each step when it's done."]].map(([t, d], i) =>
                 <li key={t} className="flex gap-3"><span className="w-6 h-6 rounded-full grid place-items-center text-[11px] font-bold shrink-0" style={{ border: `1px solid ${P.line}`, color: P.accent }}>{i + 1}</span><span><b className="block text-slate-200">{t}</b>{d}</span></li>)}</ol>}</div>
