@@ -39,7 +39,8 @@ import { PacketTool, HttpTool, FlowTool } from "./tools/Toolkit";
 import { SwitchPort, JackTest, WakeOnLan, NetWatch, QuickCapture } from "./tools/PortFinder";
 import { desktopNet } from "./tools/DesktopNet";
 import { desktop, desktopTerm } from "../lib/desktop";
-import { Copilot } from "./screens/Copilot";
+import { AskFloat } from "./screens/AskFloat";
+import { SettingsPage, type SettingsPart } from "./screens/SettingsPage";
 import { AiConfig, type AiView } from "./screens/AiConfig";
 import { LocalTerm } from "./screens/LocalTerm";
 import { targetKeys, useGroups } from "./targets";
@@ -49,7 +50,6 @@ import { Welcome } from "./screens/Welcome";
 import { LicenseChip, useLicense } from "./screens/License";
 import { Session } from "./screens/Session";
 import { Tftp } from "./tools/Servers";
-import { SettingsBox, Help } from "./screens/Settings";
 import { useTeam } from "./team";
 import { SessionModal } from "./screens/SessionModal";
 import { Devices } from "./screens/Devices";
@@ -147,7 +147,7 @@ export function NetConfig() {
     setQuickS(x => ({ ...x, [s.id]: s })); launch(s); };
   const newSession = (ws: string[] = []) => setEdit({ kind: "session", ws, v: { proto: "ssh", port: 22, baud: cfg.baud, hotel: S.adminScope ?? 0, user: "" } });
   // The icon of a tab opened from the rail (the old toolbar list, no longer shown, only gave these; clean-up 20 Dec 2026).
-  const TB = [["devices", "", HardDrive], ["backups", "", History], ["ai", "", Sparkles], ["vault", "", KeyRound], ["tools", "", Toolbox]];
+  const TB = [["devices", "", HardDrive], ["backups", "", History], ["ai", "", Sparkles], ["settings", "", Settings], ["vault", "", KeyRound], ["tools", "", Toolbox]];
   // A tool card on the Tools page: its own tab, or the servers' window.
   const TAB = { packet: "Packet sender", http: "HTTP / REST tester", flow: "Flow collector", snmpmib: "SNMP tools", snmpwalk: "SNMP tools", snmptrap: "SNMP tools", snmpgraph: "SNMP tools", snmpports: "SNMP tools", bulk: "Run on many", sched: "Schedules and alerts", jobs: "AI change jobs", audit: "Audit log", problems: "Problem log", recordings: "Session recordings", scripts: "Scripts", dnslookup: "DNS lookup", smtp: "Mail server test", thispc: "This computer", monitor: "Uptime monitor", ssl: "Certificate check", switchport: "Switch port finder", jacktest: "Network jack test", wol: "Wake-on-LAN", netwatch: "Rogue DHCP and IP conflict watch", qcapture: "Quick capture", topology: "Topology map", ipscan: "IP Scanner", check: "Check a host", find: "Find a device", wifian: "Wi-Fi and LAN", wifi: "Wi-Fi and LAN", heatmap: "Floor heatmap", tunnel: "Tunneling", subnet: "Subnet calculator", vlsm: "VLSM planner", ipam: "IP plan", poe: "PoE budget", password: "Password generator", ports: "Common ports", transfer: "Transfer time" };
   const KEY = { wifian: "wifi", snmpmib: "snmp", snmpwalk: "snmp", snmptrap: "snmp", snmpgraph: "snmp", snmpports: "snmp" };
@@ -174,13 +174,16 @@ export function NetConfig() {
   // (owner, 23 Dec 2026): AI Config, with the Setup guide in it, is in the menu, Run on many and the Audit log in Tools,
   // workspaces in the sessions list, and Import, Export, Back up and Restore in Settings › Your data.
   const ACTIONS = [["vault", "Vault", KeyRound, () => openTab("vault", "Vault", KeyRound, P.muted)], ["workspaces", "New workspace", LayoutGrid, () => newWs()], ["savetabs", "Save tabs as workspace", LayoutGrid, () => saveTabs()],
-    ["guide", "Setup guide", BookOpen, () => openAi("guide")], ["import", "Import sessions", FileInput, () => setModal("import")], ["export", "Export sessions", FileOutput, () => exportSessions().then(t => t && setNote(t))],
-    ["data", "Back up or restore…", DatabaseBackup, () => setModal("settings")],
+    ["guide", "Setup guide", BookOpen, () => openAi("guide")], ["about", "About NetConfig", CircleHelp, () => openSet("about")], ["import", "Import sessions", FileInput, () => setModal("import")], ["export", "Export sessions", FileOutput, () => exportSessions().then(t => t && setNote(t))],
+    ["data", "Back up or restore…", DatabaseBackup, () => openSet("data")],
     ...(desktop() && desktop().trouble ? [["logfolder", "Open the NetConfig Log folder", FolderOpen, () => desktop().trouble.openFolder().then((r) => { if (r && !r.ok && r.message) setNote(r.message); })]] : [])];
+  const [setPart, setSetPart] = useState<SettingsPart>("general");
   const [svc, setSvc] = useState("tftp");
   // Escape closes the window in front.
   useEffect(() => { const k = (e) => { if (e.key === "Escape" && (edit || modal || wsBox)) { setEdit(null); setModal(null); setWsBox(null); } }; document.addEventListener("keydown", k); return () => document.removeEventListener("keydown", k); }, [edit, modal, wsBox]);
   // AI Config is a page like the others, with the Setup guide in it (owner, 24 Dec 2026). From the menu it opens as it was left.
+  // Settings and Help are one page (owner, 24 Dec 2026). It is drawn while it is in front, so what it shows is always fresh.
+  const openSet = (v?: SettingsPart) => { if (v) setSetPart(v); openTab("settings", "Settings & Help", Settings, P.muted); };
   const openAi = (v?: AiView) => { if (v) setAiGo(g => ({ v, n: g.n + 1 })); openTab("ai", "AI Config", Sparkles, P.muted); };
   // Sessions: shows the list and goes to the open session; pressed again there, it hides the list. It is the current place
   // only while a session is in front (owner, 24 Dec 2026: it was always green, whatever page was shown).
@@ -188,14 +191,14 @@ export function NetConfig() {
   const goSessions = () => { const open = tabs.filter(t => t.k.startsWith("s:")).map(t => t.k), k = open.includes(lastS.current) ? lastS.current : open[open.length - 1], there = !k || cur === k;
     if (!there) setCur(k); setSide(!side || !there); };
   // The menu on the left (redesign): [data-rib, label, icon, open, is it the page shown]. Servers opens the TFTP and servers window.
-  // The Settings, Help and Import windows leave the menu free: pressing a place there closes the window and goes to it
-  // (owner, 24 Dec 2026, "side menu button not working": the window covered the menu and nothing in it answered).
+  // The Import window leaves the menu free: pressing a place there closes the window and goes to it
+  // (owner, 24 Dec 2026, "side menu button not working": the Settings and Help windows covered the menu and nothing in it answered).
   const RAIL = [["home", "Home", House, () => setCur("home"), cur === "home"], ["sessions", "Sessions", TerminalSquare, goSessions, cur.startsWith("s:")],
     ["devices", "Devices", HardDrive, () => openTab("devices", "Devices", HardDrive, P.muted), cur === "devices"], ["backups", "Config backups", History, () => openTab("backups", "Config backups", History, P.muted), cur === "backups"],
     ["tools", "Tools", Toolbox, () => openTab("tools", "Tools", Toolbox, P.muted), cur === "tools"], ["wifian", "Wi-Fi", Wifi, () => openTool("wifi"), cur === "wifian" || cur === "wifi"],
     ["servers", "Servers", Server, () => openServers("tftp"), cur === "servers"],
     ["ai", "AI Config", Sparkles, () => openAi(), cur === "ai"], ["-", "gap"],
-    ["settings", "Settings", Settings, () => setModal("settings"), modal === "settings"], ["help", "Help & About", CircleHelp, () => setModal("help"), modal === "help"]];
+    ["settings", "Settings & Help", Settings, () => openSet(), cur === "settings"]];
   // The box at the top: an address connects (Quick connect); anything else finds a place, a tool or a saved session (Ctrl+K).
   const quickRef = useRef<HTMLInputElement>(null), [qi, setQi] = useState(0);
   const looksLikeAddr = (v) => /^\s*((ssh|telnet|sftp|ftp|rdp)(:\/\/|\s+)|[^\s@]+@|com\d+|\/dev\/|\d{1,3}(\.\d{1,3}){3}|\[?[0-9a-f]*:[0-9a-f:]+\]?$)/i.test(v);
@@ -253,7 +256,7 @@ export function NetConfig() {
       onSerial={() => setEdit({ kind: "session", v: { proto: "serial", baud: cfg.baud, name: "Console cable", hotel: S.adminScope ?? 0, port: null } })} onNew={() => newSession()} onImport={() => setModal("import")} onTerminal={openTerminal} />}
     {t.k.startsWith("s:") && sessOf(t.k.slice(2)) && sessOf(t.k.slice(2)).proto === "vnc" && <VncView s={sessOf(t.k.slice(2))} vault={vault} vkey={vkey} setNote={setNote} />}
     {t.k.startsWith("s:") && inApp(sessOf(t.k.slice(2))) && <RdpView s={sessOf(t.k.slice(2))} vault={vault} vkey={vkey} setNote={setNote} reg={(api) => { consoles.current[t.k] = api; }} />}
-    {t.k.startsWith("s:") && sessOf(t.k.slice(2)) && sessOf(t.k.slice(2)).proto === "local" && <LocalTerm s={sessOf(t.k.slice(2))} tk={t.k} reg={(api) => { consoles.current[t.k] = api; }} setNote={setNote} cfg={cfg} onClose={() => closeTab(t.k)} openSettings={() => setModal("settings")} />}
+    {t.k.startsWith("s:") && sessOf(t.k.slice(2)) && sessOf(t.k.slice(2)).proto === "local" && <LocalTerm s={sessOf(t.k.slice(2))} tk={t.k} reg={(api) => { consoles.current[t.k] = api; }} setNote={setNote} cfg={cfg} onClose={() => closeTab(t.k)} openSettings={() => openSet("ai")} />}
     {t.k.startsWith("s:") && sessOf(t.k.slice(2)) && sessOf(t.k.slice(2)).proto !== "vnc" && sessOf(t.k.slice(2)).proto !== "local" && !inApp(sessOf(t.k.slice(2))) && <Session s={sessOf(t.k.slice(2))} tk={t.k} bc={bcRef} reg={(api) => { consoles.current[t.k] = api; }} vault={vault} vkey={vkey} setNote={setNote} cfg={cfg} />}
     {t.k === "devices" && <Devices rows={devices} facts={facts} configs={configs} sessions={sessions} setEdit={setEdit} openTab={openTab} />}
     {t.k === "ipam" && <Ipam vlans={vlans} prefixes={prefixes} ips={ips} setEdit={setEdit} setNote={setNote} />}
@@ -282,7 +285,8 @@ export function NetConfig() {
     {t.k === "password" && <PasswordGen setNote={setNote} />}
     {t.k === "ipscan" && <IpScanner live={live} setNote={setNote} addScan={addScan} prefixes={prefixes} ips={ips} connect={quick} devices={devices || []} />}
     {t.k === "backups" && <ConfigHub devices={devices} configs={configs} facts={facts} openFacts={() => openTool("jobs")} setNote={setNote} live={live} sendTo={sendTo} onRollback={(p) => { setBulkPreset(p); openTool("bulk"); }} openSchedules={openSched} />}
-    {t.k === "ai" && <AiConfig go={aiGo} ai={{ sendTo, setNote, devices: devices || [], openSettings: () => setModal("settings") }} guide={{ start: S.ncGuide, vlans, prefixes, sendTo, setNote, onConsole: (name, baud) => setEdit({ kind: "session", v: { proto: "serial", baud, name, hotel: S.adminScope ?? 0, port: null } }),
+    {t.k === "settings" && (cur === t.k || split === t.k) && <SettingsPage part={setPart} setPart={setSetPart} cfg={cfg} saveCfg={saveCfg} onImport={() => setModal("import")} onExport={exportSessions} team={team} onProblems={() => openTool("problems")} />}
+    {t.k === "ai" && <AiConfig go={aiGo} ai={{ sendTo, setNote, devices: devices || [], openSettings: () => openSet("ai") }} guide={{ start: S.ncGuide, vlans, prefixes, sendTo, setNote, onConsole: (name, baud) => setEdit({ kind: "session", v: { proto: "serial", baud, name, hotel: S.adminScope ?? 0, port: null } }),
       onDownloadConsole: (name, baud) => getConsole(name, baud, setNote) }} />}
     {t.k === "subnet" && <Tools />}
     {t.k === "vlsm" && <Vlsm />}
@@ -293,7 +297,7 @@ export function NetConfig() {
     {t.k === "audit" && <AuditLog setNote={setNote} onReplay={(id, at) => { presetRecording(id, at); openTool("recordings"); }} />}
     {t.k === "scripts" && <Scripts live={live} ctx={tctx} sessions={inSpaces} setNote={setNote} />}
     {t.k === "recordings" && <Recordings setNote={setNote} cfg={cfg} saveCfg={saveCfg} />}
-    {t.k === "jobs" && <AiJobs devices={devices} configs={configs} facts={facts} jobs={jobs} live={live} setNote={setNote} openSettings={() => setModal("settings")} />}
+    {t.k === "jobs" && <AiJobs devices={devices} configs={configs} facts={facts} jobs={jobs} live={live} setNote={setNote} openSettings={() => openSet("ai")} />}
     {t.k === "bulk" && <Bulk live={live} setNote={setNote} preset={bulkPreset} />}
     {t.k === "sched" && <Schedules devices={devices} sessions={sessions} vault={vault} vkey={vkey} setNote={setNote} />}
     {t.k === "vault" && <Vault vault={vault} setVault={setVault} vkey={vkey} setVkey={setVkey} setNote={setNote} />}</>;
@@ -390,11 +394,9 @@ export function NetConfig() {
       {fipsOn && <span className="ml-3 text-emerald-400" id="ncfFips" title="Only approved algorithms are used (Settings › FIPS mode)">FIPS mode</span>}
       <span className="ml-auto">Saved on this computer only · no account</span><span className="mono" id="ncfClock" title={`NetConfig has been open since ${new Date(opened.current).toLocaleTimeString("en-GB")}`}>Open {upTxt}</span>
     </footer>
-    {modal === "settings" && <Modal menu title="NetConfig Settings" I={Settings} c="#3B82F6" onClose={() => setModal(null)} narrow><SettingsBox cfg={cfg} saveCfg={saveCfg} onImport={() => setModal("import")} onExport={exportSessions} team={team} /></Modal>}
     {wsBox && <WorkspaceBox key={wsBox.id} start={wsBox} rows={wsRows()} list={wsData.list} onSave={saveWsBox} onClose={() => setWsBox(null)} />}
     {modal === "import" && <Modal menu title="Import sessions from PuTTY, MobaXterm, SecureCRT or CSV" I={FileInput} c="#94A3B8" onClose={() => setModal(null)}><ImportSessions hotel={S.adminScope ?? 0} existing={sessions} sessCol={COL.sessions} setNote={setNote} onDone={() => setModal(null)} /></Modal>}
-    {modal === "help" && <Modal menu title="Help and About" I={CircleHelp} c="#67E8F9" onClose={() => setModal(null)} ok="Got it"><About /><Help onProblems={() => { setModal(null); openTool("problems"); }} /></Modal>}
-    {cur !== "ai" && <Copilot onOpen={() => openAi()} />}
+    {cur !== "ai" && <AskFloat onOpen={() => openAi()} />}
     <ScriptAsk />
     <LinkAsk sessions={sessions} open={(s, saved) => { if (!saved) setQuickS(x => ({ ...x, [s.id]: s })); autoConnect(s); launch(s); }} />
     {edit && edit.kind === "session" && <SessionModal v={edit.v} vault={vault} cfg={cfg} workspaces={wsData.list} inWs={edit.v.id ? wsData.list.filter(w => w.ids.includes(edit.v.id)).map(w => w.id) : edit.ws || []} onSaved={(id, ws) => setWs(l => putIn(l, id, ws))} onClose={(s) => { setEdit(null); if (s) { autoConnect(s); launch(s); } }} setNote={setNote} />}

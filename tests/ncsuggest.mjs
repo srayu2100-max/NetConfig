@@ -35,7 +35,7 @@ await type("enable"); await enter(); await type("sho"); ok(await ghost() === "",
 const kept = await p.evaluate(() => localStorage.getItem("netconfig.commands")); ok(!/Hunter22|Pass99/.test(kept) && /show interfaces Gi1\/0\/7/.test(kept), "commands are kept, passwords and secrets aren't", kept);
 console.log("AI");
 await type("ping 10.0"); await W(700); ok((await p.evaluate(() => window.__q.length)) === 0 && await ghost() === "", "the AI isn't asked until it is turned on"); await enter();
-const set = async (f) => { await p.click('[data-rib="settings"]'); await W(300); await f(); await p.keyboard.press("Escape"); await W(200); await p.click('[data-tabk="s:a1"]').catch(() => {}); await p.click(`${T} .xterm`); };
+const set = async (f) => { await p.click('[data-rib="settings"]'); await p.click('[data-setpart="terminal"]'); await W(300); await f(); await p.keyboard.press("Escape"); await W(200); await p.click('[data-tabk="s:a1"]').catch(() => {}); await p.click(`${T} .xterm`); };
 await set(() => p.check('[aria-label="Suggest with AI"]'));
 await type("tftp-x"); await W(700); g = await ghost(); const q = await p.evaluate(() => window.__q.at(-1)); ok(g === "-the-rest", "turned on: the AI's answer in grey", g); ok(!!q && !/Hunter22|Pass99/.test(q) && /secret <hidden>/.test(q), "the screen goes to it with secrets taken out", q); await enter();
 await p.evaluate(() => { window.__ans = "write erase"; }); await type("write e"); await W(700); ok(await ghost() === "", "a risky command from the AI isn't suggested", await ghost()); await enter();

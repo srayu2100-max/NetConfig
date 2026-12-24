@@ -7,7 +7,7 @@ const A = { name: "NetConfig", line: "Network devices, sessions and configs.", s
   credits: [["React", "19", "MIT"], ["xterm.js (@xterm/xterm)", "6.0.0", "MIT"], ["@xterm/addon-fit", "0.11.0", "MIT"], ["jsdiff (diff)", "9.0.0", "BSD-3-Clause"], ["Lucide icons", "1.x", "ISC"],
     ["ssh2", "1.17", "MIT"], ["Electron", "45", "MIT"], ["IEEE MAC vendor list (oui-data)", "", "BSD-2-Clause"], ["iperf3 (ESnet), in the installers", "3.22", "BSD-3-Clause"], ["electron-updater", "6", "MIT"]] };
 
-// The top of the Help and About window (owner, 23 Dec 2026: "merge help and about to be the same"): About was a menu
+// Settings & Help › About (owner, 23 Dec 2026: "merge help and about to be the same"): About was a menu
 // button and a window of its own.
 export function About() {
   const lic = useLicense(), v = typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "";

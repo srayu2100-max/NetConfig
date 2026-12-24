@@ -17,7 +17,7 @@ await p.goto(APP); await W(2500);
 { const ls = await p.evaluate(() => ({ old: localStorage.getItem("talio.netconfig.settings"), now: localStorage.getItem("netconfig.settings") }));
   if (!ls.old && /"fontSize":17/.test(ls.now || "")) ok("settings saved under the old Talio name move to netconfig.settings"); else bad("migration " + JSON.stringify(ls)); }
 
-await p.click('[data-rib="settings"]'); await W(300);
+await p.click('[data-rib="settings"]'); await p.click('[data-setpart="data"]'); await W(300);
 if (await p.locator("#ncfData #ncfBackup").count() && await p.locator("#ncfData #ncfRestore").count()) ok("Settings has Back up all data and Restore from backup"); else bad("buttons");
 await p.evaluate(() => { const t = new Date().toISOString();
   window.__store.set("netconfig/d/sessions/s1", { name: "Core switch", proto: "ssh", host: "10.99.0.1", port: 22, hotel: 0, updatedAt: t });
@@ -44,7 +44,7 @@ await p.setInputFiles("#ncfRestoreFile", "/tmp/nc-not-backup.json"); await W(300
 if (/isn't a NetConfig backup/.test(await p.locator("#ncfDataNote").innerText()) && await p.evaluate(() => window.__store.has("netconfig/d/devices/from-backup"))) ok("a file that isn't a backup is refused and nothing changes"); else bad("bad file");
 await p.keyboard.press("Escape"); await W(200);
 // Import and Export sessions moved here from the More menu (owner, 23 Dec 2026).
-await p.click('[data-rib="settings"]'); await W(300); await p.click("#ncfData #ncfExport"); await W(400);
+await p.click('[data-rib="settings"]'); await p.click('[data-setpart="data"]'); await W(300); await p.click("#ncfData #ncfExport"); await W(400);
 if (/^NetConfig sessions .*\.json$/.test(await p.evaluate(() => (window.__saves || []).slice(-1)[0] || "")) && /is saved/.test(await p.locator("#ncfDataNote").innerText())) ok("Settings › Your data exports the sessions, and says so in the window"); else bad("export");
 await p.click("#ncfData #ncfImport"); await W(300);
 if (/Import sessions from PuTTY/.test(await p.locator("#ncfModal h3").innerText())) ok("and Import sessions opens from there"); else bad("import");
