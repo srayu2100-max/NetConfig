@@ -199,10 +199,24 @@ it in the background. With no session running, NetConfig then restarts into it b
 in the pull request. A change to `.md` files only, or a merge whose message has `[no release]`, makes no release.
 You can also run **Build installers** by hand with a release name such as `v1.2.0`, or push such a tag.
 
-An unsigned Mac copy updates itself too, from version 1.0.1
-on, when NetConfig is in the Applications folder (not run from the .dmg); a Mac copy of 1.0.0 needs the 1.0.1 .dmg
-installed once by hand. The releases must be readable without signing in, so the repository named under
-`build.publish` in `package.json` must be public. Signing the installer is described in [SIGNING.md](SIGNING.md).
+An unsigned Mac copy updates itself too, from version 1.0.32
+on, when NetConfig is in the Applications folder (not run from the .dmg). Up to 1.0.31 it didn't know where to download
+from, so those copies need the newest .dmg installed once by hand. The releases must be readable without signing in, so
+the repository they are on must be public. Signing the installer is described in [SIGNING.md](SIGNING.md).
+
+### Private code, public downloads
+
+The code can be private while the installers stay public, on a second repository named `NetConfig-Downloads`:
+
+1. Make the public repository `NetConfig-Downloads` in the same account, with a README (a release needs a first commit).
+2. Make a fine-grained access token for that repository only, with **Contents: Read and write**, and save it in this
+   repository as the Actions secret `DOWNLOADS_TOKEN`.
+3. The next release is published on both repositories, and the app in it looks for updates on `NetConfig-Downloads`.
+4. Give installed copies time to take that release, then make this repository private. A copy that is older than it finds
+   no updates afterwards and needs the new .dmg once by hand.
+
+The token has an end date: renew it before then, or releases stop with an error at "Publish on the downloads repository"
+(nothing is published half-way). Without the secret, releases stay on this repository only.
 
 ## Build it yourself
 

@@ -33,6 +33,7 @@ jobs:
       # The desktop app's own files parse and the bridge to the page is whole.
       - run: node scripts/test-load.cjs
       - run: node scripts/test-lock.cjs
+      - run: node scripts/test-releases.cjs
       # trzsz's and Kermit's own programs, for the file transfer test.
       - run: pip install --break-system-packages trzsz && sudo apt-get install -y -q gkermit
       - run: node tests/run-all.mjs
