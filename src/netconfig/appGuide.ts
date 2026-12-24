@@ -3,6 +3,8 @@
 // and from the tool list (tools/Hub.tsx), the search answers from it when no AI is set up, and Scan takes its how-to from
 // it. Each entry has the place it opens; NetConfig.tsx (goTo) knows the places.
 import { TOOLS, GROUPS } from "./tools/Hub";
+import { getLang } from "../lib/i18n";
+import { PH } from "../i18n/phrases";
 
 export type Topic = { go: string; name: string; how: string; words?: string };
 const T = (go: string, name: string, how: string, words = ""): Topic => ({ go, name, how, words });
@@ -10,7 +12,7 @@ export const GUIDE: Topic[] = [
   T("new", "New session", "Press New session at the top right, choose SSH, Telnet, SFTP, FTP, RDP, VNC or a console cable, type the device's address and user name, then Save. Press Connect to open it.", "connect ssh telnet switch router login add remote desktop"),
   T("serial", "Console cable", "Plug the USB console cable into this computer and the switch. On Home press Open the console, choose the port and the speed (9600 for most switches), then Connect.", "serial usb com port baud new switch reset"),
   T("terminal", "Terminal on this computer", "On Home press Open the terminal. Ask AI beside it explains what is on the screen and suggests commands; nothing runs until you press Enter.", "shell zsh bash powershell"),
-  T("home", "The box at the top", "Press Ctrl+K and type an address (admin@10.0.0.1), a command (ping 10.0.0.1, subnet 10.0.0.0/22) or the name of a tool or session, then press Enter.", "search quick find ctrl k"),
+  T("find", "The box at the top", "Press Ctrl+K and type an address (admin@10.0.0.1), a command (ping 10.0.0.1, subnet 10.0.0.0/22) or the name of a tool or session, then press Enter.", "search quick find ctrl k"),
   T("import", "Import sessions", "Open Import sessions, choose the file from PuTTY, MobaXterm, SecureCRT or a CSV, tick the sessions to bring in, then Import. Passwords are not imported.", "putty mobaxterm securecrt csv move"),
   T("workspaces", "Workspaces", "Choose New workspace, give it a name and colour, and tick its devices. Open all then connects the whole group at once. Save tabs as workspace keeps what is open now.", "group folder open all tabs"),
   T("vault", "Vault (saved passwords)", "Open Vault and set a master password. Add password keeps each device password once; then choose it in a session's settings. They are kept encrypted on this computer only.", "password credential master key totp mfa secure"),
@@ -35,15 +37,18 @@ export const GUIDE: Topic[] = [
 ];
 // Opens as "t:<tool>", or a place of GUIDE.
 export const nameOf = (go: string) => { const g = GUIDE.find(x => x.go === go); if (go.startsWith("t:")) { const t = TOOLS.find(x => x[0] === go.slice(2)); if (t) return t[1]; }
-  return ({ sessions: "Sessions", home: "Home", vault: "Vault", serial: "the console", terminal: "a terminal", new: "New session", "set:general": "General settings", "set:data": "Your data", "set:ai": "AI settings" } as Record<string, string>)[go] || (g ? g.name : ""); };
+  return ({ sessions: "Sessions", find: "the search box", vault: "Vault", serial: "the console", terminal: "a terminal", new: "New session", "set:general": "General settings", "set:data": "Your data", "set:ai": "AI settings" } as Record<string, string>)[go] || (g ? g.name : ""); };
 
 // Without an AI: the entries that share the most words with the question.
 const STOP = new Set("a an and are at can do does for from how i in is it me my of on or please show that the this to use using want what where which with you your app netconfig feature".split(" "));
+// The screen's language counts too: Thai, Lao and Chinese are written without spaces, so words are found with Intl.Segmenter.
+const CODE: Record<string, string> = { la: "lo" };
+const wordsOf = (s: string): string[] => { const l = s.toLowerCase(); try { return [...new (Intl as any).Segmenter(CODE[getLang()] || getLang(), { granularity: "word" }).segment(l)].filter((x: any) => x.isWordLike).map((x: any) => x.segment); } catch (e) { return l.split(/[^\p{L}\p{N}]+/u); } };
 export function searchGuide(q: string): Topic[] {
-  const ws = [...new Set(String(q).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(w => w.length > 1 && !STOP.has(w)).map(w => w.length > 4 ? w.replace(/(ing|es|s)$/, "") : w))]; if (!ws.length) return [];
-  const all = [...GUIDE, ...TOOLS.filter(t => !GUIDE.some(g => g.go === `t:${t[0]}`)).map(t => T(`t:${t[0]}`, t[1], `${t[2]} Open Tools and choose ${t[1]}.`, t[6]))];
-  const has = (s: string, w: string) => s.toLowerCase().split(/[^\p{L}\p{N}]+/u).some(x => x.startsWith(w));
-  return all.map((t, i) => ({ t, i, n: ws.reduce((n, w) => n + (has(t.name, w) ? 3 : 0) + (has(t.words || "", w) ? 2 : 0) + (has(t.how, w) ? 1 : 0), 0) })).filter(x => x.n > 1).sort((a, b) => b.n - a.n || a.i - b.i).slice(0, 3).map(x => x.t); }
+  const ws = [...new Set(wordsOf(String(q)).filter(w => (w.length > 1 || w > "\u02ff") && !STOP.has(w)).map(w => w.length > 4 ? w.replace(/(ing|es|s)$/, "") : w))]; if (!ws.length) return [];
+  const all = [...GUIDE, ...TOOLS.filter(t => !GUIDE.some(g => g.go === `t:${t[0]}`)).map(t => T(`t:${t[0]}`, t[1], t[2], t[6]))], own: Record<string, string> = PH[getLang()] || {};
+  const n = (s: string, points: number) => { const have = [...wordsOf(s), ...(own[s] ? wordsOf(own[s]) : [])]; return ws.reduce((sum, w) => sum + (have.some(x => x.startsWith(w)) ? points : 0), 0); };
+  return all.map((t, i) => ({ t, i, n: n(t.name, 3) + n(t.words || "", 2) + n(t.how, 1) })).filter(x => x.n > 1).sort((a, b) => b.n - a.n || a.i - b.i).slice(0, 3).map(x => x.t); }
 
 // What Scan reads: only numbers and yes or no, never a name, an address or a password, because the AI may be sent it.
 export type Facts = { page: string; sessions: number; telnet: number; devices: number; unbacked: number; vault: boolean; ai: boolean; workspaces: number; vlans: number; schedule: boolean | null; used: string[] };
@@ -62,6 +67,7 @@ export function scan(f: Facts): { fix: Finding[]; good: string[]; tryNext: Topic
   return { fix, good, tryNext: want.filter(g => !said.has(g) && !f.used.includes(g)).slice(0, 3).map(g => GUIDE.find(x => x.go === g)!) }; }
 
 const factsLine = (f: Facts) => `Page open now: ${f.page}. Saved sessions: ${f.sessions} (${f.telnet} with Telnet). Workspaces: ${f.workspaces}. Devices: ${f.devices}, ${f.unbacked} without a config backup this week. Scheduled backups: ${f.schedule === null ? "not known" : f.schedule ? "on" : "off"}. VLANs in the IP plan: ${f.vlans}. Vault: ${f.vault ? "set up" : "not set up"}.`;
+const LANG: Record<string, string> = { la: "Lao", th: "Thai", fr: "French", zh: "Chinese" };
 export const guidePrompt = (q: string, f: Facts, before: { who: string; text: string }[]) => `You are the help assistant of NetConfig, a macOS app for network engineers. The user asks how to use NetConfig. Many users are new to IT, and many write short or misspelled English.
 
 NetConfig's guide. It is the only truth about what the app has. The code in brackets opens that place.
@@ -74,7 +80,7 @@ What NetConfig is set up with now: ${factsLine(f)}
 ${before.length ? `\nEarlier in this conversation:\n${before.map(m => `${m.who === "me" ? "User" : "You"}: ${m.text.slice(0, 1200)}`).join("\n")}\n` : ""}
 The user asks: ${q}
 
-Answer in the language of the question, in Markdown, in plain short sentences. Lead with the answer. Give the steps as a numbered list, at most 6, with the exact button and page names from the guide in bold. If the guide doesn't cover it, say that NetConfig may not have it and name the nearest feature; never invent a button, a setting or a feature. If it is a question about a network and not the app, answer it briefly and name the NetConfig tool that helps.
+Answer in ${LANG[getLang()] ? `${LANG[getLang()]}, the language of the app, unless the question is written in another language than that or English` : "the language of the question"}, in Markdown, in plain short sentences. Lead with the answer. Give the steps as a numbered list, at most 6, with the exact button and page names from the guide in bold, in English as they are written there. If the guide doesn't cover it, say that NetConfig may not have it and name the nearest feature; never invent a button, a setting or a feature. If it is a question about a network and not the app, answer it briefly and name the NetConfig tool that helps.
 Last, on a line of its own, name up to 2 places to open, by their codes, like this:
 OPEN: t:ipscan, devices`;
 // The answer's text without its OPEN line, and the places in it that exist.

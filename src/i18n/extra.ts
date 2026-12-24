@@ -1,3 +1,4 @@
+import { GUIDE_TX } from "./guide";
 // Screen phrases of the redesign (Home, the tools page, Servers, Help, the status bar) that the older phrase lists did
 // not have (test, 6 Dec 2026: in Thai most of these stayed English). English text → [Thai, Lao, French, Chinese].
 // Written by Claude, to be read by a native speaker of each language. "#" stands for a number.
@@ -224,5 +225,5 @@ const X: Record<string, [string, string, string, string]> = {
   "Open the Problem log": ["เปิดบันทึกปัญหา", "ເປີດບັນທຶກບັນຫາ", "Ouvrir le journal des problèmes", "打开问题日志"],
   "Each day's clicks and problems are text files in the NetConfig Log folder.": ["การคลิกและปัญหาของแต่ละวันเป็นไฟล์ข้อความในโฟลเดอร์ NetConfig Log", "ການຄລິກ ແລະ ບັນຫາຂອງແຕ່ລະວັນເປັນໄຟລ໌ຂໍ້ຄວາມໃນໂຟນເດີ NetConfig Log", "Les clics et problèmes de chaque jour sont des fichiers texte dans le dossier NetConfig Log.", "每天的点击和问题以文本文件保存在 NetConfig Log 文件夹中。"],
 };
-const col = (i: number) => Object.fromEntries(Object.entries(X).map(([k, v]) => [k, v[i]]));
+const col = (i: number) => Object.fromEntries(Object.entries({ ...GUIDE_TX, ...X }).map(([k, v]) => [k, v[i]]));
 export const EXTRA: Record<string, Record<string, string>> = { th: col(0), la: col(1), fr: col(2), zh: col(3) };

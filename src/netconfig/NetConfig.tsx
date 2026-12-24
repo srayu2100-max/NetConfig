@@ -206,7 +206,7 @@ export function NetConfig() {
   const [helper, setHelper] = useState(false), helpChat = useRef([]);
   const goTo = (go: string) => { markUsed(go); setModal(null); if (/^(new|serial|import|workspaces)$/.test(go)) setHelper(false);   // these open a window over the page; the chat is kept
     if (go.startsWith("t:")) return openTool(go.slice(2)); if (go.startsWith("set:")) return openSet(go.slice(4) as SettingsPart); if (go === "guide") return openAi("guide"); if (go === "ai") return openAi("job");
-    if (go === "new") return newSession(); if (go === "serial") return setEdit({ kind: "session", v: { proto: "serial", baud: cfg.baud, name: "Console cable", hotel: S.adminScope ?? 0, port: null } }); if (go === "terminal") return openTerminal();
+    if (go === "find") return quickRef.current?.focus(); if (go === "new") return newSession(); if (go === "serial") return setEdit({ kind: "session", v: { proto: "serial", baud: cfg.baud, name: "Console cable", hotel: S.adminScope ?? 0, port: null } }); if (go === "terminal") return openTerminal();
     const r: any = RAIL.find(x => x[0] === go), a: any = ACTIONS.find(x => x[0] === go); if (r) r[3](); else if (a) a[3](); };
   const appFacts = async (): Promise<Facts> => { const D = desktop() as any, week = Date.now() - 7 * 864e5; let schedule: boolean | null = null;
     if (D && D.scheduler) try { const r = await D.scheduler.list("config-backup"); schedule = !!r && (r.jobs || []).some(j => j.enabled !== false); } catch (e) {}
