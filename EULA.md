@@ -3,7 +3,7 @@
 > **DRAFT. Not in force.** A lawyer must check it before customers are asked to accept it. The parts in
 > [SQUARE BRACKETS] are still to be filled in.
 
-This agreement is between you (the person or organisation named as the licensee) and [OWNER NAME], [ADDRESS] ("we").
+This agreement is between you (the person or organisation named as the licensee) and Aitthiphol Kamolsatian, [ADDRESS] ("we").
 It covers the NetConfig app, its updates and the NetConfig office server ("NetConfig"). By starting the trial or
 activating a licence you accept it. If you accept for an organisation, you confirm that you may do so.
 
