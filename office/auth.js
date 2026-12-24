@@ -1,0 +1,70 @@
+// Who is signed in, and what they may do (24 Dec 2026). People sign in with a password kept here (scrypt) or with their company's
+// own sign-in (OpenID Connect: Microsoft Entra ID, Google Workspace, Okta, Keycloak…). Programs use an API token.
+//   viewer    sees devices and configs, with passwords hidden
+//   operator  also runs a backup now and sees whole configs
+//   admin     also changes the customer's devices, schedule, people, tokens and collectors
+//   owner     (of the server) everything, for every customer
+const crypto = require("crypto"), { promisify } = require("util"), scrypt = promisify(crypto.scrypt), { ask, base } = require("../electron/ask.js");
+const ROLES = ["viewer", "operator", "admin"], rank = (r) => ROLES.indexOf(r) + 1, N = 32768, DAY = 864e5;
+const err = (status, message) => Object.assign(new Error(message), { status });
+const same = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
+async function hash(pw) { const salt = crypto.randomBytes(16), k = await scrypt(String(pw).normalize("NFKC"), salt, 32, { N, r: 8, p: 1, maxmem: 64e6 }); return `s1$${salt.toString("base64")}$${k.toString("base64")}`; }
+async function check(pw, h) { const [, salt, k] = String(h || `s1$${"A".repeat(22)}==$${"A".repeat(43)}=`).split("$"), x = await scrypt(String(pw).normalize("NFKC"), Buffer.from(salt, "base64"), 32, { N, r: 8, p: 1, maxmem: 64e6 }); return crypto.timingSafeEqual(x, Buffer.from(k, "base64")) && !!h; }
+const goodPw = (p) => { if (String(p || "").length < 12) throw err(400, "Use a password of at least 12 characters."); if (String(p).length > 200) throw err(400, "That password is too long."); return p; };
+
+module.exports = function auth(D) {
+  const fresh = () => crypto.randomBytes(32).toString("base64url"), fails = new Map(), waiting = new Map(), links = new Map(); let keys = null;
+  const sweep = (m) => { for (const [k, v] of m) if (v.ends < Date.now()) m.delete(k); if (m.size > 5000) m.clear(); };
+  // What a signed-in person or a token may do.
+  const actor = (u, t = null) => { const own = !!u.owner && !(t && t.customer), all = D.all("SELECT customer,role FROM rights WHERE user=?", u.id), mine = (c) => u.owner ? 3 : Math.max(0, ...all.filter((r) => r.customer === c).map((r) => rank(r.role)));
+    // An API token never has more than the person who made it has now.
+    const have = (c) => t && t.customer ? (t.customer === c ? Math.min(rank(t.role), mine(c)) : 0) : mine(c);
+    return { user: u, token: t, owner: own, name: t ? `${u.email} (${t.kind === "app" ? "NetConfig" : `token ${t.name}`})` : u.email, role: (c) => ROLES[have(c) - 1] || "", can: (c, role) => have(c) >= rank(role) }; };
+  const A = { ROLES, err, fresh,
+    start: (user) => { const s = fresh(); D.run("DELETE FROM sessions WHERE ends<?", Date.now()); D.run("INSERT INTO sessions VALUES(?,?,?)", D.sha(s), user, Date.now() + DAY / 2); D.run("UPDATE users SET last=? WHERE id=?", D.now(), user); return s; },
+    stop: (s) => D.run("DELETE FROM sessions WHERE hash=?", D.sha(s)),
+    bySession: (s) => { const r = s && D.one("SELECT u.* FROM sessions s JOIN users u ON u.id=s.user WHERE s.hash=? AND s.ends>? AND u.off=0", D.sha(s), Date.now()); return r ? actor(r) : null; },
+    byToken: (s) => { const t = s && D.one("SELECT * FROM tokens WHERE hash=? AND (ends IS NULL OR ends>?)", D.sha(s), Date.now()), u = t && D.one("SELECT * FROM users WHERE id=? AND off=0", t.user); if (!u) return null; if (!t.last || Date.now() - Date.parse(t.last) > 60000) D.run("UPDATE tokens SET last=? WHERE id=?", D.now(), t.id); return actor(u, t); },
+    // Five wrong passwords for one name, or thirty from one address: wait, a little longer each time.
+    login: async (email, pw, ip) => { sweep(fails); const ks = [`u ${String(email).toLowerCase().slice(0, 200)}`, `i ${ip}`]; for (const k of ks) { const f = fails.get(k); if (f && f.until > Date.now()) throw err(429, `Too many wrong passwords. Try again in ${Math.ceil((f.until - Date.now()) / 60000)} minutes.`); }
+      const u = D.one("SELECT * FROM users WHERE email=?", String(email || "").trim()), ok = await check(pw, u && !u.off ? u.pass : null);
+      if (!ok) { ks.forEach((k, i) => { const f = fails.get(k) || { n: 0, until: 0 }, max = i ? 30 : 5; f.n++; f.ends = Date.now() + DAY / 24; if (f.n >= max) f.until = Date.now() + Math.min(30, 2 ** (f.n - max)) * 60000; fails.set(k, f); }); D.audit(String(email).slice(0, 100), "", `Sign-in refused from ${ip}`); throw err(401, "The email or password isn't right."); }
+      fails.delete(ks[0]); D.audit(u.email, "", `Signed in from ${ip}`); return A.start(u.id); },
+    addUser: async (o) => { const email = String(o.email || "").trim(), name = String(o.name || email).trim().slice(0, 80); if (!/^[^\s@]+@[^\s@]+$/.test(email) || email.length > 200) throw err(400, "Type an email address."); if (D.one("SELECT 1 FROM users WHERE email=?", email)) throw err(409, "There is a person with that email already."); const uid = D.id(), pass = o.password ? await hash(goodPw(o.password)) : null; D.run("INSERT INTO users(id,name,email,pass,owner,at) VALUES(?,?,?,?,?,?)", uid, name, email, pass, o.owner ? 1 : 0, D.now()); return uid; },
+    setPassword: async (uid, pw) => { D.run("UPDATE users SET pass=? WHERE id=?", await hash(goodPw(pw)), uid); D.run("DELETE FROM sessions WHERE user=?", uid); },
+    checkPassword: (u, pw) => check(pw, u.pass),
+    addToken: (o) => { const s = `nco_${fresh()}`, tid = D.id(); D.run("INSERT INTO tokens VALUES(?,?,?,?,?,?,?,?,NULL,?)", tid, D.sha(s), String(o.name || "token").slice(0, 80), o.kind || "api", o.user, o.customer || null, o.role || null, D.now(), o.days ? Date.now() + o.days * DAY : null); return { id: tid, token: s }; },
+
+    // ---- NetConfig on a Mac: it shows a code, the person confirms it here in the browser, and NetConfig gets a token ----
+    linkStart: (name) => { sweep(links); const secret = fresh(), code = Array.from(crypto.randomBytes(8), (b) => "BCDFGHJKLMNPQRSTVWXZ"[b % 20]).join(""); links.set(code, { hash: D.sha(secret), name: String(name || "NetConfig").slice(0, 60), ends: Date.now() + 600000 }); return { code: `${code.slice(0, 4)}-${code.slice(4)}`, secret }; },
+    linkSee: (code) => { sweep(links); const l = links.get(String(code || "").toUpperCase().replace(/[^A-Z]/g, "")); return l && !l.user ? l : null; },
+    linkOk: (code, user) => { const l = A.linkSee(code); if (!l) throw err(404, "That code is wrong or too old. Start again in NetConfig."); l.user = user; return l.name; },
+    linkPoll: (secret) => { sweep(links); const h = D.sha(secret); for (const [k, l] of links) if (same(l.hash, h)) { if (!l.user) return { wait: true }; links.delete(k); return A.addToken({ name: l.name, kind: "app", user: l.user, days: 180 }); } throw err(404, "The code is too old. Start again."); },
+
+    // ---- the company's own sign-in ----
+    oidc: () => D.get("oidc"),
+    oidcSave: async (o) => { if (!o) { D.run("DELETE FROM settings WHERE k='oidc'"); keys = null; return; } const old = D.get("oidc") || {}, iss = base(o.issuer), secret = o.secret || (old.issuer === iss ? old.secret : ""); if (/\/(common|organizations|consumers)(\/|$)/i.test(iss)) throw err(400, "Use the address of your own company (with its tenant id), not the one for every company.");
+      if (!o.client || !secret) throw err(400, "Fill in the client id and the client secret."); await disco(iss);
+      const map = (o.map || []).filter((m) => m.group).map((m) => { if (m.owner) return { group: String(m.group), owner: true }; if (!ROLES.includes(m.role) || !D.one("SELECT 1 FROM customers WHERE id=?", m.customer || "")) throw err(400, `Choose a customer and a role for the group ${m.group}.`); return { group: String(m.group), customer: m.customer, role: m.role }; }); D.set("oidc", { issuer: iss, client: String(o.client), secret, claim: /^[\w.:/-]{1,100}$/.test(o.claim || "") ? o.claim : "groups", name: String(o.name || "company sign-in").slice(0, 40), map }); keys = null; },
+    oidcStart: async (back) => { const c = D.get("oidc"); if (!c) throw err(404, "Company sign-in isn't set up."); sweep(waiting); const d = await disco(c.issuer), state = fresh(), nonce = fresh(), ver = fresh(), bind = fresh(); waiting.set(state, { nonce, ver, back, bind: D.sha(bind), ends: Date.now() + 600000 });
+      const u = new URL(d.authorization_endpoint); for (const [k, v] of Object.entries({ response_type: "code", client_id: c.client, redirect_uri: back, scope: "openid email profile", state, nonce, code_challenge: crypto.createHash("sha256").update(ver).digest("base64url"), code_challenge_method: "S256" })) u.searchParams.set(k, v); return { url: u.href, bind }; },
+    // bind is a cookie of the browser that started, so a sign-in can't be finished in someone else's browser.
+    oidcEnd: async (state, code, bind) => { const w = waiting.get(state), c = D.get("oidc"); waiting.delete(state); if (!w || !c || w.ends < Date.now() || !bind || !same(D.sha(bind), w.bind)) throw err(400, "That sign-in is too old. Try again."); const d = await disco(c.issuer);
+      const r = await ask({ method: "POST", url: d.token_endpoint, headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ grant_type: "authorization_code", code, redirect_uri: w.back, client_id: c.client, client_secret: c.secret, code_verifier: w.ver }).toString() }); if (r.status !== 200 || !r.json || !r.json.id_token) throw err(401, `The company sign-in refused: ${String((r.json && (r.json.error_description || r.json.error)) || r.status).slice(0, 200)}`);
+      const p = await idToken(r.json.id_token, c, d, w.nonce), claim = p[c.claim], groups = (Array.isArray(claim) ? claim : claim ? [claim] : []).map(String), mail = String(p.email || p.preferred_username || "").trim(); let u = D.one("SELECT * FROM users WHERE iss=? AND sub=?", c.issuer, p.sub);
+      const mine = c.map.filter((m) => groups.includes(m.group));
+      if (!u) { const inv = mail && D.one("SELECT * FROM users WHERE email=?", mail); if (inv && (inv.sub || inv.pass || p.email_verified !== true)) throw err(403, inv.pass ? `${mail} signs in here with a password. An owner can remove that password first.` : "Your company didn't confirm that this email is yours."); if (!inv && !mine.length) throw err(403, "You have no rights here yet. Ask the owner of this server to invite you or to add your group.");
+        if (inv) D.run("UPDATE users SET iss=?,sub=? WHERE id=?", c.issuer, p.sub, inv.id); else { if (!mail) throw err(403, "Your company sent no email address."); D.run("INSERT INTO users(id,name,email,iss,sub,at) VALUES(?,?,?,?,?,?)", D.id(), String(p.name || mail).slice(0, 80), mail, c.issuer, p.sub, D.now()); } u = D.one("SELECT * FROM users WHERE iss=? AND sub=?", c.issuer, p.sub); }
+      if (u.off) throw err(403, "This person is switched off here.");
+      // owner 1 was given by hand, 2 by a group. Rights that come from groups are set again at each sign-in, so leaving a group takes them away.
+      D.tx(() => { D.run("DELETE FROM rights WHERE user=? AND via='group'", u.id); for (const m of mine) if (m.customer && D.one("SELECT 1 FROM customers WHERE id=?", m.customer)) { const o = D.one("SELECT role FROM rights WHERE user=? AND customer=? AND via='group'", u.id, m.customer); if (!o || rank(o.role) < rank(m.role)) D.run("INSERT INTO rights VALUES(?,?,?,'group') ON CONFLICT DO UPDATE SET role=excluded.role", u.id, m.customer, m.role); } if (u.owner !== 1) D.run("UPDATE users SET owner=? WHERE id=?", mine.some((m) => m.owner) ? 2 : 0, u.id); });
+      D.audit(u.email, "", `Signed in with ${c.name}`); return A.start(u.id); } };
+  async function disco(iss) { let r; try { r = await ask({ url: `${iss}/.well-known/openid-configuration` }); } catch (e) { throw err(502, `The company sign-in can't be reached: ${e.message}`); } const d = r.json; if (r.status !== 200 || !d || !d.authorization_endpoint || !d.token_endpoint || !d.jwks_uri) throw err(502, "That address isn't an OpenID Connect sign-in."); if (String(d.issuer).replace(/\/$/, "") !== iss) throw err(502, `The sign-in calls itself ${d.issuer}: use that address.`); for (const k of ["authorization_endpoint", "token_endpoint", "jwks_uri"]) base(d[k]); return d; }
+  async function idToken(t, c, d, nonce) { const no = (m) => err(401, `The company's answer can't be trusted: ${m}.`), [h, b, s] = String(t).split("."); let head, p; try { head = JSON.parse(Buffer.from(h, "base64url")); p = JSON.parse(Buffer.from(b, "base64url")); } catch (e) { throw no("it isn't readable"); }
+    const how = { RS256: { hash: "sha256" }, RS384: { hash: "sha384" }, RS512: { hash: "sha512" }, PS256: { hash: "sha256", padding: crypto.constants.RSA_PKCS1_PSS_PADDING, saltLength: 32 }, ES256: { hash: "sha256", dsaEncoding: "ieee-p1363" }, ES384: { hash: "sha384", dsaEncoding: "ieee-p1363" } }[head.alg]; if (!how) throw no(`it is signed with ${String(head.alg).slice(0, 20)}`);
+    const find = () => keys && keys.iss === c.issuer && keys.list.find((k) => (!head.kid || k.kid === head.kid) && k.kty === (/^E/.test(head.alg) ? "EC" : "RSA") && (!k.use || k.use === "sig")); let k = find(); if (!k) { const r = await ask({ url: d.jwks_uri }); keys = { iss: c.issuer, list: (r.json && r.json.keys) || [] }; k = find(); } if (!k) throw no("its key is unknown");
+    const { hash: hs, ...o } = how; if (!crypto.verify(hs, Buffer.from(`${h}.${b}`), { key: crypto.createPublicKey({ key: k, format: "jwk" }), ...o }, Buffer.from(s, "base64url"))) throw no("the signature is wrong");
+    const aud = [].concat(p.aud), t0 = Date.now() / 1000; if (String(p.iss).replace(/\/$/, "") !== c.issuer) throw no("it comes from someone else"); if (!aud.includes(c.client) || (aud.length > 1 && p.azp !== c.client)) throw no("it is for another program"); if (!(p.exp > t0 - 60) || (p.nbf && p.nbf > t0 + 60)) throw no("it is too old"); if (!p.nonce || !same(p.nonce, nonce)) throw no("it is for another sign-in"); if (!p.sub) throw no("it names nobody"); return p; }
+  return A;
+};
+module.exports.ROLES = ROLES;

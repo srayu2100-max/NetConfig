@@ -137,4 +137,6 @@ function register(isApp, hub) {
   start(hub);
 }
 
-module.exports = { define, upsert, remove, list, get, runNow, register, start, stop, count, _test: { nextAfter, describe, tick, reset: () => { jobs = null; running.clear(); kinds.clear(); } } };
+// A job's own secret, for the main process only (office.js sends a backup job's sign-ins to the office server).
+const secret = (id, name) => { const j = get(id); return j ? unseal((j.secrets || {})[name]) : ""; };
+module.exports = { define, upsert, remove, list, get, secret, runNow, register, start, stop, count, _test: { nextAfter, describe, tick, reset: () => { jobs = null; running.clear(); kinds.clear(); } } };

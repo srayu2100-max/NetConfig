@@ -20,6 +20,9 @@ NetConfig has no accounts and no analytics. It does not collect, sell or share y
 - **Test offline and Device APIs**. Batfish gets your saved configs, with passwords and keys hidden, only at the address you typed,
   and NetConfig deletes them there afterwards. Virtual lab files are saved on this computer only. Device APIs talks only to the
   device you typed.
+- **Office server.** If you install one, it runs on your own computer and nothing goes to us. NetConfig sends it the devices of a
+  scheduled backup, with their passwords, only when you press Send, and gets new configs from it. The server connects to your
+  devices, to the company sign-in and the alert address you typed, and to nothing else.
 - **Your company's systems.** If you connect HashiCorp Vault, CyberArk, Azure Key Vault, 1Password Connect, ServiceNow, Jira,
   NetBox or Nautobot, NetConfig talks to the address you typed. A ticket sends the title and text you see before you press
   Create, and the result of the safe change it belongs to. NetBox gets only the values you tick. The keys for company vaults

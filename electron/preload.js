@@ -207,6 +207,8 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
   // Company password vaults (extvault.js) and ticket systems (tickets.js). Their own secrets never come back to the page.
   extvault: { list: () => ipcRenderer.invoke("xv:list"), save: (o) => ipcRenderer.invoke("xv:save", o || {}), remove: (id) => ipcRenderer.invoke("xv:remove", String(id)), read: (ref) => ipcRenderer.invoke("xv:read", ref || {}), test: (ref) => ipcRenderer.invoke("xv:test", ref || {}) },
   tickets: { get: () => ipcRenderer.invoke("tick:cfg"), save: (o) => ipcRenderer.invoke("tick:cfgSave", o || null), create: (o) => ipcRenderer.invoke("tick:make", o || {}), comment: (t, text) => ipcRenderer.invoke("tick:comment", t, String(text || "")), state: (t) => ipcRenderer.invoke("tick:state", t), test: () => ipcRenderer.invoke("tick:test") },
+  // The office server (office.js): its token and the devices' sign-ins never come to the page.
+  office: Object.fromEntries(["get", "connect", "stop", "customers", "choose", "devices", "send", "run", "pull", "off", "open"].map((k) => [k, (a) => ipcRenderer.invoke(`office:${k}`, a)])),
   // NETCONF, RESTCONF and gNMI (devapi.js). onStep hears what a NETCONF change is doing, onLive the values of a gNMI live view.
   deviceApi: { ...Object.fromEntries(["ncCaps", "ncRead", "ncChange", "restconf", "gnCaps", "gnGet", "gnWatch"].map((k) => [k, (o) => ipcRenderer.invoke(`dapi:${k}`, o || {})])), gnStop: (id) => ipcRenderer.invoke("dapi:gnStop", { id }),
     onStep: (f) => { const h = (_e, t) => f(t); ipcRenderer.on("dapi:step", h); return () => ipcRenderer.removeListener("dapi:step", h); }, onLive: (f) => { const h = (_e, id, x) => f(id, x); ipcRenderer.on("dapi:gn", h); return () => ipcRenderer.removeListener("dapi:gn", h); } },

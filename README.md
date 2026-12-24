@@ -81,6 +81,11 @@ cloud (a licence key with online activation checks in with the Talio Enterprise 
   `src/netconfig/nccm/offline.ts`; Cisco, Juniper and FortiGate; tested with a real Batfish 2026.08.27). Virtual lab files: the
   saved configs and the Topology map as a Containerlab lab (`nccm/lab.ts`; checked against Containerlab's own schema, not started
   with real device images). Passwords and keys are hidden or left out in both.
+- **Office server** (24 Dec 2026, `office/`, Settings › Office server): a server on a computer of yours that backs up configs day and
+  night, keeps customers apart, has viewer, operator and admin rights, company sign-in (OpenID Connect), collectors for other
+  sites, alerts, an audit log and an API. NetConfig connects to it with a code and takes its new configs into Config backups
+  (`electron/office.js`). Each release has it as `NetConfig-Office-….tar.gz`; [office/README.md](office/README.md) tells how to
+  install it. Tested with a pretend switch and a stand-in sign-in provider, not yet with Entra ID, Google or Okta.
 - **Device APIs** (24 Dec 2026, Tools): NETCONF with a dry run and a change that goes back by itself, RESTCONF, and gNMI once or
   live, read only (`electron/devapi.js`, `netconf.js`, `gnmi.js`). Tested against stand-in devices only.
 - **Tunnels:** SSH port forwarding (-L, -R and a SOCKS proxy, -D) runs inside the app and keeps running until Stop.
@@ -248,6 +253,7 @@ node scripts/test-rdp.mjs          # Remote Desktop, against FreeRDP's server (a
 node scripts/test-mosh.cjs        # Mosh, against the real mosh-server (apt install mosh), over a link that loses packets
 node scripts/test-firmware.mjs    # the guided firmware upgrade against a pretend Catalyst stack
 node scripts/test-device-apis.cjs  # NETCONF, RESTCONF and gNMI (stand-in devices)
+node scripts/test-office.cjs         # the office server: rights, customers kept apart, collector, company sign-in (stand-ins)
 node --import ./scripts/_ts-resolve.mjs scripts/test-offline.mjs  # Batfish, the config after a change, virtual lab files
 node scripts/test-links-out.cjs   # company vaults, tickets and writing back to NetBox (stand-in servers)
 node scripts/test-stig.mjs        # the DISA STIG pack, the evidence mappings and the audit report

@@ -1,0 +1,5 @@
+// A pretend Cisco switch over SSH, for tests: signs in admin / s3cret and answers show running-config.
+const { Server } = require("ssh2"), { ed25519 } = require("./_keys.cjs");
+module.exports = async (cfg, key = ed25519().private) => { const S = { config: cfg, logins: 0, key }; const srv = new Server({ hostKeys: [key] }, (c) => { c.on("error", () => {}); c.on("authentication", (x) => (x.method === "password" && x.username === "admin" && x.password === "s3cret" ? x.accept() : x.reject(["password"])));
+    c.on("ready", () => c.on("session", (acc) => { const s = acc(); s.on("pty", (a) => a && a()); s.on("shell", (a) => { S.logins++; const st = a(); st.write("\r\nSW1#"); let line = ""; st.on("data", (d) => { for (const ch of d.toString()) { if (ch !== "\r") { line += ch; continue; } const cmd = line.trim(); line = ""; st.write(`${cmd}\r\n`); if (cmd === "exit") { st.end(); return; } st.write(cmd === "show running-config" ? S.config.replace(/\n/g, "\r\n") + "\r\nSW1#" : "SW1#"); } }); }); })); });
+  await new Promise((r) => srv.listen(0, "127.0.0.1", r)); S.port = srv.address().port; S.close = () => srv.close(); return S; };
