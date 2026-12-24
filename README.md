@@ -72,6 +72,10 @@ cloud (a licence key with online activation checks in with the Talio Enterprise 
   Azure Key Vault or 1Password Connect and are read when they are needed (Vault, `electron/extvault.js`). **Tickets**: make a
   ServiceNow or Jira ticket from a safe change, a finding or a known hole; a safe change writes its result on it (Settings,
   `electron/tickets.js`). **Send back to NetBox** (Devices): serial, software version and backup date, after a comparison.
+- **Firmware upgrade** (24 Dec 2026, Config backups › Firmware): guided, for Catalyst 9200, 9300 and 9500 with IOS XE 16.12 or
+  later in install mode. Check and copy (backup, space, stack, hash, unpack) without an outage; Switch over restarts one switch at
+  a time, compares ports, neighbours and routes, and commits, or stops and asks. The switch's own timer goes back if nobody
+  commits (`src/netconfig/nccm/firmware.ts`). Tested against a pretend switch only.
 - **Tunnels:** SSH port forwarding (-L, -R and a SOCKS proxy, -D) runs inside the app and keeps running until Stop.
 - **Run on many:** Broadcast sends the same keys to several sessions. Snippets are saved commands with fill-in values.
   Tools › Run on many sends a template or script to many devices, with a dry run and checks before and after.
@@ -235,6 +239,7 @@ node scripts/test-fips.cjs         # FIPS mode, at every place that connects
 node scripts/test-team.mjs         # the team folder: its merge and its encrypted files
 node scripts/test-rdp.mjs          # Remote Desktop, against FreeRDP's server (apt install xvfb xterm freerdp3-shadow-x11)
 node scripts/test-mosh.cjs        # Mosh, against the real mosh-server (apt install mosh), over a link that loses packets
+node scripts/test-firmware.mjs    # the guided firmware upgrade against a pretend Catalyst stack
 node scripts/test-links-out.cjs   # company vaults, tickets and writing back to NetBox (stand-in servers)
 node scripts/test-stig.mjs        # the DISA STIG pack, the evidence mappings and the audit report
 node scripts/test-vuln.cjs        # known holes and support dates: versions, features, and the lists (stand-in servers)

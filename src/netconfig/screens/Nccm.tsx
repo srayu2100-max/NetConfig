@@ -2,7 +2,7 @@
 // Compliance, Golden config and Safe change. Everything here reads the newest kept config of each device, so it works
 // on backups taken by hand, by the scheduler or after a syslog "config changed" message.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ShieldAlert, ListChecks, Target, Play, Square, LayoutDashboard, Bug, CalendarClock, History as HistoryIcon, Download, ShieldCheck } from "lucide-react";
+import { ShieldAlert, ListChecks, Target, Play, Square, LayoutDashboard, Bug, HardDriveDownload, CalendarClock, History as HistoryIcon, Download, ShieldCheck } from "lucide-react";
 import { newId, put, me } from "../../suite/data";
 import { desktop } from "../../lib/desktop";
 import * as C from "../nc";
@@ -21,15 +21,16 @@ import { plan, script, waves } from "../nccm/safe";
 import * as St from "../nccm/store";
 import { Pill, Card, Code, download } from "../nccm/ui";
 import { TicketButton, ticketNote, type Made } from "./Tickets";
+import { Firmware } from "./Firmware";
 import { AuditReport } from "./AuditReport";
 import { useVuln, Holes, Support } from "./Vuln";
 
 type Preset = { at: number; title: string; devices: string[]; lines: string };
-const sessionFor = (live, d) => live.find(([, c]: any) => c.host && d.ip && c.host === d.ip) || live.find(([, c]: any) => c.name === d.name) || null;
+export const sessionFor = (live, d) => live.find(([, c]: any) => c.host && d.ip && c.host === d.ip) || live.find(([, c]: any) => c.name === d.name) || null;
 const placeholder = (l: string) => /<[^>]+>|…/.test(l);
 
 export function ConfigHub(props) {
-  const { devices, configs, setNote, live, facts = [], openFacts } = props;
+  const { devices, configs, setNote, live, conn, facts = [], openFacts } = props;
   const [tab, setTab] = useState("overview"), [focus, setFocus] = useState(null), [preset, setPreset] = useState<Preset | null>(null);
   const [fw, setFwS] = useState<FrameworkId>(() => (St.framework() as FrameworkId)), setFw = (v) => { setFwS(v); St.setFramework(v); };
   const [wv, setWvS] = useState(St.waivers), setWv = (v) => { setWvS(v); St.setWaivers(v); };
@@ -50,7 +51,7 @@ export function ConfigHub(props) {
   const toSafe = (p: Omit<Preset, "at">) => { setPreset({ ...p, at: Date.now() }); setTab("safe"); };
   const TABS: [string, string, any, string][] = [["overview", "Overview", LayoutDashboard, ""], ["history", "History", HistoryIcon, ""], ["security", "Security", ShieldAlert, String(open.length)],
     ["vuln", "Known holes", Bug, String(vuln.first.length)], ["support", "End of support", CalendarClock, String(vuln.ended)],
-    ["compliance", "Compliance", ListChecks, comp.score == null ? "" : `${comp.score}%`], ["golden", "Golden config", Target, String(offGold)], ["safe", "Safe change", ShieldCheck, ""]];
+    ["compliance", "Compliance", ListChecks, comp.score == null ? "" : `${comp.score}%`], ["golden", "Golden config", Target, String(offGold)], ["safe", "Safe change", ShieldCheck, ""], ["firmware", "Firmware", HardDriveDownload, ""]];
   return <div id="ncfNccm">
     <div className="flex flex-wrap gap-1.5 px-4 pt-4" role="tablist" aria-label="Config backups">{TABS.map(([k, label, Icon, n]) => <button key={k} type="button" role="tab" aria-selected={tab === k} data-nccm-tab={k} onClick={() => setTab(k)}
       className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full text-xs" style={tab === k ? { background: "#173322", border: "1px solid #2fb36d77", color: "#e6ffe9" } : { background: P.panel, border: `1px solid ${P.line}`, color: P.muted }}>
@@ -63,6 +64,7 @@ export function ConfigHub(props) {
     {tab === "compliance" && <Compliance comp={comp} fw={fw} setFw={setFw} dr={dr} own={own} devices={devices} toSafe={toSafe} />}
     {tab === "golden" && <GoldenTab devices={devices} rows={rows} gold={gold} setGold={setGold} use={use} setUse={setUse} drift={drift} toSafe={toSafe} />}
     {tab === "safe" && <Safe devices={devices} configs={configs} live={live} setNote={setNote} preset={preset} />}
+    {tab === "firmware" && <Firmware devices={devices} configs={configs} facts={facts} live={live} conn={conn} />}
   </div>;
 }
 
