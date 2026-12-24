@@ -98,10 +98,13 @@ cloud (a licence key with online activation checks in with the Talio Enterprise 
   workspace, beside the tabs, keeps the open devices, tools and split view. Folders of older and imported sessions
   become workspaces.
 - **Network:** Devices, config Backups with the differences between versions, AI Config (an AI
-  writes and explains the steps for any device and reads the errors you paste; Settings › AI Config chooses Claude with
+  writes and explains the steps for any device and reads the errors you paste; Settings › AI chooses Claude with
   your own Anthropic API key, kept encrypted on the computer, or a free local model in Ollama; with neither, NetConfig's
-  own commands for the job, step by step), with the Setup guide for each model on the same page. The Ask AI button opens it; it floats over
-  every page and can be dragged anywhere.
+  own commands for the job, step by step), with the Setup guide for each model on the same page.
+- **Ask AI about NetConfig** (the button that floats over every page; drag it anywhere): ask how to do something and the
+  answer comes with buttons that open the place. **Scan my app** checks how NetConfig is set up, says what to do next and
+  how, and shows features to try. Without an AI it searches the built-in guide (`src/netconfig/appGuide.ts`). The AI is
+  sent the question, the guide and counts (such as the number of devices), never names, addresses or passwords.
 - **AI grounded in device facts** (Tools › Manage devices › AI change jobs): NetConfig reads each device's facts (model, software
   version, serial, modules) from show version and show inventory or the vendor's own commands, pasted output, a config
   backup or SNMP sysDescr. The AI is given those facts, the newest config (passwords and keys hidden) and what changed
@@ -117,7 +120,7 @@ cloud (a licence key with online activation checks in with the Talio Enterprise 
   command at a time, written for that device. Nothing runs until you press Run; a command that changes the config, or
   anything typed in configuration mode, waits for "Allow config changes", and a risky one for a second press. Explain
   selection (Ctrl+Shift+E) explains the text you selected in the terminal.
-- **Local MCP server** (Settings › Local MCP server, off until turned on): AI agents on the same computer, such as
+- **Local MCP server** (Settings › AI › Local MCP server, off until turned on): AI agents on the same computer, such as
   Claude Code, Claude Desktop, Cursor or VS Code, can list devices and their facts, read configs and their differences
   (secrets hidden), search all configs, read the IP plan with free addresses per subnet, read the change jobs and the
   audit log, and propose a change, which arrives as a draft job for a person to dry-run and approve. The agent can
@@ -140,10 +143,10 @@ cloud (a licence key with online activation checks in with the Talio Enterprise 
   (a USB or Bluetooth receiver, a phone that sends NMEA over the Wi-Fi, or a phone's GPX track; Google Earth file), and
   Bluetooth at each point (beacons, locks and sensors, one device or all; macOS asks once for permission). Roaming and capture watches the access point you are joined to while you walk (every
   roam and drop, with the gap) and saves a packet capture for Wireshark (monitor mode on a Mac).
-- **Languages:** English, Lao, Thai, French and Chinese (Settings › Select System Language), remembered on this computer.
+- **Languages:** English, Lao, Thai, French and Chinese (Settings › General), remembered on this computer.
 - **Vault:** device passwords kept encrypted with a master password (PBKDF2, AES-256-GCM), on this computer only.
 - **Backup and updates:** Settings › Your data backs up everything into one file and restores it; NetConfig checks
-  for a new version by itself and installs it when it restarts (Settings › Updates).
+  for a new version by itself and installs it when it restarts (Settings › Your data).
 
 ## Where the data is kept
 
@@ -194,7 +197,7 @@ npm run dist:mac     # the installer, in release/ (on a Mac)
 
 NetConfig is free for **39 days** from the first start. The first start asks for the **licensee** (the person or company
 it is licensed to); after 39 days NetConfig asks for the licensee and a **licence key from Talio Enterprise**. The top bar
-shows the days left; Settings › Licence and About show who it is licensed to. Saved data is never locked away.
+shows the days left; Settings › General › Licence and About show who it is licensed to. Saved data is never locked away.
 
 - **Keys** are `NCL1.<details>.<signature>`: the licensee, email, edition, seats, end date and id, signed with Talio
   Enterprise's private Ed25519 key. The app holds only the public key, so a key can't be made or changed without the
@@ -204,8 +207,8 @@ shows the days left; Settings › Licence and About show who it is licensed to. 
 - **Online activation** (keys made with `--server`): the key is activated once on each computer against the licence
   server (`server/license-worker.mjs`, a Cloudflare Worker with KV, setup steps at its top). It counts computers per key,
   so one key can't be shared past its seats; each activation is good for 30 days on that computer and renews by itself
-  when online. Settings › Licence › Remove frees the seat. Keys made without `--server` work offline on any computer.
-- **Talio licence files** (`.lic`, from Talio Enterprise): Settings › Licence › Choose licence file. A file signed by
+  when online. Settings › General › Licence › Remove frees the seat. Keys made without `--server` work offline on any computer.
+- **Talio licence files** (`.lic`, from Talio Enterprise): Settings › General › Licence › Choose licence file. A file signed by
   the Talio licence generator works offline by its own dates (a reminder 30 days before the end, 7 days of grace).
 - **Talio Licensing Portal:** a file issued in Talio › Licensing Portal is also checked with the Portal (the
   `talio-licence` service, action `check`) after activating, at every start, every 6 hours, and from Settings ›

@@ -15,7 +15,7 @@ import { makeHighlighter, optionsFor } from "../highlight";
 // "terminal with AI"; design approved the same day): PowerShell, Command Prompt, Git Bash or WSL on Windows, zsh or
 // bash on a Mac or Linux, in a NetConfig tab. The desktop app runs the shell (electron/localterm.js).
 //
-// The AI Assistant helps in it three ways, with the AI chosen in Settings › AI Config:
+// The AI Assistant helps in it three ways, with the AI chosen in Settings › AI:
 //   - Ask AI opens a panel beside the terminal that reads what is on screen: explain the output, why a command failed,
 //     the next step, or any question in plain words. Each command it gives has Put in terminal, which types it; it
 //     only runs when the person presses Enter.

@@ -8,7 +8,7 @@ import { kindOf, changes, inConfigMode, maskSecrets } from "../grounding";
 
 // Ask AI beside a terminal (owner, 20 Dec 2026: "terminal with AI", "all AI need to suppoert all session"): the
 // terminal on this computer (LocalTerm.tsx) and the SSH, Telnet and console cable sessions (Session.tsx). The AI
-// is the one chosen in Settings › AI Config (lib/ai.ts). It reads what the terminal shows: explain the output, why
+// is the one chosen in Settings › AI (lib/ai.ts). It reads what the terminal shows: explain the output, why
 // a command failed, the next step, or any question in plain words. Each command comes with Put in terminal, which
 // types it; it only runs when the person presses Enter.
 export const AI_C = "#A78BFA";
@@ -24,6 +24,9 @@ export type AiContext = { where: string; forWhat: string; screen: string; failed
 export type AskApi = { ask: (q: string) => void; explainSel?: () => void };
 type Msg = { who: "me" | "ai"; text: string; err?: boolean };
 
+// **bold** and `code` inside a line of the AI's answer.
+export const inline = (s: string) => s.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).map((x, i) => x.startsWith("**") && x.endsWith("**") && x.length > 4 ? <b key={i} className="text-white">{x.slice(2, -2)}</b>
+    : x.startsWith("`") && x.endsWith("`") && x.length > 1 ? <code key={i} className="mono px-1 rounded text-[11.5px]" style={{ background: "#0d1013", color: "#A5F3FC" }}>{x.slice(1, -1)}</code> : x);
 // The AI's answer, laid out: headings and paragraphs as text, each code block as a command card.
 function Answer({ text, put, copy, explain }: { text: string; put: (c: string) => void; copy: (c: string) => void; explain: (c: string) => void }) {
   const out: any[] = [], L = String(text || "").replace(/\r/g, "").split("\n"); let code: string[] | null = null, para: string[] = [];
@@ -35,8 +38,6 @@ function Answer({ text, put, copy, explain }: { text: string; put: (c: string) =
     if (h) { flush(); out.push({ k: "h", t: h[1] }); } else if (li) { flush(); out.push({ k: "li", t: l.trim() }); } else if (l.trim()) para.push(l.trim()); else flush();
   }
   flush(); if (code && code.join("").trim()) out.push({ k: "code", t: code.join("\n").trim() });
-  const inline = (s: string) => s.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).map((x, i) => x.startsWith("**") && x.endsWith("**") && x.length > 4 ? <b key={i} className="text-white">{x.slice(2, -2)}</b>
-    : x.startsWith("`") && x.endsWith("`") && x.length > 1 ? <code key={i} className="mono px-1 rounded text-[11.5px]" style={{ background: "#0d1013", color: "#A5F3FC" }}>{x.slice(1, -1)}</code> : x);
   return <div className="space-y-1.5">{out.map((b, i) => b.k === "code" ? <div key={i} data-aicmd className="rounded-lg overflow-hidden my-2" style={{ border: `1px solid ${P.line}` }}>
       <pre className="m-0 px-2.5 py-2 mono text-[12px] whitespace-pre-wrap break-all" style={{ background: "#0d1013", color: "#A5F3FC" }}>{b.t}</pre>
       <div className="flex flex-wrap items-center gap-1.5 px-2 py-1.5" style={{ background: "#151a1f" }}>
@@ -100,7 +101,7 @@ Answer in plain, short sentences, in Markdown. Lead with the answer. Give each c
       <div className="flex items-center gap-2 h-10 px-2.5 rounded-lg" style={{ background: "#0d1013", border: `1px solid ${P.line}` }}>
         <input aria-label="Ask the AI" data-aiask className="flex-1 min-w-0 bg-transparent border-0 outline-none text-[12.5px] text-slate-100" value={q} onChange={(e) => setQ(e.target.value)} placeholder={device ? 'Ask in plain words, e.g. "why is port 5 down?"' : 'Ask in plain words, e.g. "what is using port 443?"'} />
         {busy ? <button type="button" aria-label="Stop" onClick={() => stopAi()} className="text-slate-300 hover:text-white"><Square className="w-4 h-4" /></button> : <button type="submit" aria-label="Ask" style={{ color: AI_C }}><Send className="w-4 h-4" /></button>}</div>
-      <p className="m-0 mt-1.5 text-[10.5px]" style={{ color: P.muted }}>Uses the AI chosen in Settings › AI Config. Only the terminal's text and your question are sent; passwords typed at a prompt aren't shown, so they never are.</p></form></>}
+      <p className="m-0 mt-1.5 text-[10.5px]" style={{ color: P.muted }}>Uses the AI chosen in Settings › AI. Only the terminal's text and your question are sent; passwords typed at a prompt aren't shown, so they never are.</p></form></>}
   </aside>;
 }
 

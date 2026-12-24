@@ -51,7 +51,7 @@ srv.listen(0, "127.0.0.1", async () => {
     let s = await handlers["ai:status"](ev());
     ok(s.on === false, "no key at first: AI is off");
     let r = await handlers["ai:ask"](ev(), "x1", "hello");
-    ok(!r.ok && r.code === "no_key" && /Settings › AI Config/.test(r.message), "asking without a key says where to add one");
+    ok(!r.ok && r.code === "no_key" && /Settings › AI/.test(r.message), "asking without a key says where to add one");
     r = await handlers["ai:setKey"](ev(), "not-a-key");
     ok(!r.ok && /sk-ant-/.test(r.message), "a value that isn't an Anthropic key is refused");
     r = await handlers["ai:setKey"](ev(), KEY);
@@ -102,7 +102,7 @@ srv.listen(0, "127.0.0.1", async () => {
     r = await handlers["ai:setProvider"](ev(), { provider: "gemini" });
     ok(r.ok && r.provider === "gemini" && !r.on && r.model === "gemini-4-carbon" && r.geminiModels.join() === "gemini-4-carbon,gemini-4-neon,gemini-helium", "choosing Gemini with no key leaves AI off, with Gemini's best model by default");
     r = await handlers["ai:ask"](ev(), "g0", "hi");
-    ok(!r.ok && r.code === "no_key" && /Gemini API key in Settings › AI Config/.test(r.message), "asking Gemini without a key says where to add one");
+    ok(!r.ok && r.code === "no_key" && /Gemini API key in Settings › AI/.test(r.message), "asking Gemini without a key says where to add one");
     r = await handlers["ai:setKey"](ev(), KEY, "gemini");
     ok(!r.ok && /Gemini API key/.test(r.message), "a Claude key isn't taken as a Gemini key");
     r = await handlers["ai:setKey"](ev(), GKEY, "gemini");

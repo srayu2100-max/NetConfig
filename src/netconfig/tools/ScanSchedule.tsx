@@ -1,7 +1,7 @@
 // NetConfig › IP Scanner › Rescan on a schedule (roadmap Must 10, 21 Dec 2026). The page only makes the job; the
 // desktop app's scheduler (electron/scheduler.js) runs it every so many minutes, even with the window closed when
 // "Keep running in the background" is on, and ipwatch.js scans, compares with the last run and sends the alert
-// (joined, left, MAC changed, duplicate IP) through the alert hub, to the channels set in Settings › Alerts.
+// (joined, left, MAC changed, duplicate IP) through the alert hub, to the channels set in Tools › Schedules and alerts.
 import { useEffect, useState } from "react";
 import { CalendarClock, Play, Trash2 } from "lucide-react";
 import { desktop } from "../../lib/desktop";
@@ -23,7 +23,7 @@ export function ScanSchedule({ setNote, hotel, range = "", known = [] as string[
   const save = async () => { if (bad.length) return setNote(`Type each range as 10.10.0.0/24: ${bad.join(", ")} is not one.`);
     const name = `IP scan ${ranges.length ? ranges.join(", ") : "this computer's networks"}`;
     const r = await sch.save({ kind: "ip-rescan", name, everyMinutes: every, enabled: true, params: { hotel, ranges, alerts: al, known } });
-    if (r && r.ok) { setNote(`${name} will run every ${EVERY.find(e => e[0] === every)[1]}. Alerts go to the channels in Settings › Alerts.`); setOpen(false); load(); } else setNote((r && r.message) || "The schedule couldn't be saved."); };
+    if (r && r.ok) { setNote(`${name} will run every ${EVERY.find(e => e[0] === every)[1]}. Alerts go to the channels in Tools › Schedules and alerts.`); setOpen(false); load(); } else setNote((r && r.message) || "The schedule couldn't be saved."); };
   const runNow = async (j) => { setNote(`${j.name}: scanning now…`); const r = await sch.runNow(j.id); setNote(`${j.name}: ${(r && r.summary) || (r && r.ok ? "done" : "it didn't run")}`); load(); };
   const toggle = async (j) => { await sch.save({ id: j.id, kind: j.kind, enabled: !j.enabled }); load(); };
   const del = async (j) => { await sch.remove(j.id); setNote(`${j.name} removed.`); load(); };

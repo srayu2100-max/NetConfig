@@ -77,10 +77,10 @@ if (await p.locator("#ncfAiNone").count() && !(await p.locator("#ncfAiOut sectio
 { const t = await p.locator("#ncfAi").innerText();
   if (/AI needs the NetConfig desktop app/.test(t) && !(await p.locator("#ncfAiMore").count()) && !/hotel/i.test(t)) ok("without AI the page says AI needs the desktop app, and offers no Ask Claude box"); else bad("no-AI words: " + t.slice(-300)); }
 await p.keyboard.press("Escape"); await W(200); await p.click('[data-rib="settings"]'); await p.click('[data-setpart="ai"]'); await W(400);
-if (/AI needs the NetConfig desktop app/.test(await p.locator("#ncfAiKey").innerText().catch(() => ""))) ok("Settings › AI Config says the key needs the desktop app"); else bad("settings ai box");
+if (/AI needs the NetConfig desktop app/.test(await p.locator("#ncfAiKey").innerText().catch(() => ""))) ok("Settings › AI says the key needs the desktop app"); else bad("settings ai box");
 }
 
-console.log("\nSettings › AI Config in the desktop app");
+console.log("\nSettings › AI in the desktop app");
 { const p = await (await b.newContext({ viewport: { width: 1600, height: 950 } })).newPage(); const W = (ms = 300) => p.waitForTimeout(ms);
   await p.route(/cdnjs|jsdelivr|fonts\.(googleapis|gstatic)/, r => r.abort());
   // A stand-in for the desktop app's AI bridge (electron/ai.js is checked by scripts/test-ai.cjs).
@@ -100,7 +100,7 @@ console.log("\nSettings › AI Config in the desktop app");
   p.on("pageerror", e => bad("pageerror: " + e.message));
   await p.goto(APP); await W(2500);
   await p.click('#ncfRail [data-rib="ai"]'); await W(400);
-  if (/Add your Claude API key in Settings › AI Config, or choose Gemini, ChatGPT or a free local model/.test(await p.locator("#ncfAiKeyHint").innerText().catch(() => "")) && await p.locator("#ncfAiOpenSettings").count()) ok("with no AI set up, AI Config says how to set it up, with a button to Settings"); else bad("key hint");
+  if (/Add your Claude API key in Settings › AI, or choose Gemini, ChatGPT or a free local model/.test(await p.locator("#ncfAiKeyHint").innerText().catch(() => "")) && await p.locator("#ncfAiOpenSettings").count()) ok("with no AI set up, AI Config says how to set it up, with a button to Settings"); else bad("key hint");
   await p.click("#ncfAiOpenSettings"); await W(400);
   { const t = await p.locator("#ncfAiKey").innerText().catch(() => "");
     if (/Claude, with your own API key/.test(t) && /Google Gemini, with your own API key/.test(t) && /ChatGPT \(OpenAI\), with your own API key/.test(t) && /A free local model, with Ollama/.test(t) && await p.isChecked("#ncfAiProvClaude") && /No key is saved/.test(t)) ok("Open Settings shows AI Config: Claude, Gemini, ChatGPT or a free local model, Claude chosen, no key saved"); else bad("settings: " + t.slice(0, 300)); }

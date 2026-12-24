@@ -1,7 +1,8 @@
+import { PageHead } from "../PageHead";
 import { useState } from "react";
 import { newId } from "../../suite/data";
 import * as C from "../nc";
-import { Plus, Lock, LockOpen, Trash2 } from "lucide-react";
+import { KeyRound, Plus, Lock, LockOpen, Trash2 } from "lucide-react";
 import { P, btn, inp } from "../shared";
 import { CompanyVaults } from "./ExtVault";
 
@@ -10,7 +11,7 @@ export function Vault({ vault, setVault, vkey, setVkey, setNote }) {
   const [pass, setPass] = useState(""), [pass2, setPass2] = useState(""), [busy, setBusy] = useState(false), [err, setErr] = useState(""), [n, setN] = useState({ label: "", user: "", secret: "" }), [reset, setReset] = useState(false), [word, setWord] = useState("");
   const run = async (f) => { setErr(""); setBusy(true); try { await f(); } catch (e) { setErr((e && e.message) || "That didn't work."); } setBusy(false); };
   if (vault === undefined) return <p className="p-4 text-xs">Loading…</p>;
-  return <div className="p-4 max-w-xl space-y-3 text-xs" id="ncfVault"><h2 className="font-bold text-sm">Password vault</h2>
+  return <div id="ncfVault"><PageHead I={KeyRound} title="Vault" desc="Your device passwords, encrypted behind one master password." /><div className="px-6 pb-6 max-w-xl space-y-3 text-xs">
     <p style={{ color: P.muted }}>Device passwords are encrypted on this computer with your master password (PBKDF2 600,000 rounds, AES-256-GCM) and kept on this computer. NetConfig never stores the master password, so nobody else, not even an administrator, can read them. If you forget it, the passwords can't be recovered.</p>
     {!vault ? <div className="space-y-2"><input type="password" id="ncfPass" className={inp} value={pass} onChange={(e) => setPass(e.target.value)} placeholder="New master password (10+ characters)" autoComplete="new-password" />
         <input type="password" id="ncfPass2" className={inp} value={pass2} onChange={(e) => setPass2(e.target.value)} placeholder="Type it again" autoComplete="new-password" />
@@ -32,5 +33,5 @@ export function Vault({ vault, setVault, vkey, setVkey, setNote }) {
         <button type="button" id="ncfAddCred" className={btn} disabled={busy || !n.label || !n.secret} onClick={() => run(async () => { setVault(await C.vaultPut(vkey, vault, newId(), n)); setN({ label: "", user: "", secret: "" }); })}><Plus className="w-4 h-4" />Add password</button>
         <CompanyVaults vault={vault} setVault={setVault} vkey={vkey} setNote={setNote} /></div> : null}
     {err && <p role="alert" style={{ color: "#DC2626" }} className="font-semibold">{err}</p>}
-  </div>;
+  </div></div>;
 }

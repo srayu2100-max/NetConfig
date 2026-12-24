@@ -1,4 +1,4 @@
-// Settings › Local MCP server (the market report's Must 5, 21 Dec 2026): turn on the server that lets outside AI
+// Settings › AI › Local MCP server (the market report's Must 5, 21 Dec 2026): turn on the server that lets outside AI
 // agents (Claude Code, Claude Desktop, Cursor, VS Code…) read NetConfig's devices, facts, config backups and audit
 // log, and propose changes as draft jobs (electron/mcp.js). Off until turned on; this computer only; a token.
 import { useEffect, useState } from "react";

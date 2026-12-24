@@ -41,7 +41,7 @@ export function CompanyVaults({ vault, setVault, vkey, setNote }) {
       <select aria-label="Company vault" className={inp} value={c.id} onChange={(e) => setN({ ...n, src: e.target.value })}>{list.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
       <input aria-label="Name for it here" className={inp} placeholder="Name here (e.g. Core switches)" value={n.label} onChange={(e) => setN({ ...n, label: e.target.value.slice(0, 60) })} /><input aria-label="Device user" className={inp} placeholder="User on the device" value={n.user} onChange={(e) => setN({ ...n, user: e.target.value })} />
       <input aria-label="Field" className={inp} placeholder={`Field (${K.field})`} value={n.field} onChange={(e) => setN({ ...n, field: e.target.value })} /><input aria-label="Path in the vault" className={`${inp} col-span-2`} placeholder={K.path} value={n.path} onChange={(e) => setN({ ...n, path: e.target.value })} /></div>
-      <div className="flex gap-2"><button type="button" id="ncfXvTest" className={btn} disabled={busy || !n.path.trim()} onClick={test}>Test</button><button type="button" id="ncfXvAddGo" className={btn} disabled={busy || !n.path.trim() || !n.label.trim()} onClick={add}>Add</button></div></div>}
+      <div className="flex gap-2"><button type="button" id="ncfXvTest" className={btn} disabled={busy || !n.path.trim()} title={!n.path.trim() ? "Type the path in the vault first" : undefined} onClick={test}>Test</button><button type="button" id="ncfXvAddGo" className={btn} disabled={busy || !n.path.trim() || !n.label.trim()} title={!n.path.trim() || !n.label.trim() ? "Type a name and the path in the vault first" : undefined} onClick={add}>Add</button></div></div>}
     {msg && <p role="status" id="ncfXvMsg">{msg}</p>}
   </div>;
 }

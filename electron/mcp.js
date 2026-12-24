@@ -3,7 +3,7 @@
 // their differences, the change jobs and the audit log, and can propose a change. They can never send anything to a
 // device: a proposed change arrives in AI change jobs as a draft, which a person must dry-run and approve in NetConfig.
 //
-// It is off until it is turned on in Settings › Local MCP server. Then it listens on this computer only
+// It is off until it is turned on in Settings › AI › Local MCP server. Then it listens on this computer only
 // (http://127.0.0.1:<port>/mcp, Streamable HTTP), needs the token shown there (Authorization: Bearer …), refuses
 // requests from web pages (the Origin and Host checks against DNS rebinding), hides passwords and keys in every
 // config it hands out, and writes each tool call in the audit log.
@@ -158,7 +158,7 @@ function makeHandler(ctx) {
     if (url !== "/mcp") return send(404, { error: "Not found. The MCP endpoint is /mcp." });
     if (req.method !== "POST") return send(405, { error: "Use POST." }, { allow: "POST" });
     const auth = String(req.headers.authorization || ""), tok = auth.replace(/^Bearer\s+/i, "");
-    if (!/^Bearer\s+/i.test(auth) || !same(tok, ctx.token())) { ctx.audit({ kind: "mcp", session: "MCP server", text: "refused: wrong or missing token" }); return err(401, null, -32001, "Unauthorized: send the token from NetConfig › Settings › Local MCP server as Authorization: Bearer <token>.", undefined); }
+    if (!/^Bearer\s+/i.test(auth) || !same(tok, ctx.token())) { ctx.audit({ kind: "mcp", session: "MCP server", text: "refused: wrong or missing token" }); return err(401, null, -32001, "Unauthorized: send the token from NetConfig › Settings › AI › Local MCP server as Authorization: Bearer <token>.", undefined); }
     let body = "", big = false;
     req.on("data", (c) => { body += c; if (body.length > 1e6) { big = true; req.destroy(); } });
     req.on("end", () => {
