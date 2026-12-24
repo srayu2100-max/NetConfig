@@ -17,6 +17,10 @@ NetConfig has no accounts and no analytics. It does not collect, sell or share y
 - **Known holes and End of support** (Config backups). When you press the button, NetConfig asks NVD (nvd.nist.gov) about
   each software name and version your devices run, and downloads public lists from CISA (cisa.gov) and endoflife.date.
   No device names, addresses, serial numbers or configs are sent. An NVD key you add is sent to NVD only.
+- **Your company's systems.** If you connect HashiCorp Vault, CyberArk, Azure Key Vault, 1Password Connect, ServiceNow, Jira,
+  NetBox or Nautobot, NetConfig talks to the address you typed. A ticket sends the title and text you see before you press
+  Create, and the result of the safe change it belongs to. NetBox gets only the values you tick. The keys for company vaults
+  and tickets are kept encrypted on your computer.
 - **Updates.** NetConfig looks for new versions on its GitHub Releases page. This doesn't send your data.
 - **Licence.** The licensee name and licence key you enter are kept on your computer. A licence key that needs online
   activation is sent, when you activate it and about once a week after, to the Talio Enterprise licence server with a

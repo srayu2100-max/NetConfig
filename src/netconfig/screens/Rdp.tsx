@@ -92,7 +92,7 @@ export function RdpView({ s, vault, vkey, setNote, reg }) {
     } catch (e: any) { finish(said || why(e)); }
   };
   const connect = async () => { if (state !== "off") return; setErr("");
-    if (cred && vkey && user) { try { return signIn(user, await C.open(vkey, cred)); } catch (e) {} }
+    if (cred && vkey && user) { try { return signIn(user, await C.open(vkey, cred)); } catch (e: any) { if (e && e.vault) setErr(e.message); } }
     setAsk(true); };
   // live() is about text: broadcast, scripts and the like type into live sessions, and this isn't one.
   useEffect(() => { if (reg) reg({ live: () => false, connect }); });

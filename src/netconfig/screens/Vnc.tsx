@@ -39,7 +39,7 @@ export function VncView({ s, vault, vkey, setNote }) {
     R.addEventListener("disconnect", (e) => { rfb.current = null; setState("off"); setAsk(null); if (!e.detail.clean) setErr("The VNC connection ended."); });
     R.addEventListener("securityfailure", (e) => setErr(`The VNC server refused the sign-in${e.detail.reason ? `: ${e.detail.reason}` : ""}.`));
     R.addEventListener("credentialsrequired", async (e) => { const types = (e.detail && e.detail.types) || ["password"], needUser = types.includes("username");
-      if (cred && vkey && !needUser) { try { R.sendCredentials({ password: await C.open(vkey, cred) }); return; } catch (x) {} }
+      if (cred && vkey && !needUser) { try { R.sendCredentials({ password: await C.open(vkey, cred) }); return; } catch (x: any) { if (x && x.vault) setErr(x.message); } }
       setAsk({ user: needUser }); });
   };
   const sendCreds = () => { if (!rfb.current) return; rfb.current.sendCredentials(ask && ask.user ? { username: user, password: pw } : { password: pw }); setPw(""); setAsk(null); };

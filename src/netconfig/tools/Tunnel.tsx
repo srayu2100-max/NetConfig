@@ -15,7 +15,7 @@ export function Tunnel({ setNote, vault, vkey }) {
   const refresh = async () => { if (TU) setRuns(await TU.list()); };
   useEffect(() => { if (!TU) return; refresh(); const off = TU.onEvent((ev) => { if (ev.kind === "end" && ev.message && ev.message !== "stopped") setNote(`A tunnel stopped: ${ev.message}`); if (ev.kind === "error") setNote(ev.message); refresh(); });
     const t = setInterval(refresh, 3000); return () => { off(); clearInterval(t); }; }, []);
-  const vaultPw = async (id) => { const c = id && vault && (vault.items || {})[id]; if (!c) return null; if (!vkey) { setErr("Unlock the vault first (Vault)."); return undefined; } try { return await C.open(vkey, c); } catch (e) { setErr("That password couldn't be read."); return undefined; } };
+  const vaultPw = async (id) => { const c = id && vault && (vault.items || {})[id]; if (!c) return null; if (!vkey) { setErr("Unlock the vault first (Vault)."); return undefined; } try { return await C.open(vkey, c); } catch (e) { setErr(C.readNote(e)); return undefined; } };
   const start = async () => { setErr(""); setBusy(true);
     try { let password = "", passphrase = ""; const v = await vaultPw(tn.cred); if (v === undefined) return;
       if (tn.auth === "password") password = v ?? tn.pw; else if (tn.auth === "key") passphrase = v ?? tn.pw;

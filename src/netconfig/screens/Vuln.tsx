@@ -6,6 +6,7 @@ import { me } from "../../suite/data";
 import { desktop } from "../../lib/desktop";
 import { ago, P, btn } from "../shared";
 import { pri, inpText } from "../theme";
+import { TicketButton } from "./Tickets";
 import { factsFor } from "./AiJobs";
 import * as St from "../nccm/store";
 import * as V from "../nccm/vuln";
@@ -84,7 +85,9 @@ export function Holes({ v, devices, openFacts }: { v: Vuln; devices: any[]; open
         {form.state === "planned" && <input aria-label="Fix by" type="date" className={inpText} value={form.until} onChange={(e) => setForm({ ...form, until: e.target.value })} />}</div>
       {err && <p className="text-xs text-red-400 mt-1" role="alert">{err}</p>}
       <p className="text-xs mt-2" style={{ color: P.muted }}>It counts for this software version only and goes to the audit log. After an upgrade, a hole that is still listed asks again.</p>
-      <div className="flex gap-2 mt-2"><button type="button" className={pri} id="ncfDecideSave" onClick={save}>Save</button>{form.row.mark && <button type="button" className={btn} onClick={clear}>Remove the decision</button>}<button type="button" className={btn} onClick={() => setForm(null)}>Cancel</button></div></Card>}
+      <div className="flex gap-2 mt-2"><button type="button" className={pri} id="ncfDecideSave" onClick={save}>Save</button>{form.row.mark && <button type="button" className={btn} onClick={clear}>Remove the decision</button>}<button type="button" className={btn} onClick={() => setForm(null)}>Cancel</button></div>
+      <div className="flex flex-wrap items-center gap-1 mt-2"><TicketButton key={`${form.row.device}-${form.row.hole.id}`} id="ncfHoleTicket" title={`${form.row.hole.id} on ${form.row.deviceName}`} text={() => [`Device: ${form.row.deviceName}${form.row.model ? ` (${form.row.model})` : ""}`, `Software: ${form.row.label}`, `Score: ${form.row.hole.score ?? "none"} ${form.row.hole.sev}`, form.row.hole.kev ? `Attackers use it (CISA, since ${form.row.hole.kev.added})` : "", form.row.names.length ? `Feature: ${form.row.names.join(", ")} (${V.SEEN[form.row.seen]})` : "", "", form.row.hole.text, "", `https://nvd.nist.gov/vuln/detail/${form.row.hole.id}`, form.row.hole.advisory].filter((x, i, a) => x || (i && a[i - 1])).join("\n")}
+        after={(t) => setForm(f => f && { ...f, note: f.note ? `${f.note} · ${t.key}` : t.key })} /></div></Card>}
     <NotCovered list={out} openFacts={openFacts} />
     <p className="text-[11px]" style={{ color: P.muted }}>An empty list is not proof that a device is safe. NVD can be late with new releases and no longer describes every hole in full, so also follow the maker's own security notices. "Not in the config" is a hint from the newest backup: the maker's advice decides.</p>
     {v.has && <details className="text-xs"><summary className="cursor-pointer" style={{ color: P.muted }}>Faster checks with your own free NVD key {v.keyHint ? `(saved: ${v.keyHint})` : ""}</summary>
