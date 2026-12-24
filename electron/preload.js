@@ -205,6 +205,7 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
   netbox: { devices: (o) => ipcRenderer.invoke("nb:devices", o || {}) },
   // Known security holes and end-of-support dates (vuln.js): status() is what is kept here; check(cpe, force) asks NVD about one
   // software version; eol(force) reads the end-of-support dates; setKey(key) keeps the person's own NVD key.
+  report: { pdf: (name, html) => ipcRenderer.invoke("report:pdf", String(name || ""), String(html || "")) },   // the audit report as a PDF (report.js)
   vuln: { status: () => ipcRenderer.invoke("vuln:status"), check: (cpe, force) => ipcRenderer.invoke("vuln:check", String(cpe || ""), !!force),
     eol: (force) => ipcRenderer.invoke("vuln:eol", !!force), setKey: (k) => ipcRenderer.invoke("vuln:key", String(k || "")) },
   files: {

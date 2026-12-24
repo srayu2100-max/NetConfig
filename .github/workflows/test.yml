@@ -58,6 +58,7 @@ jobs:
       - run: sudo apt-get install -y -q ckermit gkermit && node scripts/test-kermit.mjs
       - run: node scripts/test-xmodem.mjs
       - run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-vuln.cjs
+      - run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-stig.mjs
       - run: node scripts/test-commands.mjs
       - run: node scripts/test-vnc.cjs
       # Post-quantum SSH against a real OpenSSH 10 (Alpine) that offers mlkem768x25519-sha256.
