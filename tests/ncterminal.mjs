@@ -82,6 +82,16 @@ await p.click('[data-rib="terminal"]'); await W(800);
 if (await until(async () => (await p.locator('[data-localterm="Terminal 2"] [data-ltstate]').textContent().catch(() => "")) === "Running")) ok("the top bar Terminal button opens another terminal"); else bad("no second terminal");
 await p.click('[data-localterm="Terminal 2"] [data-ltclose]'); await W(500);
 if (await p.locator('[data-localterm="Terminal 2"]').count() === 0 && await p.evaluate(() => Object.keys(window.__lt).length) === 1) ok("Close ends the shell and closes the tab"); else bad("close");
+// The number doesn't keep going up (owner, 24 Dec 2026: "Terminal 12" with one open), and a tab closed at once ends its shell.
+const X = async (n) => { await p.click(`[role=tab] [aria-label="Close ${n}"]`); await W(400); }, terms = () => p.locator("[data-localterm]").evaluateAll(es => es.map(e => e.dataset.localterm).join());
+await p.click('[data-rib="terminal"]'); await W(500); await p.click('[data-rib="terminal"]'); await W(500); const t3 = await terms(); await X("Terminal 2"); await p.click('[data-rib="terminal"]'); await W(500); const t2 = await terms();
+if (t3 === "Terminal,Terminal 2,Terminal 3" && t2 === "Terminal,Terminal 3,Terminal 2") ok("a new terminal takes the number of the one that was closed"); else bad(`numbers ${t3} / ${t2}`);
+await X("Terminal 2"); await X("Terminal 3");
+await p.evaluate(() => { document.querySelector('[data-rib="terminal"]').click(); }); await p.waitForSelector('[data-localterm="Terminal 2"]'); await p.evaluate(() => document.querySelector('[role=tab] [aria-label="Close Terminal 2"]').click()); await W(1200);
+if (await terms() === "Terminal" && procs.size === 1) ok("the X on a tab closes it and ends its shell, also while the shell is starting"); else bad(`left: ${await terms()}, ${procs.size} shells`);
+// Sessions in the menu goes back to the terminal from another page.
+await p.click('#ncfRail [data-rib="servers"]'); await W(); await p.click('#ncfRail [data-rib="sessions"]'); await W();
+if (await p.locator(T).isVisible() && await p.locator("#ncfSide").count() && await p.getAttribute('#ncfRail [data-rib="sessions"]', "aria-pressed") === "true") ok("Sessions in the menu goes back to the open terminal"); else bad("sessions button");
 await p.click('[data-rib="session"]'); await W(); await p.click('#ncfEdit [data-proto="local"]'); await W(400);
 if (await p.locator('#ncfLocal [aria-label="Shell"] option').count() === 2 && await p.locator('#ncfEdit [aria-label="Remote Host / IP Address *"]').count() === 0) ok("New session › Terminal asks for the shell and folder, not a host"); else bad("session form");
 await p.selectOption('#ncfLocal [aria-label="Shell"]', "sh"); await p.fill('#ncfEdit [aria-label="Session Name / Label *"]', "Scripts"); await p.fill('#ncfLocal [aria-label="Start in folder"]', "/tmp");

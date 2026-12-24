@@ -21,9 +21,12 @@ export const isPage = (k: string) => !k.startsWith("s:") && k !== "home" && k !=
 // Before 23 Dec 2026 a workspace was only a list of tabs ({ name, tabs: [{k, t, c}], cur, split }) in a plain array.
 const fromOld = (w: any, i: number): Workspace => { const tabs = Array.isArray(w.tabs) ? w.tabs : [];
   return { id: newId(), name: String(w.name || `Workspace ${i + 1}`), color: colorAt(i), ids: tabs.filter(t => t.k.startsWith("s:")).map(t => t.k.slice(2)), pages: tabs.filter(t => isPage(t.k)), cur: w.cur || null, split: w.split || null }; };
+// The Setup guide became part of AI Config (24 Dec 2026): a workspace that kept its page opens AI Config instead.
+const noGuide = (w: Workspace): Workspace => (w.pages || []).some(p => p.k === "guide") ? { ...w, cur: w.cur === "guide" ? "ai" : w.cur, split: w.split === "guide" ? "ai" : w.split,
+  pages: w.pages.map(p => p.k === "guide" ? { ...p, k: "ai", t: "AI Config" } : p).filter((p, i, l) => l.findIndex(x => x.k === p.k) === i) } : w;
 export const loadWs = (): WsData => { try { const v = JSON.parse(localStorage.getItem(WS_KEY) || "null");
-    if (Array.isArray(v)) return { v: 2, list: v.map(fromOld), adopted: [] };
-    if (v && Array.isArray(v.list)) return { v: 2, list: v.list, adopted: Array.isArray(v.adopted) ? v.adopted : [] }; } catch (e) {}
+    if (Array.isArray(v)) return { v: 2, list: v.map(fromOld).map(noGuide), adopted: [] };
+    if (v && Array.isArray(v.list)) return { v: 2, list: v.list.map(noGuide), adopted: Array.isArray(v.adopted) ? v.adopted : [] }; } catch (e) {}
   return { v: 2, list: [], adopted: [] }; };
 export const storeWs = (d: WsData) => { try { localStorage.setItem(WS_KEY, JSON.stringify(d)); } catch (e) {} };
 
@@ -43,9 +46,13 @@ export const putIn = (list: Workspace[], sid: string, wsIds: string[]) => list.m
 // ---------- the groups in the sessions list ----------
 const act = "shrink-0 h-7 grid place-items-center rounded-md hover:bg-[#2a2f35] hover:text-white";
 export function WsTree({ list, sessions, q, live, openKeys, cur, narrow, onLaunch, onEdit, onOpenAll, onAdd, onShut, menuOf }) {
-  const [menu, setMenu] = useState<string | null>(null), [looseShut, setLooseShut] = useState(false);
+  const [menu, setMenu] = useState<string | null>(null), [at, setAt] = useState({ left: 0, top: 0 }), [looseShut, setLooseShut] = useState(false);
   useEffect(() => { if (!menu) return; const off = (e) => { if (!(e.target as HTMLElement).closest?.("[data-wsmenubox]")) setMenu(null); }, esc = (e) => { if (e.key === "Escape") setMenu(null); };
     document.addEventListener("pointerdown", off); document.addEventListener("keydown", esc); return () => { document.removeEventListener("pointerdown", off); document.removeEventListener("keydown", esc); }; }, [menu]);
+  // The menu is placed on the window, not in the list: the list scrolls, and cut off a menu wider than itself.
+  const show = (id: string, e) => { if (menu === id) return setMenu(null); const r = e.currentTarget.getBoundingClientRect(), n = menuOf(list.find(w => w.id === id)).length * 32 + 14;
+    setAt({ left: Math.max(88, r.right - 240), top: r.bottom + 4 + n > window.innerHeight ? Math.max(8, r.top - 4 - n) : r.bottom + 4 }); setMenu(id); };
+  useEffect(() => { if (!menu) return; const off = () => setMenu(null); window.addEventListener("resize", off); document.addEventListener("scroll", off, true); return () => { window.removeEventListener("resize", off); document.removeEventListener("scroll", off, true); }; }, [menu]);
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean), by = new Map<string, any>(sessions.map(s => [s.id, s])), used = new Set(list.flatMap(w => w.ids));
   const hit = (g, s) => words.every(w => `${g} ${s.name} ${s.host || ""}`.toLowerCase().includes(w));
   const loose = sessions.filter(s => !used.has(s.id));
@@ -59,8 +66,8 @@ export function WsTree({ list, sessions, q, live, openKeys, cur, narrow, onLaunc
           {open ? <ChevronDown className="w-3 h-3 shrink-0 text-slate-400" /> : <ChevronRight className="w-3 h-3 shrink-0 text-slate-400" />}<span className="w-2.5 h-2.5 rounded-[3px] shrink-0" style={{ background: w.color }} /><span className="truncate">{w.name}</span><span className="font-normal text-xs" style={{ color: P.muted }}>{all.length}</span></button>
         {w.id && <>{(all.length > 0 || w.pages.length > 0) && <button type="button" data-wsopen aria-label={`Open all in ${w.name}`} title="Open and connect every device" onClick={() => onOpenAll(w)} className={`${act} px-1.5 !flex items-center gap-1 text-xs font-medium`} style={{ color: "#5fd897" }}><Play className="w-3 h-3" />{!narrow && "Open all"}</button>}
           <button type="button" data-wsadd aria-label={`Add a device to ${w.name}`} title="Add a device to this workspace" onClick={() => onAdd(w)} className={`${act} w-7`}><Plus className="w-4 h-4" /></button>
-          <span data-wsmenubox={menu === w.id ? "" : undefined}><button type="button" data-wsmenu aria-haspopup="menu" aria-expanded={menu === w.id} aria-label={`Menu of ${w.name}`} title="More" onClick={() => setMenu(menu === w.id ? null : w.id)} className={`${act} w-7`}><Ellipsis className="w-4 h-4" /></button>
-            {menu === w.id && <div role="menu" className="absolute z-20 right-0 top-9 w-60 p-1.5 rounded-[10px] flex flex-col shadow-2xl" style={{ background: "#22262b", border: "1px solid #3d434b" }}>
+          <span data-wsmenubox={menu === w.id ? "" : undefined}><button type="button" data-wsmenu aria-haspopup="menu" aria-expanded={menu === w.id} aria-label={`Menu of ${w.name}`} title="More" onClick={(e) => show(w.id, e)} className={`${act} w-7`}><Ellipsis className="w-4 h-4" /></button>
+            {menu === w.id && <div role="menu" className="fixed z-40 w-60 p-1.5 rounded-[10px] flex flex-col shadow-2xl" style={{ ...at, background: "#22262b", border: "1px solid #3d434b" }}>
               {menuOf(w).map(([k, l, go]) => <button key={k} type="button" role="menuitem" data-wsdo={k} onClick={() => { setMenu(null); go(); }} className={`h-8 px-2.5 rounded-md text-left hover:bg-[#2f353c] ${k === "del" ? "text-red-300" : "text-slate-100"}`}>{l}</button>)}</div>}</span></>}</div>
       {open && <div className="pl-5 pb-1.5">
         {rows.map(s => { const [pl, I, col] = PROTO[s.proto || "ssh"] || PROTO.ssh, k = `s:${s.id}`, on = live(k), tab = openKeys.has(k);

@@ -28,7 +28,6 @@ import { SquareTerminal, LayoutGrid, TerminalSquare, Server, Plus, Search, X, Ca
 import { Bulk } from "./screens/Bulk";
 import { Schedules } from "./screens/Schedules";
 import { watchScheduled } from "./schedIngest";
-import { Guide } from "./screens/Guide";
 import { PoeBudget, TransferTime, CommonPorts, PasswordGen } from "./tools/References";
 import { ToolsHub, CheckHost, FindDevice, TOOLS, presetCheck, ToolHeader, TICON, toolColor, TOOL_CSS } from "./tools/Hub";
 import { WifiAnalyzer, FloorHeatmap } from "./tools/Wifi";
@@ -40,7 +39,8 @@ import { PacketTool, HttpTool, FlowTool } from "./tools/Toolkit";
 import { SwitchPort, JackTest, WakeOnLan, NetWatch, QuickCapture } from "./tools/PortFinder";
 import { desktopNet } from "./tools/DesktopNet";
 import { desktop, desktopTerm } from "../lib/desktop";
-import { AiHelper } from "./screens/AiHelper";
+import { Copilot } from "./screens/Copilot";
+import { AiConfig, type AiView } from "./screens/AiConfig";
 import { LocalTerm } from "./screens/LocalTerm";
 import { targetKeys, useGroups } from "./targets";
 import { BroadcastBar, Snippets, ButtonBar, ImportSessions } from "./screens/Workbench";
@@ -64,9 +64,9 @@ import { Tunnel } from "./tools/Tunnel";
 export function NetConfig() {
   const lic = useLicense();
   const sessions = useCol(COL.sessions), devices = useCol(COL.devices), vlans = useCol(COL.vlans), prefixes = useCol(COL.prefixes), ips = useCol(COL.ips), configs = useCol(COL.configs), firmware = useCol(COL.firmware), facts = useCol(COL.facts), jobs = useCol(COL.jobs);
-  // Opened from a NetCraft device's "How to set up" (S.ncGuide): start on the Setup guide for its model.
-  const [tabs, setTabs] = useState(() => [{ k: "home", t: "Home", I: House, c: "#60A5FA" }, ...(S.ncGuide ? [{ k: "guide", t: "Setup guide", I: BookOpen, c: "#22D3EE" }] : [])]), [cur, setCur] = useState(() => S.ncGuide ? "guide" : "home"), [q, setQ] = useState(""), [qc, setQc] = useState(""), [note, setNote] = useState(""), [edit, setEdit] = useState(null);
-  const [vault, setVault] = useState(undefined), [vkey, setVkey] = useState(null), [modal, setModal] = useState(null), [aiPreset, setAiPreset] = useState(""), [side, setSide] = useState(true), [sideW, setSideW] = useState(sideWidth), [split, setSplit] = useState(null), [multi, setMulti] = useState(false), [now, setNow] = useState(clock()), [cfg, setCfg] = useState(settings);
+  // Opened from a NetCraft device's "How to set up" (S.ncGuide): start on AI Config › Setup guide for its model.
+  const [tabs, setTabs] = useState(() => [{ k: "home", t: "Home", I: House, c: "#60A5FA" }, ...(S.ncGuide ? [{ k: "ai", t: "AI Config", I: Sparkles, c: "#22D3EE" }] : [])]), [cur, setCur] = useState(() => S.ncGuide ? "ai" : "home"), [q, setQ] = useState(""), [qc, setQc] = useState(""), [note, setNote] = useState(""), [edit, setEdit] = useState(null);
+  const [vault, setVault] = useState(undefined), [vkey, setVkey] = useState(null), [modal, setModal] = useState(null), [side, setSide] = useState(true), [sideW, setSideW] = useState(sideWidth), [split, setSplit] = useState(null), [multi, setMulti] = useState(false), [now, setNow] = useState(clock()), [cfg, setCfg] = useState(settings);
   // Config versions read by a scheduled backup while this page was closed, or just now (schedIngest.ts).
   const [bulkPreset, setBulkPreset] = useState(null);
   useEffect(() => watchScheduled((n) => setNote(`${n} new config version${n === 1 ? "" : "s"} from a scheduled backup ${n === 1 ? "is" : "are"} kept (Config backups).`)), []);
@@ -110,7 +110,7 @@ export function NetConfig() {
   const toggleBc = () => setMulti(m => { if (!m) setBcKeys(new Set(live().map(([k]) => k))); return !m; });
   const sendTo = (text) => { const c = consoles.current[cur] && consoles.current[cur].live() ? consoles.current[cur] : (live()[0] || [])[1]; if (!c) return setNote("Connect a console cable session first, then send commands to it."); c.write(text, "Send to console"); setNote("Sent to the console."); };
   const [quickS, setQuickS] = useState({});
-  const [wifiGo, setWifiGo] = useState({ v: "test", n: 0 }), [snmpGo, setSnmpGo] = useState({ v: "snmpmib", n: 0 });
+  const [wifiGo, setWifiGo] = useState({ v: "test", n: 0 }), [snmpGo, setSnmpGo] = useState({ v: "snmpmib", n: 0 }), [aiGo, setAiGo] = useState<{ v: AiView; n: number }>(() => ({ v: S.ncGuide ? "guide" : "job", n: 0 }));
   // Workspaces: groups of saved sessions, kept with the page's settings. Folders of older or imported sessions become workspaces.
   const [wsData, setWsData] = useState(loadWs), [wsBox, setWsBox] = useState<Workspace | null>(null);
   const setWs = (f: (l: Workspace[]) => Workspace[]) => setWsData(d => ({ ...d, list: f(d.list) }));
@@ -139,13 +139,15 @@ export function NetConfig() {
   const exportSessions = async (): Promise<string> => { const data = JSON.stringify(sessions.map(({ id, cred, ...s }) => ({ ...s, folder: wsNames(id)[0] || "" })), null, 1), name = `NetConfig sessions ${new Date().toISOString().slice(0, 10)}.json`;
     try { const r = await saveDocAsk(new File([data], name, { type: "application/json" }), { tool: "NetConfig" }); return r ? `${r.name} is saved (passwords are never exported).` : `${name} wasn't saved.`; } catch (e) { return (e && e.message) || "That couldn't be exported."; } };
   const saveCfg = (c) => { setCfg(c); try { localStorage.setItem(SET, JSON.stringify(c)); } catch (e) {} };
-  // A terminal on this computer, straight away (top bar, Home): the usual shell, Ask AI closed until asked for.
+  // A terminal on this computer, straight away (top bar, Home): the usual shell, Ask AI closed until asked for. It takes the
+  // lowest number no open tab has (owner, 24 Dec 2026: the count kept going up after the terminals were closed).
   const openTerminal = () => { if (!desktopTerm()) return setNote("A terminal on this computer needs the NetConfig desktop app for macOS.");
-    const n = Object.values(quickS).filter((x: any) => x.proto === "local").length, s = { id: `q-${newId()}`, name: n ? `Terminal ${n + 1}` : "Terminal", proto: "local" };
+    const open = new Set(tabs.map(t => t.t)); let name = "Terminal"; for (let n = 2; open.has(name); n++) name = `Terminal ${n}`;
+    const s = { id: `q-${newId()}`, name, proto: "local" };
     setQuickS(x => ({ ...x, [s.id]: s })); launch(s); };
   const newSession = (ws: string[] = []) => setEdit({ kind: "session", ws, v: { proto: "ssh", port: 22, baud: cfg.baud, hotel: S.adminScope ?? 0, user: "" } });
   // The icon of a tab opened from the rail (the old toolbar list, no longer shown, only gave these; clean-up 20 Dec 2026).
-  const TB = [["devices", "", HardDrive], ["backups", "", History], ["guide", "", BookOpen], ["vault", "", KeyRound], ["tools", "", Toolbox]];
+  const TB = [["devices", "", HardDrive], ["backups", "", History], ["ai", "", Sparkles], ["vault", "", KeyRound], ["tools", "", Toolbox]];
   // A tool card on the Tools page: its own tab, or the servers' window.
   const TAB = { packet: "Packet sender", http: "HTTP / REST tester", flow: "Flow collector", snmpmib: "SNMP tools", snmpwalk: "SNMP tools", snmptrap: "SNMP tools", snmpgraph: "SNMP tools", snmpports: "SNMP tools", bulk: "Run on many", sched: "Schedules and alerts", jobs: "AI change jobs", audit: "Audit log", problems: "Problem log", recordings: "Session recordings", scripts: "Scripts", dnslookup: "DNS lookup", smtp: "Mail server test", thispc: "This computer", monitor: "Uptime monitor", ssl: "Certificate check", switchport: "Switch port finder", jacktest: "Network jack test", wol: "Wake-on-LAN", netwatch: "Rogue DHCP and IP conflict watch", qcapture: "Quick capture", topology: "Topology map", ipscan: "IP Scanner", check: "Check a host", find: "Find a device", wifian: "Wi-Fi and LAN", wifi: "Wi-Fi and LAN", heatmap: "Floor heatmap", tunnel: "Tunneling", subnet: "Subnet calculator", vlsm: "VLSM planner", ipam: "IP plan", poe: "PoE budget", password: "Password generator", ports: "Common ports", transfer: "Transfer time" };
   const KEY = { wifian: "wifi", snmpmib: "snmp", snmpwalk: "snmp", snmptrap: "snmp", snmpgraph: "snmp", snmpports: "snmp" };
@@ -169,21 +171,30 @@ export function NetConfig() {
   const openSched = () => openTool("sched");
   const openServers = (k) => { setSvc(k); openTab("servers", desktopNet() ? "Servers" : "TFTP server", Server, toolColor("tftp")); };
   // Actions the box at the top (Ctrl+K) also finds; each has its own place on screen too. There is no More menu any more
-  // (owner, 23 Dec 2026): AI Config and the Setup guide are in the menu, Run on many and the Audit log in Tools,
+  // (owner, 23 Dec 2026): AI Config, with the Setup guide in it, is in the menu, Run on many and the Audit log in Tools,
   // workspaces in the sessions list, and Import, Export, Back up and Restore in Settings › Your data.
   const ACTIONS = [["vault", "Vault", KeyRound, () => openTab("vault", "Vault", KeyRound, P.muted)], ["workspaces", "New workspace", LayoutGrid, () => newWs()], ["savetabs", "Save tabs as workspace", LayoutGrid, () => saveTabs()],
-    ["import", "Import sessions", FileInput, () => setModal("import")], ["export", "Export sessions", FileOutput, () => exportSessions().then(t => t && setNote(t))],
+    ["guide", "Setup guide", BookOpen, () => openAi("guide")], ["import", "Import sessions", FileInput, () => setModal("import")], ["export", "Export sessions", FileOutput, () => exportSessions().then(t => t && setNote(t))],
     ["data", "Back up or restore…", DatabaseBackup, () => setModal("settings")],
     ...(desktop() && desktop().trouble ? [["logfolder", "Open the NetConfig Log folder", FolderOpen, () => desktop().trouble.openFolder().then((r) => { if (r && !r.ok && r.message) setNote(r.message); })]] : [])];
   const [svc, setSvc] = useState("tftp");
   // Escape closes the window in front.
   useEffect(() => { const k = (e) => { if (e.key === "Escape" && (edit || modal || wsBox)) { setEdit(null); setModal(null); setWsBox(null); } }; document.addEventListener("keydown", k); return () => document.removeEventListener("keydown", k); }, [edit, modal, wsBox]);
+  // AI Config is a page like the others, with the Setup guide in it (owner, 24 Dec 2026). From the menu it opens as it was left.
+  const openAi = (v?: AiView) => { if (v) setAiGo(g => ({ v, n: g.n + 1 })); openTab("ai", "AI Config", Sparkles, P.muted); };
+  // Sessions: shows the list and goes to the open session; pressed again there, it hides the list. It is the current place
+  // only while a session is in front (owner, 24 Dec 2026: it was always green, whatever page was shown).
+  const lastS = useRef(""); if (cur.startsWith("s:")) lastS.current = cur;
+  const goSessions = () => { const open = tabs.filter(t => t.k.startsWith("s:")).map(t => t.k), k = open.includes(lastS.current) ? lastS.current : open[open.length - 1], there = !k || cur === k;
+    if (!there) setCur(k); setSide(!side || !there); };
   // The menu on the left (redesign): [data-rib, label, icon, open, is it the page shown]. Servers opens the TFTP and servers window.
-  const RAIL = [["home", "Home", House, () => setCur("home"), cur === "home"], ["sessions", "Sessions", TerminalSquare, () => setSide(x => !x), side],
+  // The Settings, Help and Import windows leave the menu free: pressing a place there closes the window and goes to it
+  // (owner, 24 Dec 2026, "side menu button not working": the window covered the menu and nothing in it answered).
+  const RAIL = [["home", "Home", House, () => setCur("home"), cur === "home"], ["sessions", "Sessions", TerminalSquare, goSessions, cur.startsWith("s:")],
     ["devices", "Devices", HardDrive, () => openTab("devices", "Devices", HardDrive, P.muted), cur === "devices"], ["backups", "Config backups", History, () => openTab("backups", "Config backups", History, P.muted), cur === "backups"],
     ["tools", "Tools", Toolbox, () => openTab("tools", "Tools", Toolbox, P.muted), cur === "tools"], ["wifian", "Wi-Fi", Wifi, () => openTool("wifi"), cur === "wifian" || cur === "wifi"],
     ["servers", "Servers", Server, () => openServers("tftp"), cur === "servers"],
-    ["ai", "AI Config", Sparkles, () => setModal("ai"), modal === "ai"], ["guide", "Setup guide", BookOpen, () => openTab("guide", "Setup guide", BookOpen, P.muted), cur === "guide"], ["-", "gap"],
+    ["ai", "AI Config", Sparkles, () => openAi(), cur === "ai"], ["-", "gap"],
     ["settings", "Settings", Settings, () => setModal("settings"), modal === "settings"], ["help", "Help & About", CircleHelp, () => setModal("help"), modal === "help"]];
   // The box at the top: an address connects (Quick connect); anything else finds a place, a tool or a saved session (Ctrl+K).
   const quickRef = useRef<HTMLInputElement>(null), [qi, setQi] = useState(0);
@@ -271,8 +282,8 @@ export function NetConfig() {
     {t.k === "password" && <PasswordGen setNote={setNote} />}
     {t.k === "ipscan" && <IpScanner live={live} setNote={setNote} addScan={addScan} prefixes={prefixes} ips={ips} connect={quick} devices={devices || []} />}
     {t.k === "backups" && <ConfigHub devices={devices} configs={configs} setNote={setNote} live={live} sendTo={sendTo} onRollback={(p) => { setBulkPreset(p); openTool("bulk"); }} openSchedules={openSched} />}
-    {t.k === "guide" && <Guide start={S.ncGuide} vlans={vlans} prefixes={prefixes} sendTo={sendTo} setNote={setNote} onConsole={(name, baud) => setEdit({ kind: "session", v: { proto: "serial", baud, name, hotel: S.adminScope ?? 0, port: null } })}
-      onAsk={(m) => { setAiPreset(m); setModal("ai"); }} onDownloadConsole={(name, baud) => getConsole(name, baud, setNote)} />}
+    {t.k === "ai" && <AiConfig go={aiGo} ai={{ sendTo, setNote, devices: devices || [], openSettings: () => setModal("settings") }} guide={{ start: S.ncGuide, vlans, prefixes, sendTo, setNote, onConsole: (name, baud) => setEdit({ kind: "session", v: { proto: "serial", baud, name, hotel: S.adminScope ?? 0, port: null } }),
+      onDownloadConsole: (name, baud) => getConsole(name, baud, setNote) }} />}
     {t.k === "subnet" && <Tools />}
     {t.k === "vlsm" && <Vlsm />}
     {(t.k === "wifi" || t.k === "wifian") && <WifiAnalyzer setNote={setNote} cfg={cfg} saveCfg={saveCfg} go={wifiGo} start={wifiGo.v} />}
@@ -321,9 +332,10 @@ export function NetConfig() {
     {note && <div role="status" id="ncfNote" className="shrink-0 flex items-center justify-between px-3 py-1.5 text-xs" style={{ background: "#064E3B", color: "#A7F3D0" }}><span>{note}</span><button type="button" aria-label="Dismiss" onClick={() => setNote("")}><X className="w-3.5 h-3.5" /></button></div>}
     <div className="flex flex-1 min-h-0 overflow-hidden">
       {/* The menu on the left (redesign): every place once, with its name under the icon. */}
-      <nav aria-label="Main" id="ncfRail" className="w-[80px] shrink-0 flex flex-col items-center gap-0.5 py-2 overflow-y-auto" style={{ background: P.panel, borderRight: `1px solid ${P.line}` }}>
-        {RAIL.map(([k, l, I, f, on]: any) => k === "-" ? <span key={l} className="flex-1" /> : <button key={k} type="button" data-rib={k} onClick={f} aria-pressed={on} aria-current={on ? "page" : undefined}
-          className="nc2-nav flex flex-col items-center gap-1 w-16 py-2 rounded-lg text-[11px]" style={{ background: on && k !== "sessions" ? "#1f2a24" : undefined, color: on ? "#fff" : P.muted }}><I className="w-5 h-5" style={{ color: on ? P.accent : undefined }} />{l}</button>)}
+      <nav aria-label="Main" id="ncfRail" className={`w-[80px] shrink-0 flex flex-col items-center gap-0.5 py-2 overflow-y-auto ${modal ? "relative z-[55]" : ""}`} style={{ background: P.panel, borderRight: `1px solid ${P.line}` }}>
+        {RAIL.map(([k, l, I, f, on]: any) => k === "-" ? <span key={l} className="flex-1" /> : <button key={k} type="button" data-rib={k} onClick={() => { setModal(null); f(); }} aria-pressed={on} aria-current={on ? "page" : undefined}
+          {...(k === "sessions" ? { "aria-expanded": side, title: "Show or hide the sessions list" } : {})}
+          className="nc2-nav flex flex-col items-center gap-1 w-16 py-2 rounded-lg text-[11px]" style={{ background: on ? "#1f2a24" : undefined, color: on ? "#fff" : P.muted }}><I className="w-5 h-5" style={{ color: on ? P.accent : undefined }} />{l}</button>)}
         <button type="button" id="ncfBack" data-rib="exit" onClick={closeNetConfig} className="nc2-nav flex flex-col items-center gap-1 w-16 py-2 rounded-lg text-[11px] text-red-300"><Power className="w-5 h-5" />Exit</button>
       </nav>
       {side && <aside className="shrink-0 flex flex-col min-h-0 relative" id="ncfSide" style={{ width: sideW, background: P.panel, borderRight: `1px solid ${P.line}` }} aria-label="Sessions">
@@ -354,7 +366,7 @@ export function NetConfig() {
           {tabs.map(t => <div key={t.k} role="tab" aria-selected={cur === t.k} data-tabk={t.k} onClick={() => setCur(t.k)} className="flex items-center gap-2 px-3 py-1.5 rounded-t cursor-pointer shrink-0"
             style={{ background: cur === t.k ? P.bg : P.panel, color: cur === t.k ? "#fff" : "#94A3B8", border: `1px solid ${cur === t.k ? "#475569" : "transparent"}`, borderBottom: "none", fontWeight: cur === t.k ? 500 : 400 }}>
             {multi && bcKeys.has(t.k) && <span className="text-amber-400" title="In the broadcast" data-bcmark>◆</span>}<t.I className="w-3.5 h-3.5" style={{ color: cur === t.k ? P.accent : P.muted }} /><span className="max-w-[130px] truncate">{t.t}</span>
-            {t.k !== "home" && <button type="button" aria-label={`Close ${t.t}`} onClick={(e) => { e.stopPropagation(); closeTab(t.k); }} className="hover:text-red-400"><X className="w-3 h-3" /></button>}</div>)}
+            {t.k !== "home" && <button type="button" aria-label={`Close ${t.t}`} title="Close" onClick={(e) => { e.stopPropagation(); closeTab(t.k); }} className="w-6 h-6 -my-1 -mr-1.5 grid place-items-center rounded hover:bg-[#2a2f35] hover:text-red-400"><X className="w-3.5 h-3.5" /></button>}</div>)}
           <button type="button" title="New Session" aria-label="New session" onClick={() => newSession()} className="ml-1 px-2 py-1 text-slate-400 hover:text-white"><Plus className="w-3.5 h-3.5" /></button>
           <span className="flex-1" />
           {/* What you do with open sessions sits beside their tabs (redesign). */}
@@ -378,11 +390,11 @@ export function NetConfig() {
       {fipsOn && <span className="ml-3 text-emerald-400" id="ncfFips" title="Only approved algorithms are used (Settings › FIPS mode)">FIPS mode</span>}
       <span className="ml-auto">Saved on this computer only · no account</span><span className="mono" id="ncfClock" title={`NetConfig has been open since ${new Date(opened.current).toLocaleTimeString("en-GB")}`}>Open {upTxt}</span>
     </footer>
-    {modal === "ai" && <Modal title="AI Config: step-by-step switch and router setup" I={Sparkles} c="#22D3EE" wide onClose={() => { setModal(null); setAiPreset(""); }}><AiHelper key={aiPreset} preset={aiPreset} sendTo={sendTo} setNote={setNote} devices={devices || []} openSettings={() => { setModal("settings"); setAiPreset(""); }} /></Modal>}
-    {modal === "settings" && <Modal title="NetConfig Settings" I={Settings} c="#3B82F6" onClose={() => setModal(null)} narrow><SettingsBox cfg={cfg} saveCfg={saveCfg} onImport={() => setModal("import")} onExport={exportSessions} team={team} /></Modal>}
+    {modal === "settings" && <Modal menu title="NetConfig Settings" I={Settings} c="#3B82F6" onClose={() => setModal(null)} narrow><SettingsBox cfg={cfg} saveCfg={saveCfg} onImport={() => setModal("import")} onExport={exportSessions} team={team} /></Modal>}
     {wsBox && <WorkspaceBox key={wsBox.id} start={wsBox} rows={wsRows()} list={wsData.list} onSave={saveWsBox} onClose={() => setWsBox(null)} />}
-    {modal === "import" && <Modal title="Import sessions from PuTTY, MobaXterm, SecureCRT or CSV" I={FileInput} c="#94A3B8" onClose={() => setModal(null)}><ImportSessions hotel={S.adminScope ?? 0} existing={sessions} sessCol={COL.sessions} setNote={setNote} onDone={() => setModal(null)} /></Modal>}
-    {modal === "help" && <Modal title="Help and About" I={CircleHelp} c="#67E8F9" onClose={() => setModal(null)} ok="Got it"><About /><Help onProblems={() => { setModal(null); openTool("problems"); }} /></Modal>}
+    {modal === "import" && <Modal menu title="Import sessions from PuTTY, MobaXterm, SecureCRT or CSV" I={FileInput} c="#94A3B8" onClose={() => setModal(null)}><ImportSessions hotel={S.adminScope ?? 0} existing={sessions} sessCol={COL.sessions} setNote={setNote} onDone={() => setModal(null)} /></Modal>}
+    {modal === "help" && <Modal menu title="Help and About" I={CircleHelp} c="#67E8F9" onClose={() => setModal(null)} ok="Got it"><About /><Help onProblems={() => { setModal(null); openTool("problems"); }} /></Modal>}
+    {cur !== "ai" && <Copilot onOpen={() => openAi()} />}
     <ScriptAsk />
     <LinkAsk sessions={sessions} open={(s, saved) => { if (!saved) setQuickS(x => ({ ...x, [s.id]: s })); autoConnect(s); launch(s); }} />
     {edit && edit.kind === "session" && <SessionModal v={edit.v} vault={vault} cfg={cfg} workspaces={wsData.list} inWs={edit.v.id ? wsData.list.filter(w => w.ids.includes(edit.v.id)).map(w => w.id) : edit.ws || []} onSaved={(id, ws) => setWs(l => putIn(l, id, ws))} onClose={(s) => { setEdit(null); if (s) { autoConnect(s); launch(s); } }} setNote={setNote} />}

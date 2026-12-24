@@ -86,5 +86,12 @@ is((await tabs()).join() === "Home,10.99.7.7,Audit log" && await p.getAttribute(
 
 const before = await saved(); await p.reload(); await W(2500);
 is(JSON.stringify((await saved()).list.map(w => w.name)) === JSON.stringify(before.list.map(w => w.name)), "the workspaces are kept after a restart, and an old folder does not come back", (await saved()).list.map(w => w.name));
+// The menu of a workspace is whole, also when the list is narrow (owner, 24 Dec 2026: its left side was cut off).
+{ await p.focus("#ncfSideGrip"); for (let i = 0; i < 12; i++) await p.keyboard.press("ArrowLeft"); await W(200); await p.locator("#ncfTree [data-wsmenu]").first().click(); await W(200);
+  const r = await p.evaluate(() => { const m = document.querySelector('#ncfTree [role="menu"]').getBoundingClientRect(), hit = [...document.querySelectorAll("[data-wsdo]")].every(e => { const b = e.getBoundingClientRect(); return [b.left + 2, b.right - 2].every(x => e.contains(document.elementFromPoint(x, b.top + b.height / 2))); }); return { hit, side: Math.round(document.querySelector("#ncfSide").getBoundingClientRect().width), w: Math.round(m.width) }; });
+  is(r.hit && r.side === 180, "the workspace menu is not cut off in the narrowest list", r); await p.keyboard.press("Escape"); }
+// A workspace that kept the old Setup guide page opens AI Config instead.
+{ const q = await (await b.newContext()).newPage(); await q.addInitScript(`window.__SEED={};window.__EDIT=true;window.__UID="uid-admin";localStorage.setItem("netconfig.workspaces",'{"v":2,"adopted":[],"list":[{"id":"g","name":"G","color":"#34D399","ids":[],"pages":[{"k":"guide","t":"Setup guide","c":"#fff"}],"cur":"guide"}]}');${stub}` + mock);
+  await q.goto(APP); await q.waitForTimeout(2000); await q.click('#ncfTree [data-ws="G"] [data-wsopen]'); await q.waitForTimeout(400); is(await q.locator("#ncfAiPage").isVisible() && await q.locator('[data-tabk="guide"]').count() === 0, "a workspace with the old Setup guide page opens AI Config", 0); await q.close(); }
 await b.close();
 console.log(errors.length ? `\nFAIL — ${errors.length} problem(s)` : "\nPASS"); process.exit(errors.length ? 1 : 0);
