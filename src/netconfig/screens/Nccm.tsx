@@ -15,11 +15,14 @@ import { rollback as cfgRollback } from "../cfgtools";
 import { weakCrypto, waived, hideSecrets, type Finding } from "../nccm/secrets";
 import { changes } from "../nccm/quiet";
 import { assess, reportCsv, FRAMEWORKS, type FrameworkId, type DeviceRow } from "../nccm/frameworks";
+import { fits } from "../nccm/stig";
 import { compareGolden } from "../nccm/golden";
 import { render, fieldsOf, checkValues } from "../nccm/template";
 import { plan, script, waves } from "../nccm/safe";
 import * as St from "../nccm/store";
 import { Pill, Card, Code, download } from "../nccm/ui";
+import { TicketButton, ticketNote, type Made } from "./Tickets";
+import { AuditReport } from "./AuditReport";
 import { useVuln, Holes, Support } from "./Vuln";
 
 type Preset = { at: number; title: string; devices: string[]; lines: string };
@@ -53,7 +56,7 @@ export function ConfigHub(props) {
     <div className="flex flex-wrap gap-1.5 px-4" role="tablist" aria-label="Config backups">{TABS.map(([k, label, Icon, n]) => <button key={k} type="button" role="tab" aria-selected={tab === k} data-nccm-tab={k} onClick={() => setTab(k)}
       className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full text-xs" style={tab === k ? { background: "#173322", border: "1px solid #2fb36d77", color: "#e6ffe9" } : { background: P.panel, border: `1px solid ${P.line}`, color: P.muted }}>
       <Icon className="w-3.5 h-3.5" />{label}{n && n !== "0" ? <span className="px-1.5 rounded-full text-[10px]" style={{ background: "#262d31" }}>{n}</span> : null}</button>)}</div>
-    {tab === "overview" && <Overview rows={rows} comp={comp} fw={fw} findings={findings} drift={drift} offGold={offGold} vuln={vuln} open={(id) => { setFocus({ id, n: Date.now() }); setTab("history"); }} />}
+    {tab === "overview" && <Overview rows={rows} comp={comp} fw={fw} findings={findings} drift={drift} offGold={offGold} vuln={vuln} configs={configs} open={(id) => { setFocus({ id, n: Date.now() }); setTab("history"); }} />}
     {tab === "history" && <Backups {...props} focus={focus} />}
     {tab === "security" && <Security findings={findings} wv={wv} setWv={setWv} devices={devices} toSafe={toSafe} />}
     {tab === "vuln" && <Holes v={vuln} devices={devices} openFacts={openFacts} />}
@@ -65,13 +68,14 @@ export function ConfigHub(props) {
 }
 
 // ---------- Overview ----------
-function Overview({ rows, comp, fw, findings, drift, offGold, vuln, open }) {
+function Overview({ rows, comp, fw, findings, drift, offGold, vuln, configs, open }) {
   const backed = rows.filter(r => r.last).length, day = rows.filter(r => r.last && r.prev && Date.now() - new Date(r.last.at).getTime() < 864e5).length;
   const high = findings.filter(f => !f.w && f.sev === "high").length, med = findings.filter(f => !f.w && f.sev === "medium").length, acc = findings.filter(f => f.w).length;
   const offLines: number = (Object.values(drift) as any[]).reduce((n: number, x: any) => n + (x ? x.cmp.missing.length + x.cmp.extra.length : 0), 0);
-  const devScore = (i) => { const cells = comp.rows.map(r => r.cells[i]).filter(c => c !== "na"); return cells.length ? Math.round(100 * cells.filter(c => c === "pass").length / cells.length) : null; };
+  const devScore = (i) => { const cells = comp.rows.map(r => r.cells[i]).filter(c => c === "pass" || c === "fail"); return cells.length ? Math.round(100 * cells.filter(c => c === "pass").length / cells.length) : null; };
   const Tile = ({ l, n, d, id }) => <Card className="flex-1 min-w-[180px]" id={id}><div className="text-xs" style={{ color: P.muted }}>{l}</div><div className="text-2xl font-bold mt-0.5">{n}</div><div className="text-xs mt-0.5">{d}</div></Card>;
   return <div className="p-4 space-y-3" id="ncfOverview">
+    {rows.length > 0 && <AuditReport rows={rows} configs={configs} comp={comp} fw={fw} findings={findings} vuln={vuln} />}
     <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(200px,1fr))" }}>
       <Tile id="ncfTileBackups" l="Devices backed up" n={<>{backed} <span className="text-base" style={{ color: P.muted }}>of {rows.length}</span></>} d={rows.length - backed ? <span className="text-red-400">{rows.length - backed} never backed up</span> : <span style={{ color: P.muted }}>all of them</span>} />
       <Tile id="ncfTileChanged" l="Changed in the last 24 h" n={day} d={<span style={{ color: P.muted }}>compared with the version before, noise ignored</span>} />
@@ -105,7 +109,8 @@ function Security({ findings, wv, setWv, devices, toSafe }) {
   return <div className="p-4 space-y-3" id="ncfSecurity">
     <div className="flex flex-wrap items-center gap-2 text-xs"><Pill s="high">{high} high</Pill><Pill s="medium">{med} medium</Pill><span style={{ color: P.muted }}>· {list.filter(f => f.w).length} with a workaround · secrets are hidden in every line shown</span>
       <span className="flex-1" /><select aria-label="Device" className={`${inpText} !w-48`} value={only} onChange={(e) => setOnly(e.target.value)}><option value="">All devices</option>{devices.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}</select>
-      <button type="button" className={btn} onClick={csv}><Download className="w-4 h-4" />Export CSV</button></div>
+      <button type="button" className={btn} onClick={csv}><Download className="w-4 h-4" />Export CSV</button>
+      <TicketButton id="ncfSecTicket" disabled={!list.some(f => !f.w)} title={`Network security: ${high} high and ${med} medium findings${only ? ` on ${(devices.find(d => d.id === only) || {}).name}` : ""}`} text={() => { const o = list.filter(f => !f.w); return o.slice(0, 100).map(f => `[${f.sev}] ${f.deviceName}, line ${f.line}: ${f.title}\n  ${f.text}\n  Fix: ${f.fix.replace(/\n/g, " / ")}`).join("\n") + (o.length > 100 ? `\n… and ${o.length - 100} more` : ""); }} /></div>
     {!list.length ? <p className="text-xs" style={{ color: P.muted }}>No weak passwords, Telnet or old SSH found in the newest backups.</p> :
     <Card className="!p-1 overflow-x-auto"><table className="w-full text-xs" id="ncfFindings"><thead><tr><th>Level</th><th>Finding</th><th>Device</th><th>Line (secret hidden) and fix</th><th></th></tr></thead>
       <tbody>{list.map((f, i) => <tr key={`${f.device}-${f.id}-${f.line}-${i}`} data-finding={f.id} data-dev={f.deviceName}><td><Pill s={f.sev} /></td>
@@ -125,26 +130,31 @@ function Security({ findings, wv, setWv, devices, toSafe }) {
 
 // ---------- Compliance ----------
 function Compliance({ comp, fw, setFw, dr, own, devices, toSafe }) {
+  const [only, setOnly] = useState(""), shown = fw === "stig" && only ? comp.rows.filter(r => r.cells.includes(only)) : comp.rows, manual = comp.rows.reduce((n, r) => n + r.cells.filter(c => c === "manual").length, 0);
   const [sel, setSel] = useState(null), row = comp.rows.find(r => r.control.id === sel) || comp.rows.find(r => r.failing.length) || comp.rows[0];
-  const fwName = (FRAMEWORKS.find(f => f.id === fw) || FRAMEWORKS[0]).name;
-  const json = () => download("netconfig-compliance.json", JSON.stringify({ framework: fwName, at: new Date().toISOString(), score: comp.score, controls: comp.rows.map(r => ({ control: r.code, title: r.control.title, devices: Object.fromEntries(dr.map((d, i) => [d.name, r.cells[i]])), failing: r.failing })) }, null, 2), "application/json");
+  const fwOf = FRAMEWORKS.find(f => f.id === fw) || FRAMEWORKS[0], fwName = fwOf.name, skipped = fw === "stig" ? dr.map(d => ({ name: d.name, why: fits(d.vendor, d.text) })).filter(x => x.why) : [];
+  const json = () => download("netconfig-compliance.json", JSON.stringify({ framework: fwName, at: new Date().toISOString(), score: comp.score, controls: comp.rows.map(r => ({ control: r.code, title: r.control.title, devices: Object.fromEntries(dr.map((d, i) => [d.name, r.cells[i]])), failing: r.failing, manual: r.manual })) }, null, 2), "application/json");
   const fixLines: string[] = row ? [...new Set<string>(row.failing.flatMap(f => f.fix))].filter(l => !/^Schedule backups|^Move|^Use|^Set the|^Turn|^Keep|^Allow|^Back up/.test(l)) : [];
   return <div className="p-4 space-y-3" id="ncfComplianceTab">
     <div className="flex flex-wrap items-center gap-2 text-xs"><span style={{ color: P.muted }}>Framework</span>{FRAMEWORKS.map(f => <button key={f.id} type="button" data-fw={f.id} className={btn} style={fw === f.id ? { borderColor: "#22c55e" } : undefined} onClick={() => { setFw(f.id); setSel(null); }}>{f.name}</button>)}
-      <span className="flex-1" /><button type="button" className={btn} onClick={() => download(`netconfig-compliance-${fw}.csv`, reportCsv(fw, dr, own))}><Download className="w-4 h-4" />Report CSV</button><button type="button" className={btn} onClick={json}>JSON</button></div>
+      <span className="flex-1" />{fw === "stig" && <select aria-label="Show" className={`${inpText} !w-44`} value={only} onChange={(e) => setOnly(e.target.value)}><option value="">All requirements</option><option value="fail">Not met</option><option value="manual">To look at by hand</option></select>}
+      <button type="button" className={btn} onClick={() => download(`netconfig-compliance-${fw}.csv`, reportCsv(fw, dr, own))}><Download className="w-4 h-4" />Report CSV</button><button type="button" className={btn} onClick={json}>JSON</button></div>
     {!comp.rows.length ? <p className="text-xs" style={{ color: P.muted }}>{fw === "own" ? "No rules of your own yet: add them under History › Your own rules." : "Nothing to check yet: back up a device first."}</p> :
     <div className="grid gap-3 xl:grid-cols-[1fr_420px]">
       <Card className="!p-1 overflow-x-auto"><table className="w-full text-xs" id="ncfMatrix"><thead><tr><th>Control</th><th>What is checked</th>{dr.map(d => <th key={d.id} className="text-center text-[10px]">{d.name}</th>)}</tr></thead>
-        <tbody>{comp.rows.map(r => <tr key={r.control.id} data-control={r.control.id} className="cursor-pointer" style={row === r ? { background: "#16201b" } : undefined} onClick={() => setSel(r.control.id)}>
-          <td className="font-mono text-sky-400">{r.code}</td><td><b>{r.control.title}</b><div className="text-[11px]" style={{ color: P.muted }}>{r.control.checks}</div></td>
-          {r.cells.map((c, i) => <td key={i} className="text-center"><span title={`${dr[i].name}: ${c === "na" ? "does not apply" : c}`} data-cell={c} className="inline-block w-6 h-5 rounded" style={{ background: c === "pass" ? "#166534" : c === "fail" ? "#991b1b" : "#262d31" }} /></td>)}</tr>)}</tbody></table>
-        <p className="text-[11px] p-2" style={{ color: P.muted }}>{comp.score == null ? "" : `${comp.passed} of ${comp.total} checks pass (${comp.score}%). `}Each check runs once and counts for every framework it maps to. The mapping is a guide for your audit, not a certification.</p></Card>
-      {row && <Card id="ncfControl"><div className="text-[11px]" style={{ color: P.muted }}>{Object.entries(row.control.map).map(([k, v]) => `${(FRAMEWORKS.find(f => f.id === k) || { name: k }).name.split(" ")[0]} ${v}`).join(" · ")}</div>
-        <div className="text-base font-bold mt-1">{row.control.title}</div><div className="text-xs mt-1">{row.failing.length ? <>Fails on <b>{row.failing.length} of {row.cells.filter(c => c !== "na").length}</b> device{row.cells.filter(c => c !== "na").length === 1 ? "" : "s"}.</> : <span className="text-emerald-400">Passes on every device it applies to.</span>}</div>
+        <tbody>{shown.map(r => <tr key={r.control.id} data-control={r.control.id} className="cursor-pointer" style={row === r ? { background: "#16201b" } : undefined} onClick={() => setSel(r.control.id)}>
+          <td className="font-mono text-sky-400 whitespace-nowrap">{r.code}</td><td><b>{r.control.title}</b><div className="text-[11px]" style={{ color: P.muted }}>{r.control.checks}</div></td>
+          {r.cells.map((c, i) => <td key={i} className="text-center"><span title={`${dr[i].name}: ${c === "na" ? "does not apply" : c === "manual" ? "look at it by hand" : c}`} data-cell={c} className="inline-block w-6 h-5 rounded" style={{ background: c === "pass" ? "#166534" : c === "fail" ? "#991b1b" : c === "manual" ? "#a16207" : "#262d31" }} /></td>)}</tr>)}</tbody></table>
+        <p className="text-[11px] p-2" style={{ color: P.muted }}>{comp.score == null ? "" : `${comp.passed} of ${comp.total} checks pass (${comp.score}%). `}{manual ? `${manual} need a person (amber). ` : ""}{fwOf.about || "Each check runs once and counts for every framework it maps to."} This is a guide for your audit, not a certification.</p>
+        {skipped.length > 0 && <p className="text-[11px] px-2 pb-2 text-amber-300" id="ncfStigSkipped">Not checked: {skipped.map(x => `${x.name} (${x.why.replace(/\.$/, "")})`).join("; ")}.</p>}</Card>
+      {row && <Card id="ncfControl" className="self-start xl:sticky xl:top-2"><div className="text-[11px]" style={{ color: P.muted }}>{Object.entries(row.control.map).map(([k, v]) => `${(FRAMEWORKS.find(f => f.id === k) || { name: k }).name.split(" ")[0]} ${v}`).join(" · ")}</div>
+        <div className="text-base font-bold mt-1">{row.control.title}</div><div className="text-xs mt-1">{row.failing.length ? <>Fails on <b>{row.failing.length} of {row.cells.filter(c => c === "pass" || c === "fail").length}</b> device{row.cells.filter(c => c === "pass" || c === "fail").length === 1 ? "" : "s"}.</> : row.cells.includes("pass") ? <span className="text-emerald-400">Passes on every device the config can answer for.</span> : row.cells.includes("manual") ? <span className="text-amber-300">The config alone can't answer this one.</span> : <span style={{ color: P.muted }}>Does not apply to these devices.</span>}</div>
+        {(row.manual || []).length > 0 && <div className="text-xs mt-2" id="ncfManual"><div className="text-amber-300">Look at it by hand</div>{row.manual.map(m => <div key={m.device} className="mt-1"><b>{m.device}</b>: {m.lines.join("; ")}</div>)}</div>}
         {row.failing.length > 0 && <><table className="w-full text-xs mt-2"><tbody>{row.failing.map(f => <tr key={f.device}><td className="align-top font-semibold w-28">{f.device}</td><td className="font-mono text-[11px]">{f.lines.map((l, i) => <div key={i}>{l}</div>)}</td></tr>)}</tbody></table>
           <div className="text-xs mt-2" style={{ color: P.muted }}>Fix</div><Code>{[...new Set<string>(row.failing.flatMap(f => f.fix).map((x: string) => x.replace(/\s+$/, "")))].join("\n")}</Code>
           {fixLines.length > 0 && <button type="button" className={`${pri} mt-2`} id="ncfFixControl" onClick={() => toSafe({ title: `${row.code} ${row.control.title}`, devices: row.failing.map(f => (devices.find(d => d.name === f.device) || {}).id).filter(Boolean), lines: fixLines.join("\n") })}>Fix {row.failing.length === 1 ? "it" : `all ${row.failing.length}`} with a dry run</button>}
-          <p className="text-[11px] mt-2" style={{ color: P.muted }}>Opens Safe change with these devices and the fix lines. Lines with &lt;…&gt; need your values first. Nothing is sent before you check the dry run.</p></>}</Card>}</div>}
+          <p className="text-[11px] mt-2" style={{ color: P.muted }}>Opens Safe change with these devices and the fix lines. Lines with &lt;…&gt; need your values first. Nothing is sent before you check the dry run.</p>
+          <div className="flex flex-wrap items-center gap-1 mt-2"><TicketButton key={row.control.id} id="ncfCompTicket" title={`${fwName} ${row.code}: ${row.control.title}`} text={() => row.failing.map(f => `${f.device}: ${f.lines.join("; ")}`).join("\n") + `\n\nFix:\n${[...new Set(row.failing.flatMap(f => f.fix))].join("\n")}`} /></div></>}</Card>}</div>}
   </div>;
 }
 
@@ -189,12 +199,12 @@ function Safe({ devices, configs, live, setNote, preset }) {
   const LV = live();
   const [pick, setPick] = useState<string[]>([]), [lines, setLines] = useState(""), [title, setTitle] = useState(""), [canary, setCanary] = useState(""), [batch, setBatch] = useState(1), [mins, setMins] = useState(5);
   const [reason, setReason] = useState(""), [check, setCheck] = useState(""), [steps, setSteps] = useState<Step[]>([]), [running, setRunning] = useState(false), [ask, setAsk] = useState(false), [who, setWho] = useState(""), [pin, setPin] = useState(""), [err, setErr] = useState("");
-  const stop = useRef(false);
-  useEffect(() => { if (!preset) return; setPick(preset.devices); setLines(preset.lines); setTitle(preset.title); setCanary(preset.devices[0] || ""); setSteps([]); setAsk(false); }, [preset && preset.at]);
+  const stop = useRef(false), [ticket, setTicket] = useState<Made | null>(null), told = useRef<Step[]>([]);
+  useEffect(() => { if (!preset) return; setTicket(null); setPick(preset.devices); setLines(preset.lines); setTitle(preset.title); setCanary(preset.devices[0] || ""); setSteps([]); setAsk(false); }, [preset && preset.at]);
   const chosen = devices.filter(d => pick.includes(d.id)), first = chosen.find(d => d.id === canary) || chosen[0];
   const P1 = first ? plan(first.vendor, lines, mins, check ? check.split("\n") : undefined) : null;
   const noSession = chosen.filter(d => !sessionFor(LV, d));
-  const log = (s: Step) => setSteps(x => { const i = x.findIndex(y => y.dev === s.dev && y.step === s.step); if (i < 0) return [...x, s]; const n = x.slice(); n[i] = s; return n; });
+  const log = (s: Step) => { const k = told.current.findIndex(y => y.dev === s.dev && y.step === s.step); if (k < 0) told.current.push(s); else told.current[k] = s; return setSteps(x => { const i = x.findIndex(y => y.dev === s.dev && y.step === s.step); if (i < 0) return [...x, s]; const n = x.slice(); n[i] = s; return n; }); };
   const appr = approvalPrefs();
   const start = async () => { setErr("");
     if (!chosen.length || !lines.trim()) return setErr("Choose the devices and write the change first.");
@@ -202,7 +212,7 @@ function Safe({ devices, configs, live, setNote, preset }) {
     if (noSession.length) return setErr(`Connect to ${noSession.map(d => d.name).join(", ")} first (a session at its management IP or with its name).`);
     let by = me(); if (appr.mode === "second") { if (!who.trim() || who.trim().toLowerCase() === String(me()).toLowerCase()) return setErr("A second person types their name and the approval PIN.");
       if (!appr.hash || (await pinHash(pin, appr.salt)) !== appr.hash) return setErr("That approval PIN isn't right."); by = who.trim(); }
-    setAsk(false); setRunning(true); setSteps([]); stop.current = false; const D = desktop();
+    setAsk(false); setRunning(true); setSteps([]); told.current = []; stop.current = false; const D = desktop();
     const audit = (d, text) => { if (D && D.audit) D.audit.add({ kind: "change", session: "Safe change", host: d.ip || d.name, proto: "", via: "safe change", text: `${text} · reason: ${reason.trim()} · approved by ${by}` }); };
     const read = async (c, d) => { const [pg, show] = SHOWCFG[d.vendor] || SHOWCFG.ios; if (pg) await runCmd(c, pg, 600, 5000); let out = await runCmd(c, show, 2500, 120000);
       const ls = out.split("\n"); if (ls.length && ls[0].includes(show.slice(0, 12))) ls.shift(); if (ls.length && /[#>$\]]\s*$/.test(ls[ls.length - 1])) ls.pop(); return ls.join("\n").trim(); };
@@ -235,7 +245,10 @@ function Safe({ devices, configs, live, setNote, preset }) {
       for (const l of [...p.confirm, ...(p.save ? p.save.split("\n") : [])]) await runCmd(c, l, 1500, 60000);
       L("Confirm and save", "ok", [...p.confirm, p.save].filter(Boolean).join(" · ") || "Done."); audit(d, `${title || "change"}: ${p.body.length} lines, checked and confirmed`); return true; };
     try { for (const wave of waves(chosen, first, batch)) { const ok = await Promise.all(wave.map(one)); if (ok.some(x => !x) || stop.current) { setNote("Safe change stopped: the devices after this one were not changed."); break; } } }
-    finally { setRunning(false); } };
+    finally { setRunning(false);
+      // The ticket made here gets the result, unless its number was taken out of the reason.
+      if (ticket && reason.includes(ticket.key)) { const w = { ok: "done", fail: "FAILED", run: "not finished", wait: "waiting" }; ticketNote(ticket, `NetConfig safe change, ${new Date().toLocaleString("en-GB")}, by ${me()}, approved by ${by}\n${told.current.map(x => `${x.name} · ${x.step}: ${w[x.state]}. ${x.text}`).join("\n")}`)
+        .then((r) => setNote(r && r.ok ? `The result is on ${ticket.key}.` : `The result couldn't be written on ${ticket.key}: ${(r && r.message) || "no answer"}`)).catch(() => {}); } } };
   const icon = (s) => s === "ok" ? "✓" : s === "fail" ? "✕" : s === "run" ? "…" : "○";
   return <div className="p-4 grid gap-3 xl:grid-cols-[1fr_480px]" id="ncfSafe">
     <Card><div className="flex items-center gap-2"><b className="text-sm">Safe change</b>{title && <span className="text-xs" style={{ color: P.muted }}>{title}</span>}</div>
@@ -246,6 +259,8 @@ function Safe({ devices, configs, live, setNote, preset }) {
         <label className="text-xs"><span style={{ color: P.muted }}>Then, at a time</span><input aria-label="Batch size" type="number" min={1} max={20} className={inpText + " w-full"} value={batch} onChange={(e) => setBatch(+e.target.value || 1)} /></label>
         <label className="text-xs"><span style={{ color: P.muted }}>Go back by itself after (min)</span><input aria-label="Revert minutes" type="number" min={1} max={120} className={inpText + " w-full"} value={mins} onChange={(e) => setMins(+e.target.value || 5)} /></label></div>
       <label className="text-xs block mt-3"><span style={{ color: P.muted }}>Reason or ticket (written to the audit log)</span><input aria-label="Reason" id="ncfSafeReason" className={inpText + " w-full"} value={reason} placeholder="CHG-2291 · close Telnet on VTY lines" onChange={(e) => setReason(e.target.value)} /></label>
+      <div className="flex flex-wrap items-center gap-1 mt-1"><TicketButton id="ncfSafeTicket" disabled={!chosen.length || !lines.trim()} title={title || `Network change on ${chosen.length} device${chosen.length === 1 ? "" : "s"}`} text={() => `Devices: ${chosen.map(d => `${d.name}${d.ip ? ` (${d.ip})` : ""}`).join(", ")}\nFirst: ${first ? first.name : ""}, then ${batch} at a time\nGoes back by itself after ${mins} minutes where the device can\n\nChange:\n${lines}\n\nCheck after:\n${check || (P1 ? P1.check.join("\n") : "")}`}
+        after={(t) => { setTicket(t); setReason(r => (r.trim() ? `${t.key} · ${r}` : `${t.key} · ${title || "network change"}`)); }} /></div>
       <label className="text-xs block mt-3"><span style={{ color: P.muted }}>The change (config lines, without conf t / end)</span><textarea aria-label="Change" id="ncfSafeLines" className="nc2-in w-full h-32 rounded-md p-2 text-[11px] font-mono" value={lines} onChange={(e) => setLines(e.target.value)} /></label>
       <label className="text-xs block mt-2"><span style={{ color: P.muted }}>Check after (one command a line; empty = the vendor's interface list)</span><textarea aria-label="Check commands" className="nc2-in w-full h-12 rounded-md p-2 text-[11px] font-mono" value={check} placeholder={P1 ? P1.check.join("\n") : ""} onChange={(e) => setCheck(e.target.value)} /></label>
       {P1 && <><div className="text-xs mt-3" style={{ color: P.muted }}>Dry run · {first.name}</div><Code id="ncfSafeDry">{hideSecrets(script(P1).join("\n")).text}</Code>

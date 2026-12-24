@@ -7,7 +7,7 @@ const errors = [], ok = (m) => console.log("  ✓ " + m), bad = (m) => { errors.
 const b = await chromium.launch({ executablePath: process.env.CHROME || undefined });
 const mock = fs.readFileSync(`${DIR}/mock.js`, "utf8"), W = (ms = 400) => p.waitForTimeout(ms);
 // The "device" answers show running-config with window.__cfg, "% Invalid input" to a line with "bogus", and a prompt to the rest.
-const stub = `window.__w=[];window.__cfg="";window.netconfigDesktop={app:"netconfig",
+const stub = `window.__w=[];window.__cfg="";window.netconfigDesktop={app:"netconfig",tickets:{get:async()=>({ok:true,on:true,kind:"servicenow"}),create:async(o)=>{window.__tick=o;return{ok:true,kind:"servicenow",table:"change_request",id:"a".repeat(32),key:"CHG0030001",url:"https://sn.example.com/x"};},comment:async(t,x)=>{window.__note=[t.key,x];return{ok:true};}},
   term:{open:async(o,onData)=>{window.__d=onData;return{ok:true,id:"t1"};},write:async(id,t)=>{window.__w.push(t);const l=t.replace(/[\\r\\n]+$/,"");
     if(/show running-config/.test(t))setTimeout(()=>{window.__d("show running-config\\r\\nBuilding configuration...\\r\\n"+window.__cfg.replace(/\\n/g,"\\r\\n")+"\\r\\nCore-SW-01#");},100);
     else if(l&&!/^terminal/.test(l))setTimeout(()=>{window.__d(l+"\\r\\n"+(/bogus/.test(l)?"% Invalid input detected at '^' marker.\\r\\n":/show ip interface brief/.test(l)?"Vlan1 10.99.0.11 YES up up\\r\\n":"")+"Core-SW-01(config)#");},60);},
@@ -73,10 +73,13 @@ await p.click("#ncfGoldenSafe"); await W(400);
 if (/ntp server 10\.0\.0\.1/.test(await p.inputValue("#ncfSafeLines")) && /revert timer 5/.test(await p.locator("#ncfSafeDry").innerText())) ok("Send the fix opens Safe change with the lines and a 5-minute revert timer"); else bad("safe preset");
 await p.click("#ncfSafeStart"); await p.click("#ncfSafeGo"); await W(300);
 if (/reason/.test(await p.locator("#ncfSafeErr").innerText())) ok("a reason or ticket is required"); else bad("no reason check");
-await p.fill("#ncfSafeReason", "CHG-1001 golden config"); await p.click("#ncfSafeGo"); await p.waitForSelector('#ncfSafeStart', { timeout: 60000 }); await W(300);
+await p.click("#ncfSafeTicket"); await p.click("#ncfSafeTicketSend"); await W(300);
+{ const o = await p.evaluate(() => window.__tick), r = await p.inputValue("#ncfSafeReason"); if (/ntp server 10\.0\.0\.1/.test(o.text) && /^CHG0030001/.test(r)) ok("Make a ticket sends the devices and lines, and its number becomes the reason"); else bad("ticket " + JSON.stringify(o) + r); }
+ await p.click("#ncfSafeGo"); await p.waitForSelector('#ncfSafeStart', { timeout: 60000 }); await W(300);
+{ const n = await p.evaluate(() => window.__note); if (n && n[0] === "CHG0030001" && /Confirm and save: done/.test(n[1])) ok("the result is written on the ticket"); else bad("ticket note " + JSON.stringify(n)); }
 const st = await p.locator("#ncfSafeSteps").innerText(), w = await p.evaluate(() => window.__w.join("|"));
 if (/Confirm and save/.test(st) && /configure terminal revert timer 5/.test(w) && /configure confirm/.test(w) && /show running-config/.test(w)) ok("Safe change backs up, sends with the revert timer, checks and confirms"); else bad("safe run: " + st + " :: " + w.slice(-300));
-if (await p.evaluate(() => (window.__audit || []).some(e => e.via === "safe change" && /CHG-1001/.test(e.text)))) ok("the change and its reason go to the audit log"); else bad("audit");
+if (await p.evaluate(() => (window.__audit || []).some(e => e.via === "safe change" && /CHG0030001/.test(e.text)))) ok("the change and its reason go to the audit log"); else bad("audit");
 await shot("6-safe-change");
 await p.evaluate(() => { window.__w = []; }); await p.fill("#ncfSafeLines", "bogus command"); await p.click("#ncfSafeStart"); await p.click("#ncfSafeGo"); await W(500); await p.waitForSelector('#ncfSafeStart', { timeout: 60000 }); await W(300);
 const w2 = await p.evaluate(() => window.__w.join("|"));

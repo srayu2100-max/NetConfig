@@ -202,9 +202,14 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
     exportGit: (folder, versions) => ipcRenderer.invoke("cfg:gitExport", String(folder || ""), versions || []),
   },
   // Devices from NetBox or Nautobot (netbox.js): devices({ url, token, site, status }) answers { ok, rows } or { ok: false, message }.
-  netbox: { devices: (o) => ipcRenderer.invoke("nb:devices", o || {}) },
+  // compare() answers what NetBox has beside what NetConfig read; push() writes the chosen fields.
+  netbox: { devices: (o) => ipcRenderer.invoke("nb:devices", o || {}), compare: (o) => ipcRenderer.invoke("nb:compare", o || {}), push: (o) => ipcRenderer.invoke("nb:push", o || {}) },
+  // Company password vaults (extvault.js) and ticket systems (tickets.js). Their own secrets never come back to the page.
+  extvault: { list: () => ipcRenderer.invoke("xv:list"), save: (o) => ipcRenderer.invoke("xv:save", o || {}), remove: (id) => ipcRenderer.invoke("xv:remove", String(id)), read: (ref) => ipcRenderer.invoke("xv:read", ref || {}), test: (ref) => ipcRenderer.invoke("xv:test", ref || {}) },
+  tickets: { get: () => ipcRenderer.invoke("tick:cfg"), save: (o) => ipcRenderer.invoke("tick:cfgSave", o || null), create: (o) => ipcRenderer.invoke("tick:make", o || {}), comment: (t, text) => ipcRenderer.invoke("tick:comment", t, String(text || "")), state: (t) => ipcRenderer.invoke("tick:state", t), test: () => ipcRenderer.invoke("tick:test") },
   // Known security holes and end-of-support dates (vuln.js): status() is what is kept here; check(cpe, force) asks NVD about one
   // software version; eol(force) reads the end-of-support dates; setKey(key) keeps the person's own NVD key.
+  report: { pdf: (name, html) => ipcRenderer.invoke("report:pdf", String(name || ""), String(html || "")) },   // the audit report as a PDF (report.js)
   vuln: { status: () => ipcRenderer.invoke("vuln:status"), check: (cpe, force) => ipcRenderer.invoke("vuln:check", String(cpe || ""), !!force),
     eol: (force) => ipcRenderer.invoke("vuln:eol", !!force), setKey: (k) => ipcRenderer.invoke("vuln:key", String(k || "")) },
   files: {

@@ -1,7 +1,7 @@
 // Settings and Help on one page (owner, 24 Dec 2026: "merge Help & setting together"): the list on the left chooses what is
 // shown on the right. One menu button instead of two windows.
 import { PageHead } from "../PageHead";
-import { Bot, CircleHelp, Database, Info, Languages, Settings, ShieldCheck, TerminalSquare, Users } from "lucide-react";
+import { Bot, CircleHelp, Database, Info, Languages, Settings, ShieldCheck, TerminalSquare, Ticket, Users } from "lucide-react";
 import { P } from "../theme";
 import { desktop } from "../../lib/desktop";
 import { About } from "../../views/AppAbout";
@@ -10,14 +10,15 @@ import { DataAndUpdates } from "./DataBox";
 import { LicenseSettings } from "./License";
 import { McpSettings } from "./McpSettings";
 import { HighlightSettings } from "./Highlight";
+import { TicketSettings } from "./Tickets";
 import { TeamSettings } from "./Team";
 import { FipsSettings, GeneralSettings, Help, LinkSettings, SuggestSettings, TerminalSettings } from "./Settings";
 
-export type SettingsPart = "general" | "terminal" | "ai" | "security" | "team" | "data" | "help" | "about";
+export type SettingsPart = "general" | "terminal" | "ai" | "security" | "tickets" | "team" | "data" | "help" | "about";
 export function SettingsPage({ part, setPart, cfg, saveCfg, onImport, onExport, team, onProblems }: { part: SettingsPart; setPart: (p: SettingsPart) => void; [k: string]: any }) {
   const D = desktop() as any, box = { cfg, saveCfg };
   const parts = ([["general", "General", Languages, <><GeneralSettings {...box} /><LicenseSettings /></>], ["terminal", "Terminal", TerminalSquare, <><TerminalSettings {...box} /><SuggestSettings {...box} /><HighlightSettings {...box} /></>],
-    ["ai", "AI", Bot, <><AiKeySettings /><McpSettings /></>], D && (D.fips || D.links) && ["security", "Security and links", ShieldCheck, <><FipsSettings /><LinkSettings /></>], team && ["team", "Team folder", Users, <TeamSettings team={team} />],
+    ["ai", "AI", Bot, <><AiKeySettings /><McpSettings /></>], D && (D.fips || D.links) && ["security", "Security and links", ShieldCheck, <><FipsSettings /><LinkSettings /></>], D && D.tickets && ["tickets", "Tickets", Ticket, <TicketSettings />], team && ["team", "Team folder", Users, <TeamSettings team={team} />],
     ["data", "Your data", Database, <DataAndUpdates onImport={onImport} onExport={onExport} />], "-",
     ["help", "Help", CircleHelp, <Help onProblems={onProblems} />], ["about", "About", Info, <About />]] as any[]).filter(Boolean);
   // Security and links is only there in the desktop app; without it, or without a team folder, General is shown.

@@ -37,6 +37,46 @@ function rowOf(d) {
   r.vendor = vendorOf(r); r.role = roleOf(r.roleName); return r;
 }
 
+// ---------- writing back (24 Dec 2026) ----------
+// Only what NetConfig read from the device itself: the serial number, and custom fields the person names for the software version
+// and the newest backup. compare() shows NetBox's value beside NetConfig's; push() writes only the rows the person ticked, and
+// skips a device whose value in NetBox changed after it was shown. Devices are never made or deleted there.
+const headersOf = (token) => ({ Accept: "application/json", "Content-Type": "application/json", Authorization: /^nbt_/.test(token) ? `Bearer ${token}` : `Token ${token}`, "User-Agent": "NetConfig" });
+const baseOf = (u) => String(u || "").trim().replace(/\/+$/, "").replace(/\/api$/, "");
+const FIELD = /^[A-Za-z0-9_]{1,64}$/;
+async function api(o, method, p, body) {
+  const base = baseOf(o.url), token = String(o.token || "").trim(); if (!/^https?:\/\/[^\s/]+/i.test(base) || !token) throw new Error("Type the address and an API token that may write.");
+  const ac = new AbortController(), t = setTimeout(() => ac.abort(), 20000); let r;
+  try { r = await fetch(base + p, { method, headers: headersOf(token), body: body ? JSON.stringify(body) : undefined, signal: ac.signal, redirect: "error" }); } catch (e) { throw new Error(e.name === "AbortError" ? "The server didn't answer in 20 seconds." : `It couldn't be reached: ${e.message}`); } finally { clearTimeout(t); }
+  let j = null; try { j = await r.json(); } catch (e) {}
+  if (r.status === 401 || r.status === 403) throw new Error("The token may not do this. Writing needs a token with write rights on devices.");
+  if (!r.ok) { const e = new Error(`HTTP ${r.status}${j ? `: ${JSON.stringify(j).slice(0, 200)}` : ""}`); e.status = r.status; throw e; } return j;
+}
+const valueOf = (d, f) => { const v = f === "serial" ? d.serial : (d.custom_fields || {})[f]; return v == null ? "" : String(v); };
+async function compare(o) {
+  const cf = Object.fromEntries(["version", "backup"].map((k) => [k, String((o.fields || {})[k] || "").trim()]).filter(([, v]) => v)); for (const v of Object.values(cf)) if (!FIELD.test(v)) return { ok: false, message: `"${v}" isn't a custom field's name.` };
+  const all = []; let next = "/api/dcim/devices/?limit=500";
+  for (let i = 0; next && i < 100; i++) { const j = await api(o, "GET", next); if (!j || !Array.isArray(j.results)) throw new Error("That doesn't look like a NetBox or Nautobot answer."); all.push(...j.results); const n = j.next && new URL(j.next, baseOf(o.url)); next = n ? n.pathname.slice(new URL(baseOf(o.url)).pathname.replace(/\/$/, "").length) + n.search : null; }
+  const rows = [], out = [], missing = [...new Set(Object.values(cf).filter((f) => all.length && !all.some((d) => d.custom_fields && f in d.custom_fields)))];
+  for (const m of (o.devices || []).slice(0, 5000)) {
+    // The device it was imported from, or else one device there with the same name (or the same management address).
+    let hit = m.source && all.filter((d) => String(d.id) === String(m.source) && (String(d.name).toLowerCase() === String(m.name).toLowerCase() || ipOf(d.primary_ip4) === m.ip)); if (!hit || !hit.length) hit = all.filter((d) => String(d.name || "").toLowerCase() === String(m.name).toLowerCase()); if (!hit.length && m.ip) hit = all.filter((d) => ipOf(d.primary_ip4) === m.ip);
+    if (hit.length !== 1) { out.push({ name: m.name, why: hit.length ? `${hit.length} devices there have this name` : "not in NetBox" }); continue; }
+    for (const [k, f] of [["serial", "serial"], ...Object.entries(cf)]) { if (missing.includes(f)) continue; const to = String(m[k] || "").slice(0, f === "serial" ? 50 : 200), from = valueOf(hit[0], f); if (to && to !== from) rows.push({ id: hit[0].id, name: m.name, field: f, from, to }); }
+  }
+  return { ok: true, rows, out, missing, seen: all.length };
+}
+async function push(o) {
+  const by = new Map(); for (const r of (o.rows || []).slice(0, 5000)) { if (!/^[\w-]{1,40}$/.test(String(r.id)) || !FIELD.test(r.field)) continue; const l = by.get(r.id) || []; l.push(r); by.set(r.id, l); }
+  const done = [], bad = [];
+  for (const [id, rows] of by) { const p = `/api/dcim/devices/${id}/`, name = rows[0].name;
+    try { const d = await api(o, "GET", p), ok = rows.filter((r) => valueOf(d, r.field) === r.from); for (const r of rows) if (!ok.includes(r)) bad.push({ name, field: r.field, why: "it changed in NetBox after you compared: compare again" });
+      if (!ok.length) continue; const cf = ok.filter((r) => r.field !== "serial"), s = ok.find((r) => r.field === "serial");
+      await api(o, "PATCH", p, { ...(s ? { serial: String(s.to).slice(0, 50) } : {}), ...(cf.length ? { custom_fields: Object.fromEntries(cf.map((r) => [r.field, String(r.to).slice(0, 200)])) } : {}) }); done.push(...ok.map((r) => ({ name, field: r.field, from: r.from, to: r.to })));
+    } catch (e) { bad.push({ name, field: rows.map((r) => r.field).join(", "), why: e.message }); if (!e.status && /reached|answer|token may/.test(e.message)) break; } }
+  return { ok: true, done, bad };
+}
+
 async function fetchDevices(o) {
   o = o || {}; let base = String(o.url || "").trim().replace(/\/+$/, "").replace(/\/api$/, "");
   if (!/^https?:\/\/[^\s/]+/i.test(base)) return { ok: false, message: "Type the NetBox or Nautobot address, like https://netbox.example.com." };
@@ -65,7 +105,8 @@ async function fetchDevices(o) {
 
 function register(isApp) {
   const fromApp = (e) => { try { return isApp(e.senderFrame ? e.senderFrame.url : e.sender.getURL()); } catch (x) { return false; } };
+  for (const [ch, f] of [["nb:compare", compare], ["nb:push", push]]) ipcMain.handle(ch, async (e, o) => { if (!fromApp(e)) return { ok: false }; try { return await f(o || {}); } catch (x) { return { ok: false, message: x.message }; } });
   ipcMain.handle("nb:devices", (e, o) => (fromApp(e) ? fetchDevices(o) : { ok: false }));
 }
 
-module.exports = { register, fetchDevices, rowOf, vendorOf };
+module.exports = { register, compare, push, fetchDevices, rowOf, vendorOf };

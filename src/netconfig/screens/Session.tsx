@@ -238,7 +238,7 @@ export function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
       if (otpCred && vkey && /code|otp|token|verification|one.?time/i.test(p.prompt)) { try { const code = await totp(await C.open(vkey, otpCred)); t.writeln(`${p.prompt.trim()} [one-time code filled in from the vault]`); audit("connect", "one-time code from the vault", "sign-in"); out2.push(code); continue; } catch (e) { t.writeln(`\x1b[31m[the one-time code key couldn't be used: ${(e && e.message) || e}]\x1b[0m`); } }
       const a = await ask(p.prompt.replace(/\s*$/, " "), !p.echo); if (a == null) return null; out2.push(a); }
     return out2; };
-  const secret = async () => { if (!cred) return null; if (!vkey) { setNote("Unlock the vault first (Vault)."); return null; } try { const pw = await C.open(vkey, cred); recorder.current.hide(pw); return pw; } catch (e) { setNote("That password couldn't be read."); return null; } };
+  const secret = async () => { if (!cred) return null; if (!vkey) { setNote("Unlock the vault first (Vault)."); return null; } try { const pw = await C.open(vkey, cred); recorder.current.hide(pw); return pw; } catch (e) { setNote(C.readNote(e)); return null; } };
   const secretR = useRef(secret); secretR.current = secret;
   // A line typed in the terminal before connecting (user name, password): the password is not shown. Ctrl+C stops.
   const ask = (label, hide) => new Promise<string | null>((res) => { const t = term.current; let buf = ""; t.write(label); t.focus();
@@ -283,7 +283,7 @@ export function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
       // Jump host (like ssh -J user@bastion:port): its password comes from the vault, or is asked here.
       const jh = parseJump(s.jump); if (s.jump && !jh) { t.writeln("\x1b[31m[The jump host should look like user@bastion or user@bastion:2222.]\x1b[0m"); return; }
       if (jh && auth !== "agent" && !sys) { let jpw = null; const jc = s.jumpCred && vault && (vault.items || {})[s.jumpCred];
-        if (jc) { if (!vkey) { setNote("Unlock the vault first (Vault)."); return; } try { jpw = await C.open(vkey, jc); } catch (e) { setNote("That password couldn't be read."); } }
+        if (jc) { if (!vkey) { setNote("Unlock the vault first (Vault)."); return; } try { jpw = await C.open(vkey, jc); } catch (e) { setNote(C.readNote(e)); } }
         if (jpw == null) { jpw = await ask(`${jh.user}@${jh.host}'s password (jump host): `, true); if (jpw == null) return; }
         jump = { ...jh, password: jpw }; } else if (jh) jump = { ...jh, password: "" };
       if (!user) { user = await ask("login as: ", false); if (!user) return; }

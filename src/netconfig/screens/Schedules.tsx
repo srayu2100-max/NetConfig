@@ -83,7 +83,7 @@ function BackupJob({ job, devices, sessions, vault, vkey, setNote, onClose }) {
   const setR = (d, k, v) => setT({ ...t, [d.id]: { ...row(d), [k]: v } });
   // The password from the vault, when the device's session keeps one there and the vault is open.
   const fromVault = async (d) => { const r = row(d), item = r.cred && vault && (vault.items || {})[r.cred]; if (!item) return setNote(`${d.name}'s session has no password in the vault.`); if (!vkey) return setNote("Unlock the vault first (Vault).");
-    try { const p = await C.open(vkey, item); setPw({ ...pw, [`pw:${d.id}`]: p }); setNote(`${d.name}: the vault password is filled in.`); } catch (e) { setNote("That password couldn't be read."); } };
+    try { const p = await C.openOrRef(vkey, item); setPw({ ...pw, [`pw:${d.id}`]: p }); setNote(`${d.name}: the vault password is filled in.`); } catch (e) { setNote(C.readNote(e)); } };
   const saveJob = async () => {
     setErr(""); const targets = usable.map(row).filter((r) => r.on).map(({ on, cred, ...r }) => ({ ...r, port: +r.port || (r.proto === "telnet" ? 23 : 22) }));
     if (!targets.length) return setErr("Choose at least one device.");

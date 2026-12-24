@@ -135,6 +135,7 @@ function setup({ scheduler, dial, loadData, isApp }) {
       const sec = { pw: ctx.secret(`pw:${t.device}`), enable: ctx.secret(`enable:${t.device}`), pass: ctx.secret(`pass:${t.device}`) };
       ctx.log(`${t.name}: connecting to ${t.host}:${t.port || (t.proto === "telnet" ? 23 : 22)} (${t.proto || "ssh"})`);
       try {
+        for (const k of Object.keys(sec)) sec[k] = await require("./extvault").resolve(sec[k]);   // a password kept in the company's own vault is read now
         const text = await readConfig(t, sec, { dial, signal: ctx.signal, log: ctx.log }), h = sha(text), prev = latest(t.device, loadData);
         if (prev && prev.hash === h) { ctx.log(`${t.name}: no change`); res.push({ name: t.name, r: "same" }); continue; }
         const rec = { id: "c" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), device: t.device, hotel: t.hotel || 0, at: new Date().toISOString(), by: `Scheduled: ${job.name}`,

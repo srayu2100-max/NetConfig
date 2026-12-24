@@ -302,6 +302,7 @@ app.whenReady().then(() => {
   cfggit.register(isApp);
   netbox.register(isApp);
   vuln.register(isApp);
+  for (const m of ["report", "extvault", "tickets"]) require(`./${m}`).register(isApp);
   if (bgGet().keep) makeTray();
   // The app's own address is answered from the files inside the app; every other https address goes out as usual.
   protocol.handle("https", (req) => {
