@@ -2,24 +2,29 @@ import { PageHead } from "../PageHead";
 import { S } from "../../lib/live";
 import * as C from "../nc";
 import { useState } from "react";
-import { Plus, CloudDownload, CloudUpload, HardDrive, X } from "lucide-react";
-import { ago, P, btn, inp, COL } from "../shared";
+import { Radar, Plus, CloudDownload, CloudUpload, HardDrive, X } from "lucide-react";
+import { ago, P, btn, pri, inp, COL } from "../shared";
+import { btnSm } from "../theme";
 import { put, newId } from "../../suite/data";
 import { factsFor } from "./AiJobs";
 import { desktop } from "../../lib/desktop";
 
+export const newDevice = () => ({ kind: "device", v: { hotel: S.adminScope ?? 0, role: "Access switch", vendor: "ios" } });
+
 // ---------- devices ----------
-export function Devices({ rows, facts = [], configs, sessions, setEdit, openTab }) {
+export function Devices({ rows, facts = [], configs, setEdit, onConnect, onBackup, isLive, openScanner }) {
   const last = (id) => configs.filter(c => c.device === id).sort((a, b) => String(b.at).localeCompare(String(a.at)))[0];
   const h = "";
   const list = rows.filter(d => h === "" || String(d.hotel) === h).sort((a, b) => `${a.hotel}${a.name}`.localeCompare(`${b.hotel}${b.name}`));
-  return <div id="ncfDevices"><PageHead I={HardDrive} title="Devices" desc="Your switches, routers, firewalls and access points. Backups and change jobs work from this list.">
-    <button type="button" id="ncfAddDevice" className={btn} onClick={() => setEdit({ kind: "device", v: { hotel: h === "" ? (S.adminScope ?? 0) : +h, role: "Access switch", vendor: "ios" } })}><Plus className="w-4 h-4" />Add device</button>
+  return <div id="ncfDevices"><PageHead I={HardDrive} title="Devices" desc="Your switches, routers, firewalls and access points. Backups and change jobs work from this list." help="devices">
+    <button type="button" id="ncfAddDevice" className={pri} onClick={() => setEdit(newDevice())}><Plus className="w-4 h-4" />Add device</button>
     <NetboxImport rows={rows} hotel={h === "" ? (S.adminScope ?? 0) : +h} /><NetboxSend rows={rows} facts={facts} configs={configs} /></PageHead><div className="px-6 pb-6 space-y-3">
-    {!list.length ? <p className="text-sm" style={{ color: P.muted }}>No devices yet. Add your switches, routers, firewalls and access points.</p> :
+    {!list.length ? <section id="ncfNoDevices" className="max-w-xl rounded-xl p-5" style={{ background: P.panel, border: `1px solid ${P.line}` }}><b className="text-base text-white">No devices yet</b>
+      <p className="text-[13px] mt-1.5 mb-3" style={{ color: P.muted }}>Add the switches, routers, firewalls and access points you look after. Then you can connect to them and back up their settings.</p>
+      <div className="flex flex-wrap gap-2"><button type="button" className={pri} onClick={() => setEdit(newDevice())}><Plus className="w-4 h-4" />Add device</button><button type="button" className={btn} onClick={openScanner}><Radar className="w-4 h-4" />Find devices on my network</button></div></section> :
     <div className="overflow-x-auto"><table className="w-full text-xs"><thead><tr><th>Name</th><th>Role</th><th>Vendor / model</th><th>Management IP</th><th>Location</th><th>Firmware</th><th>Last backup</th><th></th></tr></thead>
       <tbody>{list.map(d => { const l = last(d.id), old = !l || Date.now() - new Date(l.at).getTime() > 7 * 864e5; return <tr key={d.id} data-device={d.name}><td className="font-semibold">{d.name}</td><td>{d.role}</td><td>{C.VENDORS[d.vendor] || d.vendor}{d.model ? ` · ${d.model}` : ""}</td><td className="font-mono">{d.ip}</td><td>{d.location}</td><td>{d.firmware}</td>
-        <td style={{ color: old ? "#D97706" : "#16A34A" }}>{l ? ago(l.at) : "never"}</td><td className="whitespace-nowrap"><button type="button" className="underline" onClick={() => setEdit({ kind: "device", v: d })}>Edit</button> · <button type="button" className="underline" onClick={() => openTab("backups", "Config backups")}>Backups</button></td></tr>; })}</tbody></table></div>}
+        <td style={{ color: old ? "#D97706" : "#16A34A" }}>{l ? ago(l.at) : "never"}</td><td className="whitespace-nowrap"><span className="inline-flex gap-1.5"><button type="button" data-devconnect={d.name} className={btnSm} onClick={() => onConnect(d)}>{isLive(d) ? "Open" : "Connect"}</button><button type="button" data-devbackup={d.name} className={btnSm} onClick={() => onBackup(d)}>Back up</button><button type="button" className={btnSm} onClick={() => setEdit({ kind: "device", v: d })}>Edit</button></span></td></tr>; })}</tbody></table></div>}
   </div></div>;
 }
 

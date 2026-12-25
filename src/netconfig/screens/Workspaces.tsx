@@ -43,6 +43,12 @@ export function adoptFolders(d: WsData, sessions: any[]): WsData | null {
 export const putIn = (list: Workspace[], sid: string, wsIds: string[]) => list.map(w => { const has = w.ids.includes(sid), want = wsIds.includes(w.id);
   return has === want ? w : { ...w, ids: want ? [...w.ids, sid] : w.ids.filter(i => i !== sid), shut: want ? false : w.shut }; });
 
+// The workspaces to choose from in New session and Add device; the same look in both.
+export const WsPick = ({ list, ws, setWs, children = null }: { list: { id: string; name: string; color: string }[]; ws: string[]; setWs: (ids: string[]) => void; children?: any }) =>
+  <div id="ncfEditWs"><span className="block font-medium text-slate-400 mb-2">Workspace</span><div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto p-0.5" role="group" aria-label="Workspace">
+    {[...list, { id: "", name: "None", color: "#7C8591" }].map(w => { const on = w.id ? ws.includes(w.id) : !ws.length; return <button key={w.id || "-"} type="button" aria-pressed={on} onClick={() => setWs(!w.id ? [] : on ? ws.filter(x => x !== w.id) : [...ws, w.id])}
+      className="h-8 px-3 rounded-lg inline-flex items-center gap-2" style={{ background: on ? "#1f3a2b" : P.bg, color: on ? "#fff" : P.muted, border: `1px solid ${on ? P.accent : P.line}` }}><span className="w-2.5 h-2.5 rounded-[3px]" style={{ background: w.color }} />{w.name}</button>; })}{children}</div></div>;
+
 // ---------- the groups in the sessions list ----------
 const act = "shrink-0 h-7 grid place-items-center rounded-md hover:bg-[#2a2f35] hover:text-white";
 export function WsTree({ list, sessions, q, live, openKeys, cur, narrow, onLaunch, onEdit, onOpenAll, onAdd, onShut, menuOf }) {

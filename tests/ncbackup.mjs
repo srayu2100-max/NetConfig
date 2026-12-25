@@ -26,7 +26,7 @@ await p.click("#ncfSave"); await W(800); await connectIfNeeded(p, '[data-term="C
 const cfg1 = "hostname Core-SW-01\nenable password cisco\nline vty 0 4\n transport input telnet ssh\nip http server\nsnmp-server community public RO\n";
 await p.evaluate((c) => { window.__cfg = c; }, cfg1);
 await p.click('[data-rib="backups"]'); await W(); await p.click('[data-nccm-tab="history"]'); await W(300); await p.selectOption('#ncfBackups [aria-label="Device"]', { index: 1 }); await W();
-await p.selectOption('#ncfBackups [aria-label="Connected session"]', { index: 1 }); await p.click("#ncfGetCfg"); await W(3500);
+await p.click("#ncfByHand > summary"); await p.selectOption('#ncfBackups [aria-label="Connected session"]', { index: 1 }); await p.click("#ncfGetCfg"); await W(3500);
 const got = await p.inputValue("#ncfConfig"), w = await p.evaluate(() => window.__w.join("|"));
 if (/^hostname Core-SW-01/m.test(got) && /snmp-server community public/.test(got) && !/Core-SW-01#\s*$/.test(got) && /terminal length 0/.test(w)) ok("Read the config turns paging off, sends show running-config and fills in the reply without the prompt"); else bad("got: " + JSON.stringify(got) + " w: " + w);
 await p.click("#ncfKeep"); await W(600);

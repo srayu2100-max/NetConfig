@@ -32,10 +32,12 @@ export const sessionFor = (live, d) => live.find(([, c]: any) => c.host && d.ip 
 const placeholder = (l: string) => /<[^>]+>|…/.test(l);
 
 export function ConfigHub(props) {
-  const { devices, configs, setNote, live, conn, facts = [], openFacts, openDevices } = props;
+  const { devices, configs, setNote, live, conn, facts = [], openFacts, addDevice, go = null } = props;
   const [tab, setTab] = useState("overview"), [focus, setFocus] = useState(null), [preset, setPreset] = useState<Preset | null>(null);
   const [fw, setFwS] = useState<FrameworkId>(() => (St.framework() as FrameworkId)), setFw = (v) => { setFwS(v); St.setFramework(v); };
   const [wv, setWvS] = useState(St.waivers), setWv = (v) => { setWvS(v); St.setWaivers(v); };
+  // Opened for one device ("Back up" on Devices or Home): its History, ready to back up.
+  useEffect(() => { if (go && go.n) { if (go.id) setFocus({ id: go.id, n: go.n }); setTab("history"); } }, [go && go.n]);
   const own = (() => { try { return localStorage.getItem(RULES_KEY) || ""; } catch (e) { return ""; } })();
   // The newest and the one-before version of each device.
   const rows = useMemo(() => devices.map(d => { const vs = configs.filter(c => c.device === d.id).sort((x, y) => String(y.at).localeCompare(String(x.at)));
@@ -54,13 +56,14 @@ export function ConfigHub(props) {
   const TABS: [string, string, any, string][] = [["overview", "Overview", LayoutDashboard, ""], ["history", "History", HistoryIcon, ""], ["security", "Security", ShieldAlert, String(open.length)],
     ["vuln", "Known holes", Bug, String(vuln.first.length)], ["support", "End of support", CalendarClock, String(vuln.ended)],
     ["compliance", "Compliance", ListChecks, comp.score == null ? "" : `${comp.score}%`], ["golden", "Golden config", Target, String(offGold)], ["safe", "Safe change", ShieldCheck, ""], ["offline", "Test offline", FlaskConical, ""], ["firmware", "Firmware", HardDriveDownload, ""]];
-  const head = <div className="-mx-2"><PageHead I={HistoryIcon} title="Config backups" desc="Every version of each device's config: what changed, what is risky, and how to go back." /></div>;
-  if (!devices.length && !configs.length) return <div id="ncfNccm" className="px-2 pb-4">{head}<Start openDevices={openDevices} /></div>;
+  const head = <div className="-mx-2"><PageHead I={HistoryIcon} title="Config backups" desc="Every version of each device's config: what changed, what is risky, and how to go back." help="backups">{devices.length > 0 && <button type="button" id="ncfBackupOne" className={pri} onClick={() => setTab("history")}><HardDriveDownload className="w-4 h-4" />Back up a device</button>}</PageHead></div>;
+  if (!devices.length && !configs.length) return <div id="ncfNccm" className="px-2 pb-4">{head}<Start addDevice={addDevice} /></div>;
   return <div id="ncfNccm" className="px-2 pb-4">{head}
     {/* Ten tabs in a row were hard to read (owner, 24 Dec 2026: "unclear"): three named groups, and none before there is a device. */}
     <div className="flex flex-wrap gap-x-5 gap-y-2.5 px-4" role="tablist" aria-label="Config backups">{TABS_IN.map(([g, keys]) => <div key={g} role="group" aria-label={g} data-nccm-group={g}><div className="text-[11px] mb-1" style={{ color: P.muted }}>{g}</div><div className="flex flex-wrap gap-1.5">{TABS.filter(t => keys.includes(t[0])).map(([k, label, Icon, n]) => <button key={k} type="button" role="tab" aria-selected={tab === k} data-nccm-tab={k} onClick={() => setTab(k)}
       className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full text-xs" style={tab === k ? { background: "#173322", border: "1px solid #2fb36d77", color: "#e6ffe9" } : { background: P.panel, border: `1px solid ${P.line}`, color: P.muted }}>
       <Icon className="w-3.5 h-3.5" />{label}{n && n !== "0" ? <span className="px-1.5 rounded-full text-[10px]" style={{ background: "#262d31" }}>{n}</span> : null}</button>)}</div></div>)}</div>
+    <p id="ncfTabSay" className="px-4 mt-3 mb-0 text-[13px]" style={{ color: P.muted }}>{SAY[tab]}</p>
     {tab === "overview" && <Overview rows={rows} comp={comp} fw={fw} findings={findings} drift={drift} offGold={offGold} vuln={vuln} configs={configs} open={(id) => { setFocus({ id, n: Date.now() }); setTab("history"); }} />}
     {tab === "history" && <Backups {...props} focus={focus} />}
     {tab === "security" && <Security findings={findings} wv={wv} setWv={setWv} devices={devices} toSafe={toSafe} />}
@@ -76,10 +79,22 @@ export function ConfigHub(props) {
 
 const TABS_IN: [string, string[]][] = [["Backups", ["overview", "history"]], ["Check", ["security", "vuln", "support", "compliance", "golden"]], ["Change", ["safe", "offline", "firmware"]]];
 
+// What each tab is for, in one plain sentence under the tabs.
+const SAY: Record<string, string> = { overview: "All your devices at a glance: which have a backup, and which need attention.",
+  history: "Save a copy of a device's settings, see what changed, and go back to an older copy.",
+  security: "Weak passwords, Telnet and old SSH found in the saved copies, and how to fix them.",
+  vuln: "Publicly known security holes in the software version each device runs.",
+  support: "When the maker stops giving updates for each device.",
+  compliance: "Checks the saved copies against a security standard, such as CIS or NIST.",
+  golden: "Compares each device with the settings you want them all to have.",
+  safe: "Send new settings to devices, with a dry run first and a way back if something goes wrong.",
+  offline: "Try a change on the saved copies first. Nothing is sent to a real device.",
+  firmware: "Copy a new software version to a device and switch over to it." };
+
 // ---------- Before the first device ----------
-const Start = ({ openDevices }) => <div className="px-4" id="ncfBackupStart"><Card className="max-w-xl"><b className="text-base">Start with one device</b>
-  <ol className="my-3 space-y-2 text-[13px] list-decimal pl-5"><li>Add a switch, router or firewall.</li><li>Connect to it and keep its config.</li><li>Come back here to see changes, risks and how to undo them.</li></ol>
-  <button type="button" className={pri} id="ncfBackupAdd" onClick={openDevices}>Open Devices</button></Card></div>;
+const Start = ({ addDevice }) => <div className="px-4" id="ncfBackupStart"><Card className="max-w-xl"><b className="text-base">Start with one device</b>
+  <ol className="my-3 space-y-2 text-[13px] list-decimal pl-5"><li>Add a switch, router or firewall.</li><li>Connect to it and sign in.</li><li>Press Back up now. NetConfig saves a copy of its settings here.</li></ol>
+  <button type="button" className={pri} id="ncfBackupAdd" onClick={addDevice}>Add device</button></Card></div>;
 
 // ---------- Overview ----------
 function Overview({ rows, comp, fw, findings, drift, offGold, vuln, configs, open }) {
@@ -108,7 +123,7 @@ function Overview({ rows, comp, fw, findings, drift, offGold, vuln, configs, ope
           <td>{sc == null ? <span style={{ color: P.muted }}>—</span> : <span className="inline-flex items-center gap-2"><span className="inline-block w-24 h-1.5 rounded-full overflow-hidden" style={{ background: "#232a2e" }}><span className="block h-full" style={{ width: `${sc}%`, background: sc >= 80 ? "#22c55e" : sc >= 60 ? "#f59e0b" : "#ef4444" }} /></span>{sc}%</span>}</td>
           <td>{!last ? <span style={{ color: P.muted }}>—</span> : !fs.length ? <span className="text-emerald-400">0</span> : <>{fh ? <span className="text-red-400">{fh} high</span> : null}{fh && fm ? " · " : ""}{fm ? <span className="text-amber-300">{fm} medium</span> : null}</>}</td>
           <td>{!g ? <span style={{ color: P.muted }}>—</span> : g.cmp.missing.length + g.cmp.extra.length ? <span className="text-amber-400">{g.cmp.missing.length + g.cmp.extra.length} lines</span> : <span className="text-emerald-400">0</span>}</td>
-          <td><button type="button" className={btn} onClick={() => open(d.id)}>Open</button></td></tr>; })}</tbody></table></Card>}
+          <td><button type="button" className={btn} onClick={() => open(d.id)}>{last ? "Open" : "Back up"}</button></td></tr>; })}</tbody></table></Card>}
   </div>;
 }
 

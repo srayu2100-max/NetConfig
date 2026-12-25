@@ -44,7 +44,7 @@ check(!(await p.evaluate(() => JSON.stringify(localStorage))).includes("good"), 
 await p.click('[data-rib="backups"]'); await W(); await p.click('[data-nccm-tab="history"]'); await W(300); await p.click('summary:has-text("Config history in Git")'); await p.click('#ncfGitHistory button:has-text("Choose a folder")'); await W(200);
 await p.check('#ncfGitHistory input[type=checkbox]'); await W(100);
 await p.selectOption('#ncfBackups [aria-label="Device"]', { label: "My network · Core-SW-01" }).catch(async () => p.selectOption('#ncfBackups [aria-label="Device"]', { index: 1 })); await W();
-await p.fill("#ncfConfig", "hostname Core-SW-01\nvlan 10\n"); await p.click("#ncfKeep"); await W(1000);
+await p.click("#ncfByHand > summary"); await p.fill("#ncfConfig", "hostname Core-SW-01\nvlan 10\n"); await p.click("#ncfKeep"); await W(1000);
 let g = await p.evaluate(() => window.__git);
 check(g.length === 1 && g[0].f === "/home/max/config-history" && g[0].n === 1 && g[0].v[0].name && g[0].v[0].text.includes("vlan 10"), "with \"Add each new version by itself\", a kept version is written to the Git folder", JSON.stringify(g).slice(0, 300));
 await p.click("#ncfGitExport"); await W(300); g = await p.evaluate(() => window.__git);

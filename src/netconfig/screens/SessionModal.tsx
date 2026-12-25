@@ -3,6 +3,7 @@ import { newId, put, del } from "../../suite/data";
 import { serialAllowed } from "../console";
 import { desktop, desktopTerm } from "../../lib/desktop";
 import { Usb, X, Trash2, Monitor, Cpu, Download } from "lucide-react";
+import { WsPick } from "./Workspaces";
 import { COL, P, PROTO, PORT, BLOCKED, getConsole, btn, pri } from "../shared";
 
 // ---------- the session window ----------
@@ -23,9 +24,7 @@ export function SessionModal({ v, vault, cfg, workspaces, inWs, onSaved, onClose
     <form className="w-full max-w-2xl rounded-xl overflow-hidden shadow-2xl flex flex-col border border-slate-700 text-xs" style={{ background: P.panel }} onSubmit={(e) => { e.preventDefault(); save(true); }}>
       <div className="px-5 py-3 flex items-center justify-between" style={{ background: P.bg, borderBottom: `1px solid ${P.line}` }}><h3 className="font-semibold text-slate-200 flex items-center gap-2"><Monitor className="w-4 h-4 text-blue-400" />NetConfig Session Configuration</h3><button type="button" aria-label="Close" onClick={() => onClose(null)} className="text-slate-400 hover:text-white"><X className="w-4 h-4" /></button></div>
       <div className="p-6 space-y-4 overflow-y-auto max-h-[75vh]">
-        <div id="ncfEditWs"><span className="block font-medium text-slate-400 mb-2">Workspace</span><div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto p-0.5" role="group" aria-label="Workspace">
-          {[...workspaces, { id: "", name: "None", color: "#7C8591" }].map(w => { const on = w.id ? ws.includes(w.id) : !ws.length; return <button key={w.id || "-"} type="button" aria-pressed={on} onClick={() => setWs(!w.id ? [] : on ? ws.filter(x => x !== w.id) : [...ws, w.id])}
-            className="h-8 px-3 rounded-lg inline-flex items-center gap-2" style={{ background: on ? "#1f3a2b" : P.bg, color: on ? "#fff" : P.muted, border: `1px solid ${on ? P.accent : P.line}` }}><span className="w-2.5 h-2.5 rounded-[3px]" style={{ background: w.color }} />{w.name}</button>; })}</div></div>
+        <WsPick list={workspaces} ws={ws} setWs={setWs} />
         <div><label className="block font-medium text-slate-400 mb-2">Select Connection Protocol</label><div className="grid grid-cols-6 gap-2" role="radiogroup" aria-label="Protocol">
           {Object.entries(PROTO).map(([k, [l, I, c]]) => <label key={k} data-proto={k} className="flex flex-col items-center justify-center p-2 rounded cursor-pointer hover:bg-slate-700" style={{ background: s.proto === k ? "#334155" : P.bg, border: `1px solid ${s.proto === k ? "#3B82F6" : P.line}` }}>
             <input type="radio" name="ncfProto" className="sr-only" checked={s.proto === k} onChange={() => setS({ ...s, proto: k, port: PORT[k] ?? s.port })} /><I className="w-4 h-4 mb-1" style={{ color: (c as any) }} /><span className="text-[10px]">{(l as any)}</span></label>)}</div></div>

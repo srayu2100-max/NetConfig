@@ -6,7 +6,7 @@ import { gitPrefs, setGitPrefs, gitSync } from "../schedIngest";
 import { desktop } from "../../lib/desktop";
 import { search as cfgSearch, rollback as cfgRollback, SAVE } from "../cfgtools";
 import { RefreshCw, X, History, Upload, Download, Search, Undo2, CalendarClock } from "lucide-react";
-import { COL, hotelName, ago, P, btn, inp } from "../shared";
+import { COL, hotelName, ago, P, btn, pri, inp } from "../shared";
 import { DiffExplain } from "./DiffExplain";
 import { hideSecrets } from "../nccm/secrets";
 import { quiet } from "../nccm/quiet";
@@ -17,7 +17,7 @@ export const SHOWCFG = { ios: ["terminal length 0", "show running-config"], cbs:
   comware: ["screen-length disable", "display current-configuration"], huawei: ["screen-length 0 temporary", "display current-configuration"], junos: ["", "show configuration | display set | no-more"],
   fortios: ["", "show full-configuration"], mikrotik: ["", "/export"] };
 export const RULES_KEY = "netconfig.customRules";
-export function Backups({ devices, configs, setNote, live = () => [], sendTo = null, onRollback = null, openSchedules = null, focus = null }: any) {
+export function Backups({ devices, configs, setNote, live = () => [], sendTo = null, onRollback = null, openSchedules = null, focus = null, onConnect = null }: any) {
   const [dev, setDev] = useState(devices[0] ? devices[0].id : ""), [text, setText] = useState(""), [a, setA] = useState(null), [b, setB] = useState(null), [busy, setBusy] = useState(""), [from, setFrom] = useState("");
   const [custom, setCustom] = useState(() => { try { return localStorage.getItem(RULES_KEY) || ""; } catch (e) { return ""; } }), [alert, setAlert] = useState(null);
   useEffect(() => { if (focus && focus.id) { setDev(focus.id); setA(null); setB(null); } }, [focus && focus.n]);
@@ -46,9 +46,16 @@ export function Backups({ devices, configs, setNote, live = () => [], sendTo = n
       for (let i = 0; i < 240 && still < 4; i++) { await new Promise(r => setTimeout(r, 500)); const L = c.log(); if (/(--\s?More\s?--|---- More ----)\s*$/.test(L.slice(-40))) { c.raw(" "); still = 0; continue; } if (L.length === len) still++; else { still = 0; len = L.length; } }
       let out = c.log().slice(start).replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").replace(/\r/g, "").replace(/ ?(--\s?More\s?--|---- More ----)\s*(\x08+\s*\x08+)?/g, "");
       const ls = out.split("\n"); if (ls.length && ls[0].includes(show.slice(0, 12))) ls.shift(); if (ls.length && /[#>$\]]\s*$/.test(ls[ls.length - 1]) && ls[ls.length - 1].length < 80) ls.pop();
-      out = ls.join("\n").trim(); if (!out) { setNote(`${c.name} sent nothing back. Is it signed in and at the prompt?`); return null; } return out; }
+      out = ls.join("\n").trim(); if (!out) { setNote(`${c.name} sent nothing back. Is it signed in and at the prompt?`); return null; }
+      // An error answer is not a config, so it is never kept as one.
+      if (out.split("\n").length < 6 && /^\s*(%|\^|error:|syntax error|unknown command|invalid|permission denied|authorization failed|bad command)/im.test(out)) { setNote(`${c.name} refused "${show}": ${out.split("\n").map(l => l.trim()).filter(l => l && l !== "^").pop()} Your user may need more rights; on Cisco, type enable first.`); return null; } return out; }
     finally { setBusy(""); } };
   const getNow = async () => { const t = await fetchFrom(from); if (t) { setText(t); setNote("The config is read. Keep this version to save it."); } };
+  // One press: read the chosen device's config from its own connected session, and keep it.
+  const mineOf = (d) => d && (live().find(([, c]: any) => c.host && d.ip && c.host === d.ip) || live().find(([, c]: any) => c.name === d.name)), [saved, setSaved] = useState<{ id: string; r: string } | null>(null);
+  const backupNow = async () => { const hit = mineOf(D); setSaved(null); if (!hit) return;
+    if (/(password|passphrase|username|user name|login|passcode)[^\n]{0,20}:\s*$/i.test(String(hit[1].log()).replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").slice(-80))) return setNote(`${hit[1].name} is still asking you to sign in. Open its tab, sign in, then press Back up now again.`);
+    const t = await fetchFrom(hit[0], D); if (t) { const r = await keepAndGit(t, D); if (typeof r === "string") setSaved({ id: D.id, r }); } };
   // Every device with a connected session at its address: read, keep if changed, report.
   const [sweep, setSweep] = useState(null);
   const checkAll = async () => { const L = live(), out = [];
@@ -72,6 +79,12 @@ export function Backups({ devices, configs, setNote, live = () => [], sendTo = n
   return <div className="p-4 space-y-3" id="ncfBackups"><div className="flex flex-wrap items-center gap-2"><select aria-label="Device" className={`${inp} !w-64`} value={dev} onChange={(e) => { setDev(e.target.value); setA(null); setB(null); }}><option value="">Choose a device</option>{devices.map(d => <option key={d.id} value={d.id}>{hotelName(d.hotel)} · {d.name}</option>)}</select>
     {devices.length > 0 && <button type="button" id="ncfCheckAll" className={btn} disabled={!!busy} onClick={checkAll} title="Read the config of every device that has a connected session, keep it if it changed, and check the rules"><RefreshCw className="w-4 h-4" />Back up and check connected devices</button>}
     {openSchedules && <button type="button" id="ncfSchedBackups" className={btn} onClick={openSchedules} title="Back up devices by themselves, every few hours or each night, and get an alert when a config changes"><CalendarClock className="w-4 h-4" />Schedule backups</button>}</div>
+    {D && <section id="ncfBackupNow" aria-label="Back up this device" className="rounded-xl p-4 flex flex-wrap items-center gap-x-4 gap-y-3" style={{ background: P.panel, border: "1px solid #2fb36d55" }}>
+      <div className="flex-1 min-w-[260px]"><div className="text-[15px] font-semibold text-white"><span>Back up</span> <span data-notx>{D.name}</span></div>
+        <div className="text-[13px] mt-0.5" role="status" style={{ color: P.muted }}>{busy ? "Reading the settings. This can take a minute." : saved && saved.id === D.id ? <span className="text-emerald-400">{saved.r === "same" ? "Nothing changed since the last copy, so no new copy was needed." : "Done. The copy is saved in the list below."}</span>
+          : mineOf(D) ? "You are connected. Press Back up now to save a copy of its settings." : D.ip ? "Step 1: connect and sign in. Step 2: come back here and press Back up now." : "This device has no IP address yet. Add one in Devices, or paste its settings by hand below."}</div></div>
+      {mineOf(D) ? <button type="button" id="ncfBackupGo" className={pri} disabled={!!busy} onClick={backupNow}><Download className="w-4 h-4" />Back up now</button>
+        : D.ip && onConnect && <button type="button" id="ncfBackupConnect" className={pri} onClick={() => onConnect(D)}>Connect</button>}</section>}
     {canGit && <details open={!!git.folder} className="rounded-md px-3 py-2 text-xs" style={{ border: `1px solid ${P.line}` }}><summary className="cursor-pointer font-semibold">Config history in Git (optional)</summary><div className="flex flex-wrap items-center gap-2 pt-2" id="ncfGitHistory">
       <span className="mono" style={{ color: P.muted }}>{git.folder || "no folder yet"}</span>
       <button type="button" className={btn} onClick={async () => { const r = await Dk.cfgInbox.pickGit(); if (r && r.ok) saveGit({ ...git, folder: r.folder }); }}>{git.folder ? "Change folder" : "Choose a folder"}</button>
@@ -99,11 +112,11 @@ export function Backups({ devices, configs, setNote, live = () => [], sendTo = n
         <td style={{ color: !r || r.score == null ? undefined : r.score === 100 ? "#16A34A" : r.score >= 70 ? "#D97706" : "#DC2626" }}>{!r || r.score == null ? "—" : `${r.passed} of ${r.total} (${r.score}%)`}</td>
         <td className="truncate max-w-[24rem]">{r ? r.rows.filter(x => x.res === "fail").map(x => x.rule.title).join("; ") : ""}</td></tr>)}</tbody></table></div>}
     {D && <div className="grid gap-3 lg:grid-cols-2">
-      <div className="space-y-2"><p className="text-xs" style={{ color: P.muted }}>Read it from a connected session, paste the output of <code>{(SHOWCFG[D.vendor] || SHOWCFG.ios)[1]}</code>, or choose a saved file. A version is kept only when the config changed; clock and uptime lines are ignored.</p>
+      <div className="space-y-2"><details id="ncfByHand" className="rounded-md px-3 py-2" style={{ border: `1px solid ${P.line}` }}><summary className="cursor-pointer text-xs font-semibold">By hand: paste the settings or choose a file</summary><div className="space-y-2 pt-2"><p className="text-xs" style={{ color: P.muted }}>Read it from a connected session, paste the output of <code>{(SHOWCFG[D.vendor] || SHOWCFG.ios)[1]}</code>, or choose a saved file. A version is kept only when the config changed; clock and uptime lines are ignored.</p>
         <div className="flex flex-wrap gap-2 items-center"><select aria-label="Connected session" className={`${inp} !w-56`} value={from} onChange={(e) => setFrom(e.target.value)}><option value="">{LV.length ? "Choose a connected session" : "No session connected"}</option>{LV.map(([k, c]: any) => <option key={k} value={k}>{c.name}</option>)}</select>
           <button type="button" id="ncfGetCfg" className={btn} disabled={!from || !!busy} title={from ? undefined : "Connect a session to this device first, or paste the config below"} onClick={getNow}><Download className="w-4 h-4" />Read the config</button></div>
         <textarea id="ncfConfig" className="nc2-in w-full h-56 rounded-md p-2 text-xs font-mono" value={text} onChange={(e) => setText(e.target.value)} placeholder="Paste the configuration here" />
-        <div className="flex gap-2"><button type="button" id="ncfKeep" className={btn} onClick={() => keepAndGit()}><History className="w-4 h-4" />Keep this version</button><label className={`${btn} cursor-pointer`}><Upload className="w-4 h-4" />Choose file<input type="file" hidden accept=".txt,.cfg,.conf,.rsc,.log,text/plain" onChange={(e) => pick(e.target.files[0])} /></label></div>
+        <div className="flex gap-2"><button type="button" id="ncfKeep" className={btn} onClick={() => keepAndGit()}><History className="w-4 h-4" />Keep this version</button><label className={`${btn} cursor-pointer`}><Upload className="w-4 h-4" />Choose file<input type="file" hidden accept=".txt,.cfg,.conf,.rsc,.log,text/plain" onChange={(e) => pick(e.target.files[0])} /></label></div></div></details>
         <table className="w-full text-xs" id="ncfVersions"><thead><tr><th>Kept</th><th>By</th><th>Lines</th><th>Change</th><th>Compare</th>{onRollback && <th></th>}</tr></thead><tbody>{vers.map((v, i) => { const df = vers[i + 1] ? drift(vers[i + 1].text, v.text) : null; return <tr key={v.id}><td>{new Date(v.at).toLocaleString()}</td><td>{v.by}</td><td>{v.lines}</td><td>{df ? `+${df.added} −${df.removed}` : "first"}</td>
           <td className="whitespace-nowrap"><label><input type="radio" name="ncfA" checked={(A || {}).id === v.id} onChange={() => setA(v.id)} /> from</label> <label><input type="radio" name="ncfB" checked={(B || {}).id === v.id} onChange={() => setB(v.id)} /> to</label></td>
           {onRollback && <td>{i > 0 && <button type="button" data-rollback={i} className="underline whitespace-nowrap inline-flex items-center gap-1" title="Send the commands that turn the device back into this version, through Run on many (dry run first)" onClick={() => rollTo(v)}><Undo2 className="w-3 h-3" />Roll back to this</button>}</td>}</tr>; })}</tbody></table>

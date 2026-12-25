@@ -42,7 +42,7 @@ await p.click("#ncfSave"); await W(800); await connectIfNeeded(p, '[data-term="C
 await p.click('[data-rib="backups"]'); await W(); await p.click('[data-nccm-tab="history"]'); await W(300); await p.selectOption('#ncfBackups [aria-label="Device"]', { index: 1 }); await W();
 const v1 = "hostname Core-SW-01\n!\nvlan 10\n name USERS\n!\ninterface GigabitEthernet1/0/1\n description PC\n switchport access vlan 10\n!\nsnmp-server community N3tw0rk RO\n";
 const v2 = "hostname Core-SW-01\n!\nvlan 10\n name STAFF\n!\nvlan 20\n name VOICE\n!\ninterface GigabitEthernet1/0/1\n description PC\n switchport access vlan 20\n!\nsnmp-server community public RW\n";
-await p.fill("#ncfConfig", v1); await p.click("#ncfKeep"); await W(400); await p.fill("#ncfConfig", v2); await p.click("#ncfKeep"); await W(600);
+await p.click("#ncfByHand > summary"); await p.fill("#ncfConfig", v1); await p.click("#ncfKeep"); await W(400); await p.fill("#ncfConfig", v2); await p.click("#ncfKeep"); await W(600);
 const devId = await p.evaluate(() => { for (const [k, v] of window.__store) if (k.startsWith("netconfig/d/devices/") && v.name === "Core-SW-01") return k.split("/").pop(); });
 await p.evaluate(({ devId, v2 }) => window.__cfgNew({ id: "csched1", device: devId, hotel: 0, at: new Date().toISOString(), by: "Scheduled: Nightly", text: v2 + "ntp server 10.0.0.5", hash: "h3", lines: 14, keep: 2 }), { devId, v2 });
 await W(800);

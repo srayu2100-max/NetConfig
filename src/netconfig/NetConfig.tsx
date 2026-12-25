@@ -55,14 +55,14 @@ import { Session } from "./screens/Session";
 import { Tftp } from "./tools/Servers";
 import { useTeam } from "./team";
 import { SessionModal } from "./screens/SessionModal";
-import { Devices } from "./screens/Devices";
+import { Devices, newDevice } from "./screens/Devices";
 import { Ipam } from "./tools/IpPlan";
 import { DeviceApis } from "./tools/DeviceApis";
 import { ConfigHub } from "./screens/Nccm";
 import { AiJobs, keepProposal } from "./screens/AiJobs";
 import { presetSubnet, Tools, Vlsm } from "./tools/Subnet";
 import { Vault } from "./screens/Vault";
-import { Editor } from "./screens/Editor";
+import { Editor, deviceSession } from "./screens/Editor";
 import { Tunnel } from "./tools/Tunnel";
 
 export function NetConfig() {
@@ -126,6 +126,17 @@ export function NetConfig() {
   // Which sessions a command can go to (targets.tsx).
   const groups = useGroups(), tctx = { cur, screen: [cur, split], chosen: bcKeys, groups, wsOf: (k): string[] => k.startsWith("s:") ? wsNames(k.slice(2)) : [], isSaved: (k) => k.startsWith("s:") && sessions.some(s => s.id === k.slice(2)) };
   const launch = (s) => openTab(`s:${s.id}`, s.name, PROTO[s.proto || "ssh"][1], PROTO[s.proto || "ssh"][2]);
+  // One path for a new user (owner, 24 Dec 2026): Connect and Back up work from the device itself, on Home, Devices and
+  // Config backups. After Connect a bar says what comes next, until the device has its first copy.
+  const [nextUp, setNextUp] = useState<string | null>(null), [bkGo, setBkGo] = useState<{ id: string; n: number } | null>(null);
+  const devLive = (d) => live().find(([, c]: any) => d.ip && c.host === d.ip);
+  const connectDevice = (d, s = deviceSession(sessions, d)) => { setNextUp(configs.some(c => c.device === d.id) ? null : d.id); const on = devLive(d); if (on) return setCur(on[0]);
+    if (s) { setQuickS(x => ({ ...x, [s.id]: s })); const k = `s:${s.id}`, c = consoles.current[k]; if (c && c.connect && tabs.some(t => t.k === k)) c.connect(); else autoConnect(s); return launch(s); }
+    if (!d.ip) { setNote(`${d.name} has no IP address yet. Type its management IP, then connect.`); return setEdit({ kind: "device", v: d }); }
+    setEdit({ kind: "session", v: { name: d.name, host: d.ip, proto: "ssh", port: 22, baud: cfg.baud, hotel: Number(d.hotel) || 0, user: "" } }); };
+  const backupDevice = (d) => { setBkGo({ id: d ? d.id : "", n: Date.now() }); openTab("backups", "Config backups", History, P.muted); };
+  const anyLive = live().some(([k]) => k.startsWith("s:")); useEffect(() => { if (anyLive) markUsed("connected"); }, [anyLive]);
+  const firstDev = (devices || []).find(d => !configs.some(c => c.device === d.id)) || (devices || [])[0];
   const quick = (val) => { const v = val.trim(); if (!v) return; const com = v.match(/^(com\d+|\/dev\/\S+)(?::(\d+))?$/i);
     // Commands (test, 6 Dec 2026: "ping 10.0.0.1" and "subnet 10.0.0.0/22" did nothing): ping, trace, ports, subnet.
     const cmd = v.match(/^(ping|trace|traceroute|tracert|mtr|pathping|ports?|portscan|scan|nmap|subnet|calc|cidr)\s+(.+)$/i), cidr = v.match(/^\d{1,3}(\.\d{1,3}){3}\s*(\/\d{1,2}|\s+\d{1,3}(\.\d{1,3}){3})$/);
@@ -266,14 +277,15 @@ export function NetConfig() {
   useEffect(() => { const F = desktop() && desktop().fips; if (!F) return; F.get().then((v) => setFipsOn(v === true)); const f = (e: any) => setFipsOn(!!e.detail); window.addEventListener("nc-fips", f); return () => window.removeEventListener("nc-fips", f); }, []);
   const inApp = (s) => !!s && s.proto === "rdp" && !!(desktop() && desktop().rdp && desktop().rdp.connect);   // Remote Desktop drawn in the tab
   const tabView = (t) => <>
-    {HEAD[hk(t.k)] && <><style>{TOOL_CSS}</style><ToolHeader k={HEAD[hk(t.k)][0]} title={HEAD[hk(t.k)][1]} desc={HEAD[hk(t.k)][2]} I={HEAD[hk(t.k)][3]} onBack={() => openTab("tools", "Tools", Toolbox, P.muted)} /></>}
+    {HEAD[hk(t.k)] && <><style>{TOOL_CSS}</style><ToolHeader k={HEAD[hk(t.k)][0]} title={HEAD[hk(t.k)][1]} desc={HEAD[hk(t.k)][2]} I={HEAD[hk(t.k)][3]} help={hk(t.k)} onBack={() => openTab("tools", "Tools", Toolbox, P.muted)} /></>}
     {t.k === "home" && <Welcome sessions={sessions} devices={devices} configs={configs} vault={vault} cfg={cfg} launch={launch} openTool={openTool} openTab={openTab}
-      onSerial={() => setEdit({ kind: "session", v: { proto: "serial", baud: cfg.baud, name: "Console cable", hotel: S.adminScope ?? 0, port: null } })} onNew={() => newSession()} onImport={() => setModal("import")} onTerminal={openTerminal} />}
+      onSerial={() => setEdit({ kind: "session", v: { proto: "serial", baud: cfg.baud, name: "Console cable", hotel: S.adminScope ?? 0, port: null } })} onNew={() => newSession()} onImport={() => setModal("import")} onTerminal={openTerminal}
+      first={{ connected: anyLive || used().includes("connected"), onAdd: () => setEdit(newDevice()), onConnect: () => connectDevice(firstDev), onBackup: () => backupDevice(firstDev), onVault: () => openTab("vault", "Vault", KeyRound, P.muted) }} />}
     {t.k.startsWith("s:") && sessOf(t.k.slice(2)) && sessOf(t.k.slice(2)).proto === "vnc" && <VncView s={sessOf(t.k.slice(2))} vault={vault} vkey={vkey} setNote={setNote} />}
     {t.k.startsWith("s:") && inApp(sessOf(t.k.slice(2))) && <RdpView s={sessOf(t.k.slice(2))} vault={vault} vkey={vkey} setNote={setNote} reg={(api) => { consoles.current[t.k] = api; }} />}
     {t.k.startsWith("s:") && sessOf(t.k.slice(2)) && sessOf(t.k.slice(2)).proto === "local" && <LocalTerm s={sessOf(t.k.slice(2))} tk={t.k} reg={(api) => { consoles.current[t.k] = api; }} setNote={setNote} cfg={cfg} onClose={() => closeTab(t.k)} openSettings={() => openSet("ai")} />}
     {t.k.startsWith("s:") && sessOf(t.k.slice(2)) && sessOf(t.k.slice(2)).proto !== "vnc" && sessOf(t.k.slice(2)).proto !== "local" && !inApp(sessOf(t.k.slice(2))) && <Session s={sessOf(t.k.slice(2))} tk={t.k} bc={bcRef} reg={(api) => { consoles.current[t.k] = api; }} vault={vault} vkey={vkey} setNote={setNote} cfg={cfg} />}
-    {t.k === "devices" && <Devices rows={devices} facts={facts} configs={configs} sessions={sessions} setEdit={setEdit} openTab={openTab} />}
+    {t.k === "devices" && <Devices rows={devices} facts={facts} configs={configs} setEdit={setEdit} onConnect={connectDevice} onBackup={backupDevice} isLive={(d) => !!devLive(d)} openScanner={() => openTool("ipscan")} />}
     {t.k === "ipam" && <Ipam vlans={vlans} prefixes={prefixes} ips={ips} setEdit={setEdit} setNote={setNote} />}
     {t.k === "tools" && <ToolsHub open={openTool} />}
     {t.k === "check" && <CheckHost sendTo={sendTo} live={live} />}
@@ -300,7 +312,7 @@ export function NetConfig() {
     {t.k === "ports" && <CommonPorts />}
     {t.k === "password" && <PasswordGen setNote={setNote} />}
     {t.k === "ipscan" && <IpScanner live={live} setNote={setNote} addScan={addScan} prefixes={prefixes} ips={ips} connect={quick} devices={devices || []} />}
-    {t.k === "backups" && <ConfigHub openDevices={() => openTab("devices", "Devices", HardDrive, P.muted)} devices={devices} configs={configs} facts={facts} openFacts={() => openTool("jobs")} setNote={setNote} live={live} conn={(k) => consoles.current[k]} sendTo={sendTo} onRollback={(p) => { setBulkPreset(p); openTool("bulk"); }} openSchedules={openSched} />}
+    {t.k === "backups" && <ConfigHub addDevice={() => setEdit(newDevice())} go={bkGo} onConnect={connectDevice} devices={devices} configs={configs} facts={facts} openFacts={() => openTool("jobs")} setNote={setNote} live={live} conn={(k) => consoles.current[k]} sendTo={sendTo} onRollback={(p) => { setBulkPreset(p); openTool("bulk"); }} openSchedules={openSched} />}
     {t.k === "settings" && (cur === t.k || split === t.k) && <SettingsPage part={setPart} setPart={setSetPart} cfg={cfg} saveCfg={saveCfg} onImport={() => setModal("import")} onExport={exportSessions} team={team} onProblems={() => openTool("problems")} />}
     {t.k === "ai" && <AiConfig go={aiGo} ai={{ sendTo, setNote, devices: devices || [], openSettings: () => openSet("ai") }} guide={{ start: S.ncGuide, vlans, prefixes, sendTo, setNote, onConsole: (name, baud) => setEdit({ kind: "session", v: { proto: "serial", baud, name, hotel: S.adminScope ?? 0, port: null } }),
       onDownloadConsole: (name, baud) => getConsole(name, baud, setNote) }} />}
@@ -317,6 +329,7 @@ export function NetConfig() {
     {t.k === "bulk" && <Bulk live={live} setNote={setNote} preset={bulkPreset} />}
     {t.k === "sched" && <Schedules devices={devices} sessions={sessions} vault={vault} vkey={vkey} setNote={setNote} />}
     {t.k === "vault" && <Vault vault={vault} setVault={setVault} vkey={vkey} setVkey={setVkey} setNote={setNote} />}</>;
+  const nextDev = nextUp && cur.startsWith("s:") && !configs.some(c => c.device === nextUp) ? (devices || []).find(d => d.id === nextUp) : null;
   return <div className="shell fixed inset-0 z-50 flex flex-col overflow-hidden select-none" id="netConfig" style={{ background: P.bg, color: P.text, fontFamily: "Inter, system-ui, sans-serif" }}>
     <style>{`#netConfig .nc2-in{background:${P.inp};border:1px solid ${P.line};color:${P.text}}#netConfig .nc2-btn{border:1px solid #33383f;background:#22262b;color:#E6E8EB}#netConfig .nc2-btn:hover{background:#2a2f35}#netConfig .nc2-nav:hover{background:#1f2328;color:#fff}@media (max-height:780px){#netConfig .nc2-nav{padding-top:3px;padding-bottom:3px;gap:2px}#netConfig .nc2-nav svg{width:18px;height:18px}}
       #netConfig .nc2-pri{background:#2fb36d;border-color:#2fb36d;color:#08140d}#netConfig .nc2-pri:hover{background:#3cc47c}#netConfig :focus-visible{outline:2px solid #5fd897;outline-offset:1px}
@@ -350,6 +363,8 @@ export function NetConfig() {
     </header>
     {multi && <BroadcastBar consoles={live()} keys={bcKeys} setKeys={setBcKeys} onOff={() => setMulti(false)} setNote={setNote} ctx={tctx} />}
     {note && <div role="status" id="ncfNote" className="shrink-0 flex items-center justify-between px-3 py-1.5 text-xs" style={{ background: "#064E3B", color: "#A7F3D0" }}><span>{note}</span><button type="button" aria-label="Dismiss" onClick={() => setNote("")}><X className="w-3.5 h-3.5" /></button></div>}
+    {nextDev && <div role="status" id="ncfNext" className="shrink-0 flex flex-wrap items-center gap-3 px-4 py-2 text-[13px]" style={{ background: "#14201a", borderBottom: "1px solid #2fb36d55" }}><b className="text-white" data-notx>{nextDev.name}</b><span>{devLive(nextDev) ? "Connected. Sign in if it asks, then save a copy of its settings." : "Connect and sign in. Then save a copy of its settings."}</span>
+      <button type="button" id="ncfNextGo" className="nc2-btn nc2-pri h-7 px-3 rounded text-xs font-medium" onClick={() => { setNextUp(null); backupDevice(nextDev); }}>Go to its backup</button><button type="button" aria-label="Dismiss" className="ml-auto" onClick={() => setNextUp(null)}><X className="w-3.5 h-3.5" /></button></div>}
     <div className="flex flex-1 min-h-0 overflow-hidden">
       {/* The menu on the left (redesign): every place once, with its name under the icon. */}
       <nav aria-label="Main" id="ncfRail" className={`w-[80px] shrink-0 flex flex-col items-center gap-0.5 py-2 overflow-y-auto ${modal ? "relative z-[55]" : ""}`} style={{ background: P.panel, borderRight: `1px solid ${P.line}` }}>
@@ -416,7 +431,7 @@ export function NetConfig() {
     <ScriptAsk />
     <LinkAsk sessions={sessions} open={(s, saved) => { if (!saved) setQuickS(x => ({ ...x, [s.id]: s })); autoConnect(s); launch(s); }} />
     {edit && edit.kind === "session" && <SessionModal v={edit.v} vault={vault} cfg={cfg} workspaces={wsData.list} inWs={edit.v.id ? wsData.list.filter(w => w.ids.includes(edit.v.id)).map(w => w.id) : edit.ws || []} onSaved={(id, ws) => setWs(l => putIn(l, id, ws))} onClose={(s) => { setEdit(null); if (s) { autoConnect(s); launch(s); } }} setNote={setNote} />}
-    {edit && edit.kind !== "session" && <Editor edit={edit} setEdit={setEdit} vault={vault} sessions={sessions} setNote={setNote} />}
+    {edit && edit.kind !== "session" && <Editor edit={edit} setEdit={setEdit} vault={vault} sessions={sessions} setNote={setNote} workspaces={wsData.list} setWorkspaces={(fresh, id, ws) => setWs(l => putIn([...l, ...fresh], id, ws))} onConnect={connectDevice} />}
   </div>;
 }
 

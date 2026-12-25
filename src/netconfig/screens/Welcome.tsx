@@ -2,8 +2,9 @@ import { desktopTerm } from "../../lib/desktop";
 import { Cable, SquareTerminal, ArrowRight, TriangleAlert, CircleCheck, Zap, TerminalSquare, KeyRound, History, Toolbox, FileInput } from "lucide-react";
 import { TOOLS, ToolTile, toolColor, TOOL_CSS } from "../tools/Hub";
 import { P, PROTO } from "../shared";
+import { FirstSteps } from "./FirstSteps";
 
-export function Welcome({ sessions, devices, configs, vault, cfg, launch, openTool, openTab, onSerial, onNew, onImport, onTerminal }) {
+export function Welcome({ sessions, devices, configs, vault, cfg, launch, openTool, openTab, onSerial, onNew, onImport, onTerminal, first }) {
   const last = (id) => configs.filter(c => c.device === id).sort((a, b) => String(b.at).localeCompare(String(a.at)))[0];
   const stale = devices.filter(d => { const l = last(d.id); return !l || (Date.now() - new Date(l.at).getTime()) > 7 * 864e5; }).length;
   const recent = [...sessions].sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""))).slice(0, 6);
@@ -13,6 +14,7 @@ export function Welcome({ sessions, devices, configs, vault, cfg, launch, openTo
     [true, "Everything you save stays on this computer. No account, no cloud."]].filter(Boolean) as any[];
   return <div className="min-h-full p-8 lg:px-10" style={{ background: P.bg }} id="ncfHome"><style>{TOOL_CSS}</style>
     <div className="max-w-[1180px] flex flex-col gap-7">
+      <FirstSteps devices={devices} configs={configs} vault={vault} {...first} />
       <div><h1 className="m-0 text-[26px] font-bold text-white">What do you want to do?</h1><p className="mt-1.5 text-[14px]" style={{ color: P.muted }}>Pick one to start.</p></div>
       <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(205px,1fr))" }}>
         <button type="button" data-home="serial" onClick={onSerial} className={card} style={{ background: P.panel, borderColor: P.line, ["--c40" as any]: "#4ade8066" }}><ToolTile k="" I={Cable} c="#4ade80" size={48} /><strong className="text-[16px] text-white">Plug in a console cable</strong>
