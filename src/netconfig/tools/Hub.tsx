@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Braces, ChevronDown, Search, Radar, Copy, Activity, SearchCheck, Calculator, HardDriveDownload, Table2, Gauge, ScrollText, Wifi, Split, PlugZap, Route, Network, KeyRound,
   ListOrdered, ListChecks, CalendarClock, Clock, Globe, Timer, FolderTree, ListTree, BellRing, ChartLine, Antenna, Grid3x3, ScanSearch, Cable, Power, ShieldAlert, FileSearch, Workflow, Map as MapIcon, Server, BookOpen, LayoutGrid, Sparkles, ArrowRight, ArrowLeft, Play, Laptop, HeartPulse, AtSign, MailCheck, ShieldCheck, LockKeyhole, Layers, FileClock, HardDrive, Waypoints, HardDriveUpload, Send, Webhook, ChartNoAxesColumn, MonitorPlay, FileCode2, Bug } from "lucide-react";
 import { MtrView } from "./Mtr";
+import { usePageHelp } from "../PageHelp";
 import * as C from "../nc";
 import { parseScan, scanCmds } from "./References";
 import { desktopNet, RealTool } from "./DesktopNet";
@@ -115,15 +116,16 @@ export const ToolTile = ({ k, size = 40, I = null, c = null }) => { const Icon =
   return <span className="nct-tile" aria-hidden="true" style={{ ...vars(col), width: size, height: size, borderRadius: Math.round(size * .28) }}><Icon style={{ width: size * .5, height: size * .5 }} strokeWidth={1.9} /></span>; };
 
 // The header at the top of every tool's tab: its icon, name, what it does, and the way back to Tools.
-export function ToolHeader({ k, title = "", desc = "", I = null, onBack = null, right = null }) {
+export function ToolHeader({ k, title = "", desc = "", I = null, onBack = null, right = null, help = "" }) {
+  const [ask, box] = usePageHelp(help, true);
   const t = TOOLS.find(x => x[0] === k), g = groupOf(k), c = g[3], GI = g[4];
-  return <div className="flex flex-wrap items-center gap-4 px-6 pt-5 pb-4" data-toolhead={k} style={vars(c)}>
+  return <><div className="flex flex-wrap items-center gap-4 px-6 pt-5 pb-4" data-toolhead={k} style={vars(c)}>
     <span style={{ filter: `drop-shadow(0 8px 18px ${a(c, .3)})` }}><ToolTile k={k} size={56} I={I} /></span>
     <div className="flex-1 min-w-[220px]">
       <div className="flex items-center gap-1.5 text-[12px]" style={{ color: "#8a919b" }}>{onBack ? <button type="button" onClick={onBack} className="inline-flex items-center gap-1 hover:text-white"><ArrowLeft className="w-3.5 h-3.5" />Tools</button> : <span>Tools</span>}<span>/</span>
         <span className="inline-flex items-center gap-1" style={{ color: c }}><GI className="w-3 h-3" />{g[1]}</span></div>
       <h2 className="m-0 text-[22px] font-bold text-white flex items-center gap-2.5">{title || (t && t[1])}{t && <Badge tag={t[5]} />}</h2>
-      <p className="m-0 mt-0.5 text-[13px]" style={{ color: "#9aa3ad" }}>{desc || (t && t[2])}</p></div>{right}</div>;
+      <p className="m-0 mt-0.5 text-[13px]" style={{ color: "#9aa3ad" }}>{desc || (t && t[2])}</p></div>{right}{ask}</div>{box}</>;
 }
 
 // One category on the Tools page: its icon, name and what it is for, then its tools.

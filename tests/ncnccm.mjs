@@ -32,7 +32,7 @@ await p.click('[data-rib="backups"]'); await W();
 if (await p.locator('[data-nccm-tab]').count() === 10) ok("Config backups has the ten tabs"); else bad("tabs: " + await p.locator('[data-nccm-tab]').count());
 await p.click('[data-nccm-tab="history"]'); await W(300);
 await p.selectOption('#ncfBackups [aria-label="Device"]', { index: 1 }); await W();
-await p.selectOption('#ncfBackups [aria-label="Connected session"]', { index: 1 }); await p.click("#ncfGetCfg"); await W(3500); await p.click("#ncfKeep"); await W(600);
+await p.click("#ncfByHand > summary"); await p.selectOption('#ncfBackups [aria-label="Connected session"]', { index: 1 }); await p.click("#ncfGetCfg"); await W(3500); await p.click("#ncfKeep"); await W(600);
 await p.evaluate(() => { window.__cfg = window.__cfg.replace("enable password cisco", "enable password Sup3rS3cret").replace("17179870", "17179999") + "logging host 10.0.0.5\n"; });
 await p.click("#ncfGetCfg"); await W(3500); await p.click("#ncfKeep"); await W(800);
 const diff = await p.locator("#ncfDiff").innerText().catch(() => "");

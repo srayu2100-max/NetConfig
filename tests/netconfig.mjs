@@ -75,7 +75,7 @@ if (/ssh admin@10\.99\.0\.1/.test(await p.locator('[data-term="Firewall SSH"] .x
 
 console.log("\nDevices and IP plan");
 await p.click('[data-rib="devices"]'); await W(); await p.click("#ncfAddDevice"); await W();
-await p.fill('#ncfEdit [aria-label="Name"]', "Core-SW-01"); await p.fill('#ncfEdit [aria-label="Management IP"]', "10.99.0.11"); await p.fill('#ncfEdit [aria-label="Model"]', "C9300-24P"); await p.click("#ncfSave"); await W(500);
+await p.fill('#ncfEdit [aria-label="Name"]', "Core-SW-01"); await p.fill('#ncfEdit [aria-label="Management IP"]', "10.99.0.11"); await p.click("#ncfDevMore > summary"); await p.fill('#ncfEdit [aria-label="Model"]', "C9300-24P"); await p.click("#ncfSave"); await W(500);
 if (await p.locator('#ncfDevices [data-device="Core-SW-01"]').innerText().then(t => /never/.test(t))) ok("a device is listed, with its last backup: never"); else bad("device");
 await p.click('[data-rib="tools"]'); await W(); await p.click('#ncfToolbox [data-tool="ipam"]'); await W(); await p.click("#ncfStarter"); await W(1500);
 const pf = await p.locator("#ncfPrefixes tbody tr").count();
@@ -87,7 +87,7 @@ console.log("\nBackups");
 await p.click('[data-rib="backups"]'); await W(); await p.click('[data-nccm-tab="history"]'); await W(300);
 await p.selectOption('#ncfBackups [aria-label="Device"]', { index: 1 }); await W();
 const cfg1 = "hostname Core-SW-01\n! Last configuration change at 10:00\nvlan 10\n name STAFF\ninterface Gi1/0/1\n switchport access vlan 10\n";
-await p.fill("#ncfConfig", cfg1); await p.click("#ncfKeep"); await W(500);
+await p.click("#ncfByHand > summary"); await p.fill("#ncfConfig", cfg1); await p.click("#ncfKeep"); await W(500);
 await p.fill("#ncfConfig", cfg1.replace("10:00", "11:00")); await p.click("#ncfKeep"); await W(500);
 if (/No change since/.test(await p.locator("#ncfNote").innerText())) ok("the same config again (only the clock line differs) keeps no new version"); else bad("dedupe: " + await p.locator("#ncfNote").innerText());
 await p.fill("#ncfConfig", cfg1.replace("access vlan 10", "access vlan 20")); await p.click("#ncfKeep"); await W(800);

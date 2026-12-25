@@ -12,7 +12,7 @@ const LOCK = `window.__calls=[];window.__on=false;window.netconfigDesktop={app:"
 let p = await page(true, LOCK.replace("LOADED", "({})"));
 await p.click('#ncfRail [data-rib="backups"]'); await W(p);
 is(await p.locator("#ncfBackupStart").isVisible() && !(await p.locator("[data-nccm-tab]").count()), "Config backups with no device: how to start, and no tabs"); if (SHOT) await p.screenshot({ path: `${SHOT}/backups-start.png` });
-await p.click("#ncfBackupAdd"); await W(p); is(await p.locator("#ncfAddDevice").isVisible(), "Open Devices goes to Devices");
+await p.click("#ncfBackupAdd"); await W(p); is(await p.locator('#ncfEdit [aria-label="Management IP"]').isVisible(), "Add device opens its window right there"); await p.keyboard.press("Escape"); await W(p);
 await p.evaluate(() => { const t = new Date().toISOString(); window.__store.set("netconfig/d/devices/d1", { name: "Core-SW1", hotel: 0, role: "Core switch", vendor: "ios", ip: "10.99.0.1", updatedAt: t }); window.__store.set("netconfig/d/configs/c1", { device: "d1", text: "hostname Core-SW1", at: t }); });
 await p.click('#ncfRail [data-rib="backups"]'); await W(p); const g = await p.locator("[data-nccm-group]").evaluateAll(l => l.map(e => `${e.dataset.nccmGroup}:${e.querySelectorAll("[data-nccm-tab]").length}`).join());
 is(g === "Backups:2,Check:5,Change:3", "with a device: its ten tabs in three groups (" + g + ")"); if (SHOT) await p.screenshot({ path: `${SHOT}/backups-groups.png` });
