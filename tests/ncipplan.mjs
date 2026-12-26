@@ -1,5 +1,5 @@
-// NetConfig › IP plan upgrades (roadmap Must 11, 21 Dec 2026): use bars, overlapping subnets, the next free subnet of
-// a size, CSV and JSON export and import (NetConfig, phpIPAM and NetBox columns), and the plan against the last scan.
+// LinkCore › IP plan upgrades (roadmap Must 11, 21 Dec 2026): use bars, overlapping subnets, the next free subnet of
+// a size, CSV and JSON export and import (LinkCore, phpIPAM and NetBox columns), and the plan against the last scan.
 import { chromium } from "playwright"; import { APP } from "./_serve.mjs"; import fs from "fs"; import { SEED } from "./seed.mjs";
 const DIR = import.meta.dirname;
 const errors = [], ok = (m) => console.log("  ✓ " + m), bad = (m) => { errors.push(m); console.log("  ✗ " + m); };

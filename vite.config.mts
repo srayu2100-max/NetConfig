@@ -5,7 +5,7 @@ import { readFileSync } from "fs";
 import { notices } from "./scripts/notices.mjs";
 
 const pkg = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8"));
-// NetConfig's licence and the licence texts of the open-source parts, beside the page (scripts/notices.mjs).
+// LinkCore's licence and the licence texts of the open-source parts, beside the page (scripts/notices.mjs).
 const licences = () => ({ name: "netconfig-licences", generateBundle(this: any) {
   this.emitFile({ type: "asset", fileName: "THIRD-PARTY-NOTICES.txt", source: notices([...this.getModuleIds()]) });
   this.emitFile({ type: "asset", fileName: "LICENSE.txt", source: readFileSync(new URL("./LICENSE", import.meta.url), "utf8") }); } });

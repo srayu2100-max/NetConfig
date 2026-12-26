@@ -1,7 +1,7 @@
-// NetConfig licence, in the desktop app's back end (owner, 20 Dec 2026: "Link Licensee with Talio Enterprise, user 39
+// LinkCore licence, in the desktop app's back end (owner, 20 Dec 2026: "Link Licensee with Talio Enterprise, user 39
 // free day and asking for the licensee"; then "make the way to prevent" cracking).
 //
-// NetConfig is free for 39 days from the first start. After that it needs the licensee and a licence key from Talio
+// LinkCore is free for 39 days from the first start. After that it needs the licensee and a licence key from Talio
 // Enterprise. A key is "NCL1.<details>.<signature>": the details are JSON (licensee, email, edition, seats, issued,
 // expires, id), signed with Ed25519 by Talio Enterprise's private key (scripts/license-make.cjs). Only the public key
 // is in the app, so a key can't be made or changed here.
@@ -13,16 +13,16 @@
 // Online activation: a key made with a server (--server, the key's "server") is used on as many computers as its
 // seats. Activating asks that server (server/license-worker.mjs) once; it counts this computer (by a hash of the
 // operating system's own computer id) and answers an activation signed with the same Talio Enterprise key, good for
-// 30 days on this computer only. NetConfig renews it by itself when online; without internet it keeps working until
+// 30 days on this computer only. LinkCore renews it by itself when online; without internet it keeps working until
 // the activation runs out. A key taken back by Talio Enterprise stops at the next renewal.
 //
 // Talio Enterprise licence files (owner, 23 Dec 2026: "NetConfig licence make it like with Talio Enterprise
 // licences 100%", "make both side working"). The Talio Enterprise licence generator
 // (github.com/srayu2100-max/Talio-Enterprise-Suite-License-Key-Generate-) makes one .lic file per customer for every
-// Talio app; a file whose apps list "netconfig" opens NetConfig, with its customer as the licensee. It is checked
+// Talio app; a file whose apps list "netconfig" opens LinkCore, with its customer as the licensee. It is checked
 // here with Talio's public key (ECDSA P-256, SHA-256) by the same rules as Talio's own check
 // (client/verify-licence.mjs there): a reminder 30 days before the end, 7 days of grace after it, then locked; a file
-// changed, signed by anyone else, not started yet, or a clock set back is refused. NetConfig's own keys (NCL1.) still
+// changed, signed by anyone else, not started yet, or a clock set back is refused. LinkCore's own keys (NCL1.) still
 // work as before.
 //
 // The trial dates are kept in three places, each sealed with an HMAC: license.json in the app's folder, and two
@@ -50,7 +50,7 @@ const TALIO_GRACE = 7, TALIO_WARN = 30;
 // The Talio Licensing Portal (owner, 23 Dec 2026: "make the app communication to Talio Licences Licensing Portal"): the
 // licence service behind Talio › Licensing Portal (supabase/functions/talio-licence in the Talio repository). It signs
 // each licence with its own key, kept in the Supabase vault; this is that key's public half (talio.licence_key).
-// A licence from the Portal is checked with it, and NetConfig checks in with the Portal (portalCheck below).
+// A licence from the Portal is checked with it, and LinkCore checks in with the Portal (portalCheck below).
 const PORTAL_PUBLIC_JWK = { kty: "EC", crv: "P-256", x: "AQ_xvbSy20gK6bzC0_Tgnn9fMgvwA_-Imw7Fb9qjUm4", y: "YBYHjsg_kJj7_q83LvEL0SdL4qttWI5WROpKlSI8Wzw" };
 const portalPub = crypto.createPublicKey({ key: !app.isPackaged && process.env.NC_PORTAL_TEST_JWK ? JSON.parse(process.env.NC_PORTAL_TEST_JWK) : PORTAL_PUBLIC_JWK, format: "jwk" });
 const PORTAL_URL = !app.isPackaged && process.env.NC_PORTAL_TEST_URL ? process.env.NC_PORTAL_TEST_URL : "https://fanxtlynaooxywfgtird.supabase.co/functions/v1/talio-licence";
@@ -108,8 +108,8 @@ const endOfDay = (ymd) => Date.parse(ymd + "T23:59:59Z");
 
 const isTalio = (t) => /^\s*\{/.test(String(t || "")) && /talio_licence/.test(String(t || ""));
 const cap = (w) => String(w || "").charAt(0).toUpperCase() + String(w || "").slice(1);
-// Checks a Talio Enterprise .lic file: answers NetConfig's licence details with status ("active", "expiring" or
-// "grace") and daysLeft, or throws an Error with a line to show. lastSeen: the latest time NetConfig was open.
+// Checks a Talio Enterprise .lic file: answers LinkCore's licence details with status ("active", "expiring" or
+// "grace") and daysLeft, or throws an Error with a line to show. lastSeen: the latest time LinkCore was open.
 function checkTalio(text, licensee, lastSeen) {
   let file; try { file = JSON.parse(String(text)); } catch (e) { file = null; }
   if (!file || file.talio_licence !== 1 || typeof file.payload !== "string" || typeof file.sig !== "string") throw new Error("This is not a Talio licence file.");
@@ -118,10 +118,10 @@ function checkTalio(text, licensee, lastSeen) {
   const portal = signedBy(portalPub), good = portal || signedBy(talioPub);
   if (!good) throw new Error("The licence file has been changed or was not issued by Talio Enterprise.");
   let lic; try { lic = JSON.parse(Buffer.from(file.payload, "base64url").toString("utf8")); } catch (e) { throw new Error("The licence file is damaged."); }
-  // A licence for NetConfig on its own (an app licence, TAP-…, owner 23 Dec 2026: "make individual sale app licence also")
+  // A licence for LinkCore on its own (an app licence, TAP-…, owner 23 Dec 2026: "make individual sale app licence also")
   // names its app; a suite or generator licence lists the apps it opens.
   const appLic = !!lic && lic.app === 1;
-  if (!lic || !(appLic ? lic.product === "netconfig" : Array.isArray(lic.apps) && lic.apps.includes("netconfig"))) throw new Error(`This Talio licence (${(lic && lic.id) || "no id"}) doesn't include NetConfig. Ask Talio Enterprise to add NetConfig to it.`);
+  if (!lic || !(appLic ? lic.product === "netconfig" : Array.isArray(lic.apps) && lic.apps.includes("netconfig"))) throw new Error(`This Talio licence (${(lic && lic.id) || "no id"}) doesn't include LinkCore. Ask Talio Enterprise to add LinkCore to it.`);
   if (licensee !== undefined && norm(licensee) !== norm(lic.customer)) throw new Error(`This licence is for ${lic.customer}. Type the licensee exactly as on the licence.`);
   const now = Date.now();
   if (lastSeen && now < lastSeen - DAY) throw new Error("The computer clock has been set back. Correct the date and try again.");
@@ -138,10 +138,10 @@ function checkTalio(text, licensee, lastSeen) {
 function checkKey(key, licensee, lastSeen) {
   if (isTalio(key)) return checkTalio(key, licensee, lastSeen);
   const k = String(key || "").replace(/\s+/g, ""), parts = k.split(".");
-  if (parts.length !== 3 || parts[0] !== "NCL1") throw new Error("That isn't a NetConfig licence key. It starts with NCL1.");
+  if (parts.length !== 3 || parts[0] !== "NCL1") throw new Error("That isn't a LinkCore licence key. It starts with NCL1.");
   let info; try { info = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8")); } catch (e) { throw new Error("That licence key is damaged. Copy it again from the email from Talio Enterprise."); }
   let good = false; try { good = crypto.verify(null, Buffer.from(parts[1]), pub, Buffer.from(parts[2], "base64url")); } catch (e) {}
-  if (!good || !info || info.product !== "NetConfig" || !info.licensee) throw new Error("That licence key isn't valid. It wasn't issued by Talio Enterprise for NetConfig.");
+  if (!good || !info || info.product !== "NetConfig" || !info.licensee) throw new Error("That licence key isn't valid. It wasn't issued by Talio Enterprise for LinkCore.");
   if (licensee !== undefined && norm(licensee) !== norm(info.licensee)) throw new Error("That key is licensed to someone else. Type the licensee exactly as in your licence email.");
   if (info.expires && Date.now() > endOfDay(info.expires)) throw new Error(`That licence ended on ${info.expires}. Ask Talio Enterprise to renew it.`);
   return info;
@@ -160,7 +160,7 @@ function write(s) {
   for (const f of markers()) put(f, { first: s.first, last: s.last });
 }
 
-// Where NetConfig stands: { kind: "new" | "trial" | "ended" | "licensed", ... } (the same shapes as src/lib/license.ts).
+// Where LinkCore stands: { kind: "new" | "trial" | "ended" | "licensed", ... } (the same shapes as src/lib/license.ts).
 let cache = null, cacheAt = 0;
 function state() {
   const s = read(), seen = s.last;
@@ -168,17 +168,17 @@ function state() {
   let reason;
   if (s.key) { try {
     const info = checkKey(s.key, s.licensee, seen);
-    if (info.portal && s.portal && s.portal.id === info.id && s.portal.status === "suspended") throw new Error(`Talio Enterprise has suspended licence ${info.id} in the Licensing Portal. NetConfig opens again when it is resumed.`);
+    if (info.portal && s.portal && s.portal.id === info.id && s.portal.status === "suspended") throw new Error(`Talio Enterprise has suspended licence ${info.id} in the Licensing Portal. LinkCore opens again when it is resumed.`);
     if (info.portal) return { kind: "licensed", info, portal: s.portal && s.portal.id === info.id ? s.portal : undefined };
     if (!info.server) return { kind: "licensed", info };
     const a = readActivation(s.act, info);
     if (a && Date.now() < a.until && (s.last || 0) < a.until) return { kind: "licensed", info, until: a.until };
-    reason = "Connect this computer to the internet so NetConfig can check its licence with Talio Enterprise.";
+    reason = "Connect this computer to the internet so LinkCore can check its licence with Talio Enterprise.";
   } catch (e) { reason = e.message; } }
   if (!s.key && s.portal && (s.portal.status === "revoked" || s.portal.status === "unknown")) reason = `Talio Enterprise revoked licence ${s.portal.id} in the Licensing Portal.`;
   if (!s.first) return reason ? { kind: "ended", ended: Date.now(), licensee: s.licensee, reason } : { kind: "new" };
   const now = Math.max(Date.now(), s.last || 0), ends = s.first + TRIAL_DAYS * DAY;
-  if (now >= ends) return { kind: "ended", ended: s.first === 1 ? Date.now() : ends, licensee: s.licensee, reason: reason || (s.first === 1 ? "NetConfig's licence files were changed, so the free trial can't go on." : undefined) };
+  if (now >= ends) return { kind: "ended", ended: s.first === 1 ? Date.now() : ends, licensee: s.licensee, reason: reason || (s.first === 1 ? "LinkCore's licence files were changed, so the free trial can't go on." : undefined) };
   return { kind: "trial", daysLeft: Math.max(1, Math.ceil((ends - now) / DAY)), ends, licensee: s.licensee };
 }
 const fresh = () => { cache = state(); cacheAt = Date.now(); return cache; };
@@ -226,10 +226,10 @@ async function renew() {
 }
 
 // Checks in with the Talio Licensing Portal (at start, every 6 hours, after activating, and Check now): sends the
-// licence file NetConfig holds (the file is the proof; nothing about this computer is sent) and takes the answer:
+// licence file LinkCore holds (the file is the proof; nothing about this computer is sent) and takes the answer:
 //   active     the file as signed now: a renewal or a change of plan, seats or apps is taken in by itself
 //   replaced   a newer licence for the same company: its file is taken in
-//   suspended  NetConfig stops until the owner resumes it (checked again every 6 hours, or Check now)
+//   suspended  LinkCore stops until the owner resumes it (checked again every 6 hours, or Check now)
 //   revoked    the licence is taken off this computer
 // Offline, or if the Portal can't be reached, nothing changes: the file works by its own dates, as in Talio.
 // Answers { ok, status, at } or { ok: false, message }.
@@ -245,14 +245,14 @@ async function portalCheck() {
   let j; try {
     const r = await net.fetch(PORTAL_URL, { method: "POST", headers: { "content-type": "application/json", apikey: PORTAL_APIKEY }, body: JSON.stringify({ a: "check", file: s.key }) });
     j = await r.json();
-  } catch (e) { return { ok: false, message: "The Talio Licensing Portal can't be reached. NetConfig goes on with the licence file it has." }; }
+  } catch (e) { return { ok: false, message: "The Talio Licensing Portal can't be reached. LinkCore goes on with the licence file it has." }; }
   if (!j || !j.ok || !j.status) return { ok: false, message: (j && j.detail) || "The Talio Licensing Portal didn't answer." };
   const now = read(), at = Date.now();
   let id = (info && info.id) || j.id;
   if ((j.status === "active" || j.status === "replaced") && j.file) {
     let nl; try { nl = checkTalio(j.file); } catch (e) { nl = null; }
     if (nl && nl.portal) { now.key = String(j.file).trim(); now.licensee = nl.licensee; id = nl.id; }
-    else if (j.status === "replaced") return { ok: false, message: "The Talio Licensing Portal sent a licence that doesn't include NetConfig." };
+    else if (j.status === "replaced") return { ok: false, message: "The Talio Licensing Portal sent a licence that doesn't include LinkCore." };
   }
   if (j.status === "revoked" || j.status === "unknown") { delete now.key; delete now.act; }
   now.portal = { id, status: j.status === "replaced" ? "active" : j.status, at };
@@ -268,7 +268,7 @@ function guard() {
   if (ipcMain.__ncGuard) return; ipcMain.__ncGuard = true;
   const handle = ipcMain.handle.bind(ipcMain);
   ipcMain.handle = (ch, fn) => handle(ch, FREE.test(ch) ? fn : (e, ...a) => usable() ? fn(e, ...a)
-    : { ok: false, code: "license", message: `NetConfig's ${TRIAL_DAYS}-day free trial has ended. Enter the licensee and a licence key from ${ISSUER}.` });
+    : { ok: false, code: "license", message: `LinkCore's ${TRIAL_DAYS}-day free trial has ended. Enter the licensee and a licence key from ${ISSUER}.` });
 }
 
 function register(fromApp) {
@@ -282,11 +282,11 @@ function register(fromApp) {
   setInterval(both, 6 * 3600000).unref();
 }
 
-// Tell the Talio Licensing Portal that NetConfig is installed on this computer (owner, 23 Dec 2026: "Detect install
+// Tell the Talio Licensing Portal that LinkCore is installed on this computer (owner, 23 Dec 2026: "Detect install
 // without licence"): this install's own random number (talio-licence.cjs installId), the computer's name, the system,
-// NetConfig's version and the Talio licence file it holds, if any. The Portal lists every install, and shows those with
+// LinkCore's version and the Talio licence file it holds, if any. The Portal lists every install, and shows those with
 // no licence, an invalid or ended one, or more computers than a per-device licence allows. Nothing here changes what
-// NetConfig may do. Offline, nothing happens.
+// LinkCore may do. Offline, nothing happens.
 const CHECKIN_URL = !app.isPackaged && process.env.NC_CHECKIN_TEST_URL ? process.env.NC_CHECKIN_TEST_URL : "https://fanxtlynaooxywfgtird.supabase.co/functions/v1/talio-app-checkin";
 async function reportInstall() {
   const tl = require("./talio-licence.cjs"), s = read();

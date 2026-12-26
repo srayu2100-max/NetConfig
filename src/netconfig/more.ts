@@ -1,5 +1,5 @@
 // More tasks AI Config has commands for (owner, 17 Nov 2026): voice VLAN, link aggregation, spanning tree root, time (NTP), logging
-// and SNMP, DHCP snooping, port security, a static route and a config backup — for every command family NetConfig
+// and SNMP, DHCP snooping, port security, a static route and a config backup — for every command family LinkCore
 // writes, and the steps in the app for the app-managed ones. Each follows the vendor's documented command line;
 // where a family can't do a task (or it's done elsewhere), the output says so instead of guessing.
 export const MORE_TASKS = { voice: "Voice VLAN for IP phones", lag: "Link aggregation (LACP) uplink", stp: "Spanning tree: make this the root", ntp: "Time (NTP) and time zone", log: "Logging (syslog) and SNMP",

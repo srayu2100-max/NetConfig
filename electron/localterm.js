@@ -1,4 +1,4 @@
-// A terminal on this computer inside NetConfig (owner, 20 Dec 2026: "can add terminal in ?", "terminal with AI"):
+// A terminal on this computer inside LinkCore (owner, 20 Dec 2026: "can add terminal in ?", "terminal with AI"):
 // PowerShell, Command Prompt, Git Bash or WSL on Windows; zsh, bash or fish on a Mac or Linux. The shell runs here and
 // its text goes to the same terminal on the page as SSH and Telnet (terminal.js passes it on).
 //
@@ -56,7 +56,7 @@ function shells() {
   return out;
 }
 
-const env = () => { const e = { ...process.env, TERM: "xterm-256color", COLORTERM: "truecolor", TERM_PROGRAM: "NetConfig" };
+const env = () => { const e = { ...process.env, TERM: "xterm-256color", COLORTERM: "truecolor", TERM_PROGRAM: "LinkCore" };
   delete e.ELECTRON_RUN_AS_NODE; delete e.ELECTRON_NO_ATTACH_CONSOLE; return e; };
 const dirOf = (d) => { try { if (d) { const x = String(d).replace(/^~(?=$|[\\/])/, os.homedir()); if (fs.statSync(x).isDirectory()) return x; } } catch (e) {} return os.homedir(); };
 const q = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;

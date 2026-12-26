@@ -1,4 +1,4 @@
-// NetConfig (owner, 16 Nov 2026): the helpers behind Secure Office › NetConfig — subnet maths, a VLSM planner,
+// LinkCore (owner, 16 Nov 2026): the helpers behind Secure Office › LinkCore — subnet maths, a VLSM planner,
 // switch/router config generators for the vendors hotels use, the encrypted password vault, MAC vendor lookup and
 // config diffs. Written for Talio. The generated commands follow each vendor's documented CLI; check them against
 // the firmware on your devices before pasting.

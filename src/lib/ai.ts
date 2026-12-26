@@ -1,7 +1,7 @@
-// The AI behind AI Config and every other "ask AI" in NetConfig. In the desktop app it is Claude, Google Gemini or
+// The AI behind AI Config and every other "ask AI" in LinkCore. In the desktop app it is Claude, Google Gemini or
 // ChatGPT, each asked with the person's own API key, or a free model in Ollama, as chosen in Settings › AI
 // (electron/ai.js); the page never sees a key. Opened as a plain page there is no AI, and the
-// AI Config page gives the commands NetConfig's own builder knows instead. The tests stand one in with window.__SAMPLE.
+// AI Config page gives the commands LinkCore's own builder knows instead. The tests stand one in with window.__SAMPLE.
 import { desktop } from "./desktop";
 import { bump } from "./live";
 
@@ -31,9 +31,9 @@ export async function refreshAi() {
   if (b) { try { put(await b.status()); } catch (e) { AI.on = false; } }
   AI.checked = true; bump();
 }
-export const aiAvailable = () => !!(bridge() || sample());    // this copy of NetConfig can use AI once a key is set
+export const aiAvailable = () => !!(bridge() || sample());    // this copy of LinkCore can use AI once a key is set
 export const aiReady = () => !!sample() || AI.on;
-export const aiWhyNot = () => !bridge() ? "AI needs the NetConfig desktop app."
+export const aiWhyNot = () => !bridge() ? "AI needs the LinkCore desktop app."
   : AI.provider === "ollama" ? "Choose an Ollama model in Settings › AI to get AI answers."
   : AI.provider === "gemini" ? "Add your Gemini API key in Settings › AI, or choose another AI, to get AI answers."
   : AI.provider === "openai" ? "Add your OpenAI API key in Settings › AI, or choose another AI, to get AI answers."

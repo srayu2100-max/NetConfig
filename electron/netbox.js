@@ -1,11 +1,11 @@
-// Import devices from NetBox or Nautobot (roadmap #47, 21 Dec 2026): NetConfig sits beside the source of truth
+// Import devices from NetBox or Nautobot (roadmap #47, 21 Dec 2026): LinkCore sits beside the source of truth
 // instead of competing with it. The app asks the REST API (/api/dcim/devices/, every page) with the person's API token
 // and answers plain rows for the page to add to Devices: name, management IP, vendor, model, role, site, serial,
 // status and the custom fields. The token is used for this request only and isn't saved.
 // A page can't ask another server itself (its address isn't allowed by that server), so the desktop app does it.
 const { ipcMain } = require("electron");
 
-// The NetConfig command family for a device, from its platform, manufacturer and model.
+// The LinkCore command family for a device, from its platform, manufacturer and model.
 function vendorOf(d) {
   const t = [d.platform, d.manufacturer, d.model].join(" ").toLowerCase();
   if (/junos|juniper/.test(t)) return "junos";
@@ -27,7 +27,7 @@ const roleOf = (r) => { for (const [re, n] of ROLE) if (re.test(r || "")) return
 const nameOf = (x) => (x && typeof x === "object" ? x.display || x.name || x.model || x.label || "" : x || "");
 const ipOf = (x) => String((x && (x.address || x.display)) || "").replace(/\/\d+$/, "");
 
-// One NetBox/Nautobot device as a NetConfig row.
+// One NetBox/Nautobot device as a LinkCore row.
 function rowOf(d) {
   const r = { name: String(d.name || d.display || `device ${d.id}`).slice(0, 60), ip: ipOf(d.primary_ip4) || ipOf(d.primary_ip) || ipOf(d.oob_ip),
     manufacturer: nameOf(d.device_type && d.device_type.manufacturer), model: nameOf(d.device_type), platform: nameOf(d.platform),
@@ -38,10 +38,10 @@ function rowOf(d) {
 }
 
 // ---------- writing back (24 Dec 2026) ----------
-// Only what NetConfig read from the device itself: the serial number, and custom fields the person names for the software version
-// and the newest backup. compare() shows NetBox's value beside NetConfig's; push() writes only the rows the person ticked, and
+// Only what LinkCore read from the device itself: the serial number, and custom fields the person names for the software version
+// and the newest backup. compare() shows NetBox's value beside LinkCore's; push() writes only the rows the person ticked, and
 // skips a device whose value in NetBox changed after it was shown. Devices are never made or deleted there.
-const headersOf = (token) => ({ Accept: "application/json", "Content-Type": "application/json", Authorization: /^nbt_/.test(token) ? `Bearer ${token}` : `Token ${token}`, "User-Agent": "NetConfig" });
+const headersOf = (token) => ({ Accept: "application/json", "Content-Type": "application/json", Authorization: /^nbt_/.test(token) ? `Bearer ${token}` : `Token ${token}`, "User-Agent": "LinkCore" });
 const baseOf = (u) => String(u || "").trim().replace(/\/+$/, "").replace(/\/api$/, "");
 const FIELD = /^[A-Za-z0-9_]{1,64}$/;
 async function api(o, method, p, body) {
@@ -82,7 +82,7 @@ async function fetchDevices(o) {
   if (!/^https?:\/\/[^\s/]+/i.test(base)) return { ok: false, message: "Type the NetBox or Nautobot address, like https://netbox.example.com." };
   const token = String(o.token || "").trim(); if (!token) return { ok: false, message: "Paste an API token (NetBox: your profile › API Tokens; Nautobot: Profile › API Tokens)." };
   // NetBox 4.5 tokens (nbt_…) use Bearer; older NetBox and Nautobot tokens use "Token".
-  const headers = { Accept: "application/json", Authorization: /^nbt_/.test(token) ? `Bearer ${token}` : `Token ${token}`, "User-Agent": "NetConfig" };
+  const headers = { Accept: "application/json", Authorization: /^nbt_/.test(token) ? `Bearer ${token}` : `Token ${token}`, "User-Agent": "LinkCore" };
   const q = new URLSearchParams({ limit: "500", ...(o.site ? { site: String(o.site) } : {}), ...(o.status ? { status: String(o.status) } : {}) });
   let next = `${base}/api/dcim/devices/?${q}`, out = [], pages = 0, product = "";
   try {

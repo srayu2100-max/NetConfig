@@ -86,7 +86,7 @@ export function Bulk({ live, setNote, preset = null }) {
     } finally { setBusy(false); } };
   const saveOut = async (only?) => { const ks = only ? [only] : Object.keys(res), D = desktop();
     const text = ks.map(k => `===== ${res[k].name} · ${res[k].status} · ${new Date().toLocaleString("en-GB")} =====\n${res[k].log}`).join("\n\n");
-    const name = `NetConfig run ${only ? res[only].name : `${ks.length} devices`} ${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.txt`.replace(/[\\/:*?"<>|]/g, "_");
+    const name = `LinkCore run ${only ? res[only].name : `${ks.length} devices`} ${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.txt`.replace(/[\\/:*?"<>|]/g, "_");
     if (D && D.files) { const r = await D.files.save(name, new TextEncoder().encode(text)); if (r && r.ok) setNote(`Saved: ${r.path || name}`); }
     else { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type: "text/plain" })); a.download = name; a.click(); } };
   const T = (l, v, set, rows = 4, id = "") => <label className="block space-y-1"><span style={{ color: P.muted }}>{l}</span><textarea id={id || undefined} aria-label={l} rows={rows} className="nc2-in w-full rounded p-2 mono text-[11px]" value={v} onChange={(e) => set(e.target.value)} /></label>;

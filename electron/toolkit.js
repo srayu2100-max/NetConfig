@@ -5,7 +5,7 @@
 //   HTTP / REST       any method, headers and body, with DNS, connect, TLS and first-byte times (Postman for device APIs)
 //   iperf3 server     iperf3 -s on this computer, for the Wi-Fi test or anyone's client, item 39
 //   Flow collector    NetFlow v5 / v9, IPFIX and sFlow v5: top talkers, conversations and applications, item 48
-// Node's own modules only, plus the iperf3 NetConfig already ships.
+// Node's own modules only, plus the iperf3 LinkCore already ships.
 const { ipcMain } = require("electron");
 const { spawn } = require("child_process");
 const dgram = require("dgram");

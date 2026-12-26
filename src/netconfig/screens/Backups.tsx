@@ -29,7 +29,7 @@ export function Backups({ devices, configs, setNote, live = () => [], sendTo = n
   const keep = async (txt = text, d = D) => { if (!d) return; const t = C.clean(txt); if (!t) return setNote("Paste the device's configuration first.");
     const vs = configs.filter(c => c.device === d.id).sort((x, y) => String(y.at).localeCompare(String(x.at)));
     const h = await C.hash(t); if (vs[0] && vs[0].hash === h) { setNote(`No change since ${ago(vs[0].at)}: nothing new kept.`); return "same"; }
-    await put(COL.configs, newId(), { device: d.id, hotel: d.hotel, at: new Date().toISOString(), by: me(), text: t.slice(0, 200000), hash: h, lines: t.split("\n").length }, `NetConfig backup ${d.name}`); setText("");
+    await put(COL.configs, newId(), { device: d.id, hotel: d.hotel, at: new Date().toISOString(), by: me(), text: t.slice(0, 200000), hash: h, lines: t.split("\n").length }, `LinkCore backup ${d.name}`); setText("");
     if (vs[0]) { const df = drift(vs[0].text, t); setAlert({ name: d.name, ...df, since: vs[0].at }); setNote(`${d.name}'s config changed since ${ago(vs[0].at)}: ${df.added} lines added, ${df.removed} removed.`); return "changed"; }
     setNote(`A first version of ${d.name}'s config is kept.`); return "first"; };
   // Config history as a Git repository (roadmap #26): one commit per kept version, in a folder you choose.

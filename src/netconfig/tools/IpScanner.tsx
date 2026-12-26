@@ -1,4 +1,4 @@
-// NetConfig › IP Scanner (owner, 28 Nov 2026: "ok add IP Scanner", both ways). A web page cannot ping the network
+// LinkCore › IP Scanner (owner, 28 Nov 2026: "ok add IP Scanner", both ways). A web page cannot ping the network
 // itself, so the scan comes from (A) the connected switch's own ARP and MAC tables over the console cable, or (B) the
 // pasted result of one command run on the owner's computer (arp -a or nmap). The result is checked against the IP
 // plan: NEW = answered but not in the plan; NO ANSWER = in the plan but not seen in this scan.

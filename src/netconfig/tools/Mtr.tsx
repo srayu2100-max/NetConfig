@@ -52,7 +52,7 @@ export function MtrView({ host, setHost, autoRun = false, onAuto = () => {} }) {
   const exportPng = async () => { const t = tableSvg(target.current, stats), tl = timelineSvg(dSamples, 900, 180);
     const all = `<svg xmlns="http://www.w3.org/2000/svg" width="900" height="${t.h + 190}"><rect width="900" height="${t.h + 190}" fill="#111315"/>${t.svg.replace(/^<svg[^>]*>|<\/svg>$/g, "")}<g transform="translate(0,${t.h + 5})">${tl.replace(/^<svg[^>]*>|<\/svg>$/g, "")}</g></svg>`;
     await save(`MTR ${target.current} ${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.png`, await svgToPng(all, 900, t.h + 190)); };
-  if (!D || !D.diag) return <div className={panel} style={muted}>MTR runs in the NetConfig desktop app: a web page can't ping routers from this computer. Run <span className="mono">mtr -rw {host || "8.8.8.8"}</span> (macOS, Linux) or <span className="mono">pathping {host || "8.8.8.8"}</span> (Windows) instead.</div>;
+  if (!D || !D.diag) return <div className={panel} style={muted}>MTR runs in the LinkCore desktop app: a web page can't ping routers from this computer. Run <span className="mono">mtr -rw {host || "8.8.8.8"}</span> (macOS, Linux) or <span className="mono">pathping {host || "8.8.8.8"}</span> (Windows) instead.</div>;
   const Stat = ({ l, v, c = "#e5e7eb", sub = "" }) => <div className="nct-stat"><div className="text-[11px] uppercase tracking-wide" style={muted}>{l}</div><div className="text-[22px] font-bold" style={{ color: c }}>{v}</div>{sub && <div className="text-[11px]" style={muted}>{sub}</div>}</div>;
   return <div className="space-y-3" id="ncfMtr">
     <div className={`${panel} flex flex-wrap items-end gap-3`}>

@@ -16,7 +16,7 @@ async function toPdf(html) {
 }
 async function save(e, name, html) {
   if (typeof html !== "string" || !html.startsWith("<!DOCTYPE html>") || html.length > MAX) return { ok: false, message: "The report is too big. Choose fewer days." };
-  const safe = String(name || "NetConfig audit report").replace(/[\/\\:*?"<>|\u0000-\u001f]/g, "-").slice(0, 120);
+  const safe = String(name || "LinkCore audit report").replace(/[\/\\:*?"<>|\u0000-\u001f]/g, "-").slice(0, 120);
   const r = await dialog.showSaveDialog(BrowserWindow.fromWebContents(e.sender), { title: "Save the audit report", defaultPath: path.join(app.getPath("documents"), `${safe}.pdf`), filters: [{ name: "PDF", extensions: ["pdf"] }] });
   if (r.canceled || !r.filePath) return { ok: false, cancelled: true };
   try { const pdf = await toPdf(html); fs.writeFileSync(r.filePath, pdf); return { ok: true, path: r.filePath }; } catch (x) { return { ok: false, message: `The PDF couldn't be made: ${x.message}` }; }

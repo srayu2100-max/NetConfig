@@ -11,11 +11,13 @@ let fail = 0; const ok = (c, m, got) => { console.log((c ? "  ✓ " : "  ✗ ") 
 const ev = { sender: {}, senderFrame: { url: "app" } }, isApp = (u) => u === "app", txt = () => fs.readFileSync(X.TXT(), "utf8");
 (async () => {
   fs.writeFileSync(X.OPEN(), JSON.stringify({ at: "2026-12-22T10:00:00Z", v: "1.2.2" }));
-  fs.mkdirSync(X.LOGS()); fs.writeFileSync(path.join(X.LOGS(), "NetConfig Log 2020-01-01.txt"), "old"); fs.writeFileSync(path.join(X.LOGS(), "my notes.txt"), "mine");
+  const OLD = path.join(HOME, "NetConfig Log"), recent = `NetConfig Log ${new Date().toISOString().slice(0, 10)}.txt`; fs.mkdirSync(OLD);   // the folder of the app's old name
+  fs.writeFileSync(path.join(OLD, "NetConfig Log 2020-01-01.txt"), "old"); fs.writeFileSync(path.join(OLD, "LinkCore Log 2020-01-02.txt"), "old"); fs.writeFileSync(path.join(OLD, recent), "recent"); fs.writeFileSync(path.join(OLD, "my notes.txt"), "mine");
   T.start({ isApp, page: "https://example.invalid" }); T.watch(); T.register(isApp);
   ok(X.list()[0].level === "warning" && /stopped last time/.test(X.list()[0].text), "a last run that ended badly is noted at the start");
-  ok(!fs.existsSync(path.join(X.LOGS(), "NetConfig Log 2020-01-01.txt")) && fs.existsSync(path.join(X.LOGS(), "my notes.txt")), "text files older than 30 days go; other files in the folder stay");
-  ok(/START +NetConfig 1\.2\.3 opened/.test(txt()) && /Node \d+/.test(txt()) && /^\d\d:\d\d:\d\d\.\d{3}  /m.test(txt()), "the day's text file starts with the version and the computer, with times to the millisecond");
+  ok(!fs.existsSync(OLD) && fs.existsSync(path.join(X.LOGS(), recent)), "the NetConfig Log folder becomes LinkCore Log, with its files");
+  ok(!fs.readdirSync(X.LOGS()).some((f) => / 2020-/.test(f)) && fs.existsSync(path.join(X.LOGS(), "my notes.txt")), "text files older than 30 days go; other files in the folder stay");
+  ok(/START +LinkCore 1\.2\.3 opened/.test(txt()) && /Node \d+/.test(txt()) && /^\d\d:\d\d:\d\d\.\d{3}  /m.test(txt()), "the day's text file starts with the version and the computer, with times to the millisecond");
 
   ons["trouble:step"](ev, 'Button "Connect"', "CLICK", "<button#ncfGo> in #ncfEdit");
   fake.ipcMain.handle("term:open", async () => ({ ok: false, code: "auth", message: "The device refused Hunter22! for admin (ECONNREFUSED)." }));
@@ -44,17 +46,17 @@ const ev = { sender: {}, senderFrame: { url: "app" } }, isApp = (u) => u === "ap
   ok(X.list()[0].area === "Loop" && X.list()[0].again === 49, "then once more with how many times it came back");
   const wc = new EventEmitter(); app.emit("web-contents-created", {}, wc);
   wc.emit("preload-error", {}, "/x/preload.js", new SyntaxError("Unexpected token ')'")); await new Promise((d) => setTimeout(d, 20));
-  ok(/connecting the screens.*Unexpected token/.test(X.list()[0].text) && /newest NetConfig/.test(X.list()[0].fix) && asked && /couldn't start properly/.test(asked.message), "a preload.js that doesn't load (as in 1.0.22) is logged and shown to the person");
+  ok(/connecting the screens.*Unexpected token/.test(X.list()[0].text) && /newest LinkCore/.test(X.list()[0].fix) && asked && /couldn't start properly/.test(asked.message), "a preload.js that doesn't load (as in 1.0.22) is logged and shown to the person");
   wc.emit("console-message", { level: "error", message: "boom", sourceId: "https://x/index.js", lineNumber: 7 }); ok(/CONSOLE +error: boom \(index\.js:7\)/.test(txt()), "the page's console errors are in the text file");
 
-  const s = await handlers["trouble:save"](ev), rep = fs.readFileSync(s.path, "utf8"); ok(s.ok && /NetConfig 1\.2\.3/.test(rep) && /Just before/.test(rep) && /Try: /.test(rep), "Save report writes the versions, the problems and what to try");
-  await handlers["trouble:open"](ev); ok(opened === path.join(HOME, "NetConfig Log"), "Open the folder opens NetConfig Log in the home folder");
+  const s = await handlers["trouble:save"](ev), rep = fs.readFileSync(s.path, "utf8"); ok(s.ok && /LinkCore 1\.2\.3/.test(rep) && /Just before/.test(rep) && /Try: /.test(rep), "Save report writes the versions, the problems and what to try");
+  await handlers["trouble:open"](ev); ok(opened === path.join(HOME, "LinkCore Log"), "Open the folder opens LinkCore Log in the home folder");
   await handlers["trouble:text"](ev, false); const size = txt().length; T.step("not kept", "CLICK"); ok(txt().length === size, "with recording off, clicks are not written"); X.newDay(); T.step("still not", "CLICK"); ok(txt().length === size, "and it stays off after a restart");
   await handlers["trouble:text"](ev, true); T.step("kept", "CLICK"); ok(/CLICK +kept/.test(txt()), "and on again");
   fs.rmSync(X.LOGS(), { recursive: true }); T.step("one", "CLICK"); T.step("two", "CLICK"); ok(/two/.test(txt()), "a deleted folder is made again");
-  ok(!(await handlers["trouble:list"]({ senderFrame: { url: "other" } })).ok, "a page that isn't NetConfig can't read it");
+  ok(!(await handlers["trouble:list"]({ senderFrame: { url: "other" } })).ok, "a page that isn't LinkCore can't read it");
   fs.appendFileSync(X.FILE(), "x".repeat(X.MAX + 1) + "\n"); T.add({ area: "Big", text: "after" }); ok(fs.existsSync(X.OLD()) && fs.statSync(X.FILE()).size < 5000 && X.list().some((e) => e.area === "Loop"), "a full log starts a new file and keeps the last one");
   await handlers["trouble:clear"](ev); ok(!X.list().length, "Empty the log empties it");
-  app.emit("will-quit"); ok(!fs.existsSync(X.OPEN()) && /STOP +NetConfig closed/.test(txt()), "closing properly is noted");
+  app.emit("will-quit"); ok(!fs.existsSync(X.OPEN()) && /STOP +LinkCore closed/.test(txt()), "closing properly is noted");
   fs.rmSync(DATA, { recursive: true, force: true }); console.log(fail ? `FAIL ${fail}` : "OK"); process.exit(fail ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

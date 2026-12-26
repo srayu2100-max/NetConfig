@@ -22,12 +22,12 @@ const keep = (c) => { fs.mkdirSync(path.dirname(FILE()), { recursive: true }); c
 const lock = (key, about, plain) => { const iv = crypto.randomBytes(12), c = crypto.createCipheriv("aes-256-gcm", key, iv); c.setAAD(Buffer.from(about)); const body = Buffer.concat([c.update(plain), c.final()]); return Buffer.concat([MAGIC, iv, c.getAuthTag(), body]); };
 const unlock = (key, about, b) => { if (b.length < 32 || !b.subarray(0, 4).equals(MAGIC)) throw new Error("not a team file"); const d = crypto.createDecipheriv("aes-256-gcm", key, b.subarray(4, 16), { authTagLength: 16 }); d.setAAD(Buffer.from(about)); d.setAuthTag(b.subarray(16, 32)); return Buffer.concat([d.update(b.subarray(32)), d.final()]); };
 async function write(file, data) { const t = path.join(path.dirname(file), `.${path.basename(file)}.${process.pid}.tmp`); try { await fs.promises.writeFile(t, data); await fs.promises.rename(t, file); } catch (e) { fs.promises.unlink(t).catch(() => {}); throw e; } }
-const say = (e) => e && (e.code === "ENOENT" || e.code === "ENOTDIR") ? "The team folder can't be reached. Is the drive connected?" : e && (e.code === "EACCES" || e.code === "EPERM" || e.code === "EROFS") ? "NetConfig isn't allowed to write in the team folder." : e && e.code === "ENOSPC" ? "The team folder is full." : (e && e.message) || "The team folder couldn't be used.";
+const say = (e) => e && (e.code === "ENOENT" || e.code === "ENOTDIR") ? "The team folder can't be reached. Is the drive connected?" : e && (e.code === "EACCES" || e.code === "EPERM" || e.code === "EROFS") ? "LinkCore isn't allowed to write in the team folder." : e && e.code === "ENOSPC" ? "The team folder is full." : (e && e.message) || "The team folder couldn't be used.";
 const isName = (f) => /^[a-f0-9]{16}\.nct$/.test(f);
 
 async function header(folder) { let t; try { t = await fs.promises.readFile(path.join(folder, HEAD), "utf8"); } catch (e) { if (e.code === "ENOENT") return null; throw e; }
   let h; try { h = JSON.parse(t); } catch (e) { h = null; }
-  if (!h || h.kind !== "netconfig-team" || h.v !== 1 || !/^[a-f0-9]{32}$/.test(h.team) || !/^[a-f0-9]{32}$/.test(h.salt) || !(h.rounds >= ROUNDS && h.rounds <= 1e7)) throw new Error("The team file in that folder can't be read. It may be damaged, or made by a newer NetConfig.");
+  if (!h || h.kind !== "netconfig-team" || h.v !== 1 || !/^[a-f0-9]{32}$/.test(h.team) || !/^[a-f0-9]{32}$/.test(h.salt) || !(h.rounds >= ROUNDS && h.rounds <= 1e7)) throw new Error("The team file in that folder can't be read. It may be damaged, or made by a newer LinkCore.");
   return h; }
 const keyOf = (pass, h) => pbkdf2(Buffer.from(String(pass).normalize("NFKC"), "utf8"), Buffer.from(h.salt, "hex"), h.rounds, 32, "sha256");
 

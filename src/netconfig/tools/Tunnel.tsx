@@ -10,7 +10,7 @@ export function Tunnel({ setNote, vault, vkey }) {
   const [tn, setTn] = useState({ type: "L", lport: "8080", rhost: "10.99.0.11", target: "", rport: "443", user: "admin", jump: "", auth: "password", keyPath: "", cred: "", pw: "", jpw: "" });
   const sv = parseJump(`${tn.user || "x"}@${tn.rhost}`) || { host: tn.rhost, port: 22 }, at = `${tn.user}@${sv.host}${sv.port !== 22 ? ` -p ${sv.port}` : ""}`;
   const tunnel = tn.type === "D" ? `ssh -N -D ${tn.lport}${tn.jump ? ` -J ${tn.jump}` : ""} ${at}` : `ssh -N -${tn.type} ${tn.lport}:${tn.type === "L" ? `${tn.target || sv.host}:${tn.rport}` : `localhost:${tn.rport}`}${tn.jump ? ` -J ${tn.jump}` : ""} ${at}`;
-  // Run inside the app (desktop only): the tunnels keep running whichever screen is open, until Stop or NetConfig closes.
+  // Run inside the app (desktop only): the tunnels keep running whichever screen is open, until Stop or LinkCore closes.
   const D = desktop(), TU = D && D.tunnels, [runs, setRuns] = useState([]), [busy, setBusy] = useState(false), [err, setErr] = useState("");
   const refresh = async () => { if (TU) setRuns(await TU.list()); };
   useEffect(() => { if (!TU) return; refresh(); const off = TU.onEvent((ev) => { if (ev.kind === "end" && ev.message && ev.message !== "stopped") setNote(`A tunnel stopped: ${ev.message}`); if (ev.kind === "error") setNote(ev.message); refresh(); });
@@ -39,7 +39,7 @@ export function Tunnel({ setNote, vault, vkey }) {
       <pre id="ncfTunnel" className="rounded p-3 mono text-[11px] text-emerald-400 border border-slate-700" style={{ background: P.panel }}>{tunnel}</pre>
       <p className="text-[11px] text-slate-400">While it runs, {tn.type === "L" ? `localhost:${tn.lport} reaches ${tn.target || sv.host}:${tn.rport}` : tn.type === "D" ? `set your browser's SOCKS proxy to localhost:${tn.lport}` : `${sv.host} reaches your computer's port ${tn.rport} on its port ${tn.lport}`}.</p>
       <button type="button" className={btn} onClick={() => { navigator.clipboard && navigator.clipboard.writeText(tunnel); setNote("The tunnel command is copied."); }}><Copy className="w-3.5 h-3.5" />Copy command</button></div>
-    {TU && <div className="rounded p-3 space-y-3 border border-slate-700" id="ncfTunnelRun" style={{ background: P.bg }}><h4 className="font-bold text-slate-200">Run it in NetConfig</h4>
+    {TU && <div className="rounded p-3 space-y-3 border border-slate-700" id="ncfTunnelRun" style={{ background: P.bg }}><h4 className="font-bold text-slate-200">Run it in LinkCore</h4>
       <div className="grid grid-cols-2 md:grid-cols-3 gap-2 text-[11px]">
         <label className="space-y-1"><span className="text-slate-400">Sign in with</span><select aria-label="Tunnel sign in" className={inp} value={tn.auth} onChange={(e) => setTn({ ...tn, auth: e.target.value })}><option value="password">Password</option><option value="key">Key file</option><option value="agent">SSH agent</option><option value="fido">Security key (FIDO2)</option></select></label>
         {tn.auth === "key" && <label className="space-y-1"><span className="text-slate-400">Private key file</span><span className="flex gap-1"><input aria-label="Tunnel key file" className={inp} value={tn.keyPath} onChange={(e) => setTn({ ...tn, keyPath: e.target.value })} /><button type="button" className={btn} onClick={async () => { const r = await D.term.pickKey(); if (r && r.ok) setTn({ ...tn, keyPath: r.path }); else if (r) setErr(r.message); }}>…</button></span></label>}
@@ -51,6 +51,6 @@ export function Tunnel({ setNote, vault, vkey }) {
       {runs.length > 0 && <table className="w-full mono text-[11px]" id="ncfTunnels"><thead><tr className="text-slate-400 text-left"><th>Type</th><th>Port</th><th>Reaches</th><th>Through</th><th>Connections</th><th>Data</th><th></th></tr></thead>
         <tbody>{runs.map(r => <tr key={r.id}><td>-{r.type}</td><td>{r.lport}</td><td>{r.type === "D" ? "any (SOCKS)" : r.type === "L" ? `${r.target}:${r.tport}` : `this computer :${r.tport}`}</td><td>{r.via}</td><td>{r.conns}</td><td>{kb(r.bytes)}</td>
           <td><button type="button" data-tunstop={r.id} className="underline" onClick={async () => { await TU.stop(r.id); refresh(); }}>Stop</button></td></tr>)}</tbody></table>}
-      <p className="text-[11px] text-slate-500">Tunnels keep running whichever screen is open, until you press Stop or close NetConfig. Local ports listen on this computer only (127.0.0.1).</p></div>}
+      <p className="text-[11px] text-slate-500">Tunnels keep running whichever screen is open, until you press Stop or close LinkCore. Local ports listen on this computer only (127.0.0.1).</p></div>}
   </div>;
 }

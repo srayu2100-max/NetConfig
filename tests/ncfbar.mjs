@@ -1,4 +1,4 @@
-// NetConfig's menu and top bar (redesign, 6 Dec 2026), and the Tools page.
+// LinkCore's menu and top bar (redesign, 6 Dec 2026), and the Tools page.
 import { chromium } from "playwright"; import { APP } from "./_serve.mjs"; import fs from "fs"; import path from "path"; import { SEED } from "./seed.mjs";
 const DIR = import.meta.dirname, ROOT = path.resolve(DIR, "..");
 const errors = [], ok = (m) => console.log("  ✓ " + m), bad = (m) => { errors.push(m); console.log("  ✗ " + m); };
@@ -39,7 +39,7 @@ await p.setViewportSize({ width: 1600, height: 900 }); await W(400);
 { const find = async (w) => { await p.fill("#ncfQuick", w); await W(200); const t = (await p.locator("#ncfFind [role=option]").allInnerTexts()).join("|"); await p.fill("#ncfQuick", ""); return t; };
   if (!/builder/i.test(await find("config")) && /Run on many/.test(await find("run on many")) && /Export sessions/.test(await find("export")) && /Vault/.test(await find("vault")) && /New workspace/.test(await find("workspaces"))) ok("the box at the top still finds Run on many, Export sessions, Vault and New workspace, and no Config builder"); else bad("find " + await find("config")); }
 // Games are gone, and IP plan and IP Scanner are in Tools (owner, 28 Nov 2026: "Remove Game", "IP Plan IPScanner move it into Tools").
-{ if (!/Games/.test(await p.locator("#netConfig").innerText())) ok("there are no Games in NetConfig"); else bad("Games still there");
+{ if (!/Games/.test(await p.locator("#netConfig").innerText())) ok("there are no Games in LinkCore"); else bad("Games still there");
   const r = (await state()).inRail; if (!r.includes("ipam") && !r.includes("ipscan")) ok("IP plan and IP Scanner are not in the menu"); else bad("still in the menu");
   for (const [k, id, name] of [["ipam", "#ncfIpam", "IP plan"], ["ipscan", "#ncfIpScan", "IP Scanner"]]) { await p.click('#netConfig [data-rib="tools"]'); await W(300); await p.click(`#ncfToolbox [data-tool="${k}"]`); await W(400);
     if (await p.locator(id).isVisible() && !(await p.locator("#ncfToolbox").isVisible())) ok(`Tools › ${name} opens ${name} in a tab`); else bad(`Tools › ${name} did not open`); } }
@@ -72,7 +72,7 @@ await p.setViewportSize({ width: 1600, height: 900 }); await W(400);
   const srv = await p.locator("#ncfToolbox [data-tool]").evaluateAll(es => es.map(e => e.dataset.tool));
   if (srv.join() === "tftp,files,syslog,dhcp,iperf") ok("the Servers group lists TFTP, SFTP / SCP / HTTP, Syslog, DHCP and iperf3, by rank"); else bad("servers " + srv);
   await p.click('#ncfToolbox [data-tool="syslog"]'); await W(300);
-  if (/run in the NetConfig desktop app/.test(await p.locator("#ncfNote").innerText().catch(() => ""))) ok("in a browser, a desktop-only server says it runs in the desktop app"); else bad("syslog note");
+  if (/run in the LinkCore desktop app/.test(await p.locator("#ncfNote").innerText().catch(() => ""))) ok("in a browser, a desktop-only server says it runs in the desktop app"); else bad("syslog note");
   await p.click('#ncfToolbox [data-group="all"]'); }
 // The floating Ask AI button (owner, 24 Dec 2026: "make it floating and can move location").
 { const C = "#ncfAskFloat", box = () => p.locator(C).boundingBox(); await p.click('#ncfRail [data-rib="home"]'); await W(200); const a = await box();

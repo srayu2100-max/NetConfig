@@ -1,8 +1,8 @@
-// NetConfig › AI Config, the switch setup assistant (owner, 4 Dec 2026: "not look good … not useful … help the IT with
-// no work experience configure network switches of all brands"; 20 Dec 2026: "my AI NetConfig configuration assistant
+// LinkCore › AI Config, the switch setup assistant (owner, 4 Dec 2026: "not look good … not useful … help the IT with
+// no work experience configure network switches of all brands"; 20 Dec 2026: "my AI LinkCore configuration assistant
 // is missing"). With Claude: job buttons in plain words, the details you know, the answer laid out as numbered steps
 // with Copy and Send to console, and a follow-up for an error the switch printed. Without AI (no key, or a plain page):
-// NetConfig's own commands for a device it knows, and a device it doesn't know points to the Setup guide.
+// LinkCore's own commands for a device it knows, and a device it doesn't know points to the Setup guide.
 import { chromium } from "playwright"; import { APP } from "./_serve.mjs"; import fs from "fs"; import { SEED } from "./seed.mjs";
 const DIR = import.meta.dirname;
 const errors = [], ok = (m) => console.log("  ✓ " + m), bad = (m) => { errors.push(m); console.log("  ✗ " + m); };
@@ -29,10 +29,10 @@ await p.fill('[data-field="hostname"]', "SW-LOBBY-1"); await p.fill('[data-field
 await p.click("#ncfAiGo"); await Wp(p, 600);
 { const q = (await p.evaluate(() => window.__asks || []))[0] || "";
   if (/Task: Trunk between two switches\./.test(q) && /Switch name: SW-LOBBY-1/.test(q) && /VLANs: 10 Staff, 20 Guest/.test(q) && /no experience/.test(q) && /## Step 1/.test(q)) ok("Claude gets the job, the details typed, the beginner level and the step layout to answer in"); else bad("prompt: " + q.slice(0, 300)); }
-// 5 Dec 2026, "not accurate": Claude gets the device's facts and NetConfig's own commands for the job even when the
+// 5 Dec 2026, "not accurate": Claude gets the device's facts and LinkCore's own commands for the job even when the
 // device name was typed, the rules to keep every detail and finish the whole job, and the most careful model.
 { const q = (await p.evaluate(() => window.__asks || []))[0] || "";
-  if (/Command family: Cisco IOS/.test(q) && /NetConfig's own command builder/.test(q) && /switchport mode trunk/.test(q) && /Never leave one out/.test(q) && /whole task/.test(q) && !/hotel|Laos/i.test(q)) ok("Claude gets the device facts, NetConfig's trunk commands as a reference and the accuracy rules"); else bad("grounding " + q.slice(0, 400)); }
+  if (/Command family: Cisco IOS/.test(q) && /LinkCore's own command builder/.test(q) && /switchport mode trunk/.test(q) && /Never leave one out/.test(q) && /whole task/.test(q) && !/hotel|Laos/i.test(q)) ok("Claude gets the device facts, LinkCore's trunk commands as a reference and the accuracy rules"); else bad("grounding " + q.slice(0, 400)); }
 { const secs = await p.locator("#ncfAiOut section").count(), steps = await p.locator('#ncfAiOut section input[type="checkbox"]').count(), boxes = await p.locator('#ncfAiOut [data-send="main"]').count();
   if (secs === 5 && steps === 2 && boxes === 4) ok("the answer is laid out: 5 sections, 2 numbered steps to tick, each command box with Send to console"); else bad(`layout ${secs} ${steps} ${boxes}`); }
 if (/Name the switch/.test(await p.locator("#ncfAiOut").innerText()) && !(await p.locator("#ncfAiOut").innerText()).includes("##")) ok("headings show as titles, not as Markdown signs"); else bad("markdown shown raw");
@@ -63,7 +63,7 @@ await p.click("#ncfAiDetails"); await W(150);
 await p.fill('[data-field="hostname"]', "SW-LOBBY-1"); await p.fill('[data-field="vlans"]', "10 Staff, 20 Guest, 30 POS");
 await p.click("#ncfAiGo"); await W(400);
 { const t = await p.locator("#ncfAiOut").innerText(), steps = await p.locator('#ncfAiOut section input[type="checkbox"]').count(), boxes = await p.locator('#ncfAiOut [data-send="main"]').count();
-  if (steps >= 2 && boxes === steps && /switchport mode trunk/.test(t) && /NetConfig's own builder/.test(t)) ok(`a Cisco trunk job gets ${steps} numbered steps of NetConfig's own commands, each with Send to console`); else bad(`steps ${steps} ${boxes}: ` + t.slice(0, 200));
+  if (steps >= 2 && boxes === steps && /switchport mode trunk/.test(t) && /LinkCore's own builder/.test(t)) ok(`a Cisco trunk job gets ${steps} numbered steps of LinkCore's own commands, each with Send to console`); else bad(`steps ${steps} ${boxes}: ` + t.slice(0, 200));
   if (/30/.test(t) && !t.includes("##")) ok("the VLANs typed are used, and headings show as titles, not as Markdown signs"); else bad("details or markdown"); }
 await p.locator('#ncfAiOut [data-send="main"]').first().click(); await W(200);
 if (/Connect a console cable session first/.test(await p.locator("#ncfNote").innerText().catch(() => ""))) ok("Send to console says to connect the cable first when no console is open"); else bad("send note");
@@ -71,13 +71,13 @@ await p.locator('#ncfAiOut section input[type="checkbox"]').first().check(); awa
 if (await p.locator('#ncfAiOut section input[type="checkbox"]').first().isChecked()) ok("a step can be ticked as done"); else bad("tick");
 if (await p.locator("#ncfAiCopyAll").count()) ok("Copy all commands is offered"); else bad("copy all");
 await p.screenshot({ path: "/tmp/ncai-steps.png" });
-// A device NetConfig has no commands for
+// A device LinkCore has no commands for
 await p.fill("#ncfAiDev", "Palo Alto Networks PA-410"); await p.click("#ncfAiGo"); await W(300);
 if (await p.locator("#ncfAiNone").count() && !(await p.locator("#ncfAiOut section").count())) ok("a device without a builder says so and points to the Setup guide"); else bad("none");
 { const t = await p.locator("#ncfAi").innerText();
-  if (/AI needs the NetConfig desktop app/.test(t) && !(await p.locator("#ncfAiMore").count()) && !/hotel/i.test(t)) ok("without AI the page says AI needs the desktop app, and offers no Ask Claude box"); else bad("no-AI words: " + t.slice(-300)); }
+  if (/AI needs the LinkCore desktop app/.test(t) && !(await p.locator("#ncfAiMore").count()) && !/hotel/i.test(t)) ok("without AI the page says AI needs the desktop app, and offers no Ask Claude box"); else bad("no-AI words: " + t.slice(-300)); }
 await p.keyboard.press("Escape"); await W(200); await p.click('[data-rib="settings"]'); await p.click('[data-setpart="ai"]'); await W(400);
-if (/AI needs the NetConfig desktop app/.test(await p.locator("#ncfAiKey").innerText().catch(() => ""))) ok("Settings › AI says the key needs the desktop app"); else bad("settings ai box");
+if (/AI needs the LinkCore desktop app/.test(await p.locator("#ncfAiKey").innerText().catch(() => ""))) ok("Settings › AI says the key needs the desktop app"); else bad("settings ai box");
 }
 
 console.log("\nSettings › AI in the desktop app");

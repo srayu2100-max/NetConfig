@@ -7,7 +7,7 @@
 // by [hidden], so the length of the secret isn't kept either. The pieces keep their times, so the replay still runs as
 // it did.
 //
-// Two kinds are found: the exact passwords NetConfig used for this session (hide()), wherever they show, and what
+// Two kinds are found: the exact passwords LinkCore used for this session (hide()), wherever they show, and what
 // follows the words devices use for secrets (enable secret, snmp-server community, set psksecret, password=…).
 // It can't know every secret there is, so the recording is encrypted as well.
 const HIDDEN = "[hidden]";
@@ -47,7 +47,7 @@ function find(text, secrets) {
 
 class Masker {
   constructor(secrets = []) { this.secrets = new Set(); this.held = []; this.len = 0; this.pem = false; for (const s of secrets) this.hide(s); }
-  // A password NetConfig used: hidden wherever it shows. Shorter than 4 characters would blank out half the screen.
+  // A password LinkCore used: hidden wherever it shows. Shorter than 4 characters would blank out half the screen.
   hide(s) { for (const l of String(s == null ? "" : s).split(/\r?\n/)) if (l.length >= 4) this.secrets.add(l); }
 
   // Takes a piece [time, text]; answers the pieces that are ready to keep.

@@ -1,4 +1,4 @@
-// Tickets in ServiceNow and Jira (24 Dec 2026): NetConfig makes a ticket for a change, a security finding or a known hole, keeps its
+// Tickets in ServiceNow and Jira (24 Dec 2026): LinkCore makes a ticket for a change, a security finding or a known hole, keeps its
 // number, and writes the result on it after a safe change. The page shows the text first and only a press on Create sends it.
 // One way: a ticket's state is read only when asked, and closing a ticket changes nothing here.
 const { app, ipcMain, safeStorage } = require("electron");

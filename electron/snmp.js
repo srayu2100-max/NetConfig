@@ -1,4 +1,4 @@
-// NetConfig's SNMP engine (market report, Dec 2026, roadmap E2 and Must #8: "SNMP suite: MIB browser, walker, trap
+// LinkCore's SNMP engine (market report, Dec 2026, roadmap E2 and Must #8: "SNMP suite: MIB browser, walker, trap
 // receiver, live interface and CPU graphs"). Only Node's own modules: nothing to buy or download.
 //
 //   Versions      v1, v2c and v3 (USM: MD5, SHA-1, SHA-224/256/384/512; DES, AES-128, AES-192/256 as Net-SNMP

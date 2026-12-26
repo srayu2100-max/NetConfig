@@ -1,5 +1,5 @@
-// NetConfig › AI assistant › the device list (owner, 28 Nov 2026: "list all devices and make it useful, you have device
-// data from NetCraft"). Every model in the one catalogue NetCraft and NetConfig share, plus the hotel's own devices,
+// LinkCore › AI assistant › the device list (owner, 28 Nov 2026: "list all devices and make it useful, you have device
+// data from NetCraft"). Every model in the one catalogue NetCraft and LinkCore share, plus the hotel's own devices,
 // to search and choose from; choosing one shows how it is configured and tells Claude the same facts.
 import { useEffect, useMemo, useState } from "react";
 import * as C from "../nc";

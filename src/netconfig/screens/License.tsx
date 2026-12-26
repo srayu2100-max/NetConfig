@@ -1,6 +1,6 @@
-// The NetConfig licence on screen (lib/license.ts): the window that asks for the licensee when NetConfig is first
+// The LinkCore licence on screen (lib/license.ts): the window that asks for the licensee when LinkCore is first
 // opened and starts the 39-day free trial, the same window when the trial has ended (then only a Talio Enterprise
-// licence key opens NetConfig), the trial chip in the top bar, and Settings › General › Licence. A licence is a NetConfig key
+// licence key opens LinkCore), the trial chip in the top bar, and Settings › General › Licence. A licence is a LinkCore key
 // (NCL1.…) or a Talio Enterprise licence file (.lic) from the Talio Enterprise licence generator; the file can be
 // chosen or pasted, and its customer fills in the licensee.
 import { useEffect, useRef, useState } from "react";
@@ -56,19 +56,19 @@ export function LicenseGate({ st }: { st: LicenseState | null }) {
   if (!st || (st.kind !== "new" && st.kind !== "ended")) return null;
   const ended = st.kind === "ended";
   return <Shell id="ncLicGate">
-    <div className="flex items-center gap-3 mb-4"><span className="w-10 h-10 rounded-xl grid place-items-center text-xl font-bold" style={{ background: P.accent, color: "#08140d" }} aria-hidden="true">N</span>
-      <div><h2 id="ncLicGateT" className="text-xl font-semibold m-0">{ended ? "Your free trial has ended" : "Welcome to NetConfig"}</h2><p className="text-xs text-slate-400 m-0">Part of {ISSUER} Suite</p></div></div>
+    <div className="flex items-center gap-3 mb-4"><span className="w-10 h-10 rounded-xl grid place-items-center text-xl font-bold" style={{ background: P.accent, color: "#08140d" }} aria-hidden="true">L</span>
+      <div><h2 id="ncLicGateT" className="text-xl font-semibold m-0">{ended ? "Your free trial has ended" : "Welcome to LinkCore"}</h2><p className="text-xs text-slate-400 m-0">Part of {ISSUER} Suite</p></div></div>
     <p className="text-sm text-slate-300 mb-4">{ended
-      ? <>The {TRIAL_DAYS}-day trial ended on {fmt((st as any).ended)}. To keep using NetConfig, choose your {ISSUER} licence file (or type the licensee and a NetConfig key). Your sessions, devices and backups are all still here.</>
-      : <>NetConfig is free for {TRIAL_DAYS} days. Tell us who it is licensed to, then start the trial, or activate the {ISSUER} licence file or key you got.</>}</p>
+      ? <>The {TRIAL_DAYS}-day trial ended on {fmt((st as any).ended)}. To keep using LinkCore, choose your {ISSUER} licence file (or type the licensee and a LinkCore key). Your sessions, devices and backups are all still here.</>
+      : <>LinkCore is free for {TRIAL_DAYS} days. Tell us who it is licensed to, then start the trial, or activate the {ISSUER} licence file or key you got.</>}</p>
     {ended && (st as any).reason && <p className="text-xs text-amber-300 mb-3">{(st as any).reason}</p>}
     <LicenseForm mode={ended ? "ended" : "new"} st={st} />
   </Shell>;
 }
 
-// A Talio licence near its end: "expiring" (30 days or fewer) or "grace" (ended, 7 days before NetConfig locks).
+// A Talio licence near its end: "expiring" (30 days or fewer) or "grace" (ended, 7 days before LinkCore locks).
 const talioNote = (i: LicenseInfo) => i.source !== "talio" || !i.expires || i.daysLeft == null ? "" : i.status === "grace"
-  ? `Licence ended on ${i.expires}. NetConfig locks in ${7 + i.daysLeft} ${7 + i.daysLeft === 1 ? "day" : "days"}`
+  ? `Licence ended on ${i.expires}. LinkCore locks in ${7 + i.daysLeft} ${7 + i.daysLeft === 1 ? "day" : "days"}`
   : i.status === "expiring" ? `Licence ends in ${i.daysLeft} ${i.daysLeft === 1 ? "day" : "days"}` : "";
 
 // The top bar: days left in the trial, or a Talio licence near its end; opens the licence window.
@@ -84,7 +84,7 @@ export function LicenseChip({ st }: { st: LicenseState | null }) {
   if (!st || st.kind !== "trial") return null;
   return <><button type="button" id="ncLicChip" onClick={() => setOpen(true)} title={`Free trial ends ${fmt(st.ends)}`} className="nc2-btn inline-flex items-center gap-1.5 h-9 px-3 rounded-lg text-[13px]" style={{ color: st.daysLeft <= 7 ? "#FBBF24" : P.text }}>
     <Clock className="w-3.5 h-3.5" />Trial: {st.daysLeft} {st.daysLeft === 1 ? "day" : "days"} left</button>
-    {open && <Shell id="ncLicAsk"><div className="flex items-start justify-between mb-3"><h2 id="ncLicAskT" className="text-xl font-semibold m-0">Activate NetConfig</h2>
+    {open && <Shell id="ncLicAsk"><div className="flex items-start justify-between mb-3"><h2 id="ncLicAskT" className="text-xl font-semibold m-0">Activate LinkCore</h2>
       <button type="button" aria-label="Close" onClick={() => setOpen(false)} className="text-slate-400 hover:text-white text-lg leading-none">×</button></div>
       <p className="text-sm text-slate-300 mb-4">{st.daysLeft} {st.daysLeft === 1 ? "day" : "days"} of the free trial left (until {fmt(st.ends)}). Choose the licence file from {ISSUER}, or type the licensee and paste the key.</p>
       <LicenseForm mode="ask" st={st} onDone={() => setOpen(false)} /></Shell>}</>;
@@ -104,7 +104,7 @@ export function LicenseSettings() {
         <button type="button" id="ncLicCheck" disabled={asking} className={`${btn} !h-7`} onClick={async () => { setAsking(true); setSaid(await checkNow()); setAsking(false); }}>{asking ? "Checking…" : "Check now"}</button>{said && <span id="ncLicSaid" className="text-slate-300">{said}</span>}</p>}
       {st.until && <p className="text-slate-500 text-xs" id="ncLicOnline">Activated online on this computer. Checked again by itself; works offline until {fmt(st.until)}.</p>}
       {!sure ? <button type="button" id="ncLicRemove" className={btn} onClick={() => setSure(true)}>{st.info.source === "talio" ? "Remove the licence from this computer" : "Remove the key from this computer (frees its seat)"}</button>
-        : <p className="text-amber-300">NetConfig will ask for a key again. <button type="button" id="ncLicRemoveYes" className={btn} onClick={() => { removeKey(); setSure(false); }}>Remove</button> <button type="button" className={btn} onClick={() => setSure(false)}>Keep</button></p>}
+        : <p className="text-amber-300">LinkCore will ask for a key again. <button type="button" id="ncLicRemoveYes" className={btn} onClick={() => { removeKey(); setSure(false); }}>Remove</button> <button type="button" className={btn} onClick={() => setSure(false)}>Keep</button></p>}
     </> : st.kind === "trial" ? <><p className="text-slate-300">Free trial{st.licensee ? ` for ${st.licensee}` : ""}: {st.daysLeft} {st.daysLeft === 1 ? "day" : "days"} left, until {fmt(st.ends)}.</p><LicenseForm mode="ask" st={st} /></>
       : <p className="text-slate-400">No licence.</p>}
   </div>;

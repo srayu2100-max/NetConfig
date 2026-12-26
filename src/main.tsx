@@ -1,4 +1,4 @@
-// NetConfig desktop app: the records are loaded from this computer first, then NetConfig is drawn.
+// LinkCore desktop app: the records are loaded from this computer first, then LinkCore is drawn.
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./index.css";
@@ -22,7 +22,7 @@ watchPage();
 try { for (const k of Object.keys(localStorage)) if (k.startsWith("talio.netconfig.")) { const nk = k.slice(6); if (localStorage.getItem(nk) === null) localStorage.setItem(nk, localStorage.getItem(k) || ""); localStorage.removeItem(k); } } catch (e) {}
 
 // The licence (lib/license.ts): on the first start it asks for the licensee and starts the 39-day trial; once the
-// trial has ended only a Talio Enterprise licence key opens NetConfig.
+// trial has ended only a Talio Enterprise licence key opens LinkCore.
 function App() { const [, tick] = useState(0); useEffect(() => onBump(() => tick(x => x + 1)), []); const lic = useLicense(); return <><NetConfig /><LicenseGate st={lic} /></>; }
 
 loadStore().then((state) => { createRoot(document.getElementById("root")!).render(<Broken whole>{state === "locked" ? <Unlock /> : <App />}</Broken>); startDomTx(); });

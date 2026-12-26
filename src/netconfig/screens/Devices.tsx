@@ -40,7 +40,7 @@ function NetboxImport({ rows, hotel }) {
       setGot(r.rows); setPick(Object.fromEntries(r.rows.map((x, i) => [i, !have(x)]))); setMsg(`${r.rows.length} device${r.rows.length === 1 ? "" : "s"} found; ${r.rows.filter(have).length} already in Devices.`); } finally { setBusy(false); } };
   const importNow = async () => { let n = 0; for (const [i, r] of (got || []).entries()) { if (!pick[i] || have(r)) continue;
       await put(COL.devices, newId(), { name: r.name, hotel, role: r.role, vendor: r.vendor, model: [r.manufacturer, r.model].filter(Boolean).join(" ").slice(0, 80), ip: r.ip, mac: "", location: [r.site, r.rack].filter(Boolean).join(", "), serial: r.serial,
-        notes: [r.status && `Status: ${r.status}`, r.tenant && `Tenant: ${r.tenant}`, r.platform && `Platform: ${r.platform}`, ...Object.entries(r.custom || {}).map(([k, v]) => `${k}: ${v}`)].filter(Boolean).join("\n"), source: { from: "NetBox", ...r.source }, updatedAt: new Date().toISOString() }, `NetConfig device ${r.name} (from NetBox)`); n++; }
+        notes: [r.status && `Status: ${r.status}`, r.tenant && `Tenant: ${r.tenant}`, r.platform && `Platform: ${r.platform}`, ...Object.entries(r.custom || {}).map(([k, v]) => `${k}: ${v}`)].filter(Boolean).join("\n"), source: { from: "NetBox", ...r.source }, updatedAt: new Date().toISOString() }, `LinkCore device ${r.name} (from NetBox)`); n++; }
     setMsg(`${n} device${n === 1 ? "" : "s"} added.`); setGot(null); };
   if (!open) return <button type="button" id="ncfNetbox" className={btn} onClick={() => setOpen(true)} title="Add the devices kept in NetBox or Nautobot"><CloudDownload className="w-4 h-4" />Import from NetBox</button>;
   return <div className="w-full rounded-md p-3 space-y-2 text-xs" id="ncfNetboxBox" style={{ background: P.inp, border: `1px solid ${P.line}` }}>
@@ -58,7 +58,7 @@ function NetboxImport({ rows, hotel }) {
   </div>;
 }
 
-// Write back to NetBox or Nautobot (24 Dec 2026): what NetConfig read from the device (serial, software version, newest backup) beside
+// Write back to NetBox or Nautobot (24 Dec 2026): what LinkCore read from the device (serial, software version, newest backup) beside
 // what is kept there. Only the ticked rows are written, and only after the person has seen both values (electron/netbox.js).
 const CF = "netconfig.netboxFields";
 function NetboxSend({ rows, facts, configs }) {
@@ -81,7 +81,7 @@ function NetboxSend({ rows, facts, configs }) {
     <p style={{ color: P.muted }}>The serial number always goes to NetBox's own field. The version and backup date go to custom fields, if you type their names (like sw_version). Comparing changes nothing, and the token isn't saved.</p>
     {msg && <p id="ncfNbMsg" role="status">{msg}</p>}
     {got && got.missing.length > 0 && <p className="text-amber-300">NetBox has no custom field called {got.missing.join(" or ")} on devices. Add it there first.</p>}
-    {got && got.rows.length > 0 && <><div className="max-h-72 overflow-y-auto"><table className="w-full" id="ncfNbRows"><thead><tr className="text-left" style={{ color: P.muted }}><th></th><th>Device</th><th>Field</th><th>In NetBox now</th><th>From NetConfig</th></tr></thead><tbody>{got.rows.map((r, i) => <tr key={i} data-nbrow={`${r.name} ${r.field}`}><td><input type="checkbox" aria-label={`Write ${r.name} ${r.field}`} checked={!!pick[i]} onChange={(e) => setPick({ ...pick, [i]: e.target.checked })} /></td>
+    {got && got.rows.length > 0 && <><div className="max-h-72 overflow-y-auto"><table className="w-full" id="ncfNbRows"><thead><tr className="text-left" style={{ color: P.muted }}><th></th><th>Device</th><th>Field</th><th>In NetBox now</th><th>From LinkCore</th></tr></thead><tbody>{got.rows.map((r, i) => <tr key={i} data-nbrow={`${r.name} ${r.field}`}><td><input type="checkbox" aria-label={`Write ${r.name} ${r.field}`} checked={!!pick[i]} onChange={(e) => setPick({ ...pick, [i]: e.target.checked })} /></td>
       <td className="font-semibold">{r.name}</td><td>{r.field}</td><td>{r.from || <span style={{ color: P.muted }}>empty</span>}</td><td className="text-emerald-400">{r.to}</td></tr>)}</tbody></table></div>
       <button type="button" id="ncfNbGo" className={btn} disabled={busy || !n} onClick={send}>Write {n} value{n === 1 ? "" : "s"} to NetBox</button></>}
     {got && got.out.length > 0 && <p style={{ color: P.muted }}>Left out: {got.out.slice(0, 12).map((x) => `${x.name} (${x.why})`).join(", ")}{got.out.length > 12 ? ` and ${got.out.length - 12} more` : ""}.</p>}

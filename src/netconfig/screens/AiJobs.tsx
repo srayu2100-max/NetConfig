@@ -48,14 +48,14 @@ export function AiJobs({ devices, configs, facts, jobs, live, setNote, openSetti
   const J = jobs.find(j => j.id === sel) || null, JD = J ? devices.find(d => d.id === J.device) : null, Jcfg = JD ? configsOf(configs, JD.id)[0] : null;
   const stale = !!(J && J.basedOn && J.basedOn.configHash && Jcfg && Jcfg.hash !== J.basedOn.configHash);
   useEffect(() => { setAck(false); setTyped(""); setSecond(""); }, [sel, J && J.status, J && J.firstBy]);
-  const save = (j: Job) => put(COL.jobs, j.id, j, `NetConfig job ${j.title}`);
+  const save = (j: Job) => put(COL.jobs, j.id, j, `LinkCore job ${j.title}`);
 
   // ---- facts ----
   const keepFacts = async (f: Facts, d = D) => { if (!d) return; const was = facts.find(x => x.id === d.id), m = mergeFacts(was, { ...f, at: new Date().toISOString() });
-    await put(COL.facts, d.id, { ...m, device: d.id, deviceName: d.name, hotel: d.hotel }, `NetConfig facts ${d.name}`);
+    await put(COL.facts, d.id, { ...m, device: d.id, deviceName: d.name, hotel: d.hotel }, `LinkCore facts ${d.name}`);
     // The device record gets the model and software it didn't have.
     if ((m.model && !d.model) || (m.serial && !d.serial) || (m.version && d.firmware !== m.version)) await put(COL.devices, d.id, { ...d, model: d.model || m.model, serial: d.serial || m.serial, firmware: m.version || d.firmware }, "", true);
-    setNote(hasFacts(m) ? `${d.name}: ${[m.model, m.os && `${m.os} ${m.version}`, m.serial && `SN ${m.serial}`].filter(Boolean).join(" · ")}` : `NetConfig couldn't find a model or software version in that text.`); };
+    setNote(hasFacts(m) ? `${d.name}: ${[m.model, m.os && `${m.os} ${m.version}`, m.serial && `SN ${m.serial}`].filter(Boolean).join(" · ")}` : `LinkCore couldn't find a model or software version in that text.`); };
   const readFacts = async () => { const hit = sessionOf(live, D); if (!hit) return setNote(`Connect a session to ${D.name} (${D.ip || "its address"}) first, or paste the output of show version.`);
     const c = hit[1], v = D.vendor && SHOWFACTS[D.vendor] ? D.vendor : "ios", [pg, ...cmds] = SHOWFACTS[v]; setBusy(`Reading ${D.name}'s facts…`);
     try { if (pg) await runCmd(c, pg, 600, 5000); let out = ""; for (const x of cmds) out += `\n${await runCmd(c, x, 1200, 30000)}`; await keepFacts(parseFacts(out, D.vendor === "other" ? "" : D.vendor)); }
@@ -73,7 +73,7 @@ export function AiJobs({ devices, configs, facts, jobs, live, setNote, openSetti
     setBusy(`${aiName()} is writing the change…`); setDraftText("");
     try { const r = await askAi(`An IT person wants this change on one network device: ${q}
 
-Everything NetConfig knows about the device (true, read from it; never contradict it):
+Everything LinkCore knows about the device (true, read from it; never contradict it):
 ${ground()}
 
 Rules:
@@ -110,7 +110,7 @@ Anything the person must check first. Say "None" if nothing.`, (t) => setDraftTe
     const n: Job = { ...J, commands: cmds, verify: cur("verify"), rollback: cur("rollback"), dry, dryAt: new Date().toISOString(), status: "dryrun", firstBy: "", firstAt: "", risk: riskOf({ commands: cmds, risk: J.risk }), basedOn: { ...(J.basedOn || {}), configId: c && c.id, configHash: c && c.hash }, history: step(J, `Dry run against the backup of ${c ? new Date(c.at).toLocaleString() : "(none)"}`) };
     await save(n); audit(n, `dry run: ${dry.filter(p => p.effect === "new").length} new, ${dry.filter(p => p.effect === "removes").length} removing, ${dry.filter(p => p.effect === "present").length} already there`, JD.ip); };
   // Two people approve (the market report's Nice #46): the first approval keeps the job waiting; a second person, with
-  // another name, approves it after reading the same dry run. NetConfig can't tell who is at the keyboard, so both
+  // another name, approves it after reading the same dry run. LinkCore can't tell who is at the keyboard, so both
   // names go into the job's history and the audit log.
   const approveFirst = async () => { if (!J || J.status !== "dryrun") return; const n: Job = { ...J, firstBy: me(), firstAt: new Date().toISOString(), history: step(J, "First approval (a second person must approve)") }; await save(n); audit(n, `first approval by ${me()}; waiting for a second person`, JD && JD.ip); setNote("First approval kept. A second person now reads the dry run and approves."); };
   const approveSecond = async () => { const who = second.trim(); if (!J || J.status !== "dryrun" || !J.firstBy || !okSecond) return;
@@ -140,7 +140,7 @@ Anything the person must check first. Say "None" if nothing.`, (t) => setDraftTe
       <p style={{ color: P.muted }}>The AI writes the change from what is true about the device: its facts, its saved config and what changed lately. Nothing is sent until you run the dry run and approve it, and every step goes into the audit log.</p>
       <select aria-label="Device" id="ncfJobsDev" className={inp} value={dev} onChange={(e) => { setDev(e.target.value); setSel(""); }}><option value="">Every device</option>{devices.map(d => <option key={d.id} value={d.id}>{d.name}{d.ip ? ` · ${d.ip}` : ""}</option>)}</select>
       {!devices.length && <p style={{ color: P.muted }}>Add devices first (Devices).</p>}
-      {D && <section className="rounded-lg p-3 space-y-2" style={card} id="ncfFacts"><div className="flex items-center gap-2"><Cpu className="w-4 h-4" style={{ color: P.accent }} /><b className="flex-1">What NetConfig knows about {D.name}</b></div>
+      {D && <section className="rounded-lg p-3 space-y-2" style={card} id="ncfFacts"><div className="flex items-center gap-2"><Cpu className="w-4 h-4" style={{ color: P.accent }} /><b className="flex-1">What LinkCore knows about {D.name}</b></div>
         {hasFacts(F) ? <pre className="mono text-[11px] whitespace-pre-wrap" data-facts style={{ color: P.text }}>{factsText(F)}</pre> : <p style={{ color: P.muted }} data-nofacts>No model or software version yet. Read them from a connected session, or paste the output of {(SHOWFACTS[D.vendor] || SHOWFACTS.ios).filter(Boolean).slice(0, 2).join(" and ")}.</p>}
         <p style={{ color: P.muted }}>{vers.length ? `Saved config: ${ago(vers[0].at)}${vers[1] ? `; the one before ${ago(vers[1].at)}` : ""}.` : "No saved config yet (Config backups): the dry run can't compare without one."}</p>
         <div className="flex flex-wrap gap-1.5"><button type="button" className={btnSm} id="ncfFactsRead" disabled={!!busy} onClick={readFacts}><Download className="w-3.5 h-3.5" />Read from the device</button>
@@ -187,7 +187,7 @@ Anything the person must check first. Say "None" if nothing.`, (t) => setDraftTe
         {waiting2 && <div className="space-y-1" id="ncfJobSecondBox"><p><Check className="inline w-3.5 h-3.5" /> First approval by <b>{J.firstBy}</b> {J.firstAt ? ago(J.firstAt) : ""}. A second person reads the dry run above and approves under their own name.</p>
           <label className="block space-y-1"><span>Second approver's name</span><input aria-label="Second approver's name" id="ncfJobSecond" className={inp} value={second} onChange={(e) => setSecond(e.target.value.slice(0, 80))} /></label>
           {!!second.trim() && !okSecond && <p data-samename>That's the same person who drafted or first approved it. Another person must approve.</p>}
-          <p className="opacity-80">NetConfig can't tell who is at the keyboard; both names go into the audit log.</p></div>}
+          <p className="opacity-80">LinkCore can't tell who is at the keyboard; both names go into the audit log.</p></div>}
         <button type="button" id="ncfJobApproveGo" className="px-3 h-8 rounded bg-amber-500 text-black font-semibold inline-flex items-center gap-1.5 disabled:opacity-50" disabled={!ack || (needType && typed.trim() !== J.deviceName) || (waiting2 && !okSecond)} onClick={!two ? approve : waiting2 ? approveSecond : approveFirst}><ShieldCheck className="w-3.5 h-3.5" />{!two ? "Approve" : waiting2 ? "Approve as the second person" : "Approve (first of two)"}</button></div>}
       {J.status === "approved" && <div className="rounded-lg p-3 space-y-2" style={card} id="ncfJobSend"><p><Check className="inline w-3.5 h-3.5 text-emerald-400" /> Approved by {J.approvedBy}{J.secondBy ? ` and ${J.secondBy}` : ""} {J.approvedAt ? ago(J.approvedAt) : ""}. {JD && sessionOf(live, JD) ? `It goes on the connected session ${sessionOf(live, JD)[1].name}.` : `Connect a session to ${J.deviceName} to send it.`}</p>
         <button type="button" id="ncfJobRun" className={pri} disabled={!!busy || !JD || !sessionOf(live, JD)} onClick={run}><Play className="w-3.5 h-3.5" />Send to device</button></div>}
@@ -204,5 +204,5 @@ export async function keepProposal(p: any) {
   const j: Job = { id: String(p.id), device: String(p.device), deviceName: String(p.deviceName || ""), title: String(p.title || "Proposed change").slice(0, 120), request: String(p.request || ""), summary: String(p.summary || ""),
     commands: p.commands.map(String), verify: (p.verify || []).map(String), rollback: (p.rollback || []).map(String), risk: riskOf({ commands: p.commands.map(String), risk: p.risk || "medium" }), status: "draft", source: "mcp",
     history: [{ at, by: p.client ? `MCP: ${String(p.client).slice(0, 60)}` : "MCP client", what: "Proposed through the MCP server" }], createdAt: at };
-  await put(COL.jobs, j.id, j, `NetConfig job ${j.title}`); audit(j, `proposed through the MCP server (${j.commands.length} commands, risk ${j.risk})`);
+  await put(COL.jobs, j.id, j, `LinkCore job ${j.title}`); audit(j, `proposed through the MCP server (${j.commands.length} commands, risk ${j.risk})`);
 }

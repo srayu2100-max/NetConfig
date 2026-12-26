@@ -1,7 +1,7 @@
 // "Encrypt saved data" (Settings › Your data; owner, 24 Dec 2026: "can you make resovel and make it better", on the list
 // that said saved configs are not encrypted). Off until turned on. When on, the data file, the daily copies, new scheduled
 // configs still waiting for the page, and Back up all data are encrypted with AES-256-GCM.
-//   - One random data key. Every file carries it at its top, locked twice: by the computer's keychain (so NetConfig opens
+//   - One random data key. Every file carries it at its top, locked twice: by the computer's keychain (so LinkCore opens
 //     without asking) and by a recovery code (PBKDF2-SHA256), for another computer or a lost keychain.
 //   - It is a switch, not always on: an app that isn't signed by Apple looks like a new app to the keychain after every
 //     update, so macOS can ask for the Mac's password again.
@@ -50,7 +50,7 @@ function open(b, code) {
 }
 
 // What is written: encrypted while encryption is on, else as it is.
-const seal = (text) => { if (stuck) throw new Locked("NetConfig's data is locked. Open NetConfig and type the recovery code."); return now ? lockWith(now, text) : Buffer.from(text, "utf8"); };
+const seal = (text) => { if (stuck) throw new Locked("LinkCore's data is locked. Open LinkCore and type the recovery code."); return now ? lockWith(now, text) : Buffer.from(text, "utf8"); };
 const on = () => !!now, isStuck = () => stuck, setStuck = () => { stuck = true; now = null; };
 // Follows the data file that was opened: an encrypted one turns encryption on. Reading never turns it off, and nothing
 // changes while it is being turned off, so a job that reads at that moment can't undo it.
@@ -58,7 +58,7 @@ const follow = (o) => { stuck = false; if (o.head && !old && !(now && now.head.i
 // After the code was used: the same key, locked for this computer's keychain too. The recovery code stays the same.
 const adopt = (o) => { stuck = false; now = { key: o.key, head: hasKeychain() ? { ...o.head, chain: safeStorage.encryptString(o.key.toString("base64")).toString("base64") } : o.head }; };
 
-function begin() { if (now || stuck) return { ok: false, message: "Encryption is already on." }; if (!hasKeychain()) return { ok: false, message: "This computer has no keychain, so NetConfig can't encrypt its data." }; pending = newCode(); return { ok: true, code: pending }; }
+function begin() { if (now || stuck) return { ok: false, message: "Encryption is already on." }; if (!hasKeychain()) return { ok: false, message: "This computer has no keychain, so LinkCore can't encrypt its data." }; pending = newCode(); return { ok: true, code: pending }; }
 // The last five letters of the code are typed back, so it was really written down.
 function confirm(last) {
   if (!pending) return { ok: false, message: "Start again." };

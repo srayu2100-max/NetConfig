@@ -7,7 +7,7 @@ const any = () => new Proxy(function () {}, { get: (t, k) => (k === "then" ? und
 const xor = (b) => Buffer.from(b.map((x, i) => x ^ K.key[i % 32]));
 let saveTo = "", openFrom = "";
 class Win { constructor() { this.webContents = { on() {}, send() {}, setWindowOpenHandler() {}, isDestroyed: () => false, executeJavaScript: async () => [] }; } on() {} loadURL() {} isDestroyed() { return false; } static getAllWindows() { return []; } static fromWebContents() { return null; } static getFocusedWindow() { return null; } }
-const fake = { app: { getPath: () => HOME, getVersion: () => "0", getName: () => "NetConfig", isPackaged: false, requestSingleInstanceLock: () => true, on() {}, whenReady: () => Promise.resolve(), quit() {}, setLoginItemSettings() {}, setAsDefaultProtocolClient() {}, commandLine: { appendSwitch() {} } },
+const fake = { app: { getPath: () => HOME, getVersion: () => "0", getName: () => "LinkCore", setName() {}, setPath() {}, prependOnceListener() {}, isPackaged: false, requestSingleInstanceLock: () => true, on() {}, whenReady: () => Promise.resolve(), quit() {}, setLoginItemSettings() {}, setAsDefaultProtocolClient() {}, commandLine: { appendSwitch() {}, hasSwitch: () => false } },
   ipcMain: { handle: (c, f) => { H[c] = f; }, on() {} }, BrowserWindow: Win, Notification: { isSupported: () => false }, powerMonitor: { on() {} },
   safeStorage: { isEncryptionAvailable: () => K.ok, encryptString: (s) => Buffer.concat([Buffer.from("v10"), xor(Buffer.from(s))]), decryptString: (b) => { if (!K.ok) throw new Error("denied"); return xor(b.subarray(3)).toString(); } },
   dialog: { showSaveDialog: async () => ({ filePath: saveTo }), showOpenDialog: async () => ({ filePaths: [openFrom] }), showMessageBox: async () => ({ response: 0 }) } };
@@ -26,7 +26,7 @@ async function start() { for (const k of Object.keys(require.cache)) if (k.start
   ok(!(await call("store:lock", "on", "WRONG")).ok && has(DATA), "a wrong last part changes nothing");
   ok((await call("store:lock", "on", b.code.slice(-5).toLowerCase())).ok, "the right one turns it on");
   ok(files().every((f) => !has(f)), "the data, the daily copies and the waiting configs hold no readable secret");
-  ok((await call("store:load"))["netconfig/d/configs/c1"].text === SECRET && require("../electron/cfgbackup.js").inbox.list()[0].text === SECRET, "NetConfig still reads them");
+  ok((await call("store:load"))["netconfig/d/configs/c1"].text === SECRET && require("../electron/cfgbackup.js").inbox.list()[0].text === SECRET, "LinkCore still reads them");
   await call("store:save", { ...REC, "netconfig/d/devices/d1": { name: "SW1" } }); ok(!has(DATA) && !fs.readFileSync(DATA).includes("SW1"), "a new save is encrypted too");
   saveTo = path.join(HOME, "out.json"); const bk = await call("store:backup", {}); ok(bk.ok && bk.locked && !has(saveTo), "Back up all data makes an encrypted file");
   await start(); ok((await call("store:load"))["netconfig/d/devices/d1"].name === "SW1", "after a restart it opens by itself with the keychain");

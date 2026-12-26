@@ -18,7 +18,7 @@ await p.addInitScript(`window.__SEED=${JSON.stringify(SEED)};window.__EDIT=true;
 p.on("pageerror", e => bad("pageerror: " + e.message));
 await p.goto(APP); await W(2500);
 await p.click('[data-rib="tools"]'); await W(); await p.click('#ncfToolbox [data-tool="tunnel"]'); await W();
-if (await p.locator("#ncfTunnelRun").count()) ok("in the desktop app, Tunneling can run the tunnel itself"); else bad("no Run it in NetConfig");
+if (await p.locator("#ncfTunnelRun").count()) ok("in the desktop app, Tunneling can run the tunnel itself"); else bad("no Run it in LinkCore");
 const F = (l, v) => p.fill(`#ncfTunnelTool [aria-label="${l}"]`, v);
 await F("Through SSH server", "10.99.0.1:2222"); await F("Target host (as seen from the server)", "192.168.1.1"); await F("Target port", "443"); await F("Local port", "8443"); await F("Tunnel password", "pw");
 if (/ssh -N -L 8443:192\.168\.1\.1:443 admin@10\.99\.0\.1 -p 2222/.test(await p.locator("#ncfTunnel").innerText())) ok("the command shows the target host and the server's port"); else bad("cmd: " + await p.locator("#ncfTunnel").innerText());

@@ -1,4 +1,4 @@
-// Where NetConfig's releases are: the repository its updates and its download page come from (updater.js).
+// Where LinkCore's releases are: the repository its updates and its download page come from (updater.js).
 // The installer build writes it beside the app, in app-update.yml. It can't be read from package.json there, because
 // electron-builder leaves the "build" part out of the installed app: up to 1.0.31 unsigned Macs had no address to download
 // an update from. package.json is for `npm start`.

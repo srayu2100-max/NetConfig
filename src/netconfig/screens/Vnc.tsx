@@ -28,7 +28,7 @@ export function VncView({ s, vault, vkey, setNote }) {
   const stop = () => { try { rfb.current && rfb.current.disconnect(); } catch (e) {} rfb.current = null; setState("off"); setAsk(null); };
   useEffect(() => () => stop(), []);
   useEffect(() => { if (rfb.current) { rfb.current.scaleViewport = scale; rfb.current.viewOnly = viewOnly; } }, [scale, viewOnly]);
-  if (!V) return <div className="p-4 text-xs text-slate-400" id="ncfVnc">VNC opens in the NetConfig desktop app.</div>;
+  if (!V) return <div className="p-4 text-xs text-slate-400" id="ncfVnc">VNC opens in the LinkCore desktop app.</div>;
   const connect = async () => { setErr(""); setState("connecting"); const ch = new IpcChannel(V);
     const r = await V.open({ host: s.host, port: +(s.port || 5900), session: s.name }, (b) => ch.data(b), () => ch.ended());
     if (!r || !r.ok) { setState("off"); return setErr((r && r.message) || "The VNC connection couldn't be opened."); }

@@ -1,6 +1,6 @@
 // File transfers and the hex view (owner, 6 Dec 2026: "I want to all is yes for every function"): Xmodem send over the
 // console cable, hex view and Send bytes, Xmodem receive over SSH, and a Zmodem start noticed in an SSH session.
-// navigator.serial and window.netconfigDesktop are stand-ins that record the bytes NetConfig writes.
+// navigator.serial and window.netconfigDesktop are stand-ins that record the bytes LinkCore writes.
 import { chromium } from "playwright"; import { APP } from "./_serve.mjs"; import fs from "fs"; import { SEED } from "./seed.mjs";
 // Save & Launch and quick connect now connect by themselves (6 Dec 2026); a console cable still has its Connect button.
 const connectIfNeeded = async (p, sel) => { const l = p.locator(sel); if (await l.count()) await l.first().click(); };
@@ -72,7 +72,7 @@ if ((await p.evaluate(() => window.__bin)).at(-1) === false) ok("binary mode is 
 console.log("Zmodem");
 await p.evaluate(() => { window.__wbin = []; window.__bin = []; window.__h.onData("$ sz notes.txt\r\n**\x18B00000000000000\r\ufffd\x11"); }); await W(500);
 const zw = await p.evaluate(() => window.__wbin), zs = Buffer.from(zw).toString("latin1");
-if ((await p.evaluate(() => window.__bin))[0] === true && /\*\*\x18B01/.test(zs)) ok("sz on the device is noticed: binary mode on and NetConfig answers ZRINIT"); else bad("zmodem: " + JSON.stringify([await p.evaluate(() => window.__bin), zs]));
+if ((await p.evaluate(() => window.__bin))[0] === true && /\*\*\x18B01/.test(zs)) ok("sz on the device is noticed: binary mode on and LinkCore answers ZRINIT"); else bad("zmodem: " + JSON.stringify([await p.evaluate(() => window.__bin), zs]));
 if (/Zmodem/.test(await p.locator(`${B} [data-xfer]`).innerText().catch(() => ""))) ok("the transfer line shows the Zmodem transfer"); else bad("no zmodem line");
 await p.click(`${B} [data-xferstop]`); await W(300);
 if ((await p.evaluate(() => window.__bin)).at(-1) === false && await p.locator(`${B} [data-xfer]`).count() === 0) ok("Stop ends it and turns binary mode off"); else bad("zmodem stop");

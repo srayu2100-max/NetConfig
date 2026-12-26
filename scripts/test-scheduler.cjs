@@ -68,7 +68,7 @@ const sw = new Server({ hostKeys: [ed25519().private] }, (c) => { c.on("error", 
   r = await A.notify({ source: "config-backup", severity: "warning", title: "again", key: "k1" });
   ok(r.skipped === "repeat" && r.sent.length === 0, "the same key isn't sent again within 30 minutes");
   r = await A.notify({ source: "uptime", severity: "critical", title: "Core down", body: "10.0.0.1 doesn't answer ping", key: "k2" });
-  ok(r.sent.includes("Mail") && mails.length === 1 && mails[0].auth === "\0bot@example.com\0mailpw" && /Subject: \[NetConfig Critical\] Core down/.test(mails[0].msg), "a critical alert is also emailed, signed in with AUTH PLAIN");
+  ok(r.sent.includes("Mail") && mails.length === 1 && mails[0].auth === "\0bot@example.com\0mailpw" && /Subject: \[LinkCore Critical\] Core down/.test(mails[0].msg), "a critical alert is also emailed, signed in with AUTH PLAIN");
   ok(/MTAuMC4wLjEgZG9lc24ndCBhbnN3ZXIgcGluZw|10\.0\.0\.1/.test(mails[0].msg) || Buffer.from(mails[0].msg.split("\n\n").slice(1).join("").replace(/\s/g, ""), "base64").toString().includes("10.0.0.1 doesn't answer ping"), "the email carries the alert's text");
   await add({ ...st.channels.find((c) => c.type === "slack"), sources: ["syslog"] });
   const before = P("/slack").length; await A.notify({ source: "uptime", severity: "warning", title: "x" });
@@ -78,7 +78,7 @@ const sw = new Server({ hostKeys: [ed25519().private] }, (c) => { c.on("error", 
   ok((await handlers["alerts:settings"](ev)).channels.find((c) => c.type === "discord").lastError.includes("HTTP 500"), "the failure is shown on the channel");
   const tl = got.length; r = await handlers["alerts:test"](ev, chans[0].channel.id);
   ok(r.ok && r.sent.length === 1 && got.length === tl + 1 && got[got.length - 1].body.source === "test", "Test sends to that one channel only");
-  const h = await handlers["alerts:history"](ev, 10); ok(h.length >= 5 && h[0].title === "Test alert from NetConfig" && h.some((x) => x.title === "Core down"), "the alerts sent are kept in the history");
+  const h = await handlers["alerts:history"](ev, 10); ok(h.length >= 5 && h[0].title === "Test alert from LinkCore" && h.some((x) => x.title === "Core down"), "the alerts sent are kept in the history");
   ok(sentToPage.some(([c, e]) => c === "alerts:event" && e.title === "Core down"), "the page hears each alert");
   ok((await handlers["alerts:removeChannel"](ev, chans[1].channel.id)).ok && (await handlers["alerts:settings"](ev)).channels.length === 7, "a channel can be removed");
 

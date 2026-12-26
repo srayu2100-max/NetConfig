@@ -1,4 +1,4 @@
-// NetConfig's own serial terminal (owner, 17 Nov 2026): the Talio Terminal features inside a NetConfig session —
+// LinkCore's own serial terminal (owner, 17 Nov 2026): the Talio Terminal features inside a LinkCore session —
 // port settings, Enter as CR / CR+LF, local echo, break, save log, text size, and the status line.
 import { chromium } from "playwright"; import { APP } from "./_serve.mjs"; import fs from "fs"; import path from "path"; import { SEED } from "./seed.mjs";
 // Save & Launch and quick connect now connect by themselves (6 Dec 2026); a console cable still has its Connect button.
@@ -38,5 +38,5 @@ if (saves.some(n => /^Lobby SW2 .*\.log$/.test(n)) && /User Access Verification/
 await p.click(`${T} button:has-text("Disconnect")`); await W(300);
 if (/Not connected/.test(await p.locator(`${T} [data-tstatus]`).innerText()) && /\[disconnected\]/.test(await p.locator(`${T} .xterm-rows`).innerText())) ok("Disconnect closes the port"); else bad("disconnect");
 await b.close();
-console.log(errors.length ? `\nFAIL — ${errors.length} problem(s)` : "\nOK — the serial terminal inside NetConfig");
+console.log(errors.length ? `\nFAIL — ${errors.length} problem(s)` : "\nOK — the serial terminal inside LinkCore");
 process.exit(errors.length ? 1 : 0);

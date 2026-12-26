@@ -1,4 +1,4 @@
-// NetConfig's records, kept on this computer only (owner, 5 Dec 2026: "No cloud, keep data on each PC").
+// LinkCore's records, kept on this computer only (owner, 5 Dec 2026: "No cloud, keep data on each PC").
 // Every record is a document at "collection/id" (for example netconfig/d/sessions/abc123). In the desktop app the
 // documents are saved in one file in the app's own folder (electron/main.js, store:load and store:save); opened as
 // a plain page (the tests) they are kept in memory, or in localStorage when no test data is given.
@@ -34,7 +34,7 @@ export const holdSaving = (on: boolean) => { frozen = on; if (on) clearTimeout(s
 export const pageSettings = () => { const o: Record<string, string> = {}; try { for (const k of Object.keys(localStorage)) if (k.startsWith("netconfig.") && k !== LS) o[k] = localStorage.getItem(k) || ""; } catch (e) {} return o; };
 export const putPageSettings = (o: Record<string, string>) => { try { for (const [k, v] of Object.entries(o || {})) if (k.startsWith("netconfig.") && k !== LS && typeof v === "string") localStorage.setItem(k, v); } catch (e) {} };
 
-// Every record, and putting a whole set back (a restore when NetConfig is opened as a plain page, as in the tests).
+// Every record, and putting a whole set back (a restore when LinkCore is opened as a plain page, as in the tests).
 export const allRecords = () => clone(Object.fromEntries(docs));
 export function replaceAll(data: Record<string, Doc>) { docs.clear(); for (const [k, v] of Object.entries(data || {})) if (k.startsWith("netconfig/") && v && typeof v === "object") docs.set(k, clone(v)); changed(); }
 

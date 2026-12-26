@@ -1,4 +1,4 @@
-// NetConfig › WiFi analyzer (owner, 6 Dec 2026: NetSpot's features in our own tool, "I choose all"): Networks (a pasted
+// LinkCore › WiFi analyzer (owner, 6 Dec 2026: NetSpot's features in our own tool, "I choose all"): Networks (a pasted
 // netsh scan in a browser, the desktop app's own scan), the floor heatmap from a walk survey, and the iperf3 speed test.
 import { chromium } from "playwright"; import { APP } from "./_serve.mjs"; import fs from "fs"; import path from "path"; import { SEED } from "./seed.mjs";
 const DIR = import.meta.dirname, ROOT = path.resolve(DIR, "..");
@@ -78,7 +78,7 @@ const open = async (desk) => {
       pickIperf:async()=>({ok:true,path:"C:/iperf3/iperf3.exe"}),
       whoami:async()=>({ok:true,ip:"103.240.243.57",isp:"Lao Telecom",city:"Vientiane",country:"LA",colo:"Bangkok"}),
       link:async()=>{const L=window.__links||[];const i=Math.min(window.__li=(window.__li||0)+1,L.length)-1;const v=L[i];return v==null?{ok:true,os:"windows",text:"    State : disconnected"}:{ok:true,os:"windows",text:"    State : connected\\n    SSID : Hotel\\n    AP BSSID : "+v[0]+"\\n    Channel : "+v[1]+"\\n    Signal : 80%\\n    Rssi : "+v[2]+"\\n"};},
-      capture:{start:async(o)=>{window.__cap=o;return{ok:true,file:"/Users/me/Downloads/NetConfig capture.pcapng"};},stop:async()=>({ok:true,file:"/Users/me/Downloads/NetConfig capture.pcapng",size:40960,seconds:3}),show:async(f)=>{window.__shown=f;}}}}};` : "") + fs.readFileSync(`${DIR}/mock.js`, "utf8"));
+      capture:{start:async(o)=>{window.__cap=o;return{ok:true,file:"/Users/me/Downloads/LinkCore capture.pcapng"};},stop:async()=>({ok:true,file:"/Users/me/Downloads/LinkCore capture.pcapng",size:40960,seconds:3}),show:async(f)=>{window.__shown=f;}}}}};` : "") + fs.readFileSync(`${DIR}/mock.js`, "utf8"));
   p.on("pageerror", e => bad("pageerror: " + e.message));
   await p.goto(APP); await p.waitForTimeout(2500);
   
@@ -254,7 +254,7 @@ console.log("Browser: pasted scans");
   await p.click("#ncfWifiAddSave"); await W(300);
   if (/Server room/.test(await p.inputValue('#ncfWifiServer [role="combobox"]'))) ok("a server of your own is added and chosen"); else bad("add " + await p.inputValue('#ncfWifiServer [role="combobox"]'));
   await p.click('[data-wrun="speed"]'); await W(800);
-  if (/needs the NetConfig desktop app/.test(await p.locator("#ncfWifi [role=alert]").innerText().catch(() => ""))) ok("in a browser an iperf3 server says it needs the desktop app"); else bad("browser iperf3");
+  if (/needs the LinkCore desktop app/.test(await p.locator("#ncfWifi [role=alert]").innerText().catch(() => ""))) ok("in a browser an iperf3 server says it needs the desktop app"); else bad("browser iperf3");
   await p.context().close(); }
 
 console.log("\nDesktop app: its own scan and iperf3");
@@ -281,7 +281,7 @@ console.log("\nDesktop app: its own scan and iperf3");
   if (await p.locator("#ncfRoamChart").count()) ok("the signal over time is drawn, with the roam marked"); else bad("no chart");
   await p.fill('#ncfCapture [aria-label="Network card"]', "en0"); await p.check('#ncfCapture [aria-label="Monitor mode"]'); await p.click("#ncfCapStart"); await W(300);
   await p.click("#ncfCapStop"); await W(300);
-  if (JSON.stringify(await p.evaluate(() => window.__cap)) === '{"iface":"en0","monitor":true}' && /Saved .*NetConfig capture\.pcapng \(40 KB\), 3 s/.test(await p.locator("#ncfCapDone").innerText())) ok("a capture starts on the card chosen, in monitor mode, and is saved for Wireshark"); else bad("capture");
+  if (JSON.stringify(await p.evaluate(() => window.__cap)) === '{"iface":"en0","monitor":true}' && /Saved .*LinkCore capture\.pcapng \(40 KB\), 3 s/.test(await p.locator("#ncfCapDone").innerText())) ok("a capture starts on the card chosen, in monitor mode, and is saved for Wireshark"); else bad("capture");
   await p.context().close(); }
 
 await b.close(); console.log(errors.length ? `\nFAIL ncfwifi (${errors.length})` : "\nPASS ncfwifi"); process.exit(errors.length ? 1 : 0);

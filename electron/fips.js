@@ -4,7 +4,7 @@
 //            the post-quantum exchange, which is ML-KEM joined with X25519, isn't offered either.
 //   Refused  Telnet, FTP without TLS, VNC, Mosh (AES-OCB), Remote Desktop inside the app (its sign-in uses NTLM: MD4, MD5
 //            and RC4), SNMP v1 and v2c, and SNMP v3 with MD5 or DES.
-// It chooses algorithms; it doesn't make NetConfig a validated module: the code that runs them (OpenSSL's or BoringSSL's in
+// It chooses algorithms; it doesn't make LinkCore a validated module: the code that runs them (OpenSSL's or BoringSSL's in
 // Electron) has no FIPS 140 certificate, and the setting says so.
 const { app, ipcMain } = require("electron"), fs = require("fs"), path = require("path"), tls = require("tls");
 const FILE = () => path.join(app.getPath("userData"), "fips.json");

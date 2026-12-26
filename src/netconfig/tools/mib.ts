@@ -1,4 +1,4 @@
-// The MIB tree NetConfig names SNMP objects with (SNMP tools, market report Must #8: "MIB browser, walker, trap
+// The MIB tree LinkCore names SNMP objects with (SNMP tools, market report Must #8: "MIB browser, walker, trap
 // receiver, live interface and CPU graphs"). It holds the objects engineers read most (system, interfaces, IP, bridge
 // and VLAN tables, LLDP, ENTITY, HOST-RESOURCES, and the CPU and memory objects of Cisco, Juniper, Huawei, Fortinet and
 // Net-SNMP), and any MIB file loaded in the MIB browser, read here by a small SMI parser and kept on this computer.
@@ -370,7 +370,7 @@ export function loadMibs(files: { name: string; text: string }[]): { modules: { 
 function save() {
   try { localStorage.setItem(LOADED_KEY, JSON.stringify(loaded)); }
   catch (e) { // too big for the page's storage: keep them without their descriptions
-    try { localStorage.setItem(LOADED_KEY, JSON.stringify(loaded.map((m) => ({ ...m, nodes: m.nodes.map(({ desc, ...n }) => n) })))); } catch (e2) { /* kept until NetConfig closes */ } }
+    try { localStorage.setItem(LOADED_KEY, JSON.stringify(loaded.map((m) => ({ ...m, nodes: m.nodes.map(({ desc, ...n }) => n) })))); } catch (e2) { /* kept until LinkCore closes */ } }
 }
 export function unloadMib(module: string) { loaded = loaded.filter((m) => m.module !== module); save(); rebuild(); }
 export const _mibTest = { tokenize, parseMib, oidValue, BASE };

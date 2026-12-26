@@ -36,7 +36,7 @@ if (k && /enable password/.test(k.text) && !/cisco123|topsecret/.test(k.text) &&
 // NetBox
 await p.click('[data-rib="devices"]'); await W(); await p.click("#ncfNbSend"); await p.fill('[aria-label="NetBox address to send to"]', "https://netbox.example.com"); await p.fill('[aria-label="API token that may write"]', "t"); await p.fill('[aria-label="Custom field for the version"]', "sw_version"); await p.fill('[aria-label="Custom field for the backup"]', "last_backup"); await p.click("#ncfNbCompare"); await W();
 const cmp = await p.evaluate(() => window.__cmp), d = cmp.devices.find(x => x.name === "Core-SW-01"); await shot("4-netbox");
-if (d.backup === "2026-12-24" && d.version && /no custom field called last_backup/.test(await txt("#ncfNbSendBox")) && /Edge \(not in NetBox\)/.test(await txt("#ncfNbSendBox"))) ok("Compare sends what NetConfig knows and names what is missing in NetBox"); else bad("cmp " + JSON.stringify(d));
+if (d.backup === "2026-12-24" && d.version && /no custom field called last_backup/.test(await txt("#ncfNbSendBox")) && /Edge \(not in NetBox\)/.test(await txt("#ncfNbSendBox"))) ok("Compare sends what LinkCore knows and names what is missing in NetBox"); else bad("cmp " + JSON.stringify(d));
 await p.click("#ncfNbGo"); await W(); const ps = await p.evaluate(() => window.__push);
 if (ps.rows.length === 1 && ps.rows[0].field === "serial" && /1 value written/.test(await txt("#ncfNbMsg"))) ok("only the empty field is ticked by itself; a value that is there needs a tick"); else bad("push " + JSON.stringify(ps));
 await b.close(); console.log(errors.length ? `FAIL ${errors.length}` : "PASS"); process.exit(errors.length ? 1 : 0);

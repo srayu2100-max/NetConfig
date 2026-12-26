@@ -1,6 +1,6 @@
-// Ask AI about NetConfig itself (owner, 24 Dec 2026: "AI can ask everything in my app, how to use", "make it scan, advise
+// Ask AI about LinkCore itself (owner, 24 Dec 2026: "AI can ask everything in my app, how to use", "make it scan, advise
 // how to use app and feature"). Opens from the floating Ask AI button, over any page. Ask how to do something and the
-// answer comes with buttons that open the place; Scan checks how NetConfig is set up and says what to do next and how.
+// answer comes with buttons that open the place; Scan checks how LinkCore is set up and says what to do next and how.
 // Scan and the search work without an AI. What is known about the app is in appGuide.ts.
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, CircleCheck, Lightbulb, ScanSearch, Send, Sparkles, Square, TriangleAlert, X } from "lucide-react";
@@ -12,7 +12,7 @@ import { askPlace } from "./AskFloat";
 
 export type HelpMsg = { who: "me" | "ai"; text: string; go?: string[]; topics?: Topic[]; scan?: ReturnType<typeof scan>; err?: boolean };
 const WIDTH = 400, GRAD = "bg-gradient-to-r from-indigo-600 via-violet-600 to-pink-500";
-const THIS_PAGE = "How do I use this page?", SCAN = "Scan my app", ADVICE = "Look at how my NetConfig is set up. What should I do first, and which features would help me most? Tell me how.";
+const THIS_PAGE = "How do I use this page?", SCAN = "Scan my app", ADVICE = "Look at how my LinkCore is set up. What should I do first, and which features would help me most? Tell me how.";
 const EXAMPLES = ["How do I connect to a switch?", "How do I back up a config?", "How do I find a device by its MAC?", "How do I send commands to many devices?"];
 
 function Text({ t }: { t: string }) {
@@ -37,14 +37,14 @@ export function AppHelper({ goTo, facts, onClose, chat }: { goTo: (go: string) =
   const open = (go: string, main = false) => <button key={go} type="button" data-goto={go} onClick={() => goTo(go)} className={`inline-flex items-center gap-1 h-7 px-2.5 rounded-lg text-[12px] font-semibold ${main ? "text-white bg-violet-700 hover:bg-violet-600" : "text-violet-200 hover:text-white"}`} style={main ? undefined : { border: "1px solid rgba(167,139,250,.4)" }}>{`Open ${nameOf(go)}`}<ArrowRight className="w-3 h-3" /></button>;
   const howOf = (go: string) => (GUIDE.find(x => x.go === go) || { how: "" }).how;
   const card = "rounded-xl p-3 space-y-1.5", line = { background: "#0d1013", border: `1px solid ${P.line}` };
-  return <aside id="ncfHelper" role="dialog" aria-label="Ask AI about NetConfig" onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } }}
+  return <aside id="ncfHelper" role="dialog" aria-label="Ask AI about LinkCore" onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } }}
     className="fixed z-[46] flex flex-col rounded-2xl overflow-hidden shadow-2xl text-[13px] leading-relaxed" style={{ width: WIDTH, height: "min(620px, calc(100vh - 80px))", right: `clamp(8px, ${at.right}px, calc(100vw - ${WIDTH + 8}px))`, bottom: `clamp(8px, ${at.bottom}px, calc(100vh - min(620px, 100vh - 80px) - 8px))`, background: "#121519", border: `1px solid ${P.line}`, color: "#cbd5e1" }}>
     <div className={`flex items-center gap-2 px-4 py-3 text-white ${GRAD}`}><Sparkles className="w-4 h-4" /><b className="text-[14px]">Ask AI</b><span className="text-[12px] text-white/90">{aiReady() ? aiName() : "Search the guide"}</span>
       {msgs.length > 0 && !busy && <button type="button" onClick={() => show([])} className="ml-auto text-[12px] text-white/90 hover:text-white underline">New chat</button>}
       <button type="button" aria-label="Close Ask AI" onClick={onClose} className={msgs.length && !busy ? "" : "ml-auto"}><X className="w-4 h-4" /></button></div>
     <div className="flex-1 min-h-0 overflow-y-auto px-4 py-3.5 space-y-3" aria-live="polite">
-      {!msgs.length && <><p className="m-0 text-[14px] text-white font-semibold">What do you want to do in NetConfig?</p>
-        <button type="button" id="ncfScan" onClick={doScan} className={`${card} w-full text-left hover:brightness-125`} style={{ background: "rgba(167,139,250,.12)", border: "1px solid rgba(167,139,250,.4)" }}><span className="flex items-center gap-2 font-semibold text-white"><ScanSearch className="w-4 h-4" style={{ color: AI_C }} />Scan my app</span><span className="block text-[12.5px]">Checks how NetConfig is set up, and shows which features to use next and how.</span></button>
+      {!msgs.length && <><p className="m-0 text-[14px] text-white font-semibold">What do you want to do in LinkCore?</p>
+        <button type="button" id="ncfScan" onClick={doScan} className={`${card} w-full text-left hover:brightness-125`} style={{ background: "rgba(167,139,250,.12)", border: "1px solid rgba(167,139,250,.4)" }}><span className="flex items-center gap-2 font-semibold text-white"><ScanSearch className="w-4 h-4" style={{ color: AI_C }} />Scan my app</span><span className="block text-[12.5px]">Checks how LinkCore is set up, and shows which features to use next and how.</span></button>
         <div className="space-y-1.5">{[...(aiReady() ? [THIS_PAGE] : []), ...EXAMPLES].map(x => <button key={x} type="button" data-example onClick={() => ask(x)} className="block w-full text-left px-3 py-2 rounded-lg hover:text-white" style={line}>{x}</button>)}</div></>}
       {msgs.map((m, i) => m.who === "me" ? <div key={i} ref={i === msgs.length - 2 ? endR : undefined} data-notx={[THIS_PAGE, SCAN, ADVICE, ...EXAMPLES].includes(m.text) ? undefined : true} className="w-fit max-w-[85%] scroll-mt-3.5 px-3 py-2 rounded-xl text-slate-100" style={{ background: "#2a2440", marginLeft: "auto" }}>{m.text}</div>
         : <div key={i} data-helpanswer className="space-y-2.5">
@@ -55,7 +55,7 @@ export function AppHelper({ goTo, facts, onClose, chat }: { goTo: (go: string) =
     </div>
     <form className="px-3 py-3 flex items-center gap-2" style={{ borderTop: `1px solid ${P.line}` }} onSubmit={(e) => { e.preventDefault(); ask(q); }}>
       {msgs.length > 0 && <button type="button" title="Scan my app" aria-label="Scan my app" disabled={busy} onClick={doScan} className="w-10 h-10 shrink-0 rounded-lg grid place-items-center disabled:opacity-50" style={line}><ScanSearch className="w-4 h-4" style={{ color: AI_C }} /></button>}
-      <div className="flex-1 min-w-0 flex items-center gap-2 h-10 px-3 rounded-lg focus-within:ring-2 focus-within:ring-violet-500" style={line}><input style={{ outline: "none" }} ref={box} id="ncfHelpAsk" aria-label="Ask how to use NetConfig" className="flex-1 min-w-0 bg-transparent border-0 outline-none text-[13px] text-slate-100" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ask how to use NetConfig" />
+      <div className="flex-1 min-w-0 flex items-center gap-2 h-10 px-3 rounded-lg focus-within:ring-2 focus-within:ring-violet-500" style={line}><input style={{ outline: "none" }} ref={box} id="ncfHelpAsk" aria-label="Ask how to use LinkCore" className="flex-1 min-w-0 bg-transparent border-0 outline-none text-[13px] text-slate-100" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ask how to use LinkCore" />
         {busy ? <button type="button" aria-label="Stop" onClick={() => stopAi()} className="text-slate-300 hover:text-white"><Square className="w-4 h-4" /></button> : <button type="submit" aria-label="Ask" style={{ color: AI_C }}><Send className="w-4 h-4" /></button>}</div></form>
   </aside>;
 

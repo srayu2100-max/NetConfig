@@ -1,6 +1,6 @@
 // Virtual lab files (24 Dec 2026): the saved configs and the Topology map as a Containerlab lab (containerlab.dev), to try a change
 // on virtual devices first. Each config is made fit for the lab: secrets, users and sign-in servers are left out, and the ports of
-// the links get the names they have in the virtual device. The device images are the person's own; none come with NetConfig.
+// the links get the names they have in the virtual device. The device images are the person's own; none come with LinkCore.
 import { hideSecrets, HIDDEN } from "./secrets";
 import { ifShort, short, type Topo } from "../tools/topomap";
 
@@ -53,17 +53,17 @@ export function makeLab(name: string, devs: LabDev[], links: LabLink[]): Lab {
   for (const d of devs) { let n = safe(short(d.name)), i = 2; while (used.has(n)) n = `${safe(short(d.name))}-${i++}`; used.add(n); node[d.id] = n; ports[d.id] = []; }
   const at = (id: string, port: string) => { const l = ports[id], s = ifShort(port), i = port ? l.findIndex(([p]) => ifShort(p) === s) : -1; if (i >= 0) return i + 1; const k = KINDS[devs.find(d => d.id === id).kind]; l.push([port, k.port(l.length + 1)]); return l.length; };
   const ends: string[] = []; for (const l of links) { if (!node[l.a] || !node[l.b]) continue; ends.push(`    - endpoints: ["${node[l.a]}:eth${at(l.a, l.aPort)}", "${node[l.b]}:eth${at(l.b, l.bPort)}"]   # ${devs.find(d => d.id === l.a).name} ${l.aPort || "?"} - ${devs.find(d => d.id === l.b).name} ${l.bPort || "?"}`.replace(/[\r\n]/g, " ")); }
-  const y = [`# ${lab}: made by NetConfig from saved configs. Start it with: sudo containerlab deploy -t ${lab}.clab.yml`, `name: ${lab}`, "topology:", "  nodes:"];
+  const y = [`# ${lab}: made by LinkCore from saved configs. Start it with: sudo containerlab deploy -t ${lab}.clab.yml`, `name: ${lab}`, "topology:", "  nodes:"];
   for (const d of devs) { const k = KINDS[d.kind] || KINDS.linux; y.push(`    ${node[d.id]}:`, `      kind: ${k.kind}`, `      image: ${JSON.stringify(d.image || k.image)}`); if (k.kind === "cisco_iol") y.push("      type: l2");
     if (ports[d.id].length > k.max) warn.push(`${d.name}: ${ports[d.id].length} links, but ${k.label} has ${k.max} ports.`);
     if (d.kind === "linux") { if (d.vendor && d.text) warn.push(`${d.name}: a plain Linux box stands in for it, without its config.`); continue; } if (!d.text) { warn.push(`${d.name}: no saved config, so it starts empty.`); continue; }
     const r = forLab(k, d.text, ports[d.id].filter(([p]) => p)); dropped[d.id] = r.dropped; files.push([`configs/${node[d.id]}.cfg`, r.text]); y.push(`      startup-config: configs/${node[d.id]}.cfg`); }
   if (ends.length) y.push("  links:", ...ends); else warn.push("There are no links between these devices yet: read the neighbours in the Topology map first.");
   const table = devs.map(d => [`${d.name} (${node[d.id]})`, ...ports[d.id].map(([p, v]) => `  ${p || "?"} is ${v}`)].join("\n")).join("\n\n");
-  files.unshift([`${lab}.clab.yml`, y.join("\n") + "\n"]); files.push(["README.txt", `${lab}: a virtual copy of a network, made by NetConfig.
+  files.unshift([`${lab}.clab.yml`, y.join("\n") + "\n"]); files.push(["README.txt", `${lab}: a virtual copy of a network, made by LinkCore.
 
 1. On a Linux computer with Docker, install Containerlab: https://containerlab.dev/install/
-2. Get the image of each device from its maker and check the "image:" lines in ${lab}.clab.yml. NetConfig brings no images.
+2. Get the image of each device from its maker and check the "image:" lines in ${lab}.clab.yml. LinkCore brings no images.
 3. sudo containerlab deploy -t ${lab}.clab.yml
 4. Sign in with admin and admin (Juniper: admin and admin@123).
 5. When you are done: sudo containerlab destroy -t ${lab}.clab.yml

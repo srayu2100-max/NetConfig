@@ -68,10 +68,10 @@ function register(isApp) {
     if (!fromApp(e)) return { ok: false };
     const rows = list({ ...(q || {}), limit: 20000 }).reverse(), v = verify();
     const w = BrowserWindow.fromWebContents(e.sender), day = new Date().toISOString().slice(0, 10);
-    const r = await dialog.showSaveDialog(w, { title: "Export the audit log", defaultPath: path.join(app.getPath("documents"), `NetConfig audit log ${day}.csv`), filters: [{ name: "CSV", extensions: ["csv"] }] });
+    const r = await dialog.showSaveDialog(w, { title: "Export the audit log", defaultPath: path.join(app.getPath("documents"), `LinkCore audit log ${day}.csv`), filters: [{ name: "CSV", extensions: ["csv"] }] });
     if (r.canceled || !r.filePath) return { ok: false, cancelled: true };
     const head = ["seq", "at", "user", "computer", "kind", "session", "host", "proto", "via", "text", "hash"];
-    const csv = [`# NetConfig audit log, exported ${new Date().toISOString()}, chain ${v.ok ? `checked: ${v.count} entries unchanged` : `BROKEN: ${v.message}`}`, head.join(","),
+    const csv = [`# LinkCore audit log, exported ${new Date().toISOString()}, chain ${v.ok ? `checked: ${v.count} entries unchanged` : `BROKEN: ${v.message}`}`, head.join(","),
       ...rows.map((x) => head.map((k) => csvCell(x[k] ?? "")).join(","))].join("\r\n");
     fs.writeFileSync(r.filePath, csv);
     return { ok: true, path: r.filePath, count: rows.length };

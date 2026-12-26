@@ -1,4 +1,4 @@
-// NetConfig (owner, 16–17 Nov 2026): Secure Office's network admin app, laid out exactly as the owner's mock-up of a
+// LinkCore (owner, 16–17 Nov 2026): Secure Office's network admin app, laid out exactly as the owner's mock-up of a
 // MobaXterm-style workspace: a text menu with the clock, a toolbar of large coloured icons, Quick connect, the
 // sessions sidebar with its footer tools, tabs, a welcome box, and a status bar; windows for AI Config, TFTP/FTP,
 // Session (SSH, Serial, SFTP, RDP, Telnet, FTP), the network Toolbox, Games and Help. Everything works for real:
@@ -78,12 +78,12 @@ export function NetConfig() {
   useEffect(() => { const t = setInterval(() => setNow(clock()), 1000); return () => clearInterval(t); }, []);
   // Changes proposed by outside AI agents through the local MCP server arrive as draft jobs (AiJobs.tsx).
   useEffect(() => { const M = desktop() && desktop().mcp; if (!M) return; M.onPropose((j) => { keepProposal(j).then(() => setNote(`An outside AI agent proposed "${j.title}" for ${j.deviceName}: it waits in Change with AI for your dry run and approval.`)); }); return () => M.onPropose(null); }, []);
-  // Time open (owner, 17 Nov 2026): starts at 00:00:00 when NetConfig opens and stops when it's closed.
+  // Time open (owner, 17 Nov 2026): starts at 00:00:00 when LinkCore opens and stops when it's closed.
   // The page in front and each window opened go to the problem log, so it reads as what the person did.
   useEffect(() => { const t = tabs.find(x => x.k === cur); if (t) step(`Page "${t.t}"`, "OPEN"); }, [cur]);
   useEffect(() => { if (modal) step(`Window "${modal}"`, "OPEN"); }, [modal]);
   const opened = useRef(Date.now()), up = Math.max(0, Math.floor((Date.now() - opened.current) / 1000)), upTxt = [Math.floor(up / 3600), Math.floor(up / 60) % 60, up % 60].map(n => String(n).padStart(2, "0")).join(":");
-  // Esc belongs to the terminal (editors and pagers on the device use it), so it doesn't close NetConfig; Esc closes a window.
+  // Esc belongs to the terminal (editors and pagers on the device use it), so it doesn't close LinkCore; Esc closes a window.
   const openTab = (k, t, I = Wrench, c = "#94A3B8") => { setTabs(ts => ts.some(x => x.k === k) ? ts : [...ts, { k, t, I, c }]); setCur(k); };
   const closeTab = (k) => { setTabs(ts => { const n = ts.filter(x => x.k !== k); if (cur === k) setCur(n.length ? n[n.length - 1].k : "home"); return n.length ? n : [{ k: "home", t: "Home", I: House, c: "#60A5FA" }]; }); if (split === k) setSplit(null); };
   const consoles = useRef({});
@@ -100,10 +100,10 @@ export function NetConfig() {
   const addScan = async (rows, hotel, asDevices) => { const h = Number(hotel) || 0; let added = 0, filled = 0, skipped = 0;
     for (const r of rows) { const nm = `${r.host || r.upnp || r.kind || r.vendor || "Device"}${r.port ? ` (${r.port})` : ""}`.slice(0, 60);
       if (asDevices) { if ((devices || []).some(d => Number(d.hotel) === h && ((r.ip && d.ip === r.ip) || (d.mac && d.mac === r.mac)))) { skipped++; continue; }
-        await put(COL.devices, newId(), { name: nm, hotel: h, role: "Other", vendor: "other", model: "", ip: r.ip || "", mac: r.mac, location: r.port ? `Port ${r.port}${r.vlan ? `, VLAN ${r.vlan}` : ""}` : "", updatedAt: new Date().toISOString() }, `NetConfig device ${nm} (from scan)`); added++; continue; }
+        await put(COL.devices, newId(), { name: nm, hotel: h, role: "Other", vendor: "other", model: "", ip: r.ip || "", mac: r.mac, location: r.port ? `Port ${r.port}${r.vlan ? `, VLAN ${r.vlan}` : ""}` : "", updatedAt: new Date().toISOString() }, `LinkCore device ${nm} (from scan)`); added++; continue; }
       if (!r.ip) { skipped++; continue; } const ex = (ips || []).find(x => Number(x.hotel) === h && x.ip === r.ip);
-      if (ex) { if (!ex.mac) { const { id, ...d } = ex; await put(COL.ips, id, { ...d, mac: r.mac, updatedAt: new Date().toISOString() }, `NetConfig ip ${r.ip} MAC from scan`); filled++; } else skipped++; continue; }
-      await put(COL.ips, newId(), { hotel: h, ip: r.ip, name: nm, mac: r.mac, updatedAt: new Date().toISOString() }, `NetConfig ip ${r.ip} (from scan)`); added++; }
+      if (ex) { if (!ex.mac) { const { id, ...d } = ex; await put(COL.ips, id, { ...d, mac: r.mac, updatedAt: new Date().toISOString() }, `LinkCore ip ${r.ip} MAC from scan`); filled++; } else skipped++; continue; }
+      await put(COL.ips, newId(), { hotel: h, ip: r.ip, name: nm, mac: r.mac, updatedAt: new Date().toISOString() }, `LinkCore ip ${r.ip} (from scan)`); added++; }
     return { added, filled, skipped }; };
   const sendSnip = (text, to) => { const l = live(), on = new Set(targetKeys(to, l, tctx)), list = l.filter(([k]) => on.has(k));
     if (!list.length) return setNote(to === "this" ? "Open a connected session tab first, then send the snippet to it." : "No chosen session is connected."); for (const [, c] of list) (c as any).write(text, "snippet");
@@ -151,12 +151,12 @@ export function NetConfig() {
     if (!s) return setNote(`Nothing matches "${v}". Type user@host, telnet host 23, com3:9600, ping 10.0.0.1, subnet 10.0.0.0/22, or a tool or session name.`);
     setQuickS(x => ({ ...x, [s.id]: s })); autoConnect(s); launch(s); setQc(""); };
   // Answers a line to show.
-  const exportSessions = async (): Promise<string> => { const data = JSON.stringify(sessions.map(({ id, cred, ...s }) => ({ ...s, folder: wsNames(id)[0] || "" })), null, 1), name = `NetConfig sessions ${new Date().toISOString().slice(0, 10)}.json`;
-    try { const r = await saveDocAsk(new File([data], name, { type: "application/json" }), { tool: "NetConfig" }); return r ? `${r.name} is saved (passwords are never exported).` : `${name} wasn't saved.`; } catch (e) { return (e && e.message) || "That couldn't be exported."; } };
+  const exportSessions = async (): Promise<string> => { const data = JSON.stringify(sessions.map(({ id, cred, ...s }) => ({ ...s, folder: wsNames(id)[0] || "" })), null, 1), name = `LinkCore sessions ${new Date().toISOString().slice(0, 10)}.json`;
+    try { const r = await saveDocAsk(new File([data], name, { type: "application/json" }), { tool: "LinkCore" }); return r ? `${r.name} is saved (passwords are never exported).` : `${name} wasn't saved.`; } catch (e) { return (e && e.message) || "That couldn't be exported."; } };
   const saveCfg = (c) => { setCfg(c); try { localStorage.setItem(SET, JSON.stringify(c)); } catch (e) {} };
   // A terminal on this computer, straight away (top bar, Home): the usual shell, Ask AI closed until asked for. It takes the
   // lowest number no open tab has (owner, 24 Dec 2026: the count kept going up after the terminals were closed).
-  const openTerminal = () => { if (!desktopTerm()) return setNote("A terminal on this computer needs the NetConfig desktop app for macOS.");
+  const openTerminal = () => { if (!desktopTerm()) return setNote("A terminal on this computer needs the LinkCore desktop app for macOS.");
     const open = new Set(tabs.map(t => t.t)); let name = "Terminal"; for (let n = 2; open.has(name); n++) name = `Terminal ${n}`;
     const s = { id: `q-${newId()}`, name, proto: "local" };
     setQuickS(x => ({ ...x, [s.id]: s })); launch(s); };
@@ -180,7 +180,7 @@ export function NetConfig() {
     const hk = HEAD[KEY[k] || k] ? HEAD[KEY[k] || k][0] : k;
     if (TAB[k]) return openTab(KEY[k] || k, TAB[k], TICON[hk] || Calculator, toolColor(hk));
     if (k === "tftp") { setSvc("tftp"); return openServers("tftp"); }
-    if (!desktopNet()) return setNote("The Syslog, DHCP, DNS and SNTP servers run in the NetConfig desktop app, from that computer.");
+    if (!desktopNet()) return setNote("The Syslog, DHCP, DNS and SNTP servers run in the LinkCore desktop app, from that computer.");
     setSvc(k); openServers(k); };
   // TFTP and the other servers were a pop-up window; since the tools redesign (owner, 20 Dec 2026) they are a tab like every tool.
   const openSched = () => openTool("sched");
@@ -189,9 +189,9 @@ export function NetConfig() {
   // (owner, 23 Dec 2026): AI Config, with the Setup guide in it, is in the menu, Run on many and the Audit log in Tools,
   // workspaces in the sessions list, and Import, Export, Back up and Restore in Settings › Your data.
   const ACTIONS = [["vault", "Vault", KeyRound, () => openTab("vault", "Vault", KeyRound, P.muted)], ["workspaces", "New workspace", LayoutGrid, () => newWs()], ["savetabs", "Save tabs as workspace", LayoutGrid, () => saveTabs()],
-    ["guide", "Setup guide", BookOpen, () => openAi("guide")], ["about", "About NetConfig", CircleHelp, () => openSet("about")], ["import", "Import sessions", FileInput, () => setModal("import")], ["export", "Export sessions", FileOutput, () => exportSessions().then(t => t && setNote(t))],
+    ["guide", "Setup guide", BookOpen, () => openAi("guide")], ["about", "About LinkCore", CircleHelp, () => openSet("about")], ["import", "Import sessions", FileInput, () => setModal("import")], ["export", "Export sessions", FileOutput, () => exportSessions().then(t => t && setNote(t))],
     ["data", "Back up or restore…", DatabaseBackup, () => openSet("data")],
-    ...(desktop() && desktop().trouble ? [["logfolder", "Open the NetConfig Log folder", FolderOpen, () => desktop().trouble.openFolder().then((r) => { if (r && !r.ok && r.message) setNote(r.message); })]] : [])];
+    ...(desktop() && desktop().trouble ? [["logfolder", "Open the LinkCore Log folder", FolderOpen, () => desktop().trouble.openFolder().then((r) => { if (r && !r.ok && r.message) setNote(r.message); })]] : [])];
   const [setPart, setSetPart] = useState<SettingsPart>("general");
   const [svc, setSvc] = useState("tftp");
   // Escape closes the window in front.
@@ -214,7 +214,7 @@ export function NetConfig() {
     ["servers", "Servers", Server, () => openServers("tftp"), cur === "servers"],
     ["ai", "Set up with AI", Sparkles, () => openAi(), cur === "ai"], ["-", "gap"],
     ["settings", "Settings & Help", Settings, () => openSet(), cur === "settings"]];
-  // Ask AI about NetConfig itself (AppHelper.tsx): the places its answers open, and what Scan reads (appGuide.ts).
+  // Ask AI about LinkCore itself (AppHelper.tsx): the places its answers open, and what Scan reads (appGuide.ts).
   const [helper, setHelper] = useState(false), helpChat = useRef([]);
   const goTo = (go: string) => { markUsed(go); setModal(null); if (/^(new|serial|import|workspaces)$/.test(go)) setHelper(false);   // these open a window over the page; the chat is kept
     if (go.startsWith("t:")) return openTool(go.slice(2)); if (go.startsWith("set:")) return openSet(go.slice(4) as SettingsPart); if (go === "guide") return openAi("guide"); if (go === "ai") return openAi("job");
@@ -262,8 +262,8 @@ export function NetConfig() {
   const saveWsBox = async (w: Workspace, then: string) => { const ids: string[] = [];
     for (const i of w.ids) { if (sessions.some(s => s.id === i)) { ids.push(i); continue; }
       if (i.startsWith("d:")) { const d = (devices || []).find(x => x.id === i.slice(2)); if (!d) continue; const id = newId(), rec = { name: d.name, proto: "ssh", host: d.ip, port: 22, user: "", hotel: Number(d.hotel) || 0 };
-        await put(COL.sessions, id, rec, `NetConfig session ${d.name}`); setQuickS(x => ({ ...x, [id]: { id, ...rec } })); ids.push(id); continue; }
-      const { id, ...rec } = quickS[i] || {}; if (!id) continue; await put(COL.sessions, id, { hotel: S.adminScope ?? 0, ...rec, port: rec.port ? Number(rec.port) : null }, `NetConfig session ${rec.name}`); ids.push(id); }
+        await put(COL.sessions, id, rec, `LinkCore session ${d.name}`); setQuickS(x => ({ ...x, [id]: { id, ...rec } })); ids.push(id); continue; }
+      const { id, ...rec } = quickS[i] || {}; if (!id) continue; await put(COL.sessions, id, { hotel: S.adminScope ?? 0, ...rec, port: rec.port ? Number(rec.port) : null }, `LinkCore session ${rec.name}`); ids.push(id); }
     const done = { ...w, ids, shut: false }; setWs(l => l.some(x => x.id === w.id) ? l.map(x => x.id === w.id ? done : x) : [...l, done]); setWsBox(null); setSide(true); setNote(`Workspace "${w.name}" is saved.`);
     if (then === "open") setWsOpen(done); if (then === "device") newSession([w.id]); };
   // Opened after the sessions it saved are known.
@@ -340,8 +340,8 @@ export function NetConfig() {
     {/* One top bar (redesign, 6 Dec 2026): the name, one box to connect or find a tool (Ctrl+K), the Vault and New session.
         The 15 toolbar buttons are gone: places are in the menu on the left, session actions sit beside the tabs. */}
     <header className="shrink-0 flex flex-wrap items-center gap-3 px-4 py-2.5" style={{ background: P.panel, borderBottom: `1px solid ${P.line}` }}>
-      <div className="flex items-center gap-2.5 shrink-0 w-[168px]" id="ncfBrand"><span className="w-[30px] h-[30px] rounded-lg grid place-items-center text-[16px] font-bold" aria-hidden="true" style={{ background: P.accent, color: "#08140d" }}>N</span>
-        <span className="text-[16px] font-bold text-slate-50">NetConfig</span></div>
+      <div className="flex items-center gap-2.5 shrink-0 w-[168px]" id="ncfBrand"><span className="w-[30px] h-[30px] rounded-lg grid place-items-center text-[16px] font-bold" aria-hidden="true" style={{ background: P.accent, color: "#08140d" }}>L</span>
+        <span className="text-[16px] font-bold text-slate-50">LinkCore</span></div>
       <div className="relative flex-1 min-w-[260px] max-w-[720px] flex items-center gap-2 rounded-[10px] px-3 h-10 border border-[#33383f] focus-within:border-[#2fb36d]" style={{ background: P.inp }}>
         <Search className="w-4 h-4 shrink-0" style={{ color: P.muted }} />
         <input id="ncfQuick" ref={quickRef} value={qc} onChange={(e) => { setQc(e.target.value); setQi(0); }} onKeyDown={(e) => { const m = findHits(qc);
@@ -423,7 +423,7 @@ export function NetConfig() {
       <span>{live().length} session{live().length === 1 ? "" : "s"} connected</span><span>TFTP: {cfg.tftp ? cfg.tftp : "off"}</span>
       <span>{sessions.length} saved sessions · {devices.length} devices</span>
       {fipsOn && <span className="ml-3 text-emerald-400" id="ncfFips" title="Only approved algorithms are used (Settings › Security and links › FIPS mode)">FIPS mode</span>}
-      <span className="ml-auto">Saved on this computer only · no account</span><span className="mono" id="ncfClock" title={`NetConfig has been open since ${new Date(opened.current).toLocaleTimeString("en-GB")}`}>Open {upTxt}</span>
+      <span className="ml-auto">Saved on this computer only · no account</span><span className="mono" id="ncfClock" title={`LinkCore has been open since ${new Date(opened.current).toLocaleTimeString("en-GB")}`}>Open {upTxt}</span>
     </footer>
     {wsBox && <WorkspaceBox key={wsBox.id} start={wsBox} rows={wsRows()} list={wsData.list} onSave={saveWsBox} onClose={() => setWsBox(null)} />}
     {modal === "import" && <Modal menu title="Import sessions from PuTTY, MobaXterm, SecureCRT or CSV" I={FileInput} c="#94A3B8" onClose={() => setModal(null)}><ImportSessions hotel={S.adminScope ?? 0} existing={sessions} sessCol={COL.sessions} setNote={setNote} onDone={() => setModal(null)} /></Modal>}

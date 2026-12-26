@@ -1,8 +1,8 @@
-// What the NetConfig page gets from the desktop app, as window.netconfigDesktop (src/lib/desktop.ts):
+// What the LinkCore page gets from the desktop app, as window.netconfigDesktop (src/lib/desktop.ts):
 //   user                  the name of the person signed in to this computer (saved with each record)
-//   store                 NetConfig's records, kept in a file on this computer, with backup and restore (main.js)
+//   store                 LinkCore's records, kept in a file on this computer, with backup and restore (main.js)
 //   about                 the app's version and automatic updates (updater.js)
-//   files                 Save a file NetConfig made, with the computer's own Save dialog (main.js)
+//   files                 Save a file LinkCore made, with the computer's own Save dialog (main.js)
 //   term                  SSH and Telnet sessions, connected by the app itself (terminal.js)
 //   net                   the network tools run from this computer (nettools.js)
 const { contextBridge, ipcRenderer } = require("electron");
@@ -21,7 +21,7 @@ ipcRenderer.on("vnc:data", (_e, id, d) => { const h = vncs.get(id); if (h) h.onD
 ipcRenderer.on("vnc:close", (_e, id) => { const h = vncs.get(id); if (h) { vncs.delete(id); h.onClose(); } });
 ipcRenderer.on("term:end", (_e, id, info) => { const h = open.get(id); if (!h) return; open.delete(id); h.onEnd({ ...(info || {}), id }); });
 
-// The network is back (a laptop joining Wi-Fi): look for a new NetConfig version then (updater.js).
+// The network is back (a laptop joining Wi-Fi): look for a new LinkCore version then (updater.js).
 window.addEventListener("online", () => ipcRenderer.send("app:online"));
 
 // Network tools: a job (ping, trace, port scan, LAN scan) reports lines, ports, hosts and progress, then its end.
@@ -204,7 +204,7 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
     exportGit: (folder, versions) => ipcRenderer.invoke("cfg:gitExport", String(folder || ""), versions || []),
   },
   // Devices from NetBox or Nautobot (netbox.js): devices({ url, token, site, status }) answers { ok, rows } or { ok: false, message }.
-  // compare() answers what NetBox has beside what NetConfig read; push() writes the chosen fields.
+  // compare() answers what NetBox has beside what LinkCore read; push() writes the chosen fields.
   netbox: { devices: (o) => ipcRenderer.invoke("nb:devices", o || {}), compare: (o) => ipcRenderer.invoke("nb:compare", o || {}), push: (o) => ipcRenderer.invoke("nb:push", o || {}) },
   // Company password vaults (extvault.js) and ticket systems (tickets.js). Their own secrets never come back to the page.
   extvault: { list: () => ipcRenderer.invoke("xv:list"), save: (o) => ipcRenderer.invoke("xv:save", o || {}), remove: (id) => ipcRenderer.invoke("xv:remove", String(id)), read: (ref) => ipcRenderer.invoke("xv:read", ref || {}), test: (ref) => ipcRenderer.invoke("xv:test", ref || {}) },
@@ -291,7 +291,7 @@ contextBridge.exposeInMainWorld("netconfigDesktop", {
   // The problem log (trouble.js): add({ level: "error" | "warning" | "info", area, text, detail }); step(text) says what is
   // being done, kept with the next problem; list({ q, level, limit }) answers { ok, rows } newest first; report() answers
   // { ok, text }; save() asks where to save it; clear() empties it.
-  // text(on) turns the daily text files in the NetConfig Log folder on or off; openFolder() opens that folder.
+  // text(on) turns the daily text files in the LinkCore Log folder on or off; openFolder() opens that folder.
   trouble: {
     add: (o) => ipcRenderer.send("trouble:add", o || {}), step: (t, kind, more) => ipcRenderer.send("trouble:step", String(t || ""), String(kind || ""), String(more || "")),
     list: (q) => ipcRenderer.invoke("trouble:list", q || {}), report: () => ipcRenderer.invoke("trouble:report"),

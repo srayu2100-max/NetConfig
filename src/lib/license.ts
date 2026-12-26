@@ -1,5 +1,5 @@
-// NetConfig licence (owner, 20 Dec 2026: "Link Licensee with Talio Enterprise, user 39 free day and asking for the
-// licensee"). NetConfig is free to use for 39 days from the day it is first opened. After that it asks for the
+// LinkCore licence (owner, 20 Dec 2026: "Link Licensee with Talio Enterprise, user 39 free day and asking for the
+// licensee"). LinkCore is free to use for 39 days from the day it is first opened. After that it asks for the
 // licensee (the person or company it is licensed to) and a licence key issued by Talio Enterprise.
 //
 // A licence key is "NCL1.<details>.<signature>": the details are JSON (licensee, email, edition, seats, issued,
@@ -10,7 +10,7 @@
 // In the desktop app the check, the trial dates and online activation are all in the app's back end
 // (electron/license.js); this file only asks it. The web version, which has no back end, checks the key here and
 // keeps the dates in this browser (localStorage): fine for a trial, but not protected like the desktop app. The date
-// of the first start and the latest date NetConfig was seen open are kept, so turning the clock back gives nothing.
+// of the first start and the latest date LinkCore was seen open are kept, so turning the clock back gives nothing.
 import { desktop } from "./desktop";
 
 export const TRIAL_DAYS = 39;
@@ -65,7 +65,7 @@ async function checkTalio(text: string, licensee?: string, lastSeen?: number): P
   const portal = await signedBy(testMode() && w.__PORTAL_JWK ? w.__PORTAL_JWK : PORTAL_PUBLIC_JWK), good = portal || await signedBy(testMode() && w.__TALIO_JWK ? w.__TALIO_JWK : TALIO_PUBLIC_JWK);
   if (!good) throw new Error("The licence file has been changed or was not issued by Talio Enterprise.");
   let lic: any; try { lic = JSON.parse(new TextDecoder().decode(b64u(file.payload))); } catch (e) { throw new Error("The licence file is damaged."); }
-  if (!lic || !Array.isArray(lic.apps) || !lic.apps.includes("netconfig")) throw new Error(`This Talio licence (${(lic && lic.id) || "no id"}) doesn't include NetConfig. Ask Talio Enterprise to add NetConfig to it.`);
+  if (!lic || !Array.isArray(lic.apps) || !lic.apps.includes("netconfig")) throw new Error(`This Talio licence (${(lic && lic.id) || "no id"}) doesn't include LinkCore. Ask Talio Enterprise to add LinkCore to it.`);
   if (licensee !== undefined && norm(licensee) !== norm(lic.customer)) throw new Error(`This licence is for ${lic.customer}. Type the licensee exactly as on the licence.`);
   const now = Date.now();
   if (lastSeen && now < lastSeen - DAY) throw new Error("The computer clock has been set back. Correct the date and try again.");
@@ -83,7 +83,7 @@ export async function checkKey(key: string, licensee?: string, lastSeen?: number
   if (isTalioFile(key)) return checkTalio(key, licensee, lastSeen);
   const k = String(key || "").replace(/\s+/g, "");
   const parts = k.split(".");
-  if (parts.length !== 3 || parts[0] !== "NCL1") throw new Error("That isn't a NetConfig licence key. It starts with NCL1.");
+  if (parts.length !== 3 || parts[0] !== "NCL1") throw new Error("That isn't a LinkCore licence key. It starts with NCL1.");
   let info: LicenseInfo;
   try { info = JSON.parse(new TextDecoder().decode(b64u(parts[1]))); } catch (e) { throw new Error("That licence key is damaged. Copy it again from the email from Talio Enterprise."); }
   let good = false;
@@ -91,13 +91,13 @@ export async function checkKey(key: string, licensee?: string, lastSeen?: number
     const pub = await crypto.subtle.importKey("raw", b64u(testMode() && w.__LIC_PUB ? w.__LIC_PUB : PUBLIC_KEY), { name: "Ed25519" }, false, ["verify"]);
     good = await crypto.subtle.verify({ name: "Ed25519" }, pub, b64u(parts[2]), new TextEncoder().encode(parts[1]));
   } catch (e) { good = false; }
-  if (!good || !info || info.product !== "NetConfig" || !info.licensee) throw new Error("That licence key isn't valid. It wasn't issued by Talio Enterprise for NetConfig.");
+  if (!good || !info || info.product !== "NetConfig" || !info.licensee) throw new Error("That licence key isn't valid. It wasn't issued by Talio Enterprise for LinkCore.");
   if (licensee !== undefined && norm(licensee) !== norm(info.licensee)) throw new Error(`That key is licensed to someone else. Type the licensee exactly as in your licence email.`);
   if (info.expires && Date.now() > endOfDay(info.expires)) throw new Error(`That licence ended on ${info.expires}. Ask Talio Enterprise to renew it.`);
   return info;
 }
 
-// Where NetConfig stands now. Also notes today as seen, so a clock turned back doesn't add days.
+// Where LinkCore stands now. Also notes today as seen, so a clock turned back doesn't add days.
 export async function licenseState(): Promise<LicenseState> {
   const b = bridge();
   if (b) { try { return (await b.status()) || { kind: "new" }; } catch (e) { return { kind: "new" }; } }
@@ -118,7 +118,7 @@ async function trialOrEnded(s: Saved, reason?: string): Promise<LicenseState> {
   return { kind: "trial", daysLeft: Math.max(1, Math.ceil((ends - now) / DAY)), ends, licensee: s.licensee };
 }
 
-// Starts the 39-day trial for this licensee (the first time NetConfig is opened).
+// Starts the 39-day trial for this licensee (the first time LinkCore is opened).
 export async function startTrial(licensee: string) {
   const b = bridge(); if (b) { await b.trial(licensee); return notify(); }
   const s = await readSaved();
@@ -137,7 +137,7 @@ export async function activate(licensee: string, key: string): Promise<LicenseIn
 // Takes the key off this computer (to move it to another one). The trial days already used stay used.
 // Asks the Talio Licensing Portal now (desktop app): answers a line to show.
 export async function checkNow(): Promise<string> {
-  const b = bridge(); if (!b || !b.check) return "Checking with the Talio Licensing Portal needs the NetConfig desktop app.";
+  const b = bridge(); if (!b || !b.check) return "Checking with the Talio Licensing Portal needs the LinkCore desktop app.";
   const r = await b.check(); notify();
   return r && r.ok ? (r.status === "active" ? "Checked with the Talio Licensing Portal: the licence is in force." : `The Talio Licensing Portal says the licence is ${r.status}.`) : (r && r.message) || "The check didn't work.";
 }

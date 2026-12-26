@@ -13,7 +13,7 @@ import { makeHighlighter, optionsFor } from "../highlight";
 
 // A terminal on this computer (owner, 20 Dec 2026: "can add terminal in ?", "and lest AI Assistance helping",
 // "terminal with AI"; design approved the same day): PowerShell, Command Prompt, Git Bash or WSL on Windows, zsh or
-// bash on a Mac or Linux, in a NetConfig tab. The desktop app runs the shell (electron/localterm.js).
+// bash on a Mac or Linux, in a LinkCore tab. The desktop app runs the shell (electron/localterm.js).
 //
 // The AI Assistant helps in it three ways, with the AI chosen in Settings › AI:
 //   - Ask AI opens a panel beside the terminal that reads what is on screen: explain the output, why a command failed,
@@ -69,7 +69,7 @@ export function LocalTerm({ s, tk, reg, setNote, cfg, onClose, openSettings }) {
     if (gone.current) { if (r && r.ok) DT.close(r.id); return; }   // the tab was closed while the shell was starting: end it, or it runs on unseen
     if (!r || !r.ok) { setState("ended"); t.writeln(`\x1b[31m[${(r && r.message) || "The terminal couldn't be started."}]\x1b[0m`); return; }
     idR.current = r.id; modeR.current = r.mode || "pty"; setInfo(r); setState("on"); lineR.current = ""; recorder.current.connected(!!(s.record || cfgR.current.recAuto));
-    if (r.mode === "lines") t.writeln(`\x1b[90m[${r.shell.name}: type a command and press Enter. Full-screen programs need the terminal add-on, which this copy of NetConfig doesn't have.]\x1b[0m`);
+    if (r.mode === "lines") t.writeln(`\x1b[90m[${r.shell.name}: type a command and press Enter. Full-screen programs need the terminal add-on, which this copy of LinkCore doesn't have.]\x1b[0m`);
     DT.resize(r.id, t.cols, t.rows); t.focus(); };
   const stop = () => { const id = idR.current; idR.current = null; recorder.current.ended(); if (id && DT) DT.close(id); };
   const restart = () => { stop(); setState("off"); setTimeout(() => startR.current(), 50); };
@@ -113,7 +113,7 @@ WHAT: what it does, in one short plain sentence`);
     const typing = (d: string) => { if (!idR.current) { if (d === "\r" && stateR.current === "ended") restartR.current(); return; } sugR.current.before(d); if (modeR.current === "lines") return lineEdit(d); follow(d); write(d); }; typeR.current = typing; t.onData(typing);
     const cm = (e) => { e.preventDefault(); pasteR.current(); }; box.current!.addEventListener("contextmenu", cm);
     DT && DT.shells && DT.shells().then((r) => { if (!r) return; setShells(r.shells || []); setHome(r.home || ""); setPlatform(r.platform || ""); setShell((x) => x && (r.shells || []).some((y) => y.id === x) ? x : ((r.shells || [])[0] || {}).id || ""); }).catch(() => {});
-    if (!DT) { t.writeln("\x1b[36mTerminal\x1b[0m: a terminal on this computer needs the NetConfig desktop app for macOS."); }
+    if (!DT) { t.writeln("\x1b[36mTerminal\x1b[0m: a terminal on this computer needs the LinkCore desktop app for macOS."); }
     reg({ host: "", name: s.name, log: () => logR.current, live: () => !!idR.current, connect: () => startR.current(),
       raw: (d) => write(d), write: (text, _via) => { if (idR.current) { if (modeR.current === "lines") { term.current.write(text + "\r\n"); write(text.replace(/\n/g, "\r\n") + "\r\n"); } else write(text.replace(/\n/g, "\r") + "\r"); } else t.writeln("\r\n[the terminal isn't running: commands weren't sent]"); } });
     const el = box.current!; return () => { ro.disconnect(); el.removeEventListener("contextmenu", cm); gone.current = true; stop(); t.dispose(); }; }, []);

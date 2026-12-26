@@ -1,4 +1,4 @@
-// Known answers for the commands NetConfig writes (src/netconfig/nc.ts and more.ts), used by AI Config and the Setup
+// Known answers for the commands LinkCore writes (src/netconfig/nc.ts and more.ts), used by AI Config and the Setup
 // guide. They were checked through the Config builder's screen until it was removed (23 Dec 2026).
 // Run: node scripts/test-commands.mjs
 import { build } from "vite";

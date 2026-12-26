@@ -14,7 +14,7 @@ const ORG = "netconfig.nccm.reportOrg";
 export function AuditReport({ rows, configs, comp, fw, findings, vuln }) {
   const [open, setOpen] = useState(false), [org, setOrg] = useState(() => { try { return localStorage.getItem(ORG) || ""; } catch (e) { return ""; } }), [by, setBy] = useState(() => String(me() || "")), [days, setDays] = useState(30), [busy, setBusy] = useState(false), [msg, setMsg] = useState("");
   const F = FRAMEWORKS.find(f => f.id === fw) || FRAMEWORKS[0];
-  const make = async () => { const D = desktop(); if (!D || !D.report) return setMsg("The report can only be made by the NetConfig app on a Mac."); setBusy(true); setMsg("");
+  const make = async () => { const D = desktop(); if (!D || !D.report) return setMsg("The report can only be made by the LinkCore app on a Mac."); setBusy(true); setMsg("");
     try { localStorage.setItem(ORG, org); } catch (e) {}
     try {
       const now = new Date(), since = new Date(now.getTime() - days * 864e5).toISOString();

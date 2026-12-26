@@ -1,4 +1,4 @@
-# The NetConfig office server in a container. Build it in the unpacked NetConfig-Office folder: docker compose up -d --build
+# The LinkCore office server in a container. Build it in the unpacked LinkCore-Office folder: docker compose up -d --build
 FROM node:24-alpine
 WORKDIR /app
 COPY . .

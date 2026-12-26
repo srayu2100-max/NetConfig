@@ -1,4 +1,4 @@
-// NetConfig's network tools in the desktop app (owner, 5 Dec 2026: "X Server it is the Tftpd64 … please make it working",
+// LinkCore's network tools in the desktop app (owner, 5 Dec 2026: "X Server it is the Tftpd64 … please make it working",
 // "IP Scann, i want, the curent one not working well" with a picture of LanScan, and the Network Toolbox "not practical").
 // A web page can't ping, scan or run servers; the app does it here, from this computer, and passes the results to the
 // page (preload.js › netconfigDesktop.net). Only Node's own modules and the computer's own ping / traceroute / arp commands
@@ -531,7 +531,7 @@ function dhcpStart(wc, o) {
 function dhcpStop() { if (dhcp.sock) { try { dhcp.sock.close(); } catch (e) {} dhcp.sock = null; } return { ok: true }; }
 const dhcpLeases = () => [...dhcp.leases].filter(([, l]) => !l.offered && l.until > Date.now()).map(([mac, l]) => ({ mac, ip: l.ip, host: l.host, until: l.until }));
 
-// ---------- WiFi analyzer (owner, 6 Dec 2026: NetSpot's features in NetConfig, "I choose all") ----------
+// ---------- WiFi analyzer (owner, 6 Dec 2026: NetSpot's features in LinkCore, "I choose all") ----------
 // The WiFi this computer hears, with the computer's own command: Windows netsh, macOS system_profiler, Linux nmcli.
 // The page reads the text (src/netconfig/wifiscan.ts), the same as text pasted in a browser.
 // The speed test runs iperf3 (free, open source) to a computer on your network that runs `iperf3 -s`. The installers
@@ -638,7 +638,7 @@ async function wifiBeacons() {
     try { const list = JSON.parse(r.out.trim() || "[]"); return { ok: true, os: "windows", list }; } catch (e) { return { ok: false, message: `Windows didn't give the beacons: ${(r.err || r.out || "").trim().slice(0, 200)}` }; } }
   if (MAC) { const r = await runCmd("osascript", ["-l", "JavaScript", "-e", COREWLAN_IE], 20000);
     try { const list = JSON.parse(r.out.trim()); if (list.length) return { ok: true, os: "mac", list }; } catch (e) { /* not JSON */ }
-    return { ok: false, message: "macOS gives the beacon details only to apps with Location permission: System Settings › Privacy & Security › Location Services › NetConfig. Or capture in monitor mode (Roaming and capture) and open the file here." }; }
+    return { ok: false, message: "macOS gives the beacon details only to apps with Location permission: System Settings › Privacy & Security › Location Services › LinkCore. Or capture in monitor mode (Roaming and capture) and open the file here." }; }
   const ifc = (await linuxWifiIface()).replace(/[^\w.-]/g, "");
   const w = await runCmd("wpa_cli", ["-i", ifc, "bss", "RANGE=ALL"], 15000);
   if (/^id=/m.test(w.out)) return { ok: true, os: "linux", text: w.out };
@@ -648,7 +648,7 @@ async function wifiBeacons() {
     try { const v = JSON.parse(r.out).data[0], g = (k) => v[k] && v[k].data; const ie = g("IEs"), bs = g("BSSID"); if (!ie || !bs) continue;
       list.push({ bssid: bs.map((x) => x.toString(16).padStart(2, "0")).join(":"), rssi: g("Signal"), freq: g("Frequency"), ie: ie.map((x) => x.toString(16).padStart(2, "0")).join("") }); } catch (e) { /* skip this one */ } }
   if (list.length) return { ok: true, os: "linux", list };
-  return { ok: false, message: `wpa_supplicant didn't answer on ${ifc}. Allow it once: sudo usermod -aG netdev $USER (then log in again), or run NetConfig with sudo. Or capture in monitor mode and open the file here.` };
+  return { ok: false, message: `wpa_supplicant didn't answer on ${ifc}. Allow it once: sudo usermod -aG netdev $USER (then log in again), or run LinkCore with sudo. Or capture in monitor mode and open the file here.` };
 }
 // The access point this computer is joined to right now (for the roaming history); the page reads the text.
 async function wifiLink() {
@@ -658,7 +658,7 @@ async function wifiLink() {
   if (a.e && !a.out) return { ok: false, message: "This computer has no nmcli (NetworkManager), so its WiFi can't be read." };
   return { ok: true, os: "linux", text: a.out };
 }
-// Packet capture to a file Wireshark opens. Windows: pktmon (built in, needs NetConfig run as administrator), then
+// Packet capture to a file Wireshark opens. Windows: pktmon (built in, needs LinkCore run as administrator), then
 // converted to pcapng. macOS: tcpdump, with -I for monitor mode (802.11 frames, the Mac leaves its network while it
 // runs). Linux: tcpdump on the WiFi card (monitor mode needs a card put in monitor mode first, e.g. airmon-ng).
 function captureCmd(os, iface, file, monitor) {
@@ -669,14 +669,14 @@ function captureCmd(os, iface, file, monitor) {
 const cap = { p: null, file: "", started: 0, os: process.platform };
 async function captureStart(o) {
   if (cap.p || cap.win) return { ok: false, message: "A capture is already running." };
-  const file = path.join(app.getPath("downloads"), `NetConfig capture ${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.pcapng`);
+  const file = path.join(app.getPath("downloads"), `LinkCore capture ${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.pcapng`);
   const [cmd, args] = captureCmd(process.platform, o.iface ? String(o.iface).replace(/[^\w.:-]/g, "") : "", file, !!o.monitor);
-  if (WIN) { const r = await runCmd(cmd, args, 20000); if (r.e) return { ok: false, message: /access|admin|elevat/i.test(r.out + r.err) || r.e.code === 5 ? "Packet capture on Windows needs NetConfig run as administrator (right-click › Run as administrator)." : `pktmon: ${(r.err || r.out || r.e.message).trim()}` };
+  if (WIN) { const r = await runCmd(cmd, args, 20000); if (r.e) return { ok: false, message: /access|admin|elevat/i.test(r.out + r.err) || r.e.code === 5 ? "Packet capture on Windows needs LinkCore run as administrator (right-click › Run as administrator)." : `pktmon: ${(r.err || r.out || r.e.message).trim()}` };
     cap.win = true; cap.file = file; cap.started = Date.now(); return { ok: true, file }; }
   return new Promise((resolve) => { let err = "", done = false; const p = spawn(cmd, args, { windowsHide: true });
     p.stderr.on("data", (d) => { err += d; if (!done && /listening on/i.test(err)) { done = true; cap.p = p; cap.file = file; cap.started = Date.now(); resolve({ ok: true, file }); } });
     p.on("error", (e) => { if (!done) { done = true; resolve({ ok: false, message: e.code === "ENOENT" ? "tcpdump is not on this computer. Install it (Linux: sudo apt install tcpdump)." : e.message }); } });
-    p.on("close", () => { if (cap.p === p) cap.p = null; if (!done) { done = true; resolve({ ok: false, message: /permission|not permitted|privilege/i.test(err) ? `Capturing needs permission: ${MAC ? "install Wireshark's ChmodBPF, or run NetConfig with sudo" : "run once: sudo setcap cap_net_raw,cap_net_admin=eip $(which tcpdump)"}.` : `tcpdump: ${err.trim() || "it stopped"}` }); } });
+    p.on("close", () => { if (cap.p === p) cap.p = null; if (!done) { done = true; resolve({ ok: false, message: /permission|not permitted|privilege/i.test(err) ? `Capturing needs permission: ${MAC ? "install Wireshark's ChmodBPF, or run LinkCore with sudo" : "run once: sudo setcap cap_net_raw,cap_net_admin=eip $(which tcpdump)"}.` : `tcpdump: ${err.trim() || "it stopped"}` }); } });
     setTimeout(() => { if (!done) { done = true; cap.p = p; cap.file = file; cap.started = Date.now(); resolve({ ok: true, file }); } }, 4000); });
 }
 async function captureStop() {
@@ -761,7 +761,7 @@ function register(isApp) {
 }
 function closeFor(wc) { survey.closeFor(wc); for (const [, j] of jobs) { try { j.stop(); } catch (e) {} } if (tftp.wc === wc) tftpStop(); if (syslog.wc === wc) syslogStop(); if (sntp.wc === wc) sntpStop(); if (dnsSrv.wc === wc) dnsStop(); if (dhcp.wc === wc) dhcpStop(); }
 
-// What is running now, for the question before NetConfig closes (main.js).
+// What is running now, for the question before LinkCore closes (main.js).
 const busy = () => [tftp.sock && (tftp.active > 0 ? `TFTP server with ${tftp.active} transfer${tftp.active === 1 ? "" : "s"} in progress` : "TFTP server"),
   syslog.sock && "Syslog server", sntp.sock && "SNTP server", dnsSrv.sock && "DNS server", dhcp.sock && "DHCP server", (cap.p || cap.win) && "Packet capture"].filter(Boolean);
 

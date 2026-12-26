@@ -221,7 +221,7 @@ const pi = plan("ios", "conf t\nline vty 0 15\n transport input ssh\nend", 5);
 ok(pi.timer && pi.open[0] === "configure terminal revert timer 5" && pi.body.join("|") === "line vty 0 15| transport input ssh" && pi.confirm[0] === "configure confirm" && pi.revertNow[0] === "configure revert now", "IOS-XE: revert timer, the change without conf t/end, configure confirm");
 const pj = plan("junos", "set system services ssh\ncommit", 3);
 ok(pj.timer && pj.close[0] === "commit confirmed 3" && pj.confirm[0] === "commit and-quit" && pj.body.length === 1, "Junos: commit confirmed with the minutes, then commit");
-const pa = plan("aruba", "interface 1/1/1\n description x", 5); ok(!pa.timer && pa.open[0] === "configure terminal" && pa.revertNow.length === 0 && /no revert timer/.test(pa.note), "Aruba CX has no timer: NetConfig's own undo");
+const pa = plan("aruba", "interface 1/1/1\n description x", 5); ok(!pa.timer && pa.open[0] === "configure terminal" && pa.revertNow.length === 0 && /no revert timer/.test(pa.note), "Aruba CX has no timer: LinkCore's own undo");
 ok(script(pi).join("\n").includes("! if the check passes:\nconfigure confirm\nwrite memory"), "the dry run shows the check and the confirm");
 ok(plan("ios", "x", 999).open[0].endsWith(" 120") && plan("ios", "x", 0).open[0].endsWith(" 5"), "the timer stays between 1 and 120 minutes");
 ok(plan("ios", "x", 5, ["ping 10.0.0.1"]).check.join() === "ping 10.0.0.1", "your own check commands");

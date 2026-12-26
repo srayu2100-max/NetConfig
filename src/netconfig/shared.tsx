@@ -4,7 +4,7 @@ import { ScreenShare, TerminalSquare, FolderOpen, X, Globe, Monitor, Network, Cp
 import { P, btn, pri, inpWide as inp } from "./theme";
 
 export const openNetConfig = () => { S.netconfig = true; S.secureOffice = false; S.hub = false; bump(); };
-// Exit closes the NetConfig window (the desktop app then quits).
+// Exit closes the LinkCore window (the desktop app then quits).
 // Exit: in the desktop app the window is closed by the app, which asks first when sessions or servers are running
 // (window.close() from the page closed it with no question; test, 6 Dec 2026).
 export const closeNetConfig = () => { try { const d = desktop(); if (d && d.close) d.close(); else window.close(); } catch (e) {} };
@@ -38,9 +38,9 @@ export const parseLogon = (txt) => String(txt || "").split(/\r?\n/).map(l => l.t
 export const cmdOf = (s) => s.proto === "telnet" ? `telnet ${s.host}${s.port && +s.port !== 23 ? ` ${s.port}` : ""}` : s.proto === "sftp" ? `sftp ${s.port && +s.port !== 22 ? `-P ${s.port} ` : ""}${s.user ? `${s.user}@` : ""}${s.host}`
   : s.proto === "ftp" ? `ftp ${s.host}${s.port && +s.port !== 21 ? ` ${s.port}` : ""}` : s.proto === "rdp" ? `mstsc /v:${s.host}${s.port && +s.port !== 3389 ? `:${s.port}` : ""}` : `ssh ${s.jump && parseJump(s.jump) ? `-J ${String(s.jump).trim()} ` : ""}${s.user ? `${s.user}@` : ""}${s.host}${s.port && +s.port !== 22 ? ` -p ${s.port}` : ""}`;
 // The console cable from inside claude.ai (owner, 17 Nov 2026): claude.ai blocks USB serial ports for the pages it shows,
-// so NetConfig gives a small console page (Talio Console) to open in Chrome or Edge on this computer.
+// so LinkCore gives a small console page (Talio Console) to open in Chrome or Edge on this computer.
 export const BLOCKED = "This window isn't allowed to use USB serial ports.";
-// NetConfig is a desktop app, where the console cable always works, so there is no separate terminal to install.
+// LinkCore is a desktop app, where the console cable always works, so there is no separate terminal to install.
 export function getConsole(_name, _baud, setNote) { setNote("Plug in the console cable, then press Connect."); }
 // Open in my terminal app: ssh://, telnet://, sftp:// and ftp:// links open the program this computer uses for them.
 export const urlOf = (s) => s.proto === "rdp" ? null : `${s.proto}://${s.user && s.proto !== "telnet" ? `${encodeURIComponent(s.user)}@` : ""}${s.host}${s.port && +s.port !== PORT[s.proto] ? `:${s.port}` : ""}`;

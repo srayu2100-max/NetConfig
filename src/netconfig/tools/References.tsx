@@ -1,4 +1,4 @@
-// NetConfig toolbox additions (owner, 17 Nov 2026).
+// LinkCore toolbox additions (owner, 17 Nov 2026).
 // Network scanner: a web page can't ping or scan the network itself, so it asks the connected switch (over the console
 // cable) for its ARP and MAC address tables — or reads output pasted from a switch, `arp -a` or nmap — and lists every
 // device found: IP, MAC, maker (IEEE registry), VLAN and port. Plus offline tools: PoE budget, transfer time,
@@ -120,7 +120,7 @@ function PasswordGen({ setNote }) {
       <div className="flex flex-wrap items-center gap-2"><button type="button" id="ncfPwGo" className={btn} onClick={() => gen()}><KeyRound className="w-3.5 h-3.5" />Make another</button>
         <button type="button" className={btn} onClick={() => { navigator.clipboard && navigator.clipboard.writeText(r.pw); setNote("The password is copied. Keep it in the Vault."); }}><Copy className="w-3.5 h-3.5" />Copy</button>
         <span id="ncfPwStrength" className="ml-auto text-[12px]" style={{ color: strength[1] }}>{strength[0]} ({r.bits} bits)</span></div>
-      <p className="text-slate-500">Made on this computer and not kept anywhere. Store it in NetConfig's Vault. Look-alike characters (0, O, 1, l, I) are left out.</p></section>
+      <p className="text-slate-500">Made on this computer and not kept anywhere. Store it in LinkCore's Vault. Look-alike characters (0, O, 1, l, I) are left out.</p></section>
   </div>;
 }
 export { PoeBudget, TransferTime, CommonPorts, PasswordGen };

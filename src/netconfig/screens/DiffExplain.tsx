@@ -34,7 +34,7 @@ From the backup of ${String(from.at).slice(0, 16).replace("T", " ")} to the back
 ${maskSecrets(d.text)}
 </diff>
 
-Lines NetConfig's own rules flagged:
+Lines LinkCore's own rules flagged:
 ${local}
 
 Answer in plain words for someone who will act on it, in exactly these sections:

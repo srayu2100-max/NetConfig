@@ -1,4 +1,4 @@
-// NetConfig › Floor heatmap: the 3D view, GPS (a serial receiver, a phone, a GPX track) and Bluetooth. The desktop app, the
+// LinkCore › Floor heatmap: the 3D view, GPS (a serial receiver, a phone, a GPX track) and Bluetooth. The desktop app, the
 // receiver and the phone are stand-ins here. SHOTS=folder saves pictures of each.
 import { chromium } from "playwright"; import { APP } from "./_serve.mjs"; import fs from "fs"; import { SEED } from "./seed.mjs";
 const DIR = import.meta.dirname, SHOTS = process.env.SHOTS || "", errors = [], ok = (m) => console.log("  ✓ " + m), bad = (m) => { errors.push(m); console.log("  ✗ " + m); }, is = (c, m, x = "") => c ? ok(m) : bad(`${m} ${x}`);

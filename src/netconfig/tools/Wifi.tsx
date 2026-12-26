@@ -1,4 +1,4 @@
-// NetConfig › Wi-Fi analyzer (owner, 6 Dec 2026: NetSpot's features in our own tool, "I choose all": the Wi-Fi scan,
+// LinkCore › Wi-Fi analyzer (owner, 6 Dec 2026: NetSpot's features in our own tool, "I choose all": the Wi-Fi scan,
 // a floor heatmap from a walk survey, and a speed test at each point). Three views, as drafted on the design canvas:
 //   Networks       every access point: network, BSSID, maker, band, channel, signal, security; channel charts; what to fix
 //   Floor heatmap  load a floor plan, click where you stand: the Wi-Fi there (and a speed test) becomes a point; the map
@@ -268,7 +268,7 @@ function Survey({ setNote, addHist }) {
     if (!wifiApi()) { setPending({ x: Math.round(p.x), y: Math.round(p.y), gps: p.gps }); return true; }
     return readAt(place); };
   const looseN = useRef(0);
-  const readLoose = async (): Promise<W.Loose | null> => { if (!wifiApi()) { setNote("Readings by themselves need the NetConfig desktop app."); return null; } const t0 = Date.now();
+  const readLoose = async (): Promise<W.Loose | null> => { if (!wifiApi()) { setNote("Readings by themselves need the LinkCore desktop app."); return null; } const t0 = Date.now();
     try { const r = await scanHere(); return r ? { id: `p${Date.now().toString(36)}${looseN.current++}`, at: new Date((t0 + Date.now()) / 2).toISOString(), label: `Walk ${new Date(t0).toLocaleTimeString("en-GB")}`, ...r } : null; } finally { setBusy(""); } };
   const saveKml = () => { const k = G.toKml(`${proj.name}${proj.floors.length > 1 ? ` ${sv.name}` : ""}`, sv.points, geo, metric, METRICS.find(m => m[0] === metric)![1], ssid, ble); saveBlob(`${proj.name || "Wi-Fi survey"} ${stamp()}.kml`, new Blob([k.text], { type: "application/vnd.google-earth.kml+xml" }), setNote); };
   const save3d = (c: HTMLCanvasElement) => c.toBlob(b => { if (b) saveBlob(`${proj.name || "Wi-Fi survey"} 3D ${stamp()}.png`, b, setNote); }, "image/png");
@@ -299,7 +299,7 @@ function Survey({ setNote, addHist }) {
     return [...best.values()].filter(x => x.a.dbm >= -60); }, [sv.points, ssid]);
   const saveSurvey = () => saveBlob(`${proj.name || "Wi-Fi survey"} ${stamp()}.wifisurvey.json`, new Blob([JSON.stringify({ kind: "netconfig-wifi-survey", v: 2, name: proj.name, cur: proj.cur, floors: proj.floors, mats: proj.mats, ants: proj.ants, calib: proj.calib || null })], { type: "application/json" }), setNote);
   const openSurvey = (f) => { if (!f) return; f.text().then(t => { const pr = W.readProject(JSON.parse(t)); if (!pr) throw new Error(); const l = readLib(), m = { ...l.mats, ...pr.mats }, a = { ...l.ants, ...pr.ants };
-    setProj({ ...pr, mats: m, ants: a }); writeLib(m, a); const n = pr.floors.reduce((k, x) => k + x.points.length, 0); setNote(`${f.name} is open: ${pr.floors.length > 1 ? `${pr.floors.length} floors, ` : ""}${n} readings.`); }).catch(() => setNote("That file isn't a NetConfig Wi-Fi survey.")); };
+    setProj({ ...pr, mats: m, ants: a }); writeLib(m, a); const n = pr.floors.reduce((k, x) => k + x.points.length, 0); setNote(`${f.name} is open: ${pr.floors.length > 1 ? `${pr.floors.length} floors, ` : ""}${n} readings.`); }).catch(() => setNote("That file isn't a LinkCore Wi-Fi survey.")); };
   // The plan, the heat and the numbered points as one picture (for the PDF).
   const picture = async () => { const im = new Image(); im.src = sv.image; await im.decode(); const c = document.createElement("canvas"), k = Math.min(1, 1600 / sv.w); c.width = Math.round(sv.w * k); c.height = Math.round(sv.h * k);
     const g = c.getContext("2d")!; g.drawImage(im, 0, 0, c.width, c.height); g.imageSmoothingEnabled = true; g.drawImage(canvas.current!, 0, 0, c.width, c.height);
@@ -409,7 +409,7 @@ function Survey({ setNote, addHist }) {
         <span className="text-slate-500">{proj.floors.length > 1 ? "Lowest floor first. Access points on other floors reach this one through the floors between." : "Add a floor for a building with several; each has its own plan."}</span></div>
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex gap-1" role="tablist" aria-label="Map or 3D">{[["map", "Map"], ["3d", "3D"]].map(([k, l]) => <button key={k} type="button" role="tab" data-mapview={k} aria-selected={three === (k === "3d")} onClick={() => setThree(k === "3d")} className="h-8 px-3 rounded border border-slate-700" style={{ background: three === (k === "3d") ? "#37373d" : "transparent" }}>{l}</button>)}</div>
-        <span className="px-3 py-1.5 rounded text-sky-100" style={{ background: "#0c2d48" }} id="ncfSurveyHint">{busy || (three ? "All floors in 3D. Go back to Map to add readings or access points." : !sv.image ? "Load a floor plan to start." : refAt ? "Matching to GPS: click the spot you mean." : scaleStep ? "Setting the scale: click two points." : mode === "plan" ? (tool === "ap" ? "Click where an access point goes." : tool === "wall" ? "Click both ends of a wall." : tool === "zone" ? "Click two opposite corners of the zone." : "Plan: choose Place access point or Draw wall.") : wifiApi() ? "Click where you are standing. NetConfig scans the Wi-Fi there and adds the point." : "Click where you are standing, then paste a scan from that spot.")}</span>
+        <span className="px-3 py-1.5 rounded text-sky-100" style={{ background: "#0c2d48" }} id="ncfSurveyHint">{busy || (three ? "All floors in 3D. Go back to Map to add readings or access points." : !sv.image ? "Load a floor plan to start." : refAt ? "Matching to GPS: click the spot you mean." : scaleStep ? "Setting the scale: click two points." : mode === "plan" ? (tool === "ap" ? "Click where an access point goes." : tool === "wall" ? "Click both ends of a wall." : tool === "zone" ? "Click two opposite corners of the zone." : "Plan: choose Place access point or Draw wall.") : wifiApi() ? "Click where you are standing. LinkCore scans the Wi-Fi there and adds the point." : "Click where you are standing, then paste a scan from that spot.")}</span>
         <span className="flex-1" />
         <button type="button" className={btn} id="ncfSurveyUndo" disabled={!sv.points.length} title={sv.points.length ? undefined : "No reading on the map yet"} onClick={() => setSv(s => ({ ...s, points: s.points.slice(0, -1) }))}><Undo2 className="w-3.5 h-3.5" />Undo last point</button>
         <input ref={svFile} type="file" accept=".json,application/json" className="hidden" id="ncfSurveyOpenFile" onChange={(e) => { openSurvey(e.target.files && e.target.files[0]); e.target.value = ""; }} />
@@ -450,7 +450,7 @@ function Roaming({ setNote }) {
   const A = wifiApi(), [on, setOn] = useState(false), [samples, setSamples] = useState<W.Sample[]>([]), timer = useRef<any>(null), busy = useRef(false);
   const [capOn, setCapOn] = useState<null | { file: string; at: number }>(null), [iface, setIface] = useState(""), [monitor, setMonitor] = useState(false), [capDone, setCapDone] = useState<any>(null), [, tick] = useState(0);
   const poll = async () => { if (busy.current || !A || !A.link) return; busy.current = true; try { const r = await A.link(); const link = r && r.ok ? W.parseLink(r.text) : null; setSamples(x => [...x, { t: Date.now(), link }].slice(-5000)); } finally { busy.current = false; } };
-  const start = () => { if (!A || !A.link) return setNote("Roaming history needs the NetConfig desktop app."); setOn(true); poll(); timer.current = setInterval(poll, /Mac/i.test(navigator.userAgent) ? 6000 : 2000); };
+  const start = () => { if (!A || !A.link) return setNote("Roaming history needs the LinkCore desktop app."); setOn(true); poll(); timer.current = setInterval(poll, /Mac/i.test(navigator.userAgent) ? 6000 : 2000); };
   const stop = () => { setOn(false); clearInterval(timer.current); };
   useEffect(() => () => clearInterval(timer.current), []);
   useEffect(() => { if (!capOn) return; const t = setInterval(() => tick(x => x + 1), 1000); return () => clearInterval(t); }, [capOn]);
@@ -458,7 +458,7 @@ function Roaming({ setNote }) {
   const fmtT = (t) => new Date(t).toLocaleTimeString("en-GB"), apName = (l) => l ? `${l.bssid || l.ssid} · ch ${l.channel}${l.dbm != null ? ` · ${l.dbm} dBm` : ""}` : "–";
   const pts = samples.filter(x => x.link && x.link.dbm != null), t0 = samples.length ? samples[0].t : 0, t1 = samples.length ? samples[samples.length - 1].t : 1;
   const C = A && A.capture;
-  const capStart = async () => { if (!C) return setNote("Packet capture needs the NetConfig desktop app."); setCapDone(null); const r = await C.start({ iface, monitor }); if (!r || !r.ok) return setNote((r && r.message) || "The capture didn't start."); setCapOn({ file: r.file, at: Date.now() }); };
+  const capStart = async () => { if (!C) return setNote("Packet capture needs the LinkCore desktop app."); setCapDone(null); const r = await C.start({ iface, monitor }); if (!r || !r.ok) return setNote((r && r.message) || "The capture didn't start."); setCapOn({ file: r.file, at: Date.now() }); };
   const capStop = async () => { const r = await C.stop(); setCapOn(null); if (!r || !r.ok) return setNote((r && r.message) || "The capture couldn't be saved."); setCapDone(r); setNote(`The capture is saved: ${r.file}. Open it with Wireshark.`); };
   return <div className="space-y-3" id="ncfRoam">
     <section className="rounded-xl p-3 border border-slate-700 space-y-2" style={{ background: P.panel }}>
@@ -466,7 +466,7 @@ function Roaming({ setNote }) {
         {!on ? <button type="button" id="ncfRoamStart" className={go} onClick={start}><Play className="w-3.5 h-3.5" />Start watching</button> : <button type="button" id="ncfRoamStop" className={btn} onClick={stop}>Stop</button>}
         <button type="button" className={btn} disabled={!samples.length} onClick={() => saveBlob(`Wi-Fi roaming ${stamp()}.csv`, new Blob([W.roamCsv(samples)], { type: "text/csv" }), setNote)}><Download className="w-3.5 h-3.5" />CSV</button>
         <button type="button" className={btn} disabled={!samples.length || on} onClick={() => setSamples([])}>Clear</button>
-        <span className="text-slate-400" id="ncfRoamNow">{on ? (cur ? `Joined to ${cur.ssid}: ${apName(cur)}${cur.rate ? ` · ${cur.rate} Mbit/s` : ""}` : "No Wi-Fi link right now") : "Walk the building with the laptop; NetConfig notes every change of access point."}</span></div>
+        <span className="text-slate-400" id="ncfRoamNow">{on ? (cur ? `Joined to ${cur.ssid}: ${apName(cur)}${cur.rate ? ` · ${cur.rate} Mbit/s` : ""}` : "No Wi-Fi link right now") : "Walk the building with the laptop; LinkCore notes every change of access point."}</span></div>
       {pts.length > 1 && <svg viewBox="0 0 600 80" className="w-full h-20 rounded" style={{ background: P.bg }} id="ncfRoamChart" aria-label="Signal over time">
         <polyline fill="none" stroke="#38BDF8" strokeWidth="1.5" points={pts.map(x => `${(600 * (x.t - t0)) / Math.max(1, t1 - t0)},${80 - ((x.link!.dbm! + 95) / 60) * 80}`).join(" ")} />
         {ev.map((e, i) => <line key={i} x1={(600 * (e.t - t0)) / Math.max(1, t1 - t0)} x2={(600 * (e.t - t0)) / Math.max(1, t1 - t0)} y1="0" y2="80" stroke={e.kind === "roam" ? "#FBBF24" : "#EF4444"} strokeDasharray="3 2" />)}</svg>}
@@ -476,7 +476,7 @@ function Roaming({ setNote }) {
       {!ev.length && <p className="text-slate-500">No roams yet.</p>}</section>
     <section className="rounded-xl p-3 border border-slate-700 space-y-2" style={{ background: P.panel }} id="ncfCapture">
       <h3 className="font-bold text-sm">Packet capture</h3>
-      <p className="text-slate-400">Saves the packets to a .pcapng file in Downloads for Wireshark. Windows uses its own pktmon (run NetConfig as administrator). Mac and Linux use tcpdump; on a Mac, Monitor mode captures the Wi-Fi frames themselves (beacons, probes, roaming) and leaves the network while it runs.</p>
+      <p className="text-slate-400">Saves the packets to a .pcapng file in Downloads for Wireshark. Windows uses its own pktmon (run LinkCore as administrator). Mac and Linux use tcpdump; on a Mac, Monitor mode captures the Wi-Fi frames themselves (beacons, probes, roaming) and leaves the network while it runs.</p>
       <div className="flex flex-wrap items-center gap-2"><input aria-label="Network card" className={`${inp} w-32`} value={iface} placeholder={/Mac/i.test(navigator.userAgent) ? "en0" : "wlan0"} onChange={(e) => setIface(e.target.value)} disabled={!!capOn} />
         <label className="flex items-center gap-1 text-slate-300"><input type="checkbox" aria-label="Monitor mode" checked={monitor} disabled={!!capOn} onChange={(e) => setMonitor(e.target.checked)} />Monitor mode (Wi-Fi frames)</label>
         {!capOn ? <button type="button" id="ncfCapStart" className={go} onClick={capStart}><Play className="w-3.5 h-3.5" />Start capture</button>

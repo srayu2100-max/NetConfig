@@ -29,7 +29,7 @@ export async function keepScheduled(recs: any[]) {
     if (!r || !r.id || !r.device) continue;
     const vs = configsOf(r.device);
     if (!vs.some((v) => v.id === r.id) && !(vs[0] && vs[0].hash === r.hash)) {
-      const { id, keep, job, ...rec } = r; await put(COL.configs, id, rec, `NetConfig scheduled backup`);
+      const { id, keep, job, ...rec } = r; await put(COL.configs, id, rec, `LinkCore scheduled backup`);
     }
     const keepN = Math.max(2, +r.keep || 50), all = configsOf(r.device);
     for (const old of all.slice(keepN)) await del(COL.configs, old.id);

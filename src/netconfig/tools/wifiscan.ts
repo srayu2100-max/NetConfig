@@ -1,5 +1,5 @@
 import { latencyOf } from "./measure";
-// NetConfig › WiFi analyzer (owner, 6 Dec 2026: NetSpot-style "WiFi scan + floor heatmap" and speed test, "I choose all").
+// LinkCore › WiFi analyzer (owner, 6 Dec 2026: NetSpot-style "WiFi scan + floor heatmap" and speed test, "I choose all").
 // The pure parts, shared by the screens and the tests: reading a WiFi scan (Windows `netsh wlan show networks
 // mode=bssid`, Linux `nmcli`, macOS `system_profiler SPAirPortDataType -json`), channel use and what to fix, iperf3
 // results, and the heatmap's colours and interpolation. A web page cannot read WiFi itself; the desktop app runs the

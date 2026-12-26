@@ -1,4 +1,4 @@
-// NetConfig › Wi-Fi and LAN › Beacon details (roadmap Must 19, 21 Dec 2026: "IE/beacon decode with 802.11k/v/r,
+// LinkCore › Wi-Fi and LAN › Beacon details (roadmap Must 19, 21 Dec 2026: "IE/beacon decode with 802.11k/v/r,
 // WPA3/PMF, BSS colour, channel load, plus Wi-Fi 7 MLO per-link view"). One row per access point with what its beacon
 // says; a row opens the whole decode: security, roaming, Wi-Fi 6/7 details, the MLO links, and every element in hex.
 // The elements come from the desktop app (netconfigDesktop.net.wifi.beacons), a capture file, or pasted hex.

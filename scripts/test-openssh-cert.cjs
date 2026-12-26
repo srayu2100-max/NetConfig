@@ -1,5 +1,5 @@
 // SSH certificate sign-in against a real OpenSSH server started here (roadmap Must 7): a CA signs the user's key, sshd
-// trusts only the CA (no authorized_keys), and NetConfig signs in with the key and its -cert.pub through this
+// trusts only the CA (no authorized_keys), and LinkCore signs in with the key and its -cert.pub through this
 // computer's OpenSSH. A key without a certificate must be refused. Skipped when ssh or sshd is not installed.
 const Module = require("module"), os = require("os"), fs = require("fs"), path = require("path"), { execFileSync, spawn } = require("child_process");
 const has = (p) => { try { execFileSync(p, ["-V"], { stdio: "ignore" }); return true; } catch (e) { return false; } };

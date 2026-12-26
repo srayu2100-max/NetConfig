@@ -1,6 +1,6 @@
 // What the Floor heatmap needs from this Mac beyond the Wi-Fi scan (23 Dec 2026):
 //   bleScan     the Bluetooth Low Energy devices heard for a few seconds, through CoreBluetooth (osascript, as the Wi-Fi
-//               scan reads CoreWLAN in nettools.js). macOS asks once whether NetConfig may use Bluetooth, with the sentence
+//               scan reads CoreWLAN in nettools.js). macOS asks once whether LinkCore may use Bluetooth, with the sentence
 //               in package.json (NSBluetoothAlwaysUsageDescription).
 //   gpsStart    GPS positions from a phone app that sends NMEA over the network (TCP), passed to the page as text. A USB
 //               receiver is read by the page itself, over the serial port.
@@ -29,8 +29,8 @@ while (true) { $.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeInte
   if (started ? now - started >= ${secs} * 1000 : (state >= 2 && state <= 4 && now - t0 > 1500) || now - t0 > ${wait} * 1000) break; }
 if (started) m.stopScan;
 JSON.stringify({ state: state, list: Object.keys(seen).map(function (k) { var o = seen[k]; return { id: o.id, name: o.name, rssi: Math.round(o.sum / o.n), n: o.n, mfr64: o.mfr64 || '', services: o.services, tx: o.tx }; }) });`;
-const WHY = { 0: "macOS hasn't allowed Bluetooth yet. Answer its question, or turn NetConfig on in System Settings › Privacy & Security › Bluetooth, then try again.",
-  1: "Bluetooth is restarting. Try again in a moment.", 2: "This Mac has no Bluetooth LE.", 3: "NetConfig isn't allowed to use Bluetooth: turn it on in System Settings › Privacy & Security › Bluetooth, then try again.", 4: "Bluetooth is off. Turn it on in the menu bar or System Settings › Bluetooth, then try again." };
+const WHY = { 0: "macOS hasn't allowed Bluetooth yet. Answer its question, or turn LinkCore on in System Settings › Privacy & Security › Bluetooth, then try again.",
+  1: "Bluetooth is restarting. Try again in a moment.", 2: "This Mac has no Bluetooth LE.", 3: "LinkCore isn't allowed to use Bluetooth: turn it on in System Settings › Privacy & Security › Bluetooth, then try again.", 4: "Bluetooth is off. Turn it on in the menu bar or System Settings › Bluetooth, then try again." };
 // The script's answer, or its failure, in the page's words.
 function bleAnswer(out, err) {
   let j = null; try { j = JSON.parse(String(out || "").trim()); } catch (e) { /* not JSON */ }
@@ -40,7 +40,7 @@ function bleAnswer(out, err) {
 }
 let running = null;   // one scan at a time: a second asker gets the same answer
 function bleScan(o = {}) {
-  if (!MAC) return Promise.resolve({ ok: false, message: "The Bluetooth scan works in NetConfig on a Mac." });
+  if (!MAC) return Promise.resolve({ ok: false, message: "The Bluetooth scan works in LinkCore on a Mac." });
   const secs = Math.max(1, Math.min(15, +o.seconds || 4)), wait = 25;
   if (!running) running = new Promise((r) => execFile("osascript", ["-l", "JavaScript", "-e", script(secs, wait)], { timeout: (secs + wait + 10) * 1000, maxBuffer: 8e6 }, (e, out, err) => r(bleAnswer(out, err || (e && e.message))))).finally(() => { running = null; });
   return running;

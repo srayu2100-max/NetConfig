@@ -61,7 +61,7 @@ export function AskAiPanel({ context, put, setNote, onClose, openSettings, api, 
     const before = msgsR.current.slice(-6), now: Msg[] = [...msgsR.current, { who: "me", text: qq }]; setMsgs([...now, { who: "ai", text: "" }]);
     if (!aiReady()) { setMsgs([...now, { who: "ai", text: aiWhyNot(), err: true }]); return; }
     const c = context(), known = device ? await deviceFacts(host || "", c.screen) : "";
-    const prompt = `You are helping someone at ${c.where}, inside NetConfig (a network tools app). Many users are new to IT.${known ? `\nWhat NetConfig knows about this device (true; write commands for exactly this model and software):\n${known}` : ""}${c.failed ? `\nThe last command that seems to have failed: ${c.failed}` : ""}
+    const prompt = `You are helping someone at ${c.where}, inside LinkCore (a network tools app). Many users are new to IT.${known ? `\nWhat LinkCore knows about this device (true; write commands for exactly this model and software):\n${known}` : ""}${c.failed ? `\nThe last command that seems to have failed: ${c.failed}` : ""}
 
 What the terminal shows now (the last part, oldest first):
 <terminal>
@@ -109,7 +109,7 @@ Answer in plain, short sentences, in Markdown. Lead with the answer. Give each c
 export const AskAiButton = ({ on, toggle, small }: { on: boolean; toggle: () => void; small?: boolean }) =>
   <button type="button" data-askai onClick={toggle} className={`inline-flex items-center gap-1.5 rounded-md ${small ? "h-6 px-2 text-[10.5px]" : "h-7 px-2.5 text-[12px]"}`} style={on ? { background: "#5b21b6", border: "1px solid #8b5cf6", color: "#fff" } : { background: "rgba(167,139,250,.14)", border: "1px solid rgba(167,139,250,.4)", color: "#e9d5ff" }}><Sparkles className={small ? "w-3 h-3" : "w-3.5 h-3.5"} />Ask AI</button>;
 
-// What NetConfig knows about the device at this address (Devices and the facts kept in AI change jobs), and what the
+// What LinkCore knows about the device at this address (Devices and the facts kept in AI change jobs), and what the
 // terminal itself shows (a show version on screen counts), for the AI.
 export async function deviceFacts(host: string, screen = ""): Promise<string> {
   let kept: any = null;
@@ -148,7 +148,7 @@ function Agent({ run, context, host, setNote }: { run: (cmd: string) => Promise<
     const c = context(), known = await deviceFacts(host, c.screen);
     setBusy(`${aiName()} is choosing the next command…`);
     try { const r = await askAi(`You are a careful network engineer driving ${c.where} for a person, one command at a time. The person approves each command before it runs.
-${known ? `What NetConfig knows about the device (true):\n${known}\n` : ""}Write every command for ${c.forWhat}.
+${known ? `What LinkCore knows about the device (true):\n${known}\n` : ""}Write every command for ${c.forWhat}.
 The person's goal: ${goalNow}
 
 What the terminal shows now (the last part):

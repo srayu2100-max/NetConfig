@@ -15,7 +15,7 @@ export function AuditLog({ setNote, onReplay = null }: { setNote: any; onReplay?
   const load = async () => { if (!A) return; setBusy(true); try { setRows(await A.list(query())); } finally { setBusy(false); } };
   useEffect(() => { load(); if (A) A.verify().then(setChk); }, []);
   useEffect(() => { const t = setTimeout(load, 250); return () => clearTimeout(t); }, [q, from, to]);
-  if (!A) return <div className="px-6 pb-6 text-xs text-slate-400" id="ncfAudit">The audit log is kept by the NetConfig desktop app.</div>;
+  if (!A) return <div className="px-6 pb-6 text-xs text-slate-400" id="ncfAudit">The audit log is kept by the LinkCore desktop app.</div>;
   const check = async () => { const r = await A.verify(); setChk(r); setNote(r.ok ? `The audit log is complete: ${r.count} entries, none changed or removed.` : `The audit log was changed: ${r.message}`); };
   const exp = async () => { const r = await A.export(query()); if (r && r.ok) setNote(`${r.count} entries exported to ${r.path}.`); };
   return <div className="px-6 pb-6 space-y-3 text-xs" id="ncfAudit">

@@ -1,5 +1,5 @@
 // How the speed test turns what it saw into numbers (owner, 20 Dec 2026: "I want my network test for NetConfig accurate
-// 99%"). The same rules the well-known speed tests use, so NetConfig's results match theirs:
+// 99%"). The same rules the well-known speed tests use, so LinkCore's results match theirs:
 // - Speed: the first part of a download or upload is the connection speeding up (TCP slow start, TLS, opening the
 //   streams), not the line's speed. Counting it made a 500 Mbit/s line read 350. The speed is the data that arrived
 //   after that warm-up, over the time after it (Ookla and Cloudflare do the same; iperf3's -O does it too).

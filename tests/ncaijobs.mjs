@@ -127,7 +127,7 @@ await p.selectOption('#ncfBackups [aria-label="Device"]', "d1"); await W(400);
 if ((await p.locator("#ncfDiffRisk").getAttribute("data-risk")) === "medium" && !(await p.locator("#ncfDiffAnswer").count())) ok("another device: its own risk read (a new VLAN is medium), the old answer gone"); else bad("d1 risk");
 
 console.log("\nTerminal agent mode");
-await p.click('[data-tab="s:' + (await p.evaluate(() => [...window.__store.keys()].find(k => k.startsWith("netconfig/d/sessions/")).split("/").pop())) + '"]').catch(async () => { await p.locator("text=Core").first().click(); });
+await p.click('[data-tab="s:' + (await p.evaluate(() => [...window.__store.keys()].find(k => k.startsWith("netconfig/d/sessions/")).split("/").pop())) + '"]').catch(async () => { await p.locator('text="Core"').first().click(); });
 await W(400);
 await p.locator('[data-term="Core"] [data-askai]').click(); await W(300);
 await p.click('[data-aimode="agent"]'); await W(200); await p.evaluate(() => { window.__w = []; });

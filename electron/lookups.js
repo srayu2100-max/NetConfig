@@ -1,4 +1,4 @@
-// NetConfig: lookups and checks run from this computer (owner, 20 Dec 2026: "do I have these tools?" with lists of
+// LinkCore: lookups and checks run from this computer (owner, 20 Dec 2026: "do I have these tools?" with lists of
 // network engineer tools, then "ok add it"):
 //   DNS lookup (nslookup / dig), with any DNS server, and "what is my DNS server"
 //   WHOIS / owner of an IP, a domain or an AS number (RDAP, the modern WHOIS), and the AS of an IP (Team Cymru)
@@ -157,8 +157,8 @@ async function smtp(wc, id, o) {
     }
     if (wantSend) {
       expect(await cmd(`MAIL FROM:<${from}>`), [250], "MAIL FROM"); expect(await cmd(`RCPT TO:<${to}>`), [250, 251], "RCPT TO"); expect(await cmd("DATA"), [354], "DATA");
-      const body = [`From: <${from}>`, `To: <${to}>`, `Subject: NetConfig SMTP test`, `Date: ${new Date().toUTCString()}`, `Message-ID: <${Date.now().toString(36)}.netconfig@${me}>`, "MIME-Version: 1.0", "Content-Type: text/plain; charset=utf-8", "",
-        `This is a test email sent by NetConfig through ${host}:${port}.`, `If you can read it, the server accepted and delivered it.`].join("\r\n");
+      const body = [`From: <${from}>`, `To: <${to}>`, `Subject: LinkCore SMTP test`, `Date: ${new Date().toUTCString()}`, `Message-ID: <${Date.now().toString(36)}.netconfig@${me}>`, "MIME-Version: 1.0", "Content-Type: text/plain; charset=utf-8", "",
+        `This is a test email sent by LinkCore through ${host}:${port}.`, `If you can read it, the server accepted and delivered it.`].join("\r\n");
       log("c", "(the test email)"); sock.write(body + "\r\n.\r\n"); const r = await rd.next(); for (const l of r) log("s", l); if (+r[r.length - 1].slice(0, 3) !== 250) throw Object.assign(new Error(`The email wasn't accepted: ${r.join(" ")}`), { smtp: true }); sum.sent = true;
     }
     try { await cmd("QUIT"); } catch (e) {}

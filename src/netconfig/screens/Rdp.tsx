@@ -44,7 +44,7 @@ const load = () => engine || (engine = (async () => { const url = new URL("rdp-e
 
 export async function saveRdpFile(s, setNote) {
   const txt = `full address:s:${s.host}${s.port && +s.port !== 3389 ? `:${s.port}` : ""}\r\nusername:s:${s.user || ""}\r\nprompt for credentials:i:1\r\nadministrative session:i:1\r\n`, name = `${s.name}.rdp`;
-  try { const r = await saveDocAsk(new File([txt], name, { type: "application/x-rdp" }), { tool: "NetConfig" }); if (!r) return setNote(`${name} wasn't saved.`); setNote(`${r.name} is saved; open it to connect.`); } catch (e: any) { setNote((e && e.message) || "The .rdp file couldn't be made."); }
+  try { const r = await saveDocAsk(new File([txt], name, { type: "application/x-rdp" }), { tool: "LinkCore" }); if (!r) return setNote(`${name} wasn't saved.`); setNote(`${r.name} is saved; open it to connect.`); } catch (e: any) { setNote((e && e.message) || "The .rdp file couldn't be made."); }
 }
 const why = (e: any) => { const k = e && typeof e.kind === "function" ? e.kind() : -1;
   return k === 1 || k === 2 ? "The user name or password was not accepted." : k === 3 ? "This user isn't allowed to sign in with Remote Desktop." : k === 6 ? "The two sides couldn't agree on a way to sign in."
@@ -84,7 +84,7 @@ export function RdpView({ s, vault, vkey, setNote, reg }) {
         .remoteClipboardChangedCallback((c) => { if (!shareR.current || me !== run.current) return; const it = c.items().find((i) => /^text\/plain/.test(i.mimeType())); if (!it) return; const t = String(it.value()); clip.current = t; navigator.clipboard.writeText(t).catch(() => {}); })
         .forceClipboardUpdateCallback(() => { clip.current = null; toRemote(); })
         .extension(m.credentialsCallback(() => ({ username: who.username, password, ...(who.domain ? { domain: who.domain } : {}) })))
-        .extension(m.displayControl(true)).extension(m.desktopScaleFactor(z.pct)).extension(m.clientName("NetConfig"));
+        .extension(m.displayControl(true)).extension(m.desktopScaleFactor(z.pct)).extension(m.clientName("LinkCore"));
       let x; try { x = await b.connect(); } finally { delete waiting[id]; }
       if (me !== run.current) { try { x.shutdown(); } catch (e) {} return; }
       ses.current = x; setState("on"); const got = x.desktopSize(); setDim(`${got.width}×${got.height}`); canvas.current!.focus();
@@ -117,7 +117,7 @@ export function RdpView({ s, vault, vkey, setNote, reg }) {
   const wheel = (e: any) => { if (!ses.current) return; e.preventDefault(); const u = e.deltaMode === 0 ? 0 : e.deltaMode === 1 ? 1 : 2, ev: any[] = []; if (e.deltaY) ev.push(D().wheelRotations(true, -e.deltaY, u)); if (e.deltaX) ev.push(D().wheelRotations(false, -e.deltaX, u)); inputs(...ev); };
   useEffect(() => { const c = canvas.current; if (!c) return; c.addEventListener("wheel", wheel, { passive: false }); return () => c.removeEventListener("wheel", wheel); }, []);
 
-  if (!R || !R.connect) return <div className="p-4 text-xs text-slate-400" id="ncfRdp">Remote Desktop opens in the NetConfig desktop app.</div>;
+  if (!R || !R.connect) return <div className="p-4 text-xs text-slate-400" id="ncfRdp">Remote Desktop opens in the LinkCore desktop app.</div>;
   const outside = async () => { const r = await R.open({ ...where, user: s.user || "", session: s.name }); if (r && r.ok) setNote(`Remote Desktop to ${s.host} is open in ${r.client}.`); else setErr((r && r.message) || "Remote Desktop couldn't be opened."); };
   const trust = async () => { await R.forget(where); setChanged(false); setErr(""); setNote("The saved certificate is removed. Connect again to trust the new one."); };
   const btn = "px-2 py-0.5 rounded text-[10px] flex items-center gap-1", on = state === "on";

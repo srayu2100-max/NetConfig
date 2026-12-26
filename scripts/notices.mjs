@@ -1,4 +1,4 @@
-// The licence texts of the open-source parts inside NetConfig. Their licences ask that these texts go with every copy.
+// The licence texts of the open-source parts inside LinkCore. Their licences ask that these texts go with every copy.
 // vite.config.mts calls it on each build with the files that went into the page, so the list follows the libraries that
 // are really used, and puts the result in dist/THIRD-PARTY-NOTICES.txt (Settings & Help › About shows it).
 import fs from "fs"; import path from "path";
@@ -37,10 +37,10 @@ export function shipped(ids = []) {
 
 export function notices(ids = []) {
   const list = shipped(ids), without = list.filter((x) => !x.text).map((x) => x.name);
-  if (without.length) throw new Error(`No licence text for ${without.join(", ")}: add it in scripts/notices.mjs before NetConfig is given to customers.`);
+  if (without.length) throw new Error(`No licence text for ${without.join(", ")}: add it in scripts/notices.mjs before LinkCore is given to customers.`);
   const line = "=".repeat(80), part = (title, about, text) => `${line}\n${title}\n${about}\n${line}\n\n${text}\n`;
-  return [`NetConfig contains the open-source parts below. They belong to their authors and keep their own licences.
-The source of each part is at the address given with it. ssh2 is changed for NetConfig; the others are unchanged.
+  return [`LinkCore contains the open-source parts below. They belong to their authors and keep their own licences.
+The source of each part is at the address given with it. ssh2 is changed for LinkCore; the others are unchanged.
 Electron and Chromium: their licence texts are inside the app, in Contents/Resources (LICENSE.electron.txt and
 LICENSES.chromium.html). iperf3 (ESnet, BSD-3-Clause): Contents/Resources/iperf3/LICENSE-iperf3.txt.
 `, part("IEEE MAC vendor list (oui-data)", "BSD-2-Clause · https://github.com/silverwind/oui-data", fs.readFileSync(path.join(ROOT, "public/netconfig/oui-LICENSE.txt"), "utf8").trim()),

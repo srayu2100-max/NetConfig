@@ -220,11 +220,11 @@ async function neighbours(wc, id, o) {
   const end = (x) => { if (finished) return; finished = true; clearTimeout(timer); jobs.delete(id); send(wc, "lis:end", id, { count: seen.size, ...x }); };
   if (WIN) {
     const etl = path.join(app.getPath("temp"), `netconfig-lldp-${Date.now()}.etl`), pcap = etl.replace(/\.etl$/, ".pcapng");
-    // pktmon keeps one set of filters for the whole computer: NetConfig's two are added, and taken off afterwards.
+    // pktmon keeps one set of filters for the whole computer: LinkCore's two are added, and taken off afterwards.
     await runCmd("pktmon", ["filter", "remove"], 10000);
-    const f1 = await runCmd("pktmon", ["filter", "add", "NetConfig-LLDP", "-d", "35020"], 10000);
-    if (f1.e) return { ok: false, message: /access|admin|elevat/i.test(f1.out + f1.err) || f1.e.code === 5 ? "Listening to the switch on Windows needs NetConfig run as administrator (right-click › Run as administrator)." : `pktmon: ${(f1.err || f1.out || f1.e.message).trim()}` };
-    await runCmd("pktmon", ["filter", "add", "NetConfig-CDP", "-m", "01-00-0C-CC-CC-CC"], 10000);
+    const f1 = await runCmd("pktmon", ["filter", "add", "LinkCore-LLDP", "-d", "35020"], 10000);
+    if (f1.e) return { ok: false, message: /access|admin|elevat/i.test(f1.out + f1.err) || f1.e.code === 5 ? "Listening to the switch on Windows needs LinkCore run as administrator (right-click › Run as administrator)." : `pktmon: ${(f1.err || f1.out || f1.e.message).trim()}` };
+    await runCmd("pktmon", ["filter", "add", "LinkCore-CDP", "-m", "01-00-0C-CC-CC-CC"], 10000);
     const r = await runCmd(...listenCmd("win32", iface, etl), 20000);
     if (r.e) { await runCmd("pktmon", ["filter", "remove"], 10000); return { ok: false, message: /already|running/i.test(r.out + r.err) ? "Another packet capture is running (Wi-Fi and LAN › Capture). Stop it first." : `pktmon: ${(r.err || r.out || r.e.message).trim()}` }; }
     const finish = async (why) => {
@@ -246,7 +246,7 @@ async function neighbours(wc, id, o) {
     p.stderr.on("data", (d) => { err += d; if (/listening on/i.test(err)) ok(); });
     p.on("error", (e) => { if (!started) { started = true; resolve({ ok: false, message: e.code === "ENOENT" ? `tcpdump is not on this computer.${MAC ? "" : " Install it (sudo apt install tcpdump)."}` : e.message }); } });
     p.on("close", () => {
-      if (!started) { started = true; resolve({ ok: false, message: /permission|not permitted|privilege|denied/i.test(err) ? `Listening needs permission: ${MAC ? "install Wireshark's ChmodBPF, or run NetConfig with sudo" : "run once: sudo setcap cap_net_raw,cap_net_admin=eip $(which tcpdump)"}.` : /no such device|doesn't exist|not found/i.test(err) ? `There is no adapter called ${iface}.` : `tcpdump: ${err.trim() || "it stopped"}` }); return; }
+      if (!started) { started = true; resolve({ ok: false, message: /permission|not permitted|privilege|denied/i.test(err) ? `Listening needs permission: ${MAC ? "install Wireshark's ChmodBPF, or run LinkCore with sudo" : "run once: sudo setcap cap_net_raw,cap_net_admin=eip $(which tcpdump)"}.` : /no such device|doesn't exist|not found/i.test(err) ? `There is no adapter called ${iface}.` : `tcpdump: ${err.trim() || "it stopped"}` }); return; }
       end({ why: "closed" });
     });
     setTimeout(ok, 4000);
@@ -273,7 +273,7 @@ async function dhcpCheck(o) {
   const wait = Math.max(2, Math.min(15, +o.seconds || 4)) * 1000, xid = (Math.random() * 0xffffffff) >>> 0;
   const sock = dgram.createSocket({ type: "udp4", reuseAddr: true });
   try { await new Promise((r, j) => { sock.once("error", j); sock.bind(68, "0.0.0.0", () => { sock.removeListener("error", j); r(); }); }); }
-  catch (e) { try { sock.close(); } catch (x) {} return { ok: false, code: e.code, message: e.code === "EACCES" ? (WIN ? "The DHCP check needs NetConfig run as administrator." : "The DHCP check needs permission for port 68: run NetConfig with sudo, or once: sudo setcap cap_net_bind_service=eip on the NetConfig program.") : e.code === "EADDRINUSE" ? "Another program on this computer holds the DHCP client port (68), so the DHCP check can't listen." : e.message }; }
+  catch (e) { try { sock.close(); } catch (x) {} return { ok: false, code: e.code, message: e.code === "EACCES" ? (WIN ? "The DHCP check needs LinkCore run as administrator." : "The DHCP check needs permission for port 68: run LinkCore with sudo, or once: sudo setcap cap_net_bind_service=eip on the LinkCore program.") : e.code === "EADDRINUSE" ? "Another program on this computer holds the DHCP client port (68), so the DHCP check can't listen." : e.message }; }
   sock.setBroadcast(true);
   const offers = [], t0 = Date.now();
   sock.on("message", (m, ri) => { const of = dhcpOffer(m, xid); if (of) offers.push({ ...of, from: ri.address, ms: Date.now() - t0 }); });
@@ -435,7 +435,7 @@ async function watch(wc, id, o) {
 }
 
 // ---------- Quick capture with a summary (market report, Nice 49: "supply the capture and the explanation") ----------
-// tcpdump (Mac, Linux) or pktmon (Windows) to a .pcapng in Downloads that Wireshark opens; then NetConfig reads it and
+// tcpdump (Mac, Linux) or pktmon (Windows) to a .pcapng in Downloads that Wireshark opens; then LinkCore reads it and
 // sums it up: protocols, who talked most, conversations, names looked up (DNS) and sites opened (TLS SNI), TCP resets,
 // broadcasts and ARP, DHCP. The page can hand that summary to the AI to explain.
 const PORTS = { 20: "FTP data", 21: "FTP", 22: "SSH", 23: "Telnet", 25: "SMTP", 53: "DNS", 67: "DHCP", 68: "DHCP", 69: "TFTP", 80: "HTTP", 110: "POP3", 123: "NTP", 137: "NetBIOS", 138: "NetBIOS", 139: "SMB", 143: "IMAP", 161: "SNMP", 162: "SNMP trap", 389: "LDAP", 443: "HTTPS", 445: "SMB", 465: "SMTPS", 514: "Syslog", 587: "SMTP", 636: "LDAPS", 853: "DNS over TLS", 993: "IMAPS", 1812: "RADIUS", 1813: "RADIUS acct", 1900: "SSDP", 3389: "RDP", 5060: "SIP", 5061: "SIP TLS", 5353: "mDNS", 5355: "LLMNR", 8080: "HTTP alt", 8443: "HTTPS alt" };
@@ -483,12 +483,12 @@ async function quickStart(wc, id, o) {
   if (qcap.p || qcap.win) return { ok: false, message: "A quick capture is already running." };
   const iface = String(o.iface || "").replace(/[^\w.:\- ]/g, ""), filter = String(o.filter || "").trim(), secs = Math.max(5, Math.min(600, +o.seconds || 30));
   if (!capFilterOk(filter)) return { ok: false, message: "The filter has characters a capture filter doesn't use. Example: host 10.0.0.5 and port 443" };
-  const file = path.join(app.getPath("downloads"), `NetConfig quick capture ${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.pcapng`);
+  const file = path.join(app.getPath("downloads"), `LinkCore quick capture ${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.pcapng`);
   qcap.file = file; qcap.started = Date.now(); qcap.id = id; qcap.wc = wc;
   const auto = () => { qcap.timer = setTimeout(() => quickStop(true), secs * 1000); };
   if (WIN) {
     const r = await runCmd("pktmon", ["start", "--capture", "--comp", "nics", "--pkt-size", "0", "--file-name", file.replace(/\.pcapng$/, ".etl")], 20000);
-    if (r.e) return { ok: false, message: /access|admin|elevat/i.test(r.out + r.err) || r.e.code === 5 ? "Packet capture on Windows needs NetConfig run as administrator." : /already|running/i.test(r.out + r.err) ? "Another capture is running. Stop it first." : `pktmon: ${(r.err || r.out || r.e.message).trim()}` };
+    if (r.e) return { ok: false, message: /access|admin|elevat/i.test(r.out + r.err) || r.e.code === 5 ? "Packet capture on Windows needs LinkCore run as administrator." : /already|running/i.test(r.out + r.err) ? "Another capture is running. Stop it first." : `pktmon: ${(r.err || r.out || r.e.message).trim()}` };
     qcap.win = true; auto(); return { ok: true, file, seconds: secs, filtered: false };
   }
   return new Promise((resolve) => { let err = "", done = false;
@@ -497,7 +497,7 @@ async function quickStart(wc, id, o) {
     p.stderr.on("data", (d) => { err += d; if (/listening on/i.test(err)) fin({ ok: true, file, seconds: secs, filtered: !!filter }); });
     p.on("error", (e) => fin({ ok: false, message: e.code === "ENOENT" ? "tcpdump is not on this computer." : e.message }));
     p.on("close", () => { if (qcap.p === p) { qcap.p = null; clearTimeout(qcap.timer); quickDone(); }
-      fin({ ok: false, message: /permission|not permitted|privilege|denied/i.test(err) ? `Capturing needs permission: ${MAC ? "install Wireshark's ChmodBPF, or run NetConfig with sudo" : "sudo setcap cap_net_raw,cap_net_admin=eip $(which tcpdump)"}.` : /syntax|parse/i.test(err) ? `The filter isn't valid: ${err.trim().split("\n").pop()}` : `tcpdump: ${err.trim() || "it stopped"}` }); });
+      fin({ ok: false, message: /permission|not permitted|privilege|denied/i.test(err) ? `Capturing needs permission: ${MAC ? "install Wireshark's ChmodBPF, or run LinkCore with sudo" : "sudo setcap cap_net_raw,cap_net_admin=eip $(which tcpdump)"}.` : /syntax|parse/i.test(err) ? `The filter isn't valid: ${err.trim().split("\n").pop()}` : `tcpdump: ${err.trim() || "it stopped"}` }); });
     setTimeout(() => fin({ ok: true, file, seconds: secs, filtered: !!filter }), 4000); });
 }
 function quickRead(file) {
@@ -517,7 +517,7 @@ function register(isApp) {
   const okFrom = (e) => isApp(e.senderFrame ? e.senderFrame.url : e.sender.getURL());
   const h = (ch, fn) => ipcMain.handle(ch, async (e, ...a) => { if (!okFrom(e)) return { ok: false, message: "not allowed" }; try { return await fn(e.sender, ...a); } catch (err) { return { ok: false, message: err.message }; } });
   h("lis:ifaces", () => ({ ok: true, platform: process.platform, ifaces: wiredIfaces() }));
-  h("lis:neighbours", (wc, id, o) => { if ([...jobs.values()].some((j) => j.kind === "listen")) return { ok: false, message: "NetConfig is already listening to the switch." }; return neighbours(wc, id, o || {}); });
+  h("lis:neighbours", (wc, id, o) => { if ([...jobs.values()].some((j) => j.kind === "listen")) return { ok: false, message: "LinkCore is already listening to the switch." }; return neighbours(wc, id, o || {}); });
   h("lis:jack", (wc, id, o) => jackTest(wc, id, o || {}));
   h("lis:stop", (wc, id) => { const j = jobs.get(id); if (j) j.stop(); return { ok: true }; });
   h("lis:dhcp", (wc, o) => dhcpCheck(o || {}));

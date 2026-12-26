@@ -1,4 +1,4 @@
-// NetConfig toolbox additions and config builder tasks (owner, 17 Nov 2026): the network scanner (from the switch's ARP
+// LinkCore toolbox additions and config builder tasks (owner, 17 Nov 2026): the network scanner (from the switch's ARP
 // and MAC tables over the console, or pasted output), PoE budget, transfer time, password, MAC formats, ports, and
 // the new builder tasks for every command family.
 import { chromium } from "playwright"; import { APP } from "./_serve.mjs"; import fs from "fs"; import path from "path"; import { SEED } from "./seed.mjs";
@@ -76,5 +76,5 @@ await p.click('[data-rib="tools"]'); await W(300); await p.click('#ncfToolbox [d
 await p.fill('#ncfPortsTool [aria-label="Find a port"]', "radius"); if (await p.locator('[data-toolhead="ports"]').isVisible() && (await p.locator("#ncfPorts tr").count()) === 3) ok("Common ports is its own tab and finds RADIUS (1645, 1812, 1813)"); else bad("ports");
 await p.keyboard.press("Escape"); await p.click('#ncfModal button:has-text("Close")').catch(() => {}); await W(200);
 await b.close();
-console.log(errors.length ? `\nFAIL — ${errors.length} problem(s)` : "\nOK — NetConfig scanner and tools");
+console.log(errors.length ? `\nFAIL — ${errors.length} problem(s)` : "\nOK — LinkCore scanner and tools");
 process.exit(errors.length ? 1 : 0);

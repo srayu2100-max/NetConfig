@@ -70,7 +70,7 @@ if (/No answer/.test(await txt(p, "#ncfSnmpInfo"))) ok("Test with a wrong commun
 await p.fill("#ncfSnmpCommunity", "hotel"); await p.click("#ncfSnmpTest"); await W(p, 300);
 const info = await txt(p, "#ncfSnmpInfo");
 if (/SW-Lobby/.test(info) && /Cisco/.test(info) && /10d 20h/.test(info) && /Lobby rack/.test(info)) ok("Test names the device: name, maker from sysObjectID, uptime and location"); else bad("test info " + info);
-if (!(await p.evaluate(() => localStorage.getItem("netconfig.snmp") || "")).includes("hotel")) ok("the community isn't saved on disk (kept until NetConfig closes)"); else bad("community saved");
+if (!(await p.evaluate(() => localStorage.getItem("netconfig.snmp") || "")).includes("hotel")) ok("the community isn't saved on disk (kept until LinkCore closes)"); else bad("community saved");
 await p.click("#ncfMibGet"); await W(p, 300);
 if (/sysName\.0\s+SW-Lobby/.test(await txt(p, "#ncfMibOut"))) ok("Get reads sysName.0"); else bad("get");
 await p.fill("#ncfMibSetValue", "Lobby rack 2"); await p.click("#ncfMibSet"); await W(p, 300);

@@ -1,5 +1,5 @@
 // Offline checks with Batfish (24 Dec 2026, batfish.org): the person runs Batfish on a computer of theirs (docker run -p 9996:9996
-// batfish/batfish) and NetConfig sends it the kept configs, with the secrets already hidden by the page. It answers what is wrong in
+// batfish/batfish) and LinkCore sends it the kept configs, with the secrets already hidden by the page. It answers what is wrong in
 // them, and what traffic a planned change would stop or open, before anything reaches a device. Everything sent is deleted after.
 const { ipcMain } = require("electron"); const zlib = require("zlib"), crypto = require("crypto"); const { ask, base, why } = require("./ask.js");
 const KEY = "0".repeat(32), sleep = (ms) => new Promise((r) => setTimeout(r, ms));

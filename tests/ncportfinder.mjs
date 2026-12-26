@@ -15,7 +15,7 @@ const stub = `window.__wol=[];window.__NB=${JSON.stringify(NB)};window.netconfig
       ["targets",{state:"ok",targets:[{host:"1.1.1.1",port:443,ok:true,ms:9}]}]];
       (async()=>{for(const [k,x] of S){h.step({k,state:"run"});await new Promise(r=>setTimeout(r,60));h.step({k,...x});}h.end({});})();return{ok:true,id:"j1"};},
     dhcp:async()=>({ok:true,servers:[],rogue:[]}),stop:async(id)=>{window.__stopped=id;return{ok:true};},
-    capture:async(o,h)=>{window.__cap=o;setTimeout(()=>h.end({ok:true,file:"/home/u/Downloads/NetConfig quick capture 2026-12-23-03-50-00.pcapng",size:482113,seconds:30,summary:{frames:1840,bytes:482113,
+    capture:async(o,h)=>{window.__cap=o;setTimeout(()=>h.end({ok:true,file:"/home/u/Downloads/LinkCore quick capture 2026-12-23-03-50-00.pcapng",size:482113,seconds:30,summary:{frames:1840,bytes:482113,
       proto:[["HTTPS",1200],["DNS",210],["ARP",88],["SSDP",40]],talkers:[["10.20.0.55",300000],["203.0.113.9",150000]],convs:[["10.20.0.55 > 203.0.113.9:443 TCP",250000]],dns:[["portal.hotel.test",12],["www.google.com",4]],sni:[["portal.hotel.test",6]],
       resets:31,syns:60,synacks:42,unanswered:18,bcast:140,arp:88,arpReq:70,dhcp:0,icmp:4,lldp:2,stp:15,ipv6:20}}),300);return{ok:true,id:"c1",file:"x",seconds:o.seconds};},show:async(f)=>{window.__shown=f;return{ok:true};},
     watch:async(o,h)=>{window.__watch=o;const E=[{kind:"info",level:"info",text:"Watching eth0, gateway 10.20.0.1."},{kind:"dhcp",level:"info",server:"10.20.0.1",text:"DHCP server 10.20.0.1 answered."},

@@ -1,4 +1,4 @@
-// NetConfig › AI Config › Setup guide (owner, 17 Nov 2026): for someone who has never configured a switch. Pick the model (Cisco,
+// LinkCore › AI Config › Setup guide (owner, 17 Nov 2026): for someone who has never configured a switch. Pick the model (Cisco,
 // HPE Aruba / Instant On / ProCurve / Comware / Juniper, Fortinet, MikroTik, UniFi, Omada, Huawei and others), type a
 // few answers, and follow the steps in order: plug in the console cable, log in, name and secure it, give it a
 // management address, make the hotel's VLANs, set the device ports and the uplink, save, and check. Each step says
@@ -83,7 +83,7 @@ export function Guide({ start = null, vendor: _v, vlans, prefixes, sendTo, setNo
       </div>
       {!steps.length ? <div className="rounded-lg p-3 space-y-1" style={{ background: P.panel, border: `1px solid ${P.line}` }} id="ncfGuideNone">
           <p className="font-semibold">{cli === "web" ? "This model is set up from its web page." : "The guide doesn't write commands for this model yet."}</p>
-          <p style={{ color: P.muted }}>{cli === "web" ? "Plug a PC into it, open the address on its label (or the one your router gave it) in a browser, log in, and use its VLAN and Port settings. The words below explain what each setting means." : "NetConfig has no commands for this model yet: follow its manual, using the steps above as the order of work. The words below explain what each setting means."}</p></div>
+          <p style={{ color: P.muted }}>{cli === "web" ? "Plug a PC into it, open the address on its label (or the one your router gave it) in a browser, log in, and use its VLAN and Port settings. The words below explain what each setting means." : "LinkCore has no commands for this model yet: follow its manual, using the steps above as the order of work. The words below explain what each setting means."}</p></div>
         : <>
         <div className="rounded-lg p-3 grid sm:grid-cols-2 lg:grid-cols-4 gap-2" style={{ background: P.panel, border: `1px solid ${P.line}` }} id="ncfGuideForm">
           <p className="sm:col-span-2 lg:col-span-4 font-semibold">Your answers (the commands below change as you type)</p>

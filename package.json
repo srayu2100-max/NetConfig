@@ -1,8 +1,8 @@
 {
   "name": "netconfig",
-  "productName": "NetConfig",
+  "productName": "LinkCore",
   "version": "1.0.0",
-  "description": "NetConfig: network devices, SSH/Telnet/console sessions, configs and network tools, as a desktop app for the Mac",
+  "description": "LinkCore: network devices, SSH/Telnet/console sessions, configs and network tools, as a desktop app for the Mac",
   "author": "Aitthiphol Kamolsatian (Talio Enterprise Suite)",
   "license": "SEE LICENSE IN LICENSE",
   "private": true,
@@ -54,10 +54,10 @@
   },
   "build": {
     "appId": "app.netconfig.desktop",
-    "productName": "NetConfig",
+    "productName": "LinkCore",
     "protocols": [
       {
-        "name": "NetConfig session",
+        "name": "LinkCore session",
         "role": "Viewer",
         "schemes": [
           "ssh",
@@ -112,13 +112,13 @@
       "identity": "-",
       "hardenedRuntime": false,
       "extendInfo": {
-        "NSBluetoothAlwaysUsageDescription": "NetConfig scans for Bluetooth devices when you turn on Bluetooth in a Floor heatmap survey."
+        "NSBluetoothAlwaysUsageDescription": "LinkCore scans for Bluetooth devices when you turn on Bluetooth in a Floor heatmap survey."
       },
       "artifactName": "${productName}-${version}-mac.${ext}",
       "x64ArchFiles": "{Contents/Resources/iperf3/iperf3,Contents/Resources/app.asar.unpacked/node_modules/node-pty/prebuilds/**}"
     },
     "dmg": {
-      "title": "NetConfig"
+      "title": "LinkCore"
     },
     "npmRebuild": false,
     "icon": "build/icon.png",

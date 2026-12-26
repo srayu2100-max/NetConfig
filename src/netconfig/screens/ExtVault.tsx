@@ -1,5 +1,5 @@
 // Vault › passwords that stay in the company's own vault (24 Dec 2026). Here the person sets up the connection and says where each
-// password is; electron/extvault.js reads it at the moment it is needed. NetConfig keeps the place, not the password.
+// password is; electron/extvault.js reads it at the moment it is needed. LinkCore keeps the place, not the password.
 import { useEffect, useState } from "react";
 import { Building2, Trash2 } from "lucide-react";
 import { newId } from "../../suite/data";
@@ -23,7 +23,7 @@ export function CompanyVaults({ vault, setVault, vkey, setNote }) {
   const add = () => go(async () => { const r = ref(); setVault(await C.vaultPut(vkey, vault, newId(), { label: n.label.trim(), user: n.user, kind: "external", secret: C.refOf(r.src, r.path, r.field) })); setN({ ...n, label: "", path: "" }); setMsg("Added. Sessions can use it like any other password in this vault."); });
   const F = (k: string, label: string, ph = "", type = "text") => <label className="block"><span style={{ color: P.muted }}>{label}</span><input aria-label={label} type={type} autoComplete={type === "password" ? "new-password" : "off"} className={inp} placeholder={ph} value={f[k] || ""} onChange={(e) => setF({ ...f, [k]: e.target.value })} /></label>;
   return <div className="space-y-2 pt-3" style={{ borderTop: `1px solid ${P.line}` }} id="ncfCompanyVaults"><h3 className="font-bold flex items-center gap-2"><Building2 className="w-4 h-4" />Your company's vault</h3>
-    <p style={{ color: P.muted }}>Keep device passwords in HashiCorp Vault, CyberArk, Azure Key Vault or 1Password. NetConfig only keeps where each one is and reads it when it signs in, so a changed password works at once. If the vault can't be reached, the sign-in fails.</p>
+    <p style={{ color: P.muted }}>Keep device passwords in HashiCorp Vault, CyberArk, Azure Key Vault or 1Password. LinkCore only keeps where each one is and reads it when it signs in, so a changed password works at once. If the vault can't be reached, the sign-in fails.</p>
     {list.map((x) => <div key={x.id} className="flex items-center gap-2" data-xv={x.name}><b>{x.name}</b><span style={{ color: P.muted }}>{x.label} · {x.url}</span><button type="button" className="underline ml-auto" onClick={() => { setF({ ...x, secret: "" }); setMsg(""); }}>Edit</button>
       <button type="button" aria-label={`Remove ${x.name}`} title="Passwords that point to it stop working" onClick={() => go(async () => { await X.remove(x.id); load(); })}><Trash2 className="w-3.5 h-3.5" /></button></div>)}
     {!f ? <button type="button" id="ncfXvNew" className={btn} onClick={() => setF({ type: "hashicorp", auth: "token" })}>Connect a company vault</button> :
@@ -32,7 +32,7 @@ export function CompanyVaults({ vault, setVault, vkey, setNote }) {
       {F("name", "Name", KIND[f.type].name)}<div className="col-span-2">{F("url", "Vault address", KIND[f.type].url)}</div>
       {f.type === "hashicorp" && <><label className="block"><span style={{ color: P.muted }}>Sign in with</span><select aria-label="Vault sign-in" className={inp} value={f.auth || "token"} onChange={(e) => setF({ ...f, auth: e.target.value })}><option value="token">A token</option><option value="userpass">User name and password</option><option value="ldap">Company account (LDAP)</option><option value="approle">AppRole</option></select></label>
         {F("namespace", "Namespace (Enterprise)", "optional")}{f.auth && f.auth !== "token" && F("user", f.auth === "approle" ? "Role ID" : "Vault user")}</>}
-      {f.type === "cyberark" && <>{F("appId", "Application ID", "NetConfig")}{F("cert", "Client certificate (PEM file path)", "/Users/you/netconfig.pem")}{F("keyFile", "Its key (PEM file path)")}</>}
+      {f.type === "cyberark" && <>{F("appId", "Application ID", "LinkCore")}{F("cert", "Client certificate (PEM file path)", "/Users/you/netconfig.pem")}{F("keyFile", "Its key (PEM file path)")}</>}
       {f.type === "azure" && <>{F("tenant", "Tenant ID")}{F("clientId", "Application (client) ID")}</>}
       {F("secret", f.type === "hashicorp" ? { userpass: "Vault password", ldap: "Company password", approle: "Secret ID" }[f.auth] || "Token" : KIND[f.type].secret, f.hasSecret ? "kept (unchanged)" : "", "password")}{f.type !== "azure" && F("ca", "Company CA file (PEM, if needed)", "optional")}</div>
       <p style={{ color: P.muted }}>The token or secret is encrypted with this computer's keychain. Give it read rights on the device passwords only.</p>

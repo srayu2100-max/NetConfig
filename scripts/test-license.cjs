@@ -54,7 +54,7 @@ const shift = (days) => { for (const f of allFiles()) { const [b] = fs.readFileS
 
   console.log("Trial");
   let st = await handlers["license:status"](ev);
-  ok(st.kind === "new", "the first start: no trial yet, NetConfig asks for the licensee");
+  ok(st.kind === "new", "the first start: no trial yet, LinkCore asks for the licensee");
   st = await handlers["license:trial"](ev, "Acme Hotels");
   ok(st.kind === "trial" && st.daysLeft === 39 && st.licensee === "Acme Hotels", "Start trial: 39 days for the licensee");
   ok(allFiles().length === 3, "the trial dates are kept in three places");
@@ -114,21 +114,21 @@ const shift = (days) => { for (const f of allFiles()) { const [b] = fs.readFileS
   ok(a.ok && a.state.kind === "licensed" && a.state.info.source === "talio" && a.state.info.licensee === "Lotus Hotel" && a.state.info.edition === "Enterprise" && a.state.info.id === "TAL-2026-000001" && a.state.info.status === "active", "a Talio .lic file that lists netconfig: licensed to its customer, Enterprise plan");
   ok((await handlers["term:open"](ev)).ok && L.state().kind === "licensed", "it stays licensed, and sessions open");
   const refused = async (file, re, what, name = "Lotus Hotel") => { const r = await handlers["license:activate"](ev, name, file); ok(!r.ok && re.test(r.message), what + ": " + r.message); };
-  await refused(lic({ apps: ["pms", "pos"] }), /doesn't include NetConfig/, "a Talio licence without NetConfig is refused");
+  await refused(lic({ apps: ["pms", "pos"] }), /doesn't include LinkCore/, "a Talio licence without LinkCore is refused");
   await refused(lic(), /is for Lotus Hotel/, "another licensee's file is refused", "Someone Else");
   const tf = JSON.parse(lic()), tp = JSON.parse(Buffer.from(tf.payload, "base64url")); tp.seats = 999; tf.payload = Buffer.from(JSON.stringify(tp)).toString("base64url");
   await refused(JSON.stringify(tf), /changed or was not issued/, "a changed file (more seats) is refused");
   await refused(lic({}, crypto.generateKeyPairSync("ec", { namedCurve: "P-256" }).privateKey), /changed or was not issued/, "a file signed with any other key is refused");
   await refused(lic({ issued: ymd(Date.now() + 10 * DAY) }), /not started yet/, "a licence that starts later is refused");
   await refused(lic({ expires: ymd(Date.now() - 8 * DAY) }), /ended on/, "past the 7 days of grace: refused");
-  await refused("hello {", /isn't a NetConfig licence key|not a Talio/, "junk is refused");
+  await refused("hello {", /isn't a LinkCore licence key|not a Talio/, "junk is refused");
   a = await handlers["license:activate"](ev, "Lotus Hotel", lic({ expires: ymd(Date.now() + 20 * DAY) })); ok(a.ok && a.state.info.status === "expiring" && a.state.info.daysLeft >= 20, "30 days or fewer left: licensed, with a reminder (expiring)");
   a = await handlers["license:activate"](ev, "Lotus Hotel", lic({ expires: ymd(Date.now() - 3 * DAY) })); ok(a.ok && a.state.info.status === "grace" && (await handlers["term:open"](ev)).ok, "ended 3 days ago: still works in the 7 days of grace");
   a = await handlers["license:activate"](ev, "Lotus Hotel", lic({ expires: null, type: "perpetual" })); ok(a.ok && a.state.info.status === "active" && !a.state.info.expires, "a perpetual Talio licence has no end date");
   { const m = JSON.parse(Buffer.from(fs.readFileSync(licFile(), "utf8").split(".")[0], "base64url").toString()); for (const file of allFiles()) { const [b] = fs.readFileSync(file, "utf8").split("."); const j = JSON.parse(Buffer.from(b, "base64url").toString()); j.last = Date.now() + 5 * DAY; const nb = Buffer.from(JSON.stringify(j)).toString("base64url"); fs.writeFileSync(file, nb + "." + crypto.createHmac("sha256", "netconfig/talio-enterprise/trial/v1").update(nb).digest("base64url")); }
     st = L.state(); ok(st.kind !== "licensed" && /clock has been set back/.test(st.reason || ""), "a clock set back is caught, as in Talio"); }
   reset(); await handlers["license:trial"](ev, "Acme"); shift(45);
-  a = await handlers["license:activate"](ev, "Acme Hotels Co., Ltd.", key); ok(a.ok && a.state.info.source !== "talio", "NetConfig's own keys (NCL1.) still work");
+  a = await handlers["license:activate"](ev, "Acme Hotels Co., Ltd.", key); ok(a.ok && a.state.info.source !== "talio", "LinkCore's own keys (NCL1.) still work");
 
   console.log("\nTalio Licensing Portal");
   const plic = (o = {}) => lic({ id: "TAL-2026-000007", customer: "Mekong Trading", kind: "business", plan: "enterprise", ...o }, portal.privateKey);
@@ -141,12 +141,12 @@ const shift = (days) => { for (const f of allFiles()) { const [b] = fs.readFileS
   let c = await handlers["license:check"](ev); st = L.state();
   ok(c.ok && st.info.seats === 150 && st.info.expires === ymd(Date.now() + 2 * 365 * DAY), "renewed or changed in the Portal: the new file is taken in by itself (150 seats, two years)");
   put("TAL-2026-000007", "suspended", f2); c = await handlers["license:check"](ev); st = L.state();
-  ok(c.ok && c.status === "suspended" && st.kind !== "licensed" && /suspended licence TAL-2026-000007/.test(st.reason) && !(await handlers["term:open"](ev)).ok, "suspended in the Portal: NetConfig stops, and says why");
+  ok(c.ok && c.status === "suspended" && st.kind !== "licensed" && /suspended licence TAL-2026-000007/.test(st.reason) && !(await handlers["term:open"](ev)).ok, "suspended in the Portal: LinkCore stops, and says why");
   put("TAL-2026-000007", "active", f2); c = await handlers["license:check"](ev); st = L.state();
   ok(c.ok && st.kind === "licensed", "resumed in the Portal: open again at the next check");
   const f3 = plic({ id: "TAL-2026-000008", plan: "professional", apps: ["hrm", "netconfig"] }); put("TAL-2026-000007", "replaced", f2); put("TAL-2026-000008", "active", f3);
   c = await handlers["license:check"](ev); st = L.state();
-  ok(c.ok && st.kind === "licensed" && st.info.id === "TAL-2026-000008" && st.info.plan === "professional", "a new licence issued for the company: NetConfig moves to it (TAL-2026-000008)");
+  ok(c.ok && st.kind === "licensed" && st.info.id === "TAL-2026-000008" && st.info.plan === "professional", "a new licence issued for the company: LinkCore moves to it (TAL-2026-000008)");
   online = false; c = await handlers["license:check"](ev); st = L.state();
   ok(!c.ok && /can't be reached/.test(c.message) && st.kind === "licensed", "offline: nothing changes, the file works by its own dates");
   online = true; put("TAL-2026-000008", "revoked", f3); c = await handlers["license:check"](ev); st = L.state();
@@ -157,20 +157,20 @@ const shift = (days) => { for (const f of allFiles()) { const [b] = fs.readFileS
   a = await handlers["license:activate"](ev, "Lotus Hotel", lic()); c = await handlers["license:check"](ev);
   ok(a.ok && portalCalls === c1 && !c.ok && /licence generator/.test(c.message), "a licence file from the generator works offline and is not sent to the Portal");
 
-  // An app licence for NetConfig on its own (TAP-…, owner 23 Dec 2026): from the Licensing Portal, per device.
+  // An app licence for LinkCore on its own (TAP-…, owner 23 Dec 2026): from the Licensing Portal, per device.
   const tap = (o = {}) => { const payload = Buffer.from(JSON.stringify({ v: 1, app: 1, id: "TAP-2026-000001", product: "netconfig", customer: "Mekong Trading", place: null, count: "device", devices: 3,
     issued: ymd(Date.now() - DAY), expires: ymd(Date.now() + 30 * DAY + 5 * DAY), type: "subscription", ...o })).toString("base64url");
     return JSON.stringify({ talio_licence: 1, payload, sig: crypto.sign("sha256", Buffer.from(payload), { key: portal.privateKey, dsaEncoding: "ieee-p1363" }).toString("base64url") }); };
   reset(); await handlers["license:trial"](ev, "Mekong Trading"); shift(45);
   a = await handlers["license:activate"](ev, "Mekong Trading", tap({ product: "tplay" }));
-  ok(!a.ok && /doesn't include NetConfig/.test(a.message), "an app licence for another app (T-Play) doesn't open NetConfig");
+  ok(!a.ok && /doesn't include LinkCore/.test(a.message), "an app licence for another app (T-Play) doesn't open LinkCore");
   put("TAP-2026-000001", "active", tap());
   a = await handlers["license:activate"](ev, "Mekong Trading", tap()); st = L.state();
-  ok(a.ok && st.kind === "licensed" && st.info.edition === "App licence" && st.info.seats === 3, "an app licence for NetConfig (3 devices) from the Licensing Portal opens it");
+  ok(a.ok && st.kind === "licensed" && st.info.edition === "App licence" && st.info.seats === 3, "an app licence for LinkCore (3 devices) from the Licensing Portal opens it");
   // The install reports to the Portal's check-in (Detect install without licence), with the licence file it holds.
   checkins.length = 0; const ri = await L.reportInstall();
   ok(ri.ok && checkins.length === 1 && checkins[0].product === "netconfig" && /^[0-9a-f-]{36}$/.test(checkins[0].install) && /TAP-2026-000001/.test(Buffer.from(JSON.parse(checkins[0].licence).payload, "base64url").toString()) && checkins[0].version === "9.9.9",
-    "NetConfig tells the Licensing Portal it is installed here, with its install number and licence file");
+    "LinkCore tells the Licensing Portal it is installed here, with its install number and licence file");
   const again = (await L.reportInstall(), checkins[1]);
   ok(again && again.install === checkins[0].install, "the same install number every time");
   console.log(fail ? `FAIL ${fail}` : "OK"); process.exit(fail ? 1 : 0);

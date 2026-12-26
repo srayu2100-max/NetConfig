@@ -1,4 +1,4 @@
-// The tools added after comparing NetConfig with network engineers' tool lists (owner, 20 Dec 2026: "do I have these
+// The tools added after comparing LinkCore with network engineers' tool lists (owner, 20 Dec 2026: "do I have these
 // tools?", then "ok add it" and "add with good UI design"):
 //   DNS lookup   nslookup / dig, reverse lookups, MX + SPF + DKIM + DMARC checks with fixes, and WHOIS / AS owner
 //   Mail server  an SMTP session shown line by line (TLS, login, a test email), and a spam blacklist check
@@ -49,7 +49,7 @@ const Rows = ({ rows }) => <table className="w-full text-[12.5px]"><tbody>{rows.
 function CopyBtn({ text, label = "Copy" }) { const [d, setD] = useState(false);
   return <button type="button" className="nc2-btn inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md text-[11.5px]" onClick={() => { copy(text); setD(true); setTimeout(() => setD(false), 1200); }}>{d ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}{d ? "Copied" : label}</button>; }
 export const DesktopOnly = ({ what }) => <div className={`${panel} flex gap-3 items-start`} id="ncfDesktopOnly"><Laptop className="w-5 h-5 flex-none" style={{ color: G.warn }} />
-  <div><div className="font-semibold text-slate-100">{what} runs in the NetConfig desktop app</div><div style={muted} className="mt-1">A web page isn't allowed to open connections like this. Open NetConfig on a Mac to use it.</div></div></div>;
+  <div><div className="font-semibold text-slate-100">{what} runs in the LinkCore desktop app</div><div style={muted} className="mt-1">A web page isn't allowed to open connections like this. Open LinkCore on a Mac to use it.</div></div></div>;
 
 // ======================================================================================================================
 // DNS lookup
@@ -312,7 +312,7 @@ const MON_C = toolColor("monitor"), MON_KEY = "netconfig.monitor";
 type Check = { id: string; name: string; kind: "ping" | "tcp" | "http" | "snmp" | "cert"; host: string; port?: number; community?: string; every: number; parent?: string; warnDays?: number; keyword?: string };
 type Hist = { at: number; ok: boolean; ms: number | null; detail: string };
 const KINDS = [["ping", "Ping"], ["tcp", "Port"], ["http", "Web page"], ["snmp", "SNMP"], ["cert", "Certificate expiry"]];
-// The monitor keeps running when its tab is closed, while NetConfig is open.
+// The monitor keeps running when its tab is closed, while LinkCore is open.
 const M = { checks: [] as Check[], hist: {} as Record<string, Hist[]>, events: [] as { at: number; id: string; name: string; up: boolean; detail: string; blocked?: boolean }[], on: true, alerts: true, sound: true, timers: {} as Record<string, any>, subs: new Set<() => void>(),
   page: { on: false, port: 8099, title: "Network status", urls: [] as string[] } };
 let pushT: any = null;
@@ -323,7 +323,7 @@ const emit = () => { for (const f of M.subs) f(); pushStatus(); };
 const saveM = () => { try { localStorage.setItem(MON_KEY, JSON.stringify({ checks: M.checks, on: M.on, alerts: M.alerts, sound: M.sound, page: { on: M.page.on, port: M.page.port, title: M.page.title } })); } catch (e) {} };
 const loadM = (() => { let done = false; return () => { if (done) return; done = true; try { const j = JSON.parse(localStorage.getItem(MON_KEY) || "{}"); M.checks = j.checks || []; M.on = j.on !== false; M.alerts = j.alerts !== false; M.sound = j.sound !== false; if (j.page) M.page = { ...M.page, ...j.page, urls: [] }; } catch (e) {} for (const c of M.checks) arm(c);
   if (M.page.on) startPage(); }; })();
-async function startPage() { const D = desktop(); if (!D || !D.diag) return { ok: false, message: "The status page runs in the NetConfig desktop app." };
+async function startPage() { const D = desktop(); if (!D || !D.diag) return { ok: false, message: "The status page runs in the LinkCore desktop app." };
   const r = await D.diag.status.start({ port: M.page.port, title: M.page.title }); if (r.ok) { M.page.on = true; M.page.urls = r.urls || []; } else M.page.on = false; saveM(); emit(); return r; }
 async function stopPage() { const D = desktop(); M.page.on = false; M.page.urls = []; if (D && D.diag) await D.diag.status.stop(); saveM(); emit(); }
 // The effective state: a check whose parent (or the parent's parent) is down is "blocked", not down.
@@ -381,7 +381,7 @@ export function Monitor({ devices = [] }: { devices?: any[] }) {
   const n = { up: 0, down: 0, flaky: 0, wait: 0, blocked: 0 }; for (const c of M.checks) n[eff(c)]++;
   const fld = "nc2-in h-10 rounded-[10px] px-3 text-[13px]";
   return <div className="px-6 pb-6 space-y-3 text-[13px]" id="ncfMonitor">
-    {!app && <div className={`${panel} flex gap-3 items-start`}><Laptop className="w-5 h-5 flex-none" style={{ color: G.warn }} /><div style={muted}>In a web page only web pages can be watched. Ping, port and SNMP checks run in the NetConfig desktop app.</div></div>}
+    {!app && <div className={`${panel} flex gap-3 items-start`}><Laptop className="w-5 h-5 flex-none" style={{ color: G.warn }} /><div style={muted}>In a web page only web pages can be watched. Ping, port and SNMP checks run in the LinkCore desktop app.</div></div>}
     <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(150px,1fr))" }}>
       {[["up", "Up", G.ok], ["down", "Down", G.bad], ["flaky", "Missed one check", G.warn], ...(n.blocked ? [["blocked", "Unreachable (parent down)", G.off]] : []), ["all", "Watched", G.blue]].map(([k, l, c]) => <div key={k} className="nct-stat" data-mon={k}><div className="text-[11px] uppercase tracking-wide" style={muted}>{l}</div><div className="text-[24px] font-bold" style={{ color: c }}>{k === "all" ? M.checks.length : n[k]}</div></div>)}</div>
     <div className="flex flex-wrap items-center gap-2">
@@ -414,7 +414,7 @@ export function Monitor({ devices = [] }: { devices?: any[] }) {
           <td style={{ color: last && !last.ok ? "#fecaca" : undefined }}>{last ? last.detail : "-"}</td><td className="mono">{last && last.ms != null ? `${last.ms} ms` : "-"}</td>
           <td className="mono" style={{ color: uptime(l) == null ? undefined : uptime(l) >= 99 ? G.ok : uptime(l) >= 95 ? G.warn : G.bad }}>{uptime(l) == null ? "-" : `${uptime(l)}%`}</td><td><Spark l={l} /></td>
           <td className="w-8"><button type="button" aria-label={`Stop watching ${c.name}`} className="text-slate-500 hover:text-red-300" onClick={() => remove(c.id)}><Trash2 className="w-4 h-4" /></button></td></tr>; })}</tbody></table>
-      {!M.checks.length && <div className="p-6 text-center" style={muted}>Nothing is watched yet. Add a switch, the firewall, the PMS server or the guest portal, and NetConfig tells you when one goes down.</div>}</div>
+      {!M.checks.length && <div className="p-6 text-center" style={muted}>Nothing is watched yet. Add a switch, the firewall, the PMS server or the guest portal, and LinkCore tells you when one goes down.</div>}</div>
     {M.events.length > 0 && <div className={`${panel} space-y-1.5`} id="ncfMonEvents"><h3 className="m-0 text-[14px] font-semibold text-slate-100">What happened</h3>
       {M.events.slice(0, 30).map((e, i) => <div key={i} className="flex items-center gap-2"><Icon s={e.up ? "ok" : "bad"} /><span className="mono" style={muted}>{new Date(e.at).toLocaleTimeString()}</span><span className="font-semibold">{e.name}</span><span>{e.up ? "came back up" : "went down"}</span><span style={muted}>· {e.detail}</span></div>)}</div>}
     {app && desktop() && desktop().diag && <div className={`${panel} flex flex-wrap items-center gap-2.5`} id="ncfMonPage"><Globe className="w-4 h-4" style={{ color: MON_C }} /><span className="font-semibold text-slate-100">Status page</span><span style={muted}>for the front desk or the team, on this network</span>
@@ -423,7 +423,7 @@ export function Monitor({ devices = [] }: { devices?: any[] }) {
       {!M.page.on ? <button type="button" id="ncfMonPageStart" className="nc2-btn h-8 px-3 rounded-md text-[12px]" onClick={async () => { M.page.port = +pagePort || 8099; const r = await startPage(); setPageErr(r.ok ? "" : r.message); }}>Publish</button>
         : <button type="button" id="ncfMonPageStop" className="nc2-btn h-8 px-3 rounded-md text-[12px]" onClick={() => stopPage()}>Stop publishing</button>}
       {M.page.on && M.page.urls.map(u => <a key={u} className="mono text-[12px]" style={{ color: G.blue }} href={u} target="_blank" rel="noreferrer">{u}</a>)}{pageErr && <span style={{ color: G.bad }}>{pageErr}</span>}</div>}
-    <p className="m-0" style={muted}>A check counts as down after two misses in a row. A check that depends on one that is down shows "unreachable" and sends no alert of its own. Alerts go to the channels in Tools › Schedules and alerts. The monitor keeps running while NetConfig is open, even with this tab closed.</p>
+    <p className="m-0" style={muted}>A check counts as down after two misses in a row. A check that depends on one that is down shows "unreachable" and sends no alert of its own. Alerts go to the channels in Tools › Schedules and alerts. The monitor keeps running while LinkCore is open, even with this tab closed.</p>
   </div>;
 }
 export const _monitorTest = { M, state, uptime, tick, eff }

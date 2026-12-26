@@ -64,7 +64,7 @@ export const removeMyServer = (x: Sv) => setMyServers(myServers().filter(y => sv
 // The server the Floor heatmap's speed test uses (sv: an svKey, or "auto"): the one chosen in the Room test's Test
 // server (its key: "auto", a web address, or iperf3://host:port), since the Speed only mode is gone.
 export const setChosenSv = (k: string) => { const sv = !k || k === "auto" ? "auto" : k.startsWith("iperf3://") ? k.slice(9) : k.toLowerCase(); try { localStorage.setItem(KEEP, JSON.stringify({ ...raw(), sv })); } catch (e) {} };
-// The Room test kept its servers in NetConfig's settings (cfg.speedServers: { name, url }). They move into the one
+// The Room test kept its servers in LinkCore's settings (cfg.speedServers: { name, url }). They move into the one
 // list once; returns the settings without them, or null when there was nothing to move.
 export function moveOldServers(cfg) {
   const old = (cfg && cfg.speedServers) || []; if (!old.length) return null;

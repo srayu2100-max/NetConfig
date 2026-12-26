@@ -144,7 +144,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     const k1 = S.kerberosStatus(() => "Ticket cache: FILE:/tmp/krb5cc_1000\nDefault principal: max@CORP.EXAMPLE\n\nValid starting  Expires  Service principal\n"), k2 = S.kerberosStatus(() => { const e = new Error("klist: No credentials cache found"); e.status = 1; throw e; });
     ok(k1.ok && k1.principal === "max@CORP.EXAMPLE" && !k2.ok, "Check my ticket reads klist: the principal when there is a ticket, none when there isn't");
     delete process.env.NC_SSH_BIN; }
-  // X11 forwarding: the device opens an X11 channel; NetConfig joins it to the local X server (a socket here).
+  // X11 forwarding: the device opens an X11 channel; LinkCore joins it to the local X server (a socket here).
   { const xpath = path.join(DATA, "X:0"); let xgot = ""; const xs = net.createServer((c) => { c.on("data", (d) => { xgot += d; c.write("X server says hi"); }); });
     await new Promise((res) => xs.listen(xpath, res));
     let reqX = null, xback = "";

@@ -1,6 +1,6 @@
-// NetConfig redesign (owner, 6 Dec 2026: "bring everything and redesign with NetConfig and apply all the good functions of
+// LinkCore redesign (owner, 6 Dec 2026: "bring everything and redesign with NetConfig and apply all the good functions of
 // every app", after the PuTTY / MobaXterm / SecureCRT research and the approved draft). The pieces the three apps have
-// and NetConfig didn't:
+// and LinkCore didn't:
 // - Broadcast (MobaXterm MultiExec, SecureCRT Command Window): choose the sessions, then what you type in any of them, or
 //   in the bar, goes to all of them, with a BROADCAST ON bar that can't be missed. All, none, on screen, a folder or a
 //   saved group choose them at once (../targets.tsx).
@@ -77,7 +77,7 @@ export function Snippets({ send, canGroup, onClose, sessions = [], live = [], ct
   const groups: string[] = [...new Set<string>(shown.map(r => String(r.group || "My commands")))].sort();
   const go = (r) => { const f = fields(r.cmd); if (f.length) { setPick(r); setVals({}); return; } send(r.cmd, to); };
   const save = async () => { const v = { name: (edit.name || "").trim(), cmd: (edit.cmd || "").trim(), group: (edit.group || "").trim(), button: !!edit.button, on: edit.on || "" };
-    if (!v.name || !v.cmd) return; await put(SNIPPETS, edit.id || newId(), v, `NetConfig snippet ${v.name}`); setEdit(null); };
+    if (!v.name || !v.cmd) return; await put(SNIPPETS, edit.id || newId(), v, `LinkCore snippet ${v.name}`); setEdit(null); };
   return <aside className="w-72 shrink-0 flex flex-col min-h-0 text-xs" style={{ background: P.panel, borderLeft: `1px solid ${P.line}` }} aria-label="Snippets" id="ncfSnippets">
     <div className="flex items-center justify-between px-3 py-2" style={{ borderBottom: `1px solid ${P.line}` }}><b className="text-slate-100">Snippets</b>
       <span className="flex gap-1"><button type="button" id="ncfSnipNew" className={btn} onClick={() => setEdit({ name: "", cmd: "", group: "", button: false })}><Plus className="w-3 h-3" />New</button><button type="button" aria-label="Close snippets" onClick={onClose} className="px-1 text-slate-400 hover:text-white"><X className="w-3.5 h-3.5" /></button></span></div>
@@ -92,7 +92,7 @@ export function Snippets({ send, canGroup, onClose, sessions = [], live = [], ct
         {shown.filter(r => (r.group || "My commands") === g).map(r => <div key={r.id} className="group rounded p-2 border border-slate-700 hover:border-slate-500" style={{ background: P.bg }} data-snip={r.name}>
           <div className="flex items-center gap-1"><button type="button" onClick={() => go(r)} className="flex-1 text-left text-slate-100 font-medium truncate" title="Send">{r.name}{r.button && <span className="ml-1 text-[9px] text-cyan-400">BUTTON</span>}</button>
             <button type="button" aria-label={`Edit ${r.name}`} onClick={() => setEdit({ ...r })} className="opacity-0 group-hover:opacity-100 focus:opacity-100 text-slate-400 hover:text-white"><Pencil className="w-3 h-3" /></button>
-            <button type="button" aria-label={`Delete ${r.name}`} onClick={() => del(SNIPPETS, r.id, `NetConfig snippet ${r.name}`)} className="opacity-0 group-hover:opacity-100 focus:opacity-100 text-slate-400 hover:text-red-400"><Trash2 className="w-3 h-3" /></button></div>
+            <button type="button" aria-label={`Delete ${r.name}`} onClick={() => del(SNIPPETS, r.id, `LinkCore snippet ${r.name}`)} className="opacity-0 group-hover:opacity-100 focus:opacity-100 text-slate-400 hover:text-red-400"><Trash2 className="w-3 h-3" /></button></div>
           <div className="mono text-[10.5px] text-slate-400 whitespace-pre-wrap break-words">{r.cmd}</div></div>)}</div>)}
     </div>
     {pick && <div className="p-3 space-y-2" style={{ borderTop: `1px solid ${P.line}`, background: P.bg }} id="ncfSnipFill"><b className="text-slate-100">{pick.name}</b>
@@ -172,7 +172,7 @@ export function ImportSessions({ hotel, existing, sessCol, setNote, onDone }) {
   const [rows, setRows] = useState(null), [src, setSrc] = useState("");
   const read = async (f) => { if (!f) return; const r = parseSessions(await f.text(), f.name.replace(/\.[^.]+$/, "")); setSrc(f.name); setRows(r); if (!r.length) setNote(`No sessions were found in ${f.name}.`); };
   const dup = (r) => (existing || []).some(s => s.name === r.name && (s.host || "") === (r.host || ""));
-  const go = async () => { let n = 0; for (const r of rows) { if (dup(r)) continue; await put(sessCol, newId(), { ...r, hotel, port: r.port ?? null }, `NetConfig session ${r.name} (imported)`); n++; }
+  const go = async () => { let n = 0; for (const r of rows) { if (dup(r)) continue; await put(sessCol, newId(), { ...r, hotel, port: r.port ?? null }, `LinkCore session ${r.name} (imported)`); n++; }
     setNote(`${n} session${n === 1 ? "" : "s"} imported${rows.length - n ? `; ${rows.length - n} already there were skipped` : ""}. Passwords are never imported: add them in the Vault.`); onDone(); };
   return <div className="space-y-3 text-xs" id="ncfImport">
     <p className="text-slate-300">Bring your saved sessions from another app. Passwords are not read from these files. Each folder becomes a workspace.</p>

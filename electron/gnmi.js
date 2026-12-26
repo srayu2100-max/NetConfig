@@ -1,6 +1,6 @@
 // A small gNMI client (24 Dec 2026): Capabilities, Get and Subscribe (gRPC over HTTP/2, github.com/openconfig/gnmi). Reading only:
 // changes go through NETCONF, which can be checked first and undone. The few protobuf messages are written by hand, so
-// NetConfig needs no gRPC library.
+// LinkCore needs no gRPC library.
 const http2 = require("http2"), tls = require("tls"), net = require("net"); const { rootCas, why } = require("./ask.js");
 
 // ---- protobuf
@@ -35,11 +35,11 @@ function connect(o, pin) { return new Promise((res, rej) => { const who = `${o.h
   sock.setTimeout(15000, () => sock.destroy(Object.assign(new Error("timeout"), { code: "ETIMEDOUT" }))); sock.on("error", no); }); }
 // call() sends one message and hears each answer; done(error|null) once. Answers a function that stops it.
 function call(s, o, method, msg, on, done, keep = false) { let buf = Buffer.alloc(0), over = false, status = null; const end = (e) => { if (over) return; over = true; done(e); };
-  const st = s.request({ ":method": "POST", ":path": `/gnmi.gNMI/${method}`, "content-type": "application/grpc", te: "trailers", "user-agent": "NetConfig", ...(o.user ? { username: o.user, password: o.password || "" } : {}) });
+  const st = s.request({ ":method": "POST", ":path": `/gnmi.gNMI/${method}`, "content-type": "application/grpc", te: "trailers", "user-agent": "LinkCore", ...(o.user ? { username: o.user, password: o.password || "" } : {}) });
   const t = keep ? null : setTimeout(() => { end(new Error("The device didn't answer in time.")); st.close(); }, 60000);
   const see = (h) => { if (h["grpc-status"] != null) status = { code: +h["grpc-status"], text: (() => { try { return decodeURIComponent(h["grpc-message"] || ""); } catch (e) { return String(h["grpc-message"] || ""); } })() }; else if (h[":status"] && +h[":status"] !== 200) status = { code: 14, text: `HTTP ${h[":status"]}` }; };
   st.on("response", see); st.on("trailers", see); st.on("error", (e) => end(new Error(why(e, o.host))));
-  st.on("data", (d) => { buf = Buffer.concat([buf, d]); if (buf.length > 80e6) { end(new Error("The answer is too long. Ask for a smaller path.")); return st.close(); } while (buf.length >= 5) { const n = buf.readUInt32BE(1); if (buf.length < 5 + n) break; const m = buf.subarray(5, 5 + n), z = buf[0]; buf = buf.subarray(5 + n); try { if (z) throw new Error("The answer is compressed, which NetConfig didn't ask for."); on(m); } catch (e) { end(e); st.close(); return; } } });
+  st.on("data", (d) => { buf = Buffer.concat([buf, d]); if (buf.length > 80e6) { end(new Error("The answer is too long. Ask for a smaller path.")); return st.close(); } while (buf.length >= 5) { const n = buf.readUInt32BE(1); if (buf.length < 5 + n) break; const m = buf.subarray(5, 5 + n), z = buf[0]; buf = buf.subarray(5 + n); try { if (z) throw new Error("The answer is compressed, which LinkCore didn't ask for."); on(m); } catch (e) { end(e); st.close(); return; } } });
   st.on("close", () => { if (t) clearTimeout(t); end(!status || status.code === 0 ? null : new Error(`${CODES[status.code] || `gRPC error ${status.code}`}${status.text ? `: ${status.text}` : ""}`)); });
   const head = Buffer.alloc(5); head.writeUInt32BE(msg.length, 1); const all = Buffer.concat([head, msg]); if (keep) st.write(all); else st.end(all); return () => { over = true; if (t) clearTimeout(t); st.close(http2.constants.NGHTTP2_CANCEL); }; }
 const one = (s, o, method, msg) => new Promise((res, rej) => { let got = null; call(s, o, method, msg, (m) => { got = m; }, (e) => e ? rej(e) : got ? res(got) : rej(new Error("The device sent an empty answer."))); });

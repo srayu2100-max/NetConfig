@@ -24,7 +24,7 @@ const stub = `window.__DNS=${JSON.stringify(DNS)};window.__probe={};window.netco
       for(const [dir,text] of L){on({at:Date.now(),dir,text});await new Promise(r=>setTimeout(r,20));}window.__smtp=o;return{ok:true,id:"m1",banner:"220 ready",tls:true,tlsVersion:"TLSv1.3",trusted:true,auth:"ok",sent:false,ext:[]};},
     smtpStop:async()=>({ok:true}),
     thisPc:async()=>({ok:true,host:"FRONTDESK-PC",platform:"win32",gateway:"192.168.1.1",dns:["192.168.1.1"],adapters:[{name:"Ethernet",mac:"a4:bb:6d:11:22:33",internal:false,v4:[{ip:"192.168.1.20",mask:"255.255.255.0",cidr:"192.168.1.20/24"}],v6:[]},{name:"Loopback",mac:"",internal:true,v4:[{ip:"127.0.0.1",mask:"255.0.0.0",cidr:"127.0.0.1/8"}],v6:[]}],
-      routes:"IPv4 Route Table\\n  0.0.0.0  0.0.0.0  192.168.1.1  192.168.1.20  25",listen:[{proto:"TCP",addr:"0.0.0.0",port:135,pid:1044,proc:"svchost.exe"},{proto:"TCP",addr:"0.0.0.0",port:3389,pid:1200,proc:"svchost.exe"},{proto:"UDP",addr:"0.0.0.0",port:69,pid:3120,proc:"NetConfig.exe"}],listenRaw:"raw",arp:"Interface: 192.168.1.20\\n  192.168.1.1  a4-2b-b0-11-22-33  dynamic"}),
+      routes:"IPv4 Route Table\\n  0.0.0.0  0.0.0.0  192.168.1.1  192.168.1.20  25",listen:[{proto:"TCP",addr:"0.0.0.0",port:135,pid:1044,proc:"svchost.exe"},{proto:"TCP",addr:"0.0.0.0",port:3389,pid:1200,proc:"svchost.exe"},{proto:"UDP",addr:"0.0.0.0",port:69,pid:3120,proc:"LinkCore.exe"}],listenRaw:"raw",arp:"Interface: 192.168.1.20\\n  192.168.1.1  a4-2b-b0-11-22-33  dynamic"}),
     probe:async(o)=>{const up=!window.__probe[o.host];return{ok:up,ms:up?3:null,detail:up?"reply":"no reply"};},snmp:async()=>({ok:true})},
   net:{interfaces:async()=>[],tftp:{status:async()=>({ok:true,running:false,files:[]}),files:async()=>[],onEvent:()=>()=>{}},wifi:{whoami:async()=>({ok:true,ip:"203.0.113.25"})},
     services:{status:async()=>({}),onEvent:()=>()=>{}},syslog:{status:async()=>({}),onEvent:()=>()=>{}}}};`;
@@ -97,7 +97,7 @@ await tool(p, "thispc"); await W(p, 300);
 const pc = await p.locator("#ncfThisPc").innerText();
 if (/FRONTDESK-PC/.test(pc) && /192\.168\.1\.1/.test(pc) && /192\.168\.1\.20\/24/.test(pc) && !/127\.0\.0\.1/.test(pc)) ok("This computer: name, gateway, the Ethernet adapter (loopback hidden)"); else bad("pc " + pc);
 if (/3389/.test(await p.locator("#ncfPcPorts").innerText()) && /Remote Desktop/.test(await p.locator("#ncfPcPorts").innerText())) ok("listening ports, with what each port usually is (3389 Remote Desktop)"); else bad("ports");
-await p.fill('[aria-label="Filter ports"]', "netconfig"); await W(p, 150); if ((await p.locator("#ncfPcPorts tbody tr").count()) === 1) ok("the filter narrows the ports"); else bad("filter");
+await p.fill('[aria-label="Filter ports"]', "linkcore"); await W(p, 150); if ((await p.locator("#ncfPcPorts tbody tr").count()) === 1) ok("the filter narrows the ports"); else bad("filter");
 await shot(p, "7-this-computer");
 
 // ---- uptime monitor ----

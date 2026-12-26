@@ -1,4 +1,4 @@
-// ssh://, telnet:// and sftp:// links (23 Dec 2026): a link clicked in a browser, a wiki or a ticket opens in NetConfig.
+// ssh://, telnet:// and sftp:// links (23 Dec 2026): a link clicked in a browser, a wiki or a ticket opens in LinkCore.
 // Anyone can put a link on a page, so a link never connects by itself: the page shows the address and asks. Only the
 // user, host and port are taken from it; a password, a path or options in a link are left out. Being the computer's own
 // choice for these links is off until it is turned on in Settings.

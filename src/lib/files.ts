@@ -1,4 +1,4 @@
-// Saving a file NetConfig makes (CSV, logs, reports, exported sessions). In the desktop app the computer's own
+// Saving a file LinkCore makes (CSV, logs, reports, exported sessions). In the desktop app the computer's own
 // Save dialog opens (electron/main.js, file:save); opened as a plain page the browser downloads it.
 const w: any = typeof window !== "undefined" ? window : {};
 export const downloads = {
