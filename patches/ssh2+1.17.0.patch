@@ -6,7 +6,7 @@ index ad77592..b501b96 100644
  if (curve25519Supported) {
    DEFAULT_KEX.unshift('curve25519-sha256');
    DEFAULT_KEX.unshift('curve25519-sha256@libssh.org');
-+  // Post-quantum hybrid first, as in OpenSSH 10 (added for NetConfig).
++  // Post-quantum hybrid first, as in OpenSSH 10 (added for LinkCore).
 +  DEFAULT_KEX.unshift('mlkem768x25519-sha256');
  }
  const SUPPORTED_KEX = DEFAULT_KEX.concat([
@@ -19,7 +19,7 @@ index 811e631..1bafef0 100644
  } = require('crypto');
  
  const { Ber } = require('asn1');
-+// ML-KEM-768 from @noble/post-quantum (pure JS), loaded when first needed. Added for NetConfig.
++// ML-KEM-768 from @noble/post-quantum (pure JS), loaded when first needed. Added for LinkCore.
 +let mlkem;
 +function MLKEM() {
 +  if (mlkem === undefined) {
@@ -34,7 +34,7 @@ index 811e631..1bafef0 100644
      }
    }
  
-+  // mlkem768x25519-sha256 (post-quantum hybrid, OpenSSH 9.9+; draft-ietf-sshm-mlkem-hybrid-kex). Added for NetConfig.
++  // mlkem768x25519-sha256 (post-quantum hybrid, OpenSSH 9.9+; draft-ietf-sshm-mlkem-hybrid-kex). Added for LinkCore.
 +  // C_INIT = ML-KEM-768 public key || X25519 public key; S_REPLY = ML-KEM ciphertext || X25519 public key;
 +  // K = SHA-256(K_PQ || K_CL), encoded as a string (not an mpint).
 +  class MLKEMHybridExchange extends KeyExchange {

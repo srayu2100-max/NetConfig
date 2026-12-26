@@ -1,5 +1,5 @@
-// NetConfig › AI Config: one page for setting up a switch, router or firewall (owner, 24 Dec 2026: "Merge Setup guide and
-// AI Config"). Choose a job: the AI (or NetConfig's own builder) writes the steps for one job (AiHelper.tsx). Setup guide:
+// LinkCore › AI Config: one page for setting up a switch, router or firewall (owner, 24 Dec 2026: "Merge Setup guide and
+// AI Config"). Choose a job: the AI (or LinkCore's own builder) writes the steps for one job (AiHelper.tsx). Setup guide:
 // the whole first setup of a model, in order (Guide.tsx). Both work on the same device: choosing it in one chooses it in
 // the other. Both stay loaded, so an answer or the ticked steps are still there after looking at the other.
 import { PageHead } from "../PageHead";

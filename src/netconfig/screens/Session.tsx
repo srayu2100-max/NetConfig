@@ -22,7 +22,7 @@ import { useSuggest } from "../suggest";
 import { useRecorder } from "../recorder";
 
 // ---------- a session tab ----------
-// The serial terminal in NetConfig (owner, 17 Nov 2026): the same features as Talio Terminal — port settings, what Enter
+// The serial terminal in LinkCore (owner, 17 Nov 2026): the same features as Talio Terminal — port settings, what Enter
 // sends, local echo, break, clear, save log, text size, copy on select and paste, and a status line with the time
 // connected, bytes in and out and the USB adapter.
 // The sign-ins done by this computer's OpenSSH, for the terminal and the audit log.
@@ -152,7 +152,7 @@ export function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
     if (k === "rk") { binOn(true); setXfer({ label: "Receiving with Kermit: start the send on the device", done: 0, total: 0 }); term.current.writeln("\r\n[Kermit: waiting for the device to send, for example \"kermit -s file\" typed before choosing this]");
       xferR.current = new KRecv(rawWrite, { progress: (n, d, t) => setXfer({ label: `Receiving ${n} (Kermit)`, done: d, total: t }), file: (f) => saveBytes(f.name, [f.data]),
         done: (e, names) => xferEnd(e ? `The Kermit receive stopped: ${e}${names.length ? ` (${names.join(", ")} arrived before that)` : ""}` : names.length ? `Received ${names.join(", ")} with Kermit (in your downloads)` : "The Kermit transfer ended", !e) }); return; }
-    if (k === "rz") { term.current.writeln("\r\n[Zmodem: on the device, type sz and the file name; NetConfig saves it in your downloads]"); return; }
+    if (k === "rz") { term.current.writeln("\r\n[Zmodem: on the device, type sz and the file name; LinkCore saves it in your downloads]"); return; }
     fileFor.current = k; if (fileIn.current) { fileIn.current.value = ""; fileIn.current.click(); } };
   const picked = async (files: File[]) => { const k = fileFor.current; if (!files.length || !writer.current) return;
     if (k === "zs") { zPend.current = files; out("rz\r", { via: "Zmodem send" }); setXfer({ label: `Zmodem: waiting for the device to start rz`, done: 0, total: files[0].size }); return; }
@@ -206,7 +206,7 @@ export function Session({ s, tk, bc, reg, vault, vkey, setNote, cfg }) {
     else { t.writeln(`\x1b[36m${s.name}\x1b[0m — ${(PROTO[s.proto] || PROTO.ssh)[0]} to ${s.host}${s.port ? `:${s.port}` : ""}`); t.writeln(""); t.writeln(DT && (s.proto === "ftp" || s.proto === "sftp") ? "Press Open the files to browse, download and upload." : DT ? "The desktop app connects SSH and Telnet itself; it can't open this kind of connection." : "A page inside claude.ai can't open this connection itself."); t.writeln(s.proto === "rdp" ? "Download the .rdp file above, or run this on Windows:" : "Run this in your own terminal:"); t.writeln(""); t.writeln(`  \x1b[32m${cmd}\x1b[0m`); t.writeln(""); t.writeln("Copy command and Copy password are above."); }
     const typing = d => { if (askR.current) { askR.current(d); return; } if (xferR.current) { if (d === "\x03") xferR.current.cancel(); return; } if (!writer.current) return; sugR.current.before(d); if (d === "\r") d = EOL[optR.current.eol]; out(d); if (optR.current.echo) t.write(d.replace(/\r(?!\n)/g, "\r\n"));
       const b = bc && bc.current; if (b && b.on && b.keys.has(tk)) b.send(tk, d); }; typeR.current = typing; t.onData(typing);
-    reg({ host: s.host || "", log: () => stat.current.log, raw: (d) => { if (writer.current) out(d, { via: "broadcast" }); }, write: (text, via = "sent from NetConfig") => { if (writer.current) out(text.replace(/\n/g, "\r") + "\r", { via }); else t.writeln("\r\n[not connected: commands weren't sent]"); }, live: () => !!writer.current, name: s.name, tap: (f) => tapOn(taps, f), lines: (f) => tapOn(lineTaps, f), type: (t, via) => { if (writer.current) out(t, { via }); }, password: async (via) => { const p = await secretR.current(); if (!p || !writer.current) return false; out(p + "\r", { hidden: "[hidden: the vault password]", via }); return true; }, connect: () => connR.current && connR.current(), again: () => connR.current && connR.current("once"), drop: () => disconnect() });
+    reg({ host: s.host || "", log: () => stat.current.log, raw: (d) => { if (writer.current) out(d, { via: "broadcast" }); }, write: (text, via = "sent from LinkCore") => { if (writer.current) out(text.replace(/\n/g, "\r") + "\r", { via }); else t.writeln("\r\n[not connected: commands weren't sent]"); }, live: () => !!writer.current, name: s.name, tap: (f) => tapOn(taps, f), lines: (f) => tapOn(lineTaps, f), type: (t, via) => { if (writer.current) out(t, { via }); }, password: async (via) => { const p = await secretR.current(); if (!p || !writer.current) return false; out(p + "\r", { hidden: "[hidden: the vault password]", via }); return true; }, connect: () => connR.current && connR.current(), again: () => connR.current && connR.current("once"), drop: () => disconnect() });
     const el = box.current; return () => { ro.disconnect(); el.removeEventListener("contextmenu", cm); disconnect(); t.dispose(); }; }, []);
   // Autocomplete (../suggest.ts): grey text after the cursor.
   const typeR = useRef<any>(() => {}), sugR = useRef<any>(null);

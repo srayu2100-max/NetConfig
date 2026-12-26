@@ -1,6 +1,6 @@
 // Test offline (24 Dec 2026): works out the config a change would give, and says in plain words what Batfish found in the kept
 // configs and what the change would stop or open. electron/batfish.js does the talking. Text only: no device is reached.
-export const READS = ["ios", "cbs", "junos", "fortios"];   // the makes Batfish can read, of those NetConfig keeps configs of
+export const READS = ["ios", "cbs", "junos", "fortios"];   // the makes Batfish can read, of those LinkCore keeps configs of
 
 // ---------- The config after a change (Cisco style, and Junos "set") ----------
 type Node = { t: string; kids: Node[] };

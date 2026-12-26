@@ -7,7 +7,7 @@
 
 export type Module = { name: string; descr: string; pid: string; serial: string };
 export type Facts = {
-  vendor: string;      // NetConfig's CLI family: ios, nxos, cbs, aruba, aoss, comware, huawei, junos, fortios, mikrotik, or "" when unknown
+  vendor: string;      // LinkCore's CLI family: ios, nxos, cbs, aruba, aoss, comware, huawei, junos, fortios, mikrotik, or "" when unknown
   os: string;          // the software's own name, e.g. "Cisco IOS XE", "Junos OS", "FortiOS"
   version: string;
   model: string;

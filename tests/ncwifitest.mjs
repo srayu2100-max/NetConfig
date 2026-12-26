@@ -1,4 +1,4 @@
-// NetConfig › Tools › Wi-Fi and LAN test (owner, 6 Dec 2026): speed (download, upload, latency) from a chosen test
+// LinkCore › Tools › Wi-Fi and LAN test (owner, 6 Dec 2026): speed (download, upload, latency) from a chosen test
 // server, the video test, the website test, choosing Wi-Fi or LAN, saving a result and exporting the PDF report.
 import { chromium } from "playwright";
 import fs from "fs";
@@ -80,11 +80,11 @@ await p.selectOption("#ncfWifiRp", "summary"); await p.click("#ncfWifiReport"); 
 let got = await pdfText(/^Wi-Fi and LAN summary report .*\.pdf$/);
 if (got) ok("Summary report saves the PDF"); else bad("summary report: " + await p.locator("#ncfNote").innerText().catch(() => ""));
 const has = (t, s) => t && (t.includes(s) || t.includes(s.replace(/ /g, "")));
-if (got && has(got.text, "CERTIFIED BY NETCONFIG") && has(got.text, "Tested and reported with NetConfig")) ok("the summary has the NetConfig certification note and credit"); else bad("summary certificate/credit missing" + (got ? ` (keys ${got.keys})` : ""));
+if (got && has(got.text, "CERTIFIED BY LINKCORE") && has(got.text, "Tested and reported with LinkCore")) ok("the summary has the LinkCore certification note and credit"); else bad("summary certificate/credit missing" + (got ? ` (keys ${got.keys})` : ""));
 if (got && ["Speed by location", "Websites by location", "Video by location", "Streamed at"].every(k => has(got.text, k)) && has(got.text, "HD 720p")) ok("the summary has every test: speed, websites and video (each quality and the streamed video) by place"); else bad("summary is missing speed, websites or video by place");
 await p.selectOption("#ncfWifiRp", "p:Room 305"); await p.click("#ncfWifiReport"); await W(1500);
 got = await pdfText(/^Wi-Fi and LAN report Room 305 .*\.pdf$/);
-if (got && has(got.text, "Location report: Room 305") && has(got.text, "CERTIFIED BY NETCONFIG")) ok("Room 305 report has its own page and certification note"); else bad("place report: " + await p.locator("#ncfNote").innerText().catch(() => ""));
+if (got && has(got.text, "Location report: Room 305") && has(got.text, "CERTIFIED BY LINKCORE")) ok("Room 305 report has its own page and certification note"); else bad("place report: " + await p.locator("#ncfNote").innerText().catch(() => ""));
 if (got && has(got.text, "LAN: streaming a real video") && has(got.text, "Quality it streamed at")) ok("…and the streaming video's result"); else bad("place report has no streaming section");
 console.log("4K on a slow connection");
 // Owner, 8 Dec 2026: "4K video test have issue not run". At 6 Mbit/s, 4K's 10 seconds can't arrive in the test's 25 s;

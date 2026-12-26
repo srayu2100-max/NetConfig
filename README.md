@@ -1,6 +1,6 @@
-# NetConfig
+# LinkCore
 
-NetConfig is a desktop app for macOS to set up and look after network devices: switches, routers,
+LinkCore (called NetConfig up to version 1.0.34) is a desktop app for macOS to set up and look after network devices: switches, routers,
 firewalls and access points. It has no sign-in and no
 cloud (it only checks its licence and reports its install to the Talio Enterprise licence service; see `PRIVACY.md`). Everything it saves stays on the computer it runs on.
 
@@ -34,27 +34,27 @@ cloud (it only checks its licence and reports its install to the Talio Enterpris
   files and logon actions are never shared, and a session whose address someone else changes loses its saved password
   here. Everyone with the passphrase can change what is shared; there are no roles.
 - **FIPS mode** (Settings, off by default): only algorithms NIST approves. Telnet, FTP without TLS, VNC, Mosh, Remote
-  Desktop inside the app, SNMP v1/v2c and post-quantum SSH are refused, each with its reason. NetConfig itself is not a
+  Desktop inside the app, SNMP v1/v2c and post-quantum SSH are refused, each with its reason. LinkCore itself is not a
   FIPS 140 validated module: Electron's encryption library has no certificate.
 - **Mosh** (session settings, SSH): the session goes on when the network changes or the computer sleeps. For servers with
   the mosh package and UDP 60000 to 61000 open; not through a jump host.
 - **Autocomplete**: the rest of a command in grey while you type, from the commands you sent before on that kind of
   device and a short list of common ones; Right arrow takes it, Alt+Right one word. The AI is asked only if you turn it on
   in Settings. Lines that may hold a password or key are not kept or sent.
-- **Schedules and alerts** (Tools › Manage devices): jobs that run by themselves while NetConfig is open or kept in the tray ("Keep
+- **Schedules and alerts** (Tools › Manage devices): jobs that run by themselves while LinkCore is open or kept in the tray ("Keep
   running in the background", optionally started with the computer). **Scheduled config backups** sign in to each
   device over SSH or Telnet each night or every few hours, keep a version only when the config changed (with the
   number of versions to keep), and raise an alert when a config changed or a device couldn't be read. Alerts go to
   email (SMTP), a webhook, Slack, Microsoft Teams (Workflows), Telegram, Discord, LINE (Messaging API) and ntfy, each
   with the lowest severity it gets and the sources it takes, plus a notification on this computer. Other parts of
-  NetConfig use the same hub (`electron/alerts.js`, `notify({ source, severity, title, body, key })`) and scheduler
+  LinkCore use the same hub (`electron/alerts.js`, `notify({ source, severity, title, body, key })`) and scheduler
   (`electron/scheduler.js`, `define(kind, { run })` and `upsert({ kind, everyMinutes | dailyAt, params })`).
 - **Config search and rollback:** Config backups searches every device's config (a word or a regular expression, the
   newest versions or every version). **Roll back to this** on a kept version fills Run on many with the lines that
   undo what changed (Cisco IOS/Catalyst, Aruba, Comware, Huawei, Junos), shows the dry run with the device's session
   chosen, and sends only after Run is confirmed, written to the audit log.
 - **Config history in Git** (Config backups): choose a folder and every kept version becomes a commit there, one file
-  per device (`git log -p Core-SW-01.cfg` shows each change); push it to your own Git server. NetConfig writes the
+  per device (`git log -p Core-SW-01.cfg` shows each change); push it to your own Git server. LinkCore writes the
   repository itself, so git doesn't have to be installed. **Import from NetBox** (Devices) reads the devices from
   NetBox or Nautobot with an API token (not saved) and adds the chosen ones with their IP, vendor, role, site and
   serial. **Approval before a run** (Run on many): one click, typing RUN and the number of devices with every line
@@ -83,8 +83,8 @@ cloud (it only checks its licence and reports its install to the Talio Enterpris
   with real device images). Passwords and keys are hidden or left out in both.
 - **Office server** (24 Dec 2026, `office/`, Settings › Office server): a server on a computer of yours that backs up configs day and
   night, keeps customers apart, has viewer, operator and admin rights, company sign-in (OpenID Connect), collectors for other
-  sites, alerts, an audit log and an API. NetConfig connects to it with a code and takes its new configs into Config backups
-  (`electron/office.js`). Each release has it as `NetConfig-Office-….tar.gz`; [office/README.md](office/README.md) tells how to
+  sites, alerts, an audit log and an API. LinkCore connects to it with a code and takes its new configs into Config backups
+  (`electron/office.js`). Each release has it as `LinkCore-Office-….tar.gz`; [office/README.md](office/README.md) tells how to
   install it. Tested with a pretend switch and a stand-in sign-in provider, not yet with Entra ID, Google or Okta.
 - **Device APIs** (24 Dec 2026, Tools): NETCONF with a dry run and a change that goes back by itself, RESTCONF, and gNMI once or
   live, read only (`electron/devapi.js`, `netconf.js`, `gnmi.js`). Tested against stand-in devices only.
@@ -105,7 +105,7 @@ cloud (it only checks its licence and reports its install to the Talio Enterpris
   over the console cable, or rz/sz on a server) and receives with Xmodem or Zmodem; sz on the device is noticed by
   itself. Kermit sends and receives too, for older gear and U-Boot's loadb. trz and tsz (trzsz) also work inside tmux and
   take whole folders: start them on the server and press the button that appears. The console cable has a Hex view that shows the bytes and sends bytes typed in hex.
-- **Links:** ssh://, telnet:// and sftp:// links in a browser, a wiki or a ticket can open in NetConfig (Settings › Links
+- **Links:** ssh://, telnet:// and sftp:// links in a browser, a wiki or a ticket can open in LinkCore (Settings › Links
   from other apps, off at first). It shows the address and asks before it connects.
 - **Macros and workspaces:** ● Rec in a session records what you type; keep it under a name and play it from Macros in
   any session (a vault password is kept as {password}, never the password). The sessions list is grouped by workspace: New
@@ -115,13 +115,13 @@ cloud (it only checks its licence and reports its install to the Talio Enterpris
   become workspaces.
 - **Network:** Devices, config Backups with the differences between versions, Set up with AI (an AI
   writes and explains the steps for any device and reads the errors you paste; Settings › AI chooses Claude with
-  your own Anthropic API key, kept encrypted on the computer, or a free local model in Ollama; with neither, NetConfig's
+  your own Anthropic API key, kept encrypted on the computer, or a free local model in Ollama; with neither, LinkCore's
   own commands for the job, step by step), with the Setup guide for each model on the same page.
-- **Ask AI about NetConfig** (the button that floats over every page; drag it anywhere): ask how to do something and the
-  answer comes with buttons that open the place. **Scan my app** checks how NetConfig is set up, says what to do next and
+- **Ask AI about LinkCore** (the button that floats over every page; drag it anywhere): ask how to do something and the
+  answer comes with buttons that open the place. **Scan my app** checks how LinkCore is set up, says what to do next and
   how, and shows features to try. Without an AI it searches the built-in guide (`src/netconfig/appGuide.ts`). The AI is
   sent the question, the guide and counts (such as the number of devices), never names, addresses or passwords.
-- **AI grounded in device facts** (Tools › Manage devices › Change with AI): NetConfig reads each device's facts (model, software
+- **AI grounded in device facts** (Tools › Manage devices › Change with AI): LinkCore reads each device's facts (model, software
   version, serial, modules) from show version and show inventory or the vendor's own commands, pasted output, a config
   backup or SNMP sysDescr. The AI is given those facts, the newest config (passwords and keys hidden) and what changed
   since the one before. Whatever it writes becomes a change job: a dry run marks each line against the saved config
@@ -161,7 +161,7 @@ cloud (it only checks its licence and reports its install to the Talio Enterpris
   roam and drop, with the gap) and saves a packet capture for Wireshark (monitor mode on a Mac).
 - **Languages:** English, Lao, Thai, French and Chinese (Settings › General), remembered on this computer.
 - **Vault:** device passwords kept encrypted with a master password (PBKDF2, AES-256-GCM), on this computer only.
-- **Backup and updates:** Settings › Your data backs up everything into one file and restores it; NetConfig checks
+- **Backup and updates:** Settings › Your data backs up everything into one file and restores it; LinkCore checks
   for a new version by itself and installs it when it restarts (Settings › Your data).
 
 ## Where the data is kept
@@ -172,35 +172,40 @@ In one file, `netconfig-data.json`, in the app's own folder:
 |---------|--------|
 | Mac     | `~/Library/Application Support/NetConfig` |
 
+The folder keeps the app's old name, and so does its keychain entry ("NetConfig Safe Storage"), so what was saved before
+the change of name opens after it (`electron/identity.js`). For the same reason the app id (`app.netconfig.desktop`), the
+`netconfig` keys in the data and the backup files, and the product name inside licence keys stay as they are.
+
 **Encrypt saved data** (Settings › Your data, off at first) encrypts that file, the daily copies, scheduled configs still
 waiting and new backup files (AES-256-GCM). The key is in the Mac's keychain and a recovery code opens it elsewhere. When
-neither gives the key, NetConfig asks and saves nothing over the data (`electron/datalock.js`). Not covered: a Git history
+neither gives the key, LinkCore asks and saves nothing over the data (`electron/datalock.js`). Not covered: a Git history
 folder you choose, and the audit log. It is a switch because, until the app is signed by Apple, macOS can ask for the Mac's
 password after each update.
 
 **Back up all data** (Settings › Your data) saves every record and setting in one file; **Restore from
-backup** puts it back, on this computer or another one. NetConfig also keeps a copy of its data by itself once a day
+backup** puts it back, on this computer or another one. LinkCore also keeps a copy of its data by itself once a day
 (the newest 14) and one just before each restore, in the `backups` folder beside the data file (Settings › Open the
 copies folder). Export sessions (Settings › Your data) saves only the sessions, without their passwords.
 
 ## Install
 
-NetConfig is made for macOS only. The installer is made on GitHub's free build machines (Actions › **Build installers**).
+LinkCore is made for macOS only. The installer is made on GitHub's free build machines (Actions › **Build installers**).
 Earlier releases also had Windows and Linux installers and a web version; those copies keep working but get no new versions.
 
-- **Mac:** `NetConfig-<version>-mac.dmg` (Intel and Apple silicon). Open it and drag NetConfig to Applications.
-  Until the app is signed, the first time right-click NetConfig › Open.
+- **Mac:** `LinkCore-<version>-mac.dmg` (Intel and Apple silicon). Open it and drag LinkCore to Applications.
+  Until the app is signed, the first time right-click LinkCore › Open.
 
 **New versions go out by themselves.** Each pull request merged into `main` makes a new GitHub Release (the last
 number plus one: v1.0.1, v1.0.2…) with the Mac files, in about 20 minutes. Installed copies
 look for it when they start, every 10 minutes, when the computer wakes and when the network comes back, and download
-it in the background. With no session running, NetConfig then restarts into it by itself after a 30-second notice
-(Not now waits until NetConfig closes); with a session running it asks first, so nothing is cut. For a bigger step, set `version` in `package.json` (such as `1.1.0`)
+it in the background. With no session running, LinkCore then restarts into it by itself after a 30-second notice
+(Not now waits until LinkCore closes); with a session running it asks first, so nothing is cut. For a bigger step, set `version` in `package.json` (such as `1.1.0`)
 in the pull request. A change to `.md` files only, or a merge whose message has `[no release]`, makes no release.
 You can also run **Build installers** by hand with a release name such as `v1.2.0`, or push such a tag.
 
 An unsigned Mac copy updates itself too, from version 1.0.32
-on, when NetConfig is in the Applications folder (not run from the .dmg). Up to 1.0.31 it didn't know where to download
+on, when LinkCore is in the Applications folder (not run from the .dmg). A copy that was installed as NetConfig keeps the file name
+NetConfig.app through the update to LinkCore, and becomes LinkCore.app with the update after that. Up to 1.0.31 it didn't know where to download
 from, so those copies need the newest .dmg installed once by hand. The releases must be readable without signing in, so
 the repository they are on must be public. Signing the installer is described in [SIGNING.md](SIGNING.md).
 
@@ -231,8 +236,8 @@ npm run dist:mac     # the installer, in release/ (on a Mac)
 
 ## Free trial and licence keys (Talio Enterprise)
 
-NetConfig is free for **39 days** from the first start. The first start asks for the **licensee** (the person or company
-it is licensed to); after 39 days NetConfig asks for the licensee and a **licence key from Talio Enterprise**. The top bar
+LinkCore is free for **39 days** from the first start. The first start asks for the **licensee** (the person or company
+it is licensed to); after 39 days LinkCore asks for the licensee and a **licence key from Talio Enterprise**. The top bar
 shows the days left; Settings › General › Licence and About show who it is licensed to. Saved data is never locked away.
 
 - **Keys** are `NCL1.<details>.<signature>`: the licensee, email, edition, seats, end date and id, signed with Talio
@@ -249,7 +254,7 @@ shows the days left; Settings › General › Licence and About show who it is l
 - **Talio Licensing Portal:** a file issued in Talio › Licensing Portal is also checked with the Portal (the
   `talio-licence` service, action `check`) after activating, at every start, every 6 hours, and from Settings ›
   Licence › Check now. Only the licence file is sent. A renewal or a change of plan, seats or apps made in the Portal
-  is taken in by itself, a new licence for the same company replaces the old one, a suspended licence stops NetConfig
+  is taken in by itself, a new licence for the same company replaces the old one, a suspended licence stops LinkCore
   until it is resumed, and a revoked licence is taken off the computer. Offline, nothing changes.
 - **Protection in the desktop app** (`electron/license.js`): the check runs in the app's back end, and every channel
   that does real work (sessions, file transfer, tunnels, tools, AI) is refused there once the trial has ended without a
@@ -263,7 +268,7 @@ shows the days left; Settings › General › Licence and About show who it is l
 
 ```
 npm run build
-node scripts/test-licences.mjs     # the licence texts of NetConfig and of the parts inside it
+node scripts/test-licences.mjs     # the licence texts of LinkCore and of the parts inside it
 node tests/run-all.mjs            # the screens, in Chromium (Playwright)
 node scripts/test-nettools.cjs    # ping, scans, TFTP, WiFi parsing
 node scripts/test-snmp.cjs        # SNMP v1/v2c/v3, walks, sets, traps (and against Net-SNMP when it is installed)
@@ -293,7 +298,7 @@ node scripts/test-services.cjs    # DHCP, DNS, SNTP (as administrator / root: po
 
 ## Layout
 
-- `src/` — the screens (React). `src/netconfig/` is NetConfig itself; `src/lib/store.ts` keeps the records on this
+- `src/` — the screens (React). `src/netconfig/` is LinkCore itself; `src/lib/store.ts` keeps the records on this
   computer; `src/lib/files.ts` saves files with the computer's own Save dialog. Inside `src/netconfig/`:
   - `NetConfig.tsx` — the window: menu, tabs, the box at the top and the status bar. `shared.tsx` holds what several
     screens use (records, sessions, the pop-up window), and `theme.ts` the colours and the button and box styles.
@@ -311,14 +316,14 @@ node scripts/test-services.cjs    # DHCP, DNS, SNTP (as administrator / root: po
 
 ## History
 
-NetConfig was part of Talio Secure Office (repositories Talio-Enterprise-Suite and Talio-Secure-Office-APP). Its
+LinkCore was part of Talio Secure Office (repositories Talio-Enterprise-Suite and Talio-Secure-Office-APP). Its
 history was brought here with it: each earlier commit is marked "Imported from …" with the repository and commit it
-came from, and holds only NetConfig's own files.
+came from, and holds only LinkCore's own files.
 
 ## Licence
 
-NetConfig is not open source: all rights reserved, see `LICENSE`. Copies published earlier with the MIT License stay
+LinkCore is not open source: all rights reserved, see `LICENSE`. Copies published earlier with the MIT License stay
 under it. `EULA.md` is the draft of the agreement for customers; it is not in force yet.
 
-The open-source parts inside NetConfig keep their own licences. Each build collects their texts in
+The open-source parts inside LinkCore keep their own licences. Each build collects their texts in
 `dist/THIRD-PARTY-NOTICES.txt` (`scripts/notices.mjs`), shown in Settings & Help › About.

@@ -1,4 +1,4 @@
-// NetConfig › Setup guide (owner, 17 Nov 2026): the model catalogue (Cisco, HPE and the other popular vendors), and
+// LinkCore › Setup guide (owner, 17 Nov 2026): the model catalogue (Cisco, HPE and the other popular vendors), and
 // step-by-step help for someone who has never configured a switch, with the commands for the chosen model.
 import { chromium } from "playwright"; import { APP } from "./_serve.mjs"; import fs from "fs"; import path from "path"; import { SEED } from "./seed.mjs";
 const DIR = import.meta.dirname, ROOT = path.resolve(DIR, "..");
@@ -43,5 +43,5 @@ const opts = +((await p.locator("#ncfAi #ncfDevAll").innerText()).match(/\((\d+)
 await p.fill("#ncfAiDev", "MikroTik CRS305-1G-4S+IN"); await W(200); await p.click('[data-aiview="guide"]'); await W(300);
 { const h = await p.locator("#ncfGuideModel h3").innerText(); if (/MikroTik/.test(h) && await p.locator("#ncfGuide").isVisible() && !(await p.locator("#ncfAi").isVisible())) ok(`a device typed in Choose a job is the one the Setup guide shows (${h})`); else bad("guide follows: " + h); }
 await b.close();
-console.log(errors.length ? `\nFAIL — ${errors.length} problem(s)` : "\nOK — NetConfig setup guide and model catalogue");
+console.log(errors.length ? `\nFAIL — ${errors.length} problem(s)` : "\nOK — LinkCore setup guide and model catalogue");
 process.exit(errors.length ? 1 : 0);

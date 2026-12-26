@@ -1,4 +1,4 @@
-// Reading a list of records live, and saving and deleting one, in NetConfig's local store (lib/store.ts).
+// Reading a list of records live, and saving and deleting one, in LinkCore's local store (lib/store.ts).
 import { useEffect, useState } from "react";
 import { S } from "../lib/live";
 

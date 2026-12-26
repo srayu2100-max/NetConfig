@@ -1,4 +1,4 @@
-// NetConfig › IP plan and IP Scanner helpers (roadmap Must 10, 11 and 12, 21 Dec 2026): subnet use, overlapping
+// LinkCore › IP plan and IP Scanner helpers (roadmap Must 10, 11 and 12, 21 Dec 2026): subnet use, overlapping
 // subnets, the next free block of a size, CSV and JSON import and export, the IP plan checked against a scan, and what
 // changed between two scans (joined, left, MAC changed, duplicate IP). No screens here, so the scheduler and alert hub
 // can use the same functions for scans that run in the background.
@@ -65,7 +65,7 @@ export function parseCsv(text) {   // RFC 4180: quoted cells, "" for a quote, co
   if (v !== "" || row.length) { row.push(v); rows.push(row); }
   return rows.filter(r => r.some(x => String(x).trim()));
 }
-// Reads NetConfig's own CSV, and the exports of phpIPAM and NetBox (Prefix / IP Address / Hostname / DNS name /
+// Reads LinkCore's own CSV, and the exports of phpIPAM and NetBox (Prefix / IP Address / Hostname / DNS name /
 // MAC Address / Description / VLAN columns), or the JSON this app exports. Answers what to add; nothing is saved here.
 const COLS = { type: /^(type|kind|object)$/, addr: /^(address|ip ?address|ip|prefix|subnet|network|cidr)$/, mask: /^(mask|netmask|subnet ?mask)$/, name: /^(name|hostname|host ?name|dns ?name|description of host)$/,
   vlan: /^(vlan|vlan ?id|vid|vlan number)$/, gw: /^(gateway|gw|default ?gateway)$/, mac: /^(mac|mac ?address)$/, desc: /^(description|note|notes|comment)$/,

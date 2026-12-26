@@ -1,4 +1,4 @@
-// NetConfig › Wi-Fi and LAN › Networks around you (owner, 8 Dec 2026: "on WIFI i still need", with a screenshot of a
+// LinkCore › Wi-Fi and LAN › Networks around you (owner, 8 Dec 2026: "on WIFI i still need", with a screenshot of a
 // scanner's "Networks around you": every access point heard, with a tick box in its own colour, a small signal graph,
 // channel, band, security, maker, 802.11 mode, a level bar, signal / average / strongest / weakest / noise, and when it
 // was last heard; "6 of 15 networks selected" are drawn on a chart). The scans are added up in wifiscan.ts › mergeScan.

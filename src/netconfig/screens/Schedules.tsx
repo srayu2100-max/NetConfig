@@ -1,5 +1,5 @@
 // Schedules and alerts (roadmap engine E1 and Must 1, 21 Dec 2026): the jobs that run by themselves (scheduled config
-// backups here, and the jobs other parts of NetConfig add: rescans, checks), keeping NetConfig running in the tray, and
+// backups here, and the jobs other parts of LinkCore add: rescans, checks), keeping LinkCore running in the tray, and
 // where alerts go: email, a webhook, Slack, Microsoft Teams, Telegram, Discord, LINE and ntfy. The jobs run in the
 // desktop app (electron/scheduler.js); this screen only sets them up and shows what they did.
 import { useEffect, useState } from "react";
@@ -21,7 +21,7 @@ const HELP: Record<string, [string, [string, string, string][]]> = {
   telegram: ["Make a bot with @BotFather (it gives the token), add it to the chat, and type the chat ID (a group's starts with -100).", [["chatId", "Chat ID", "-1001234567890"]]],
   discord: ["The channel › Edit › Integrations › Webhooks › New webhook › Copy Webhook URL.", []],
   line: ["LINE Notify has ended, so this uses a LINE Official Account: LINE Developers › your channel › Messaging API › Channel access token. Send to a user, group or room ID.", [["to", "Send to (user, group or room ID)", "U1234… or C1234…"]]],
-  ntfy: ["Install the ntfy app and subscribe to the topic. Your own ntfy server works too; a token only if it asks for one.", [["server", "Server", "https://ntfy.sh"], ["topic", "Topic", "netconfig-alerts-7f3k"]]],
+  ntfy: ["Install the ntfy app and subscribe to the topic. Your own ntfy server works too; a token only if it asks for one.", [["server", "Server", "https://ntfy.sh"], ["topic", "Topic", "linkcore-alerts-7f3k"]]],
 };
 const SECRET: Record<string, string> = { email: "Password", webhook: "Webhook address", slack: "Webhook URL", teams: "Workflows webhook address", telegram: "Bot token", discord: "Webhook URL", line: "Channel access token", ntfy: "Access token (optional)" };
 
@@ -31,7 +31,7 @@ export function Schedules({ devices, sessions, vault, vkey, setNote }) {
   const refresh = () => sch && sch.list().then((r) => r && r.ok && setJobs(r.jobs || [])).catch(() => {});
   useEffect(() => { if (!sch) return; refresh(); sch.background().then(setBg).catch(() => {}); return sch.onEvent(() => refresh()); }, []);
   if (!sch) return <div className="px-6 pb-6 text-xs space-y-2" id="ncfSchedules">
-    <p style={{ color: P.muted }}>Jobs that run by themselves (scheduled config backups, rescans) and alerts to email, Slack, Teams, Telegram, Discord, LINE, ntfy or a webhook need the NetConfig desktop app: a web page stops when its tab closes and can't sign in to devices.</p></div>;
+    <p style={{ color: P.muted }}>Jobs that run by themselves (scheduled config backups, rescans) and alerts to email, Slack, Teams, Telegram, Discord, LINE, ntfy or a webhook need the LinkCore desktop app: a web page stops when its tab closes and can't sign in to devices.</p></div>;
   const setBack = async (o) => { const r = await sch.setBackground(o); if (r && r.ok) setBg(r); };
   const act = async (j, what) => {
     if (what === "run") { setNote(`${j.name}: running…`); const r = await sch.runNow(j.id); setNote(`${j.name}: ${r.ok ? "" : "FAILED: "}${r.summary}`); }
@@ -42,9 +42,9 @@ export function Schedules({ devices, sessions, vault, vkey, setNote }) {
   return <div className="px-6 pb-6 space-y-4 text-xs" id="ncfSchedules">
     <div className="rounded-md p-3 space-y-1" style={{ background: P.inp, border: `1px solid ${P.line}` }} id="ncfBackground">
       <label className="flex items-center gap-2"><input type="checkbox" id="ncfBgKeep" checked={!!(bg && bg.keep)} onChange={(e) => setBack({ keep: e.target.checked })} /><b>Keep running in the background</b>
-        <span style={{ color: P.muted }}>Closing the window keeps NetConfig in the tray (the menu bar on a Mac), so jobs and alerts go on. Quit is in the tray menu.</span></label>
+        <span style={{ color: P.muted }}>Closing the window keeps LinkCore in the tray (the menu bar on a Mac), so jobs and alerts go on. Quit is in the tray menu.</span></label>
       {bg && bg.loginSupported && <label className="flex items-center gap-2"><input type="checkbox" checked={!!bg.atLogin} disabled={!bg.keep} onChange={(e) => setBack({ atLogin: e.target.checked })} />Start with the computer, in the tray</label>}
-      {bg && !bg.keep && jobs.some((j) => j.enabled) && <p className="text-amber-300">The jobs below only run while the NetConfig window is open.</p>}</div>
+      {bg && !bg.keep && jobs.some((j) => j.enabled) && <p className="text-amber-300">The jobs below only run while the LinkCore window is open.</p>}</div>
 
     <section className="space-y-2"><div className="flex items-center gap-2"><CalendarClock className="w-4 h-4" /><b className="text-sm">Scheduled jobs</b>
       <button type="button" id="ncfNewBackupJob" className={pri} onClick={() => setEdit({})}><Plus className="w-3.5 h-3.5" />Schedule config backups</button></div>

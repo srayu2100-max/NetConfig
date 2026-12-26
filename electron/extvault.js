@@ -1,5 +1,5 @@
 // Passwords that stay in the company's own vault (24 Dec 2026): HashiCorp Vault, CyberArk (Central Credential Provider), Azure Key
-// Vault and 1Password Connect. NetConfig keeps where a password is, never the password: it is read when a session, a tunnel or a
+// Vault and 1Password Connect. LinkCore keeps where a password is, never the password: it is read when a session, a tunnel or a
 // scheduled backup needs it, used once and forgotten. If the vault can't be reached, the sign-in fails and says so.
 // A connection's own token or secret is sealed with the computer's keychain and never goes back to the page.
 //   connection  { id, type, name, url, ca, auth, user, namespace, appId, cert, keyFile, tenant, clientId, sealed }
@@ -29,7 +29,7 @@ function save(o) {
   if (o.type === "azure" && (!c.tenant || !c.clientId)) return { ok: false, message: "Type the tenant and the application (client) ID." };
   if (o.type === "azure" && !/^https:\/\/[a-z0-9-]+\.vault\.azure\.net$|^http:\/\/127\.0\.0\.1:\d+$/i.test(url)) return { ok: false, message: "The address looks like https://name.vault.azure.net." };
   if (o.type === "azure" && !/^[\w.-]+$/.test(c.tenant)) return { ok: false, message: "The tenant is an ID or a domain name." };
-  if (o.type === "cyberark" && !c.appId) return { ok: false, message: "Type the application ID that CyberArk knows NetConfig by." };
+  if (o.type === "cyberark" && !c.appId) return { ok: false, message: "Type the application ID that CyberArk knows LinkCore by." };
   if (o.type === "hashicorp" && ["userpass", "ldap", "approle"].includes(c.auth) && !c.user) return { ok: false, message: c.auth === "approle" ? "Type the role ID." : "Type the user name." };
   if (o.secret) { if (!canSeal()) return { ok: false, message: "This computer has no keychain, so the vault's sign-in can't be kept safely." }; c.sealed = seal(String(o.secret)); }
   // A changed address needs the secret again, so a kept secret can't be sent somewhere else.

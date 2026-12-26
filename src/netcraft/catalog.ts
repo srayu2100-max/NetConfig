@@ -1,4 +1,4 @@
-// NetCraft › Add a device by model (owner, 17 Nov 2026): every network device in NetConfig's catalogue (Cisco, HPE
+// NetCraft › Add a device by model (owner, 17 Nov 2026): every network device in LinkCore's catalogue (Cisco, HPE
 // and the other popular vendors), each model as its own choice. A device added this way gets the right type, its
 // model name, and ports named and counted the way that vendor and model has them (when the model name says so).
 import { MODELS } from "../netconfig/models";

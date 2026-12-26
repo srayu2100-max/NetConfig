@@ -24,6 +24,6 @@ await p.fill("#ncfLockLast", "AAAAA"); await p.click("#ncfLockGo"); await W(p); 
 await p.fill("#ncfLockLast", "YZ012"); await p.click("#ncfLockGo"); await W(p); is(/^On/.test(await p.locator("#ncfLockState").innerText()) && !(await p.locator("#ncfLockCode").count()), "the right one turns it on, and the code is gone from the screen");
 await p.click("#ncfLockOff"); await p.click("#ncfLockOffYes"); await W(p); is(/^Off/.test(await p.locator("#ncfLockState").innerText()), "Turn off asks first, then turns it off");
 
-p = await page(false, LOCK.replace("LOADED", '({"locked!":true})')); is(await p.locator("#ncfUnlock").isVisible() && !(await p.locator("#netConfig").count()), "locked data: the page asks, and NetConfig doesn't open empty"); if (SHOT) await p.screenshot({ path: `${SHOT}/locked.png` });
+p = await page(false, LOCK.replace("LOADED", '({"locked!":true})')); is(await p.locator("#ncfUnlock").isVisible() && !(await p.locator("#netConfig").count()), "locked data: the page asks, and LinkCore doesn't open empty"); if (SHOT) await p.screenshot({ path: `${SHOT}/locked.png` });
 await p.fill("#ncfUnlockCode", "x"); await p.click("#ncfUnlockGo"); await W(p); is(/doesn't open/.test(await p.locator("#ncfUnlockNote").innerText()), "a wrong code says so");
 await b.close(); console.log(errors.length ? `\nFAIL ncsimple (${errors.length})` : "\nPASS ncsimple"); process.exit(errors.length ? 1 : 0);

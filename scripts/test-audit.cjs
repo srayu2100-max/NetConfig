@@ -26,6 +26,6 @@ const ev = { sender: {}, senderFrame: { url: "https://netconfig.invalid/" } };
   const r = await handlers["audit:export"](ev, {}); const csv = fs.readFileSync(r.path, "utf8");
   ok(r.ok && r.count === 4 && /chain checked: 4 entries unchanged/.test(csv) && /^seq,at,user/m.test(csv) && csv.includes("broadcast bar"), "Export writes a CSV that says the chain was checked");
   A.register(() => false); const n = (await handlers["audit:list"](ev, {})).length;
-  ok(n === 0 && !(await handlers["audit:add"](ev, { text: "x" })).ok, "a page that isn't NetConfig can't read or add entries");
+  ok(n === 0 && !(await handlers["audit:add"](ev, { text: "x" })).ok, "a page that isn't LinkCore can't read or add entries");
   console.log(fail ? `FAIL ${fail}` : "OK"); process.exit(fail ? 1 : 0);
 })();

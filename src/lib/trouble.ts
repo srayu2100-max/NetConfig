@@ -26,8 +26,8 @@ const DOES = "button, a, input, select, textarea, summary, [role=button], [role=
 let on = false;
 export function watchPage() {
   if (on) return; on = true;
-  window.addEventListener("error", (e) => { if (e.error || e.message) problem("NetConfig page", e.error || e.message, e.error ? "" : `${e.filename}:${e.lineno}`); });
-  window.addEventListener("unhandledrejection", (e) => problem("NetConfig page", e.reason));
+  window.addEventListener("error", (e) => { if (e.error || e.message) problem("LinkCore page", e.error || e.message, e.error ? "" : `${e.filename}:${e.lineno}`); });
+  window.addEventListener("unhandledrejection", (e) => problem("LinkCore page", e.reason));
   // Seen on the way down, so a click is written before what it starts, and also when a button stops it going further.
   document.addEventListener("click", (e) => { try {
     const at = e.target as any; if (!at || !at.closest || !e.isTrusted || at.closest(OUT)) return;

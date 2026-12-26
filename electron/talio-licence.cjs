@@ -1,4 +1,4 @@
-// Talio licence for desktop apps on Node or Electron (CommonJS): NetConfig and Talio Secure Office, and the reference for
+// Talio licence for desktop apps on Node or Electron (CommonJS): LinkCore and Talio Secure Office, and the reference for
 // T-Assistance's agent (owner, 23 Dec 2026: "make all the apps communicate with the licence control"). The master copy
 // is in Talio-Enterprise-Suite/apps-licence/; copy it into the app as it is.
 //
@@ -19,7 +19,7 @@ const TALIO_PUBLIC_KEY = { kty: "EC", crv: "P-256", x: "AQ_xvbSy20gK6bzC0_Tgnn9f
 const GENERATOR_PUBLIC_KEY = { kty: "EC", crv: "P-256", x: "S9jonpg2HzCUUQ3AfIXYI1n3GZL-q1oD-twkfV11gjU", y: "gPQf4Of8d2hGmc4I6Rf-Kfnalv1ZkYmxKxgYWh_JkHE" };
 const TALIO_PUBLIC_KEYS = [TALIO_PUBLIC_KEY, GENERATOR_PUBLIC_KEY];
 const CHECKIN_URL = "https://fanxtlynaooxywfgtird.supabase.co/functions/v1/talio-app-checkin";
-const PRODUCTS = { time: "Talio Time", secureoffice: "Talio Secure Office", tplay: "T-Play", tassist: "T-Assistance", netconfig: "NetConfig" };
+const PRODUCTS = { time: "Talio Time", secureoffice: "Talio Secure Office", tplay: "T-Play", tassist: "T-Assistance", netconfig: "LinkCore" };
 const GRACE_DAYS = 7, WARN_DAYS = 30, DAY = 86400000;
 
 // Where the licence lives: first the machine's folder (put there by an installer or IT), then the user's own folder

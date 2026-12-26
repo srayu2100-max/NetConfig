@@ -1,10 +1,10 @@
-# Makes the NetConfig installer for the Mac (.dmg) on GitHub's build machines. NetConfig is released for macOS only;
+# Makes the LinkCore installer for the Mac (.dmg) on GitHub's build machines. LinkCore is released for macOS only;
 # earlier releases also had Windows, Linux and web files.
 #   - A pull request is built too, so a change is checked before it is merged (each build checks the app's files
 #     are inside it). Its installers are kept under the run's "Artifacts" when the account has room for them.
 #   - Each merge (push) into main makes a new release by itself: the last release's number plus one (v1.0.0, then
 #     v1.0.1, v1.0.2…), or the version in package.json when that is higher (set it to 1.1.0 for a bigger step).
-#     Installed copies of NetConfig find it within about 10 minutes and update themselves (electron/updater.js).
+#     Installed copies of LinkCore find it within about 10 minutes and update themselves (electron/updater.js).
 #     Changes to .md files only, or a commit message with [no release], make no release.
 #   - Run it by hand with a release name such as v1.0.0 (Actions › Build installers › Run workflow), or push a tag
 #     such as v1.0.0: the installers are put on a GitHub Release of that name. A name with a dash (v1.0.0-test) makes
@@ -86,13 +86,13 @@ jobs:
               esac
             fi
           else
-            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft $pre --title "NetConfig $TAG" --generate-notes \
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft $pre --title "LinkCore $TAG" --generate-notes \
               --notes "$NOTES"
           fi
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.name.outputs.tag }}
-          NOTES: "Mac: the .dmg (Intel and Apple silicon). NetConfig is made for macOS only from this version on. Installed Mac copies update themselves from this page (from 1.0.1 on); the .yml, .blockmap and -mac.zip files are for that."
+          NOTES: "Mac: the .dmg (Intel and Apple silicon). LinkCore is made for macOS only from this version on. Installed Mac copies update themselves from this page (from 1.0.1 on); the .yml, .blockmap and -mac.zip files are for that."
   build:
     needs: prepare
     # A pull request, or a run by hand without a release name, builds without releasing; a push into main builds only
@@ -174,7 +174,7 @@ jobs:
         run: |
           asar=""; for a in $(find release -name app.asar -not -path '*-temp/*'); do asar="$a"; break; done; echo "$asar"
           list=$(npx --yes @electron/asar list "$asar" | tr '\\' '/')
-          for f in /electron/main.js /electron/preload.js /electron/terminal.js /electron/localterm.js /electron/nettools.js /electron/survey.js /electron/updater.js /electron/macupdate.js /electron/releases.js /dist/index.html /dist/icon.png /dist/LICENSE.txt /dist/THIRD-PARTY-NOTICES.txt /dist/netconfig/oui.json /node_modules/ssh2/package.json /node_modules/electron-updater/package.json; do
+          for f in /electron/main.js /electron/identity.js /electron/preload.js /electron/terminal.js /electron/localterm.js /electron/nettools.js /electron/survey.js /electron/updater.js /electron/macupdate.js /electron/releases.js /dist/index.html /dist/icon.png /dist/LICENSE.txt /dist/THIRD-PARTY-NOTICES.txt /dist/netconfig/oui.json /node_modules/ssh2/package.json /node_modules/electron-updater/package.json; do
             grep -qxF "$f" <<< "$list" && echo "found $f" || { echo "MISSING $f"; exit 1; }
           done
           # iperf3 and the update settings sit beside the app's files.
@@ -185,7 +185,7 @@ jobs:
           for f in LICENSE.electron.txt LICENSES.chromium.html iperf3/LICENSE-iperf3.txt; do [ -f "$res/$f" ] && echo "found $f" || { echo "MISSING $f"; exit 1; }; done
           [ -f "$res/app-update.yml" ] && echo "found app-update.yml" || { echo "MISSING app-update.yml"; exit 1; }
           # The app itself must read its update address (up to 1.0.31 it couldn't, and unsigned Macs didn't update).
-          ELECTRON_RUN_AS_NODE=1 "$res/../MacOS/NetConfig" scripts/test-releases.cjs "$asar" "$(node -p 'require("./package.json").build.publish[0].repo')"
+          ELECTRON_RUN_AS_NODE=1 "$res/../MacOS/LinkCore" scripts/test-releases.cjs "$asar" "$(node -p 'require("./package.json").build.publish[0].repo')"
           # The terminal's pseudo-terminal (node-pty, electron/localterm.js) sits beside app.asar.
           pty="$res/app.asar.unpacked/node_modules/node-pty"
           for f in prebuilds/darwin-arm64/pty.node prebuilds/darwin-x64/pty.node prebuilds/darwin-arm64/spawn-helper lib/index.js; do
@@ -195,7 +195,7 @@ jobs:
           # Apple silicon: every program inside has an arm64 part with a valid signature (a Mac refuses to run arm64 code
           # without one), and an x86_64 part for Intel. This machine can only run the Intel part.
           app="$(cd "$res/../.." && pwd)"
-          for f in "$app/Contents/MacOS/NetConfig" "$app/Contents/Frameworks/Electron Framework.framework/Versions/A/Electron Framework" "$app/Contents/Frameworks/NetConfig Helper.app/Contents/MacOS/NetConfig Helper" "$app/Contents/Frameworks/NetConfig Helper (Renderer).app/Contents/MacOS/NetConfig Helper (Renderer)" "$res/iperf3/iperf3"; do
+          for f in "$app/Contents/MacOS/LinkCore" "$app/Contents/Frameworks/Electron Framework.framework/Versions/A/Electron Framework" "$app/Contents/Frameworks/LinkCore Helper.app/Contents/MacOS/LinkCore Helper" "$app/Contents/Frameworks/LinkCore Helper (Renderer).app/Contents/MacOS/LinkCore Helper (Renderer)" "$res/iperf3/iperf3"; do
             archs=" $(lipo -archs "$f") "; echo "$(basename "$f"):$archs"
             case "$archs" in *" arm64 "*) ;; *) echo "MISSING arm64 in $f"; exit 1;; esac
             case "$archs" in *" x86_64 "*) ;; *) echo "MISSING x86_64 in $f"; exit 1;; esac
@@ -205,24 +205,26 @@ jobs:
           codesign --verify --deep --strict "$app" && echo "the app's signature is valid"
           # The built app runs a shell in node-pty's pseudo-terminal, loaded from inside app.asar as the app does it
           # (a Mac once fell back to `script` because node-pty looked for spawn-helper in the wrong folder).
-          ELECTRON_RUN_AS_NODE=1 "$res/../MacOS/NetConfig" scripts/check-packaged-terminal.cjs "$asar"
+          ELECTRON_RUN_AS_NODE=1 "$res/../MacOS/LinkCore" scripts/check-packaged-terminal.cjs "$asar"
           # The Floor heatmap's Bluetooth scan: macOS asks with this sentence, and stops an app that has none. This machine
           # has no Bluetooth to hear, but the script must load CoreBluetooth and answer with its state.
           /usr/libexec/PlistBuddy -c "Print :NSBluetoothAlwaysUsageDescription" "$app/Contents/Info.plist"
-          ELECTRON_RUN_AS_NODE=1 "$res/../MacOS/NetConfig" scripts/check-mac-bluetooth.cjs "$asar"
+          ELECTRON_RUN_AS_NODE=1 "$res/../MacOS/LinkCore" scripts/check-mac-bluetooth.cjs "$asar"
+      # The app was called NetConfig up to 1.0.34: the data folder and the keychain entry of that name are still used.
+      - run: npx electron scripts/check-mac-keychain.cjs
       # The office server and collector (office/), for a computer with Node.js or Docker.
       - run: node scripts/office-pack.mjs
       - name: Put the installer on the release
         if: env.TAG != ''
         shell: bash
-        run: gh release upload "$TAG" release/*.dmg release/*.zip release/*.blockmap release/latest-mac.yml release/NetConfig-Office-*.tar.gz --repo "$GITHUB_REPOSITORY" --clobber
+        run: gh release upload "$TAG" release/*.dmg release/*.zip release/*.blockmap release/latest-mac.yml release/LinkCore-Office-*.tar.gz --repo "$GITHUB_REPOSITORY" --clobber
         env:
           GH_TOKEN: ${{ github.token }}
       - uses: actions/upload-artifact@v4
         if: env.TAG == ''
         continue-on-error: true
         with:
-          name: netconfig-mac
+          name: linkcore-mac
           path: |
             release/*.dmg
             release/*.zip
@@ -251,7 +253,7 @@ jobs:
           export GH_TOKEN="$DOWNLOADS_TOKEN"
           pre=""; case "$TAG" in *-*) pre="--prerelease";; esac
           gh release view "$TAG" --repo "$to" >/dev/null 2>&1 ||
-            gh release create "$TAG" --repo "$to" --draft $pre --title "NetConfig $TAG" --notes "$NOTES"
+            gh release create "$TAG" --repo "$to" --draft $pre --title "LinkCore $TAG" --notes "$NOTES"
           gh release upload "$TAG" files/* --repo "$to" --clobber
           gh release edit "$TAG" --repo "$to" --draft=false
           curl -fsSL --retry 6 --retry-delay 10 --retry-all-errors -o public.yml "https://github.com/$to/releases/download/$TAG/latest-mac.yml"

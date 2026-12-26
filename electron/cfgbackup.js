@@ -117,7 +117,7 @@ function lineDiff(a, b) {
 // version waiting here is never written over.
 const readInbox = () => { try { const v = JSON.parse(lock.open(fs.readFileSync(INBOX())).text); return Array.isArray(v) ? v : []; } catch (e) { return []; } };
 const writeInbox = (v) => { try { fs.mkdirSync(path.dirname(INBOX()), { recursive: true }); fs.writeFileSync(INBOX(), lock.seal(JSON.stringify(v)), { mode: 0o600 }); } catch (e) {} };
-function addInbox(rec) { if (lock.isStuck()) throw new Error("NetConfig's data is locked: open NetConfig and type the recovery code"); const v = readInbox(); v.push(rec); writeInbox(v.slice(-2000));
+function addInbox(rec) { if (lock.isStuck()) throw new Error("LinkCore's data is locked: open LinkCore and type the recovery code"); const v = readInbox(); v.push(rec); writeInbox(v.slice(-2000));
   for (const w of (BrowserWindow.getAllWindows ? BrowserWindow.getAllWindows() : [])) { try { if (!w.isDestroyed()) w.webContents.send("cfg:new", rec); } catch (e) {} } }
 function ack(ids) { const s = new Set((Array.isArray(ids) ? ids : []).map(String)); writeInbox(readInbox().filter((r) => !s.has(r.id))); return { ok: true }; }
 

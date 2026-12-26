@@ -18,7 +18,7 @@ const panel = "nct-panel rounded-[14px] border border-[#2a2e34] bg-[#1a1d21] p-4
 const lis = () => { const d = desktop(); return d && d.listen ? d.listen : null; };
 const copy = (t) => { try { navigator.clipboard.writeText(t); } catch (e) {} };
 
-const DesktopOnly = ({ what }) => <div className={panel} id="ncfPfDesktop"><p className="m-0 text-slate-200"><b>{what}</b> runs in the NetConfig desktop app (Windows, Mac or Linux).</p>
+const DesktopOnly = ({ what }) => <div className={panel} id="ncfPfDesktop"><p className="m-0 text-slate-200"><b>{what}</b> runs in the LinkCore desktop app (Windows, Mac or Linux).</p>
   <p className="m-0 mt-1" style={muted}>A web page can't hear the switch or send packets on the network by itself.</p></div>;
 const StateIcon = ({ s }) => s === "ok" ? <CircleCheck className="w-5 h-5" style={{ color: G.ok }} /> : s === "warn" ? <TriangleAlert className="w-5 h-5" style={{ color: G.warn }} />
   : s === "fail" ? <CircleX className="w-5 h-5" style={{ color: G.fail }} /> : s === "run" ? <Loader2 className="w-5 h-5 animate-spin" style={{ color: "#60A5FA" }} /> : <CircleHelp className="w-5 h-5" style={{ color: G.off }} />;
@@ -111,7 +111,7 @@ export function SwitchPort() {
         <li>An unmanaged switch, a phone or a wall media converter between the computer and the switch can swallow the announcements.</li>
         <li>Check the cable is in this adapter, then listen again.</li></ul></div>}
     {!st.on && !st.list.length && !st.why && !st.msg && <div className={panel} style={muted}><Info className="inline w-4 h-4 mr-1.5" />Plug this computer into the jack, choose its wired adapter and press Listen. You get the switch's name, the port number, the VLAN, the voice VLAN and the switch's address, without logging in to it.
-      {u.plat === "win32" ? " Windows needs NetConfig run as administrator for this." : u.plat === "darwin" ? " The Mac asks for permission the first time (Wireshark's ChmodBPF also gives it)." : u.plat === "linux" ? " Linux needs tcpdump allowed to capture (sudo setcap cap_net_raw,cap_net_admin=eip $(which tcpdump))." : ""}</div>}
+      {u.plat === "win32" ? " Windows needs LinkCore run as administrator for this." : u.plat === "darwin" ? " The Mac asks for permission the first time (Wireshark's ChmodBPF also gives it)." : u.plat === "linux" ? " Linux needs tcpdump allowed to capture (sudo setcap cap_net_raw,cap_net_admin=eip $(which tcpdump))." : ""}</div>}
   </div>;
 }
 
@@ -163,7 +163,7 @@ export function JackTest() {
       <StateIcon s={x.state} /><I className="w-4 h-4 mt-0.5 flex-none" style={{ color: C }} /><div className="w-40 flex-none font-semibold text-slate-100">{l}</div>
       <div className="flex-1 min-w-0 text-[12.5px] text-slate-300 break-words">{detail(k) || <span style={muted}>Not run yet.</span>}</div></div>; })}</div>
     {sw && done && <NeighbourCard n={sw} />}
-    {!at && <p className="m-0" style={muted}>Like a cable tester's AutoTest, from this computer: plug the cable into the jack and press Test. The DHCP step asks every DHCP server to answer: a second answer means a rogue DHCP server (a home router plugged in backwards, say). {u.plat === "win32" ? "Windows needs NetConfig run as administrator for the DHCP and switch steps." : "The DHCP and switch steps need permission to use port 68 and to capture."}</p>}
+    {!at && <p className="m-0" style={muted}>Like a cable tester's AutoTest, from this computer: plug the cable into the jack and press Test. The DHCP step asks every DHCP server to answer: a second answer means a rogue DHCP server (a home router plugged in backwards, say). {u.plat === "win32" ? "Windows needs LinkCore run as administrator for the DHCP and switch steps." : "The DHCP and switch steps need permission to use port 68 and to capture."}</p>}
   </div>;
 }
 
@@ -227,7 +227,7 @@ export function NetWatch() {
   const start = async () => { setMsg(""); setEvs([]); try { localStorage.setItem(NW_KEY, JSON.stringify({ allowed, mins })); } catch (e) {}
     try { if ((window as any).Notification && Notification.permission === "default") Notification.requestPermission(); } catch (e) {}
     const r = await lis().watch({ iface: u.iface, allowed, dhcpMinutes: +mins }, {
-      found: (e) => { setEvs(l => [e, ...l].slice(0, 300)); if (e.level === "alarm") { try { if ((window as any).Notification && Notification.permission === "granted") new Notification("NetConfig network watch", { body: e.text }); } catch (x) {} } },
+      found: (e) => { setEvs(l => [e, ...l].slice(0, 300)); if (e.level === "alarm") { try { if ((window as any).Notification && Notification.permission === "granted") new Notification("LinkCore network watch", { body: e.text }); } catch (x) {} } },
       end: () => setId("") });
     if (!r.ok) return setMsg(r.message); setId(r.id); setSince(Date.now()); };
   const stop = () => { if (id) lis().stop(id); setId(""); };
@@ -249,7 +249,7 @@ export function NetWatch() {
       <span className="mono text-[11.5px] pt-0.5 flex-none" style={muted}>{new Date(e.at).toLocaleTimeString()}</span>
       <span className="text-[10.5px] font-semibold uppercase px-1.5 py-0.5 rounded flex-none" style={{ background: a(col(e.level), .15), color: col(e.level) }}>{e.kind}</span>
       <span className="text-[12.5px]" style={{ color: col(e.level) }}>{e.text}</span></div>)}</div>}
-    {!id && !evs.length && <p className="m-0" style={muted}>Keep this tab open on a laptop plugged into the network. It asks for a DHCP answer every few minutes and reads the ARP table every 30 seconds. On Mac and Linux it also hears every DHCP answer and ARP packet on the wire as it happens. An alarm pops up as a notification. {u.plat === "win32" ? "Windows needs NetConfig run as administrator for the DHCP check." : ""}</p>}
+    {!id && !evs.length && <p className="m-0" style={muted}>Keep this tab open on a laptop plugged into the network. It asks for a DHCP answer every few minutes and reads the ARP table every 30 seconds. On Mac and Linux it also hears every DHCP answer and ARP packet on the wire as it happens. An alarm pops up as a notification. {u.plat === "win32" ? "Windows needs LinkCore run as administrator for the DHCP check." : ""}</p>}
   </div>;
 }
 
@@ -275,7 +275,7 @@ export function QuickCapture() {
     if (!r.ok) return setMsg(r.message); setRun(r); const t0 = Date.now(); setLeft(r.seconds);
     clearInterval(tick.current); tick.current = setInterval(() => setLeft(Math.max(0, r.seconds - Math.round((Date.now() - t0) / 1000))), 1000); };
   const ask = async () => { if (!aiReady()) return setAns(aiWhyNot()); setAsking(true); setAns("");
-    try { await askAi(`${q}\n\nSummary of a packet capture taken by NetConfig on adapter ${u.iface}${filter ? ` with the capture filter "${filter}"` : ""}:\n\n${summaryText(res)}`, (t) => setAns(t)); }
+    try { await askAi(`${q}\n\nSummary of a packet capture taken by LinkCore on adapter ${u.iface}${filter ? ` with the capture filter "${filter}"` : ""}:\n\n${summaryText(res)}`, (t) => setAns(t)); }
     catch (e) { setAns(e && e.message ? e.message : `${aiName()} couldn't answer.`); } setAsking(false); };
   const s = res && res.summary, Tbl = ({ t, rows, f = (v) => v, id }) => rows && rows.length ? <div className={panel} data-qc={id}><h3 className="m-0 mb-2 text-[13.5px] font-semibold text-slate-100">{t}</h3>
     <table className="w-full text-[12.5px]"><tbody>{rows.map(([k, v]) => <tr key={k} className="border-t border-[#23272c] first:border-0"><td className="mono py-1 break-all text-slate-200">{k}</td><td className="mono text-right whitespace-nowrap pl-3" style={muted}>{f(v)}</td></tr>)}</tbody></table></div> : null;
@@ -304,6 +304,6 @@ export function QuickCapture() {
           {asking ? <button type="button" className="nc2-btn h-10 px-4 rounded-[10px] inline-flex items-center gap-2" onClick={stopAi}><Square className="w-4 h-4" />Stop</button>
             : <button type="button" id="ncfQcAsk" onClick={ask} className="nct-go h-10 px-4 rounded-[10px] inline-flex items-center gap-2" style={vars("#22D3EE")}><Sparkles className="w-4 h-4" />Explain</button>}</div>
         {ans && <div id="ncfQcAns" className="whitespace-pre-wrap text-[13px] text-slate-200 leading-relaxed">{ans}</div>}</div></>}
-    {!run && !res && !msg && <p className="m-0" style={muted}>Captures what this adapter sees for a short time, saves it as a .pcapng in Downloads for Wireshark, and sums it up here: protocols, who talks most, names looked up, sites opened and TCP trouble. {aiName()} can then explain it. {u.plat === "win32" ? "Windows needs NetConfig run as administrator." : u.plat === "linux" ? "Linux needs tcpdump allowed to capture." : ""}</p>}
+    {!run && !res && !msg && <p className="m-0" style={muted}>Captures what this adapter sees for a short time, saves it as a .pcapng in Downloads for Wireshark, and sums it up here: protocols, who talks most, names looked up, sites opened and TCP trouble. {aiName()} can then explain it. {u.plat === "win32" ? "Windows needs LinkCore run as administrator." : u.plat === "linux" ? "Linux needs tcpdump allowed to capture." : ""}</p>}
   </div>;
 }

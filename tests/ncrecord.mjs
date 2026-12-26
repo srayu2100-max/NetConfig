@@ -31,7 +31,7 @@ await p.evaluate(() => window.__h.onData("Edge#")); await W(150); await p.click(
 const st = await rec("start"); ok(st.length === 1 && st[0][1].session === "Edge" && st[0][1].hide.includes("Sup3rPw") && st[0][1].cols > 20, "Record starts, and gives the sign-in password to be taken out", st);
 ok((await rec("data"))[0]?.[1].includes("Edge#"), "what is already on the screen comes first");
 await p.click(`${T} .xterm`); await p.keyboard.type("show ip route\r"); await p.evaluate(() => window.__h.onData("show ip route\r\nup\r\nEdge#")); await W(200);
-ok((await rec("data")).some(x => x[1] === "show ip route\r\nup\r\nEdge#"), "the device's text is kept as it came, without NetConfig's colours");
+ok((await rec("data")).some(x => x[1] === "show ip route\r\nup\r\nEdge#"), "the device's text is kept as it came, without LinkCore's colours");
 ok((await rec("mark"))[0]?.[1] === "show ip route" && (await p.evaluate(() => window.__a)).some(x => x.text === "show ip route" && x.rec), "each command is marked, and its audit entry names the recording");
 await p.evaluate(() => window.__h.onData("enable\r\nPassword: ")); await W(100); await p.keyboard.type("hunter2\r"); await W(200);
 ok(!JSON.stringify(await p.evaluate(() => window.__r)).includes("hunter2"), "a password typed at a prompt isn't given to the recording");

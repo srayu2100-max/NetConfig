@@ -7,8 +7,8 @@ let fail = 0; const ok = (c, m) => { console.log((c ? "  ✓ " : "  ✗ ") + m);
 
 // listening ports and the gateway, as each system prints them
 const win = "  Proto  Local Address          Foreign Address        State           PID\r\n  TCP    0.0.0.0:135            0.0.0.0:0              LISTENING       1044\r\n  TCP    10.0.0.5:52000         1.2.3.4:443            ESTABLISHED     900\r\n  TCP    [::]:445               [::]:0                 LISTENING       4\r\n  UDP    0.0.0.0:69             *:*                                    3120\r\n";
-let L = T.parseListen(win, "win32", { 1044: "svchost.exe", 3120: "NetConfig.exe" });
-ok(L.length === 3 && L[0].port === 69 && L[0].proto === "UDP" && L[0].proc === "NetConfig.exe" && L.some(r => r.port === 445 && r.addr === "::") && !L.some(r => r.port === 52000), "Windows netstat -ano: listening TCP and UDP with the program, not open connections");
+let L = T.parseListen(win, "win32", { 1044: "svchost.exe", 3120: "LinkCore.exe" });
+ok(L.length === 3 && L[0].port === 69 && L[0].proto === "UDP" && L[0].proc === "LinkCore.exe" && L.some(r => r.port === 445 && r.addr === "::") && !L.some(r => r.port === 52000), "Windows netstat -ano: listening TCP and UDP with the program, not open connections");
 const mac = "COMMAND   PID USER   FD   TYPE DEVICE SIZE/OFF NODE NAME\nrapportd  512 max    4u  IPv4 0x1      0t0  TCP *:49152 (LISTEN)\nsshd      90  root   3u  IPv6 0x2      0t0  TCP [::1]:22 (LISTEN)\nmDNSRespo 300 root   5u  IPv4 0x3      0t0  UDP *:5353\n";
 L = T.parseListen(mac, "darwin"); ok(L.length === 3 && L.find(r => r.port === 22).proc === "sshd" && L.find(r => r.port === 5353).proto === "UDP", "Mac lsof: TCP listening and UDP ports with the program");
 const lin = 'tcp   LISTEN 0      128          0.0.0.0:22        0.0.0.0:*    users:(("sshd",pid=812,fd=3))\nudp   UNCONN 0      0            0.0.0.0:68        0.0.0.0:*\n';
@@ -43,7 +43,7 @@ ok(T.reverseName("10.1.2.3") === "3.2.1.10.in-addr.arpa", "reverse name of an IP
   let r = await T.smtp(wc, "j1", { host: "127.0.0.1", port: sp, security: "auto", user: "ops@hotel.test", pass: "secret", send: true, to: "it@hotel.test" });
   ok(r.ok && r.auth === "ok" && r.sent && !r.tls, "SMTP: greeting, EHLO, AUTH LOGIN and a test email accepted (no STARTTLS offered)");
   ok(!lines.some(l => /secret|c2VjcmV0/.test(l.text)) && lines.some(l => l.dir === "s" && /queued/.test(l.text)), "the password is never shown in the log; the server's lines are");
-  ok(got.includes("Subject: NetConfig SMTP test"), "the test email has its subject");
+  ok(got.includes("Subject: LinkCore SMTP test"), "the test email has its subject");
   r = await T.smtp(wc, "j2", { host: "127.0.0.1", port: sp, security: "auto", user: "ops@hotel.test", pass: "nope" }); ok(!r.ok && r.auth === "failed" && /Login failed/.test(r.message), "SMTP: a wrong password says Login failed with the server's answer");
   r = await T.smtp(wc, "j3", { host: "127.0.0.1", port: sp, security: "starttls" }); ok(!r.ok && /STARTTLS/.test(r.message), "SMTP: STARTTLS asked for but not offered is an error");
   srv.close(); const closed = net.createServer(); await new Promise(r => closed.listen(0, "127.0.0.1", r)); const cp = closed.address().port; closed.close();

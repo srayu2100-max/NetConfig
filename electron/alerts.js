@@ -1,6 +1,6 @@
-// The alert hub (roadmap engine E1, 21 Dec 2026): one place that sends NetConfig's alerts to the channels the person
+// The alert hub (roadmap engine E1, 21 Dec 2026): one place that sends LinkCore's alerts to the channels the person
 // set up in Schedules and alerts: email (SMTP), a webhook, Slack, Microsoft Teams, Telegram, Discord, LINE and ntfy,
-// plus a notification on this computer. Every part of NetConfig that raises an alert calls the same function:
+// plus a notification on this computer. Every part of LinkCore that raises an alert calls the same function:
 //
 //   const alerts = require("./alerts");
 //   await alerts.notify({ source, severity, title, body, key, link, repeatMinutes })
@@ -100,11 +100,11 @@ const remember = (e) => { history().unshift(e); hist = hist.slice(0, 300); clear
 
 // ---------- sending ----------
 const sevWord = { info: "Info", warning: "Warning", critical: "Critical" };
-const plain = (a) => `[${sevWord[a.severity]}] ${a.title}${a.body ? `\n${a.body}` : ""}${a.link ? `\n${a.link}` : ""}\n— NetConfig on ${a.computer}, ${a.source}, ${new Date(a.at).toLocaleString("en-GB")}`;
+const plain = (a) => `[${sevWord[a.severity]}] ${a.title}${a.body ? `\n${a.body}` : ""}${a.link ? `\n${a.link}` : ""}\n— LinkCore on ${a.computer}, ${a.source}, ${new Date(a.at).toLocaleString("en-GB")}`;
 async function post(url, body, headers = {}, ms = 15000) {
   const ac = new AbortController(), t = setTimeout(() => ac.abort(), ms);
   try {
-    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", "User-Agent": "NetConfig", ...headers }, body: typeof body === "string" ? body : JSON.stringify(body), signal: ac.signal });
+    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", "User-Agent": "LinkCore", ...headers }, body: typeof body === "string" ? body : JSON.stringify(body), signal: ac.signal });
     const text = await r.text().catch(() => "");
     if (!r.ok) throw new Error(`HTTP ${r.status}${text ? `: ${text.slice(0, 200)}` : ""}`);
     return text;
@@ -113,8 +113,8 @@ async function post(url, body, headers = {}, ms = 15000) {
 }
 const COLOR = { info: 0x3b82f6, warning: 0xd97706, critical: 0xdc2626 };
 const SENDERS = {
-  webhook: (a, s, secret) => post(secret, { app: "NetConfig", computer: a.computer, at: a.at, source: a.source, severity: a.severity, title: a.title, body: a.body, link: a.link || null, key: a.key || null }),
-  slack: (a, s, secret) => post(secret, { text: `${a.severity === "critical" ? ":red_circle:" : a.severity === "warning" ? ":warning:" : ":information_source:"} *${a.title}*${a.body ? `\n${a.body}` : ""}${a.link ? `\n<${a.link}>` : ""}\n_NetConfig on ${a.computer} · ${a.source}_` }),
+  webhook: (a, s, secret) => post(secret, { app: "LinkCore", computer: a.computer, at: a.at, source: a.source, severity: a.severity, title: a.title, body: a.body, link: a.link || null, key: a.key || null }),
+  slack: (a, s, secret) => post(secret, { text: `${a.severity === "critical" ? ":red_circle:" : a.severity === "warning" ? ":warning:" : ":information_source:"} *${a.title}*${a.body ? `\n${a.body}` : ""}${a.link ? `\n<${a.link}>` : ""}\n_LinkCore on ${a.computer} · ${a.source}_` }),
   // Teams: a Workflows "When a Teams webhook request is received" address (the old Office 365 connectors are retired).
   teams: (a, s, secret) => post(secret, { type: "message", attachments: [{ contentType: "application/vnd.microsoft.card.adaptive", contentUrl: null, content: {
     $schema: "http://adaptivecards.io/schemas/adaptive-card.json", type: "AdaptiveCard", version: "1.4", body: [
@@ -122,13 +122,13 @@ const SENDERS = {
       ...(a.body ? [{ type: "TextBlock", text: a.body, wrap: true, fontType: "Monospace", size: "Small" }] : []),
       { type: "FactSet", facts: [{ title: "Severity", value: sevWord[a.severity] }, { title: "From", value: a.source }, { title: "Computer", value: a.computer }, { title: "When", value: new Date(a.at).toLocaleString("en-GB") }] }],
     ...(a.link ? { actions: [{ type: "Action.OpenUrl", title: "Open", url: a.link }] } : {}) } }] }),
-  discord: (a, s, secret) => post(secret, { username: "NetConfig", embeds: [{ title: a.title.slice(0, 256), description: (a.body || "").slice(0, 4000), color: COLOR[a.severity], timestamp: a.at, ...(a.link ? { url: a.link } : {}), footer: { text: `${a.source} · ${a.computer}` } }] }),
+  discord: (a, s, secret) => post(secret, { username: "LinkCore", embeds: [{ title: a.title.slice(0, 256), description: (a.body || "").slice(0, 4000), color: COLOR[a.severity], timestamp: a.at, ...(a.link ? { url: a.link } : {}), footer: { text: `${a.source} · ${a.computer}` } }] }),
   telegram: (a, s, secret) => post(`${BASE.telegram}/bot${secret}/sendMessage`, { chat_id: s.chatId, text: plain(a).slice(0, 4000), disable_web_page_preview: true }),
   // LINE Notify ended on 31 March 2025; this is the Messaging API's push message (a LINE Official Account's bot).
   line: (a, s, secret) => post(`${BASE.line}/v2/bot/message/push`, { to: s.to, messages: [{ type: "text", text: plain(a).slice(0, 4900) }] }, { Authorization: `Bearer ${secret}` }),
   ntfy: (a, s, secret) => post((s.server || "https://ntfy.sh").replace(/\/+$/, ""), { topic: s.topic, title: a.title, message: `${a.body || a.title}\n— ${a.source} on ${a.computer}`, priority: a.severity === "critical" ? 5 : a.severity === "warning" ? 4 : 3,
     tags: [a.severity === "critical" ? "rotating_light" : a.severity === "warning" ? "warning" : "information_source", a.source], ...(a.link ? { click: a.link } : {}) }, secret ? { Authorization: `Bearer ${secret}` } : {}),
-  email: (a, s, secret) => sendMail({ ...s, pass: secret }, `[NetConfig ${sevWord[a.severity]}] ${a.title}`, plain(a)),
+  email: (a, s, secret) => sendMail({ ...s, pass: secret }, `[LinkCore ${sevWord[a.severity]}] ${a.title}`, plain(a)),
 };
 
 // A small SMTP client: TLS (465) or STARTTLS, AUTH PLAIN or LOGIN, one message to one or more addresses.
@@ -165,7 +165,7 @@ function sendMail(o, subject, text, ms = 20000) {
         for (const t of to) await cmd(`RCPT TO:<${t}>`, [250, 251]);
         await cmd("DATA", [354]);
         const enc = (s) => /^[\x20-\x7e]*$/.test(s) ? s : `=?UTF-8?B?${Buffer.from(s, "utf8").toString("base64")}?=`;
-        const msg = [`From: NetConfig <${from}>`, `To: ${to.join(", ")}`, `Subject: ${enc(subject)}`, `Date: ${new Date().toUTCString()}`, `Message-ID: <${newId()}.netconfig@${me}>`,
+        const msg = [`From: LinkCore <${from}>`, `To: ${to.join(", ")}`, `Subject: ${enc(subject)}`, `Date: ${new Date().toUTCString()}`, `Message-ID: <${newId()}.netconfig@${me}>`,
           "MIME-Version: 1.0", "Content-Type: text/plain; charset=utf-8", "Content-Transfer-Encoding: base64", "", Buffer.from(text, "utf8").toString("base64").replace(/.{76}/g, "$&\r\n")].join("\r\n");
         await cmd(`${msg}\r\n.`, [250]);
         try { sock.write("QUIT\r\n"); sock.end(); } catch (e) {}
@@ -181,7 +181,7 @@ function sendMail(o, subject, text, ms = 20000) {
 // A notification on this computer (also when no channel is set up yet, so nothing is lost).
 function desktopNote(a) {
   try { const { Notification } = require("electron"); if (!Notification || !Notification.isSupported()) return false;
-    const n = new Notification({ title: `NetConfig: ${a.title}`, body: (a.body || "").slice(0, 300), urgency: a.severity === "critical" ? "critical" : "normal" });
+    const n = new Notification({ title: `LinkCore: ${a.title}`, body: (a.body || "").slice(0, 300), urgency: a.severity === "critical" ? "critical" : "normal" });
     n.on("click", () => { const w = BrowserWindow.getAllWindows()[0]; if (w) { w.show(); w.focus(); } }); n.show(); return true; } catch (e) { return false; }
 }
 
@@ -190,7 +190,7 @@ const listeners = new Set();  // the page's windows hear every alert (the screen
 async function notify(o) {
   o = o || {}; const c = load();
   const a = { id: newId(), at: new Date().toISOString(), computer: os.hostname(), source: clip(o.source || "netconfig", 40), severity: LEVEL[o.severity] ? o.severity : "warning",
-    title: clip(o.title || "NetConfig alert", 200), body: clip(o.body, 6000).replace(/\r/g, ""), link: /^https?:\/\//i.test(o.link || "") ? clip(o.link, 500) : "", key: o.key ? clip(o.key, 200) : "" };
+    title: clip(o.title || "LinkCore alert", 200), body: clip(o.body, 6000).replace(/\r/g, ""), link: /^https?:\/\//i.test(o.link || "") ? clip(o.link, 500) : "", key: o.key ? clip(o.key, 200) : "" };
   const repeat = o.repeatMinutes != null && +o.repeatMinutes >= 0 ? +o.repeatMinutes : c.repeatMinutes;
   if (a.key) { const t = lastSent.get(a.key); if (t && Date.now() - t < repeat * 60000) return { ok: true, sent: [], failed: [], skipped: "repeat" }; lastSent.set(a.key, Date.now()); }
   const wants = (ch) => ch.enabled && LEVEL[a.severity] >= LEVEL[ch.min || "warning"] && (!ch.sources || !ch.sources.length || ch.sources.includes(a.source));
@@ -209,7 +209,7 @@ async function notify(o) {
   return { ok: !failed.length, sent, failed, skipped: !chosen.length && !here ? "no channel" : "" };
 }
 // A test message to one channel.
-const test = (id) => notify({ only: id, source: "test", severity: "info", title: "Test alert from NetConfig", body: "If you can read this, NetConfig's alerts reach this channel." });
+const test = (id) => notify({ only: id, source: "test", severity: "info", title: "Test alert from LinkCore", body: "If you can read this, LinkCore's alerts reach this channel." });
 const onAlert = (f) => { listeners.add(f); return () => listeners.delete(f); };
 
 function register(isApp) {

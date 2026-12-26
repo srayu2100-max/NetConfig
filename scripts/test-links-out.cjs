@@ -1,4 +1,4 @@
-// The company systems NetConfig talks to, against stand-in servers on this computer: the password vaults, the ticket systems
+// The company systems LinkCore talks to, against stand-in servers on this computer: the password vaults, the ticket systems
 // and writing back to NetBox. Run: node scripts/test-links-out.cjs
 const http = require("http"), fs = require("fs"), os = require("os"), path = require("path"), M = require("module");
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nc-out-")), load = M._load;
@@ -32,8 +32,8 @@ const fails = async (p, re) => { try { await p; return false; } catch (e) { retu
   const A = X.save({ type: "hashicorp", url: U, auth: "approle", user: "role-1", secret: "sid" }).connection; await X.read({ src: A.id, path: "s/a" }); await X.read({ src: A.id, path: "s/b" });
   ok(seen.filter((x) => /login/.test(x.u)).length === 1 && seen[0].b.role_id === "role-1" && seen[0].b.secret_id === "sid", "a role signs in once for several passwords");
   // CyberArk, Azure, 1Password
-  seen.length = 0; F = (x) => (/^\/AIMWebService\/api\/Accounts\?AppID=NetConfig&Safe=Net&Object=core-admin$/.test(x.u) ? [200, { Content: "cyb", UserName: "admin" }] : [404, {}]);
-  const C = X.save({ type: "cyberark", url: U, appId: "NetConfig" }).connection; ok(await X.read({ src: C.id, path: "Net/core-admin", field: "password" }) === "cyb" && await X.read({ src: C.id, path: "Safe=Net;Object=core-admin", field: "UserName" }) === "admin", "CyberArk: by safe and object, or by its own query");
+  seen.length = 0; F = (x) => (/^\/AIMWebService\/api\/Accounts\?AppID=LinkCore&Safe=Net&Object=core-admin$/.test(x.u) ? [200, { Content: "cyb", UserName: "admin" }] : [404, {}]);
+  const C = X.save({ type: "cyberark", url: U, appId: "LinkCore" }).connection; ok(await X.read({ src: C.id, path: "Net/core-admin", field: "password" }) === "cyb" && await X.read({ src: C.id, path: "Safe=Net;Object=core-admin", field: "UserName" }) === "admin", "CyberArk: by safe and object, or by its own query");
   X.LOGIN.azure = U; F = (x) => (x.u === "/contoso/oauth2/v2.0/token" && /client_secret=cs/.test(x.b) ? [200, { access_token: "az", expires_in: 3599 }] : x.u === "/secrets/core-sw?api-version=7.4" && x.h.authorization === "Bearer az" ? [200, { value: "azpw" }] : [404, {}]);
   const Z = X.save({ type: "azure", url: U, tenant: "contoso", clientId: "cid", secret: "cs" }).connection; ok(await X.read({ src: Z.id, path: "core-sw", field: "value" }) === "azpw" && !X.save({ type: "azure", url: "https://vault.example.com", tenant: "a", clientId: "b", secret: "c" }).ok, "Azure Key Vault: signs in, reads, and only talks to vault.azure.net");
   const V26 = "a".repeat(26), I26 = "b".repeat(26); F = (x) => (x.u === `/v1/vaults?filter=${encodeURIComponent('name eq "Network"')}` ? [200, [{ id: V26 }]] : x.u.startsWith(`/v1/vaults/${V26}/items?filter=`) ? [200, [{ id: I26 }]] : x.u === `/v1/vaults/${V26}/items/${I26}` ? [200, { fields: [{ id: "password", label: "password", value: "1pw" }] }] : [404, {}]);

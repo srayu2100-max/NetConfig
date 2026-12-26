@@ -1,5 +1,5 @@
 // Switch port map (market report, Dec 2026, Should #33: "continuous switch-port mapping with MAC history ('last seen')
-// and rogue / known-device lists", on the SNMP engine). NetConfig reads each switch's MAC address table (BRIDGE-MIB and
+// and rogue / known-device lists", on the SNMP engine). LinkCore reads each switch's MAC address table (BRIDGE-MIB and
 // Q-BRIDGE-MIB; per VLAN on Cisco, with community@VLAN or the v3 context vlan-N) and its ARP table on a timer, and keeps
 // for every MAC address where it is plugged in, its IP and VLAN, when it was first and last seen, and every move.
 // A MAC address that isn't in your known devices is flagged, and a new or moved device can raise an alert.
@@ -22,7 +22,7 @@ export const PM = { switches: [] as Sw[], every: 15, on: false, uplinkAt: 8, ale
   events: [] as { at: number; kind: "new" | "moved"; mac: string; text: string }[], scans: {} as Record<string, { at: number; count: number; err: string; ms: number }>, busy: "", timer: null as any,
   secrets: {} as Record<string, { community: string; authPass: string; privPass: string }>, subs: new Set<() => void>() };
 const emit = () => { for (const f of PM.subs) f(); };
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ switches: PM.switches, every: PM.every, on: PM.on, uplinkAt: PM.uplinkAt, alerts: PM.alerts, hist: PM.hist, known: PM.known, events: PM.events.slice(0, 500) })); } catch (e) { /* too big: kept until NetConfig closes */ } };
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ switches: PM.switches, every: PM.every, on: PM.on, uplinkAt: PM.uplinkAt, alerts: PM.alerts, hist: PM.hist, known: PM.known, events: PM.events.slice(0, 500) })); } catch (e) { /* too big: kept until LinkCore closes */ } };
 let loaded = false;
 const load = () => { if (loaded) return; loaded = true; try { const j = JSON.parse(localStorage.getItem(KEY) || "{}"); Object.assign(PM, { switches: j.switches || [], every: j.every || 15, on: !!j.on, uplinkAt: j.uplinkAt || 8, alerts: j.alerts !== false, hist: j.hist || {}, known: j.known || {}, events: j.events || [] }); } catch (e) {}
   if (PM.on) arm(); };
@@ -66,7 +66,7 @@ export async function scanAll(only = "") {
   const now = Date.now(), found: { mac: string; vlan: string; port: string; sw: Sw }[] = [], arp: Record<string, string> = {};
   for (const sw of list) {
     PM.busy = sw.name || sw.host; emit(); const t = targetOf(sw), t0 = Date.now();
-    if (!t) { PM.scans[sw.id] = { at: now, count: 0, err: `Type ${sw.host}'s ${sw.version === "3" ? "v3 passwords" : "community"} at the top (with its address), then scan again. Passwords and communities are kept only until NetConfig closes.`, ms: 0 }; continue; }
+    if (!t) { PM.scans[sw.id] = { at: now, count: 0, err: `Type ${sw.host}'s ${sw.version === "3" ? "v3 passwords" : "community"} at the top (with its address), then scan again. Passwords and communities are kept only until LinkCore closes.`, ms: 0 }; continue; }
     try { const r = await readSwitch(t); for (const m of r.macs) found.push({ ...m, sw }); Object.assign(arp, r.arp);
       PM.scans[sw.id] = { at: now, count: r.macs.length, err: r.macs.length ? "" : "The switch answered, but its MAC address table is empty (BRIDGE-MIB). On Cisco, the community needs access to each VLAN (community@VLAN).", ms: Date.now() - t0 }; }
     catch (e) { PM.scans[sw.id] = { at: now, count: 0, err: (e as Error).message, ms: Date.now() - t0 }; }
@@ -106,7 +106,7 @@ export function PortMap() {
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const shown = useMemo(() => rows.filter((h) => (show === "all" || (show === "unknown" && !PM.known[h.mac]) || (show === "moved" && h.moves.length) || (show === "gone" && now - h.last > day) || (show === "known" && PM.known[h.mac])) &&
     (!words.length || words.every((w) => `${h.mac} ${h.mac.replace(/:/g, "")} ${h.ip} ${h.swName} ${h.port} ${h.vlan} ${PM.known[h.mac] || ""} ${vend[h.mac] || ""}`.toLowerCase().includes(w)))).sort((x, y) => y.last - x.last), [rows.length, show, q, PM.events.length, vend, re]);
-  // the makers of the rows shown, from the IEEE list NetConfig carries
+  // the makers of the rows shown, from the IEEE list LinkCore carries
   useEffect(() => { let live = true; (async () => { const need = shown.slice(0, 300).map((h) => h.mac).filter((m) => !vend[m]); if (!need.length) return; const add: Record<string, string> = {};
     for (const m of need) { try { const v: any = await C.macVendor(m); add[m] = v.vendor || ""; } catch (e) { add[m] = ""; } } if (live) setVend((x) => ({ ...x, ...add })); })(); return () => { live = false; }; }, [shown.length, show, q]);
   const addSwitch = () => { setErr(""); const t = ST.t, why = ready(t); if (why) return setErr(why); const id = `${t.host.trim()}:${t.port}`;
@@ -132,7 +132,7 @@ export function PortMap() {
           <span className="text-[12px]" style={{ color: sc && sc.err ? "#fecaca" : "#8a919b" }}>{!sc ? "not scanned yet" : sc.err || `${sc.count} MAC addresses · ${ago(sc.at)}`}</span>
           <button type="button" aria-label={`Scan ${s.name}`} disabled={!!PM.busy} className="text-slate-500 hover:text-slate-200 disabled:opacity-40" onClick={() => scanAll(s.id)}><RefreshCw className="w-3.5 h-3.5" /></button>
           <button type="button" aria-label={`Remove ${s.name}`} className="text-slate-500 hover:text-red-300" onClick={() => { PM.switches = PM.switches.filter((x) => x.id !== s.id); save(); emit(); }}><Trash2 className="w-3.5 h-3.5" /></button></div>; })}</div>
-        : <p className="m-0" style={muted}>Type a switch at the top (its address and community or v3 user), then Add. NetConfig reads its MAC address and ARP tables, and keeps where every device is plugged in.</p>}
+        : <p className="m-0" style={muted}>Type a switch at the top (its address and community or v3 user), then Add. LinkCore reads its MAC address and ARP tables, and keeps where every device is plugged in.</p>}
       <p className="m-0 text-[12px]" style={muted}>A port with more than <input aria-label="Uplink threshold" className="nc2-in w-12 h-6 rounded px-1 text-center mono" value={PM.uplinkAt} onChange={(e) => { PM.uplinkAt = Math.max(1, +e.target.value.replace(/\D/g, "") || 8); save(); emit(); }} /> MAC addresses is taken as an uplink to another switch, so a device is placed on the port it is alone on.</p></div>
     <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(140px,1fr))" }}>
       {[["all", "Devices seen", G.blue, rows.length], ["unknown", "Not in known devices", G.warn, unknown], ["moved", "Moved", G.blue, moved], ["gone", "Not seen for a day", "#8a919b", gone], ["known", "Known", G.ok, rows.length - unknown]].map(([k, l, c, v]: any) =>
@@ -155,7 +155,7 @@ export function PortMap() {
           <td className="whitespace-nowrap">{k ? <button type="button" aria-label={`Forget ${h.mac}`} className="text-[12px] text-slate-500 hover:text-slate-200" onClick={() => { delete PM.known[h.mac]; save(); emit(); }}>Not known</button>
             : <button type="button" aria-label={`Mark ${h.mac} as known`} className="text-[12px] inline-flex items-center gap-1" style={{ color: G.ok }} onClick={() => { const n = window.prompt(`A name for ${h.mac}`, vend[h.mac] ? vend[h.mac].split(/[ ,]/)[0] : ""); if (n === null) return; PM.known[h.mac] = n.trim() || h.mac; save(); emit(); }}><Check className="w-3.5 h-3.5" />Known</button>}</td></tr>; })}</tbody></table></div>}
     {!rows.length && PM.switches.length > 0 && !PM.busy && <div className={`${panel} text-center`} style={muted}>No MAC addresses yet. Scan now, or check the switch's errors above.</div>}
-    <p className="m-0 text-[12px]" style={muted}>The scans run while NetConfig is open, even with this tab closed. The first scan learns what is there; after it, a device that isn't known raises "New device".</p>
+    <p className="m-0 text-[12px]" style={muted}>The scans run while LinkCore is open, even with this tab closed. The first scan learns what is there; after it, a device that isn't known raises "New device".</p>
   </div>;
 }
 export const _portMapTest = { PM, readSwitch, scanAll, macOf };

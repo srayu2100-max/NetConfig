@@ -1,7 +1,7 @@
 // Mosh (https://mosh.org) for SSH sessions: the terminal goes on through a change of network, a lost Wi-Fi or a computer
 // that slept, because each side only has to tell the other what its newest state is. SSH signs in and starts mosh-server
 // on the device; everything after that is UDP, encrypted with the key mosh-server printed inside SSH.
-// This is NetConfig's own client for the protocol of Mosh 1.2 to 1.4 (State Synchronization Protocol, version 2),
+// This is LinkCore's own client for the protocol of Mosh 1.2 to 1.4 (State Synchronization Protocol, version 2),
 // tested against the real mosh-server (scripts/test-mosh.cjs). Mosh's guess at what typing will show is not in it.
 const crypto = require("crypto"), dgram = require("dgram"), net = require("net"), zlib = require("zlib");
 

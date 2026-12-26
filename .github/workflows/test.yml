@@ -1,4 +1,4 @@
-# Runs NetConfig's tests on every pull request and push to main: the screens (in Chromium), and the desktop parts
+# Runs LinkCore's tests on every pull request and push to main: the screens (in Chromium), and the desktop parts
 # (SSH and Telnet, the network tools, and the DHCP, DNS and SNTP servers).
 name: Tests
 on:

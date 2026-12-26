@@ -45,7 +45,7 @@ export function useVuln(rows: { d: any; last: any }[], facts: any[]) {
 }
 
 const Notes = ({ v }: { v: Vuln }) => <>{v.busy && <p className="text-xs text-sky-300" role="status" id="ncfVulnBusy">{v.busy}</p>}{v.msg.length > 0 && <div className="text-xs text-amber-300" role="alert" id="ncfVulnMsg">{v.msg.map((m, i) => <div key={i}>{m}</div>)}</div>}
-  {!v.has && <p className="text-xs text-amber-300">These lists can only be read by the NetConfig app on a Mac, not in a browser.</p>}</>;
+  {!v.has && <p className="text-xs text-amber-300">These lists can only be read by the LinkCore app on a Mac, not in a browser.</p>}</>;
 const sev = (h: V.Hole) => (h.sev === "critical" ? "high" : h.sev || "low");
 
 // ---------- Known holes ----------
@@ -62,7 +62,7 @@ export function Holes({ v, devices, openFacts }: { v: Vuln; devices: any[]; open
     <div className="flex flex-wrap items-center gap-2 text-xs"><button type="button" className={pri} id="ncfHolesCheck" disabled={!v.has || !!v.busy || !covered.length} title={!covered.length ? "No device with a software version that can be checked yet: read the facts first" : undefined} onClick={v.checkHoles}><RefreshCw className="w-4 h-4" />Check now</button>
       <span style={{ color: P.muted }}>{v.at ? `Checked ${ago(v.at)}` : "Not checked yet"} · {covered.length} of {v.devs.length} devices can be checked{waiting.length && v.at ? ` · ${waiting.length} waiting for a check` : ""}</span><span className="flex-1" />
       <select aria-label="Device" className={`${inpText} !w-48`} value={dev} onChange={(e) => { setDev(e.target.value); setN(50); }}><option value="">All devices</option>{devices.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}</select>
-      <button type="button" className={btn} disabled={!byDev.length} onClick={() => download("netconfig-known-holes.csv", V.holesCsv(byDev))}><Download className="w-4 h-4" />Export CSV</button></div>
+      <button type="button" className={btn} disabled={!byDev.length} onClick={() => download("linkcore-known-holes.csv", V.holesCsv(byDev))}><Download className="w-4 h-4" />Export CSV</button></div>
     <p className="text-xs" style={{ color: P.muted }}>Compares each device's software version with NVD, the US list of security holes (CVE), and with CISA's list of holes attackers use. Only the software name and version are sent: no device names, addresses or configs.</p>
     <Notes v={v} />
     {v.at && <><div className="flex flex-wrap gap-1.5 text-xs" role="tablist" aria-label="Which holes">{([["first", "Fix first"], ["open", "All open"], ["off", "Feature not in the config"], ["na", "Not relevant"]] as const).map(([k, l]) =>
@@ -109,7 +109,7 @@ const When = ({ s, today }: { s: V.Support; today: string }) => <div data-suppor
 export function Support({ v, openFacts }: { v: Vuln; openFacts?: () => void }) {
   const order = { ended: 0, soon: 1, ok: 2, nodate: 3, unknown: 4 }, list = v.devs.slice().sort((a, b) => Math.min(order[a.sw.state], order[a.hw.state]) - Math.min(order[b.sw.state], order[b.hw.state]));
   const errs = V.parseOwn(v.own).errors, today = new Date().toISOString().slice(0, 10), soft = (x: Dev) => (x.t.cpe ? (x.t as any).label : x.d.firmware || "");
-  const csv = () => download("netconfig-end-of-support.csv", V.csvOf(["device", "model", "hardware support ends", "hardware state", "hardware note", "software", "software support ends", "normal fixes end", "software state"],
+  const csv = () => download("linkcore-end-of-support.csv", V.csvOf(["device", "model", "hardware support ends", "hardware state", "hardware note", "software", "software support ends", "normal fixes end", "software state"],
     list.map(x => [x.d.name, x.d.model || "", x.hw.end, LABEL[x.hw.state], x.hw.note, soft(x), x.sw.end, x.sw.fixesEnd, LABEL[x.sw.state]])));
   return <div className="p-4 space-y-3" id="ncfSupport">
     <div className="flex flex-wrap items-center gap-2 text-xs"><button type="button" className={pri} id="ncfSupportCheck" disabled={!v.has || !!v.busy} onClick={v.checkDates}><RefreshCw className="w-4 h-4" />Update the dates</button>
@@ -119,7 +119,7 @@ export function Support({ v, openFacts }: { v: Vuln; openFacts?: () => void }) {
       <tbody>{list.map(x => <tr key={x.d.id} data-sup={x.d.name} className="align-top"><td><b>{x.d.name}</b><div style={{ color: P.muted }}>{x.d.model || "model not known"}</div></td><td>{soft(x) || <span style={{ color: P.muted }}>not known</span>}</td>
         <td><When s={x.sw} today={today} /></td><td><When s={x.hw} today={today} />{x.hw.note && <div style={{ color: P.muted }}>{x.hw.note}</div>}</td></tr>)}</tbody></table></Card>}
     <Card className="max-w-3xl"><b className="text-xs">Your own hardware dates</b>
-      <p className="text-xs mt-1" style={{ color: P.muted }}>NetConfig has no public list for hardware, so type the date from the maker's notice: model, date, note. One a line; * stands for anything. You can paste rows from a CSV file.</p>
+      <p className="text-xs mt-1" style={{ color: P.muted }}>LinkCore has no public list for hardware, so type the date from the maker's notice: model, date, note. One a line; * stands for anything. You can paste rows from a CSV file.</p>
       <textarea aria-label="Hardware dates" id="ncfOwnDates" className="nc2-in w-full h-28 rounded-md p-2 text-[11px] font-mono mt-2" placeholder={"MODEL-24P-*, 2027-10-31, from the maker's notice"} value={v.own} onChange={(e) => v.setOwn(e.target.value)} />
       {errs.length > 0 && <div className="text-xs text-amber-300" role="alert" id="ncfOwnErrs">{errs.slice(0, 5).map((e, i) => <div key={i}>{e}</div>)}</div>}</Card>
     <p className="text-[11px]" style={{ color: P.muted }}>Software dates come from endoflife.date, kept by volunteers, for Cisco IOS XE, FortiOS and RouterOS. Check the maker's notice before you plan a purchase. {openFacts ? "A version that isn't known is read under Change with AI." : ""}</p>

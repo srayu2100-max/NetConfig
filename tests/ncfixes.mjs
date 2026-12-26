@@ -30,13 +30,13 @@ if (await p.locator('[data-term="10.99.0.9"]').count() && /10\.99\.0\.9:2323/.te
 
 await p.click('[data-rib="settings"]'); await p.click('[data-setpart="help"]'); await W(300);
 const help = await p.locator("#ncfHelp").innerText();
-if (!/web page can't|Chrome or Edge/.test(help) && /What NetConfig does/.test(help) && /ping 10\.0\.0\.1/.test(help)) ok("Help describes the desktop app and the box at the top, not a web page"); else bad("help: " + help.slice(0, 300));
+if (!/web page can't|Chrome or Edge/.test(help) && /What LinkCore does/.test(help) && /ping 10\.0\.0\.1/.test(help)) ok("Help describes the desktop app and the box at the top, not a web page"); else bad("help: " + help.slice(0, 300));
 // About is on the same page as Help (owner, 23 and 24 Dec 2026).
 { await p.click('[data-setpart="about"]'); await W(150); const about = await p.locator("#ncfSettingsPage #ncfAbout").innerText();
   if (/Version \d/.test(about) && /Founder/.test(about) && !(await p.locator("[data-about]").count())) ok("the same page has About: the version and the founder, with no About button of its own"); else bad("about: " + about);
   await p.click("#aboutCredits summary"); await W(150); if (await p.locator("#aboutCreditList").isVisible()) ok("and the credits"); else bad("credits");
   await p.click('[data-about-text="THIRD-PARTY-NOTICES.txt"]'); await W(400); const n = await p.locator("#aboutText").innerText(); await p.click('[data-about-text="LICENSE.txt"]'); await W(400); const l = await p.locator("#aboutText").innerText();
-  if (/^ssh2 \d/m.test(n) && /@novnc\/novnc/.test(n) && /All rights reserved/.test(l)) ok("About opens NetConfig's licence and the open-source licence texts"); else bad("licence texts: " + n.slice(0, 80) + " | " + l.slice(0, 80)); }
+  if (/^ssh2 \d/m.test(n) && /@novnc\/novnc/.test(n) && /All rights reserved/.test(l)) ok("About opens LinkCore's licence and the open-source licence texts"); else bad("licence texts: " + n.slice(0, 80) + " | " + l.slice(0, 80)); }
 
 await p.click('[data-rib="tools"]'); await W(); await p.click('#ncfToolbox [data-tool="wifi"]'); await W(500);
 const opts = await p.locator("#ncfWifiServer option").allInnerTexts();

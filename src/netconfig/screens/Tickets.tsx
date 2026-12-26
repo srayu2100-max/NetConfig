@@ -1,5 +1,5 @@
 // Tickets in ServiceNow or Jira (24 Dec 2026): the settings, and the Make a ticket button. The person sees and can change the text
-// before it goes out; passwords and keys NetConfig recognises are hidden in it first (electron/tickets.js sends it).
+// before it goes out; passwords and keys LinkCore recognises are hidden in it first (electron/tickets.js sends it).
 import { useEffect, useState } from "react";
 import { Ticket } from "lucide-react";
 import { desktop } from "../../lib/desktop";
@@ -42,6 +42,6 @@ export function TicketButton({ title, text, after, id = "ncfTicket", disabled = 
     {made && !f && <a className="underline text-xs ml-1" href={made.url} target="_blank" rel="noreferrer" data-ticket={made.key}>{made.key}</a>}
     {f && <div className="basis-full w-full mt-2"><Card id={`${id}Form`}><b className="text-xs">This goes to your ticket system</b><input aria-label="Ticket title" className={`${inpText} w-full mt-1`} value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} />
       <textarea aria-label="Ticket text" className="nc2-in w-full h-40 rounded-md p-2 text-[11px] font-mono mt-1" value={f.text} onChange={(e) => setF({ ...f, text: e.target.value })} />
-      <p className="text-[11px]" style={{ color: P.muted }}>Passwords and keys that NetConfig recognises are hidden. Read it once before you send it.</p>{err && <p className="text-xs text-red-400" role="alert">{err}</p>}
+      <p className="text-[11px]" style={{ color: P.muted }}>Passwords and keys that LinkCore recognises are hidden. Read it once before you send it.</p>{err && <p className="text-xs text-red-400" role="alert">{err}</p>}
       <div className="flex gap-2 mt-2"><button type="button" className={pri} id={`${id}Send`} disabled={busy || !f.title.trim()} onClick={send}>{busy ? "Sending…" : "Create the ticket"}</button><button type="button" className={btn} onClick={() => setF(null)}>Cancel</button></div></Card></div>}</>;
 }

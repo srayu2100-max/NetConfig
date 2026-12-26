@@ -1,4 +1,4 @@
-// NetConfig (owner, 16 Nov 2026): Secure Office › NetConfig (src/netconfig). Checks the sessions tree and a
+// LinkCore (owner, 16 Nov 2026): Secure Office › LinkCore (src/netconfig). Checks the sessions tree and a
 // console session's terminal, devices, the IP plan with the hotel starter plan and next free address, config
 // backups (a version only on change, and the differences), the config builder, the tools (subnet, VLSM, MAC
 // vendor), the encrypted vault and the AI Config.
@@ -21,7 +21,7 @@ await p.route(/cdnjs|jsdelivr|fonts\.(googleapis|gstatic)/, r => r.abort());
 await p.addInitScript(`window.__SEED=${JSON.stringify(SEED)};window.__EDIT=true;window.__UID="uid-admin";window.__SAMPLE=async (input, o) => { window.__asked = input; const t = "1. Steps\\n\`\`\`\\nvlan 10\\n name STAFF\\n\`\`\`"; o && o.onText && o.onText({ text: t }); return { text: t }; };` + mock);
 p.on("pageerror", e => bad("pageerror: " + e.message));
 await p.goto(`http://127.0.0.1:${srv.address().port}/dist/index.html`); await p.waitForTimeout(2500);
-if (await p.locator("#netConfig").count() && !/Talio|Secure Office/.test(await p.locator("#netConfig").innerText())) ok("NetConfig opens on its own, with no Talio or Secure Office name"); else bad("opens");
+if (await p.locator("#netConfig").count() && !/Talio|Secure Office/.test(await p.locator("#netConfig").innerText())) ok("LinkCore opens on its own, with no Talio or Secure Office name"); else bad("opens");
 
 // The redesign (owner, 6 Dec 2026, draft approved): no toolbar. A top bar with one connect/search box, the Vault and New session;
 // a menu on the left with every place once; Split, Broadcast and Snippets beside the tabs.
@@ -160,10 +160,10 @@ const vis = await p.locator("#netConfig main [data-tabk]").count(), panes = awai
 if (panes === 2) ok("Split shows two tabs side by side"); else bad("split: " + panes + "/" + vis);
 await p.click('[data-rib="split"]');
 await p.click('[data-rib="settings"]'); await p.click('[data-setpart="data"]'); await W(200); await p.click('#ncfExport'); await W(600);
-if (await p.evaluate(async () => (window.__saves || []).some(n => /^NetConfig sessions .*\.json$/.test(n)) && !/"cred"|password/i.test(await window.__lastBlob.text()))) ok("Export saves the sessions as a file (without passwords)"); else bad("export: " + await p.locator("#ncfNote").innerText().catch(() => ""));
+if (await p.evaluate(async () => (window.__saves || []).some(n => /^LinkCore sessions .*\.json$/.test(n)) && !/"cred"|password/i.test(await window.__lastBlob.text()))) ok("Export saves the sessions as a file (without passwords)"); else bad("export: " + await p.locator("#ncfNote").innerText().catch(() => ""));
 if (!(await p.locator('[data-rib="x"], [data-rib="tftp"], [data-rib="tunnel"]').count())) ok("X server, TFTP/FTP and Tunneling are no longer toolbar buttons (they are in Tools)"); else bad("x");
 await p.click('[role=tab] [aria-label="Close Settings & Help"]'); await W();
-if (!/MobaXterm|UNREGISTERED/i.test(await p.locator("#netConfig").innerText())) ok("branded NetConfig: no other product's name on screen"); else bad("branding");
+if (!/MobaXterm|UNREGISTERED/i.test(await p.locator("#netConfig").innerText())) ok("branded LinkCore: no other product's name on screen"); else bad("branding");
 if (process.env.SHOTS) { await p.click('[data-tabk="s:' + (await p.evaluate(() => [...window.__store.entries()].find(([k, v]) => /netconfig\/d\/sessions/.test(k) && v.name === "Core console")[0].split("/").pop())) + '"]'); await W(400); await p.screenshot({ path: `${process.env.SHOTS}/netconfig.png` }); }
 console.log("\nVault reset (forgot the master password)");
 await p.click('[data-rib="vaultbar"]'); await W();
@@ -179,7 +179,7 @@ if (!(await p.locator("#ncfResetOpen").count()) ) bad("no reset link on the lock
 }
 await p.evaluate(() => { window.__closed = false; window.close = () => { window.__closed = true; }; });
 await p.click("#ncfBack"); await W();
-if (await p.evaluate(() => window.__closed)) ok("Exit closes the NetConfig window"); else bad("exit");
+if (await p.evaluate(() => window.__closed)) ok("Exit closes the LinkCore window"); else bad("exit");
 await b.close(); srv.close();
-console.log(errors.length ? `\nFAIL — ${errors.length} problem(s)` : "\nOK — NetConfig works");
+console.log(errors.length ? `\nFAIL — ${errors.length} problem(s)` : "\nOK — LinkCore works");
 process.exit(errors.length ? 1 : 0);

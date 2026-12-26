@@ -7,8 +7,8 @@
 //     password typed at a password prompt isn't there;
 //   - passwords and keys that do show are taken out before anything is written (recmask.js);
 //   - each recording is encrypted with a key of its own (AES-256-GCM), and that key is locked by the computer's
-//     keychain (Electron safeStorage). Without a keychain NetConfig refuses to record rather than keep it in the open;
-//   - they stay on this computer, are not in NetConfig's backups, and can be deleted by hand or after some days.
+//     keychain (Electron safeStorage). Without a keychain LinkCore refuses to record rather than keep it in the open;
+//   - they stay on this computer, are not in LinkCore's backups, and can be deleted by hand or after some days.
 //
 // The audit log (audit.js) has an entry when a recording starts, one with the file's SHA-256 when it ends, one when it
 // is deleted or exported, and each command sent meanwhile names its recording. So a recording changed later no longer
@@ -83,7 +83,7 @@ function list() {
 // Is the file the one the audit log knows? { ok, message }
 function check(id, sha) {
   const A = require("./audit")._test, chain = A.verify(), e = A.list({ limit: 20000, rec: id }).find((x) => /SHA-256 [0-9a-f]{64}/.test(x.text));
-  if (!e) return { ok: false, state: "open", message: "NetConfig closed before this recording ended, so the audit log has no fingerprint for it." };
+  if (!e) return { ok: false, state: "open", message: "LinkCore closed before this recording ended, so the audit log has no fingerprint for it." };
   if (!e.text.includes(sha)) return { ok: false, state: "changed", message: `This recording was changed after it was saved: it doesn't match audit log entry ${e.seq}.` };
   if (!chain.ok) return { ok: false, state: "chain", message: `The recording matches audit log entry ${e.seq}, but the audit log itself was changed: ${chain.message}` };
   return { ok: true, state: "ok", seq: e.seq, message: `Unchanged since it was recorded (audit log entry ${e.seq}).` };
@@ -139,5 +139,5 @@ function register(isApp) {
   try { tidy(); } catch (e) {} timer = setInterval(() => { try { tidy(); } catch (e) {} }, 6 * 36e5); if (timer.unref) timer.unref();
 }
 const closeFor = (wc) => { for (const R of [...live.values()]) if (R.wc === wc) stop(R, "the window closed"); };
-const stopAll = () => { for (const R of [...live.values()]) stop(R, "NetConfig closed"); };
+const stopAll = () => { for (const R of [...live.values()]) stop(R, "LinkCore closed"); };
 module.exports = { register, closeFor, stopAll, _test: { list, read, tidy, fileOf, cast, plain, live } };

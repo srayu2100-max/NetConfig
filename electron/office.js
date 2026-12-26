@@ -1,4 +1,4 @@
-// NetConfig and the office server (office/, 24 Dec 2026): the server reads the devices day and night; this connects NetConfig to it as
+// LinkCore and the office server (office/, 24 Dec 2026): the server reads the devices day and night; this connects LinkCore to it as
 // a person with their own rights, sends it the devices of a scheduled backup, and brings its new config versions into Config backups.
 // Connecting is confirmed in the browser with a short code, so no password of the server is ever typed here. The server's own
 // certificate is trusted by its fingerprint, once, by the person; a different one later is refused before anything is sent.
@@ -18,14 +18,14 @@ async function http(url, pin, method, p, body, token) {
   if (r.status < 200 || r.status > 299) throw Object.assign(new Error((r.json && String(r.json.message || "").slice(0, 300)) || `The office server answered ${r.status}.`), { status: r.status }); return r.json;
 }
 async function api(method, p, body) { const c = load(); if (!c) throw new Error("Connect to the office server first."); let t; try { t = safeStorage.decryptString(Buffer.from(c.sealed, "base64")); } catch (e) { throw new Error("The office server's token can't be read on this computer. Connect again."); }
-  try { return await http(c.url, c.pin, method, `/api/v1${p}`, body, t); } catch (e) { if (e.status === 401) throw new Error("The office server no longer knows this NetConfig. Disconnect and connect again."); throw e; } }
+  try { return await http(c.url, c.pin, method, `/api/v1${p}`, body, t); } catch (e) { if (e.status === 401) throw new Error("The office server no longer knows this LinkCore. Disconnect and connect again."); throw e; } }
 
 async function connect({ url, trust }) {
   if (!safeStorage.isEncryptionAvailable()) return { ok: false, message: "This computer has no keychain, so the connection can't be kept safely." };
   try { url = base(url); } catch (e) { return { ok: false, message: e.message }; }
   const pin = trust ? String(trust) : ""; let r;
   try { r = await http(url, pin, "POST", "/link/start", { name: os.hostname().replace(/\.local$/, "") }); } catch (e) { return e.cert && !e.known ? { ok: false, cert: e.cert } : { ok: false, message: e.message }; }
-  if (!r || !/^[A-Z]{4}-[A-Z]{4}$/.test(r.code || "") || !r.secret) return { ok: false, message: "That isn't a NetConfig office server." };
+  if (!r || !/^[A-Z]{4}-[A-Z]{4}$/.test(r.code || "") || !r.secret) return { ok: false, message: "That isn't a LinkCore office server." };
   const L = linking = { url, code: r.code, err: "" }; shell.openExternal(`${url}/#link=${r.code}`).catch(() => {}); wait(L, pin, r.secret); return view();
 }
 async function wait(L, pin, secret) {
@@ -48,7 +48,7 @@ async function send(jobId) {
     await api("PUT", at(`/devices/${encodeURIComponent(t.device)}`), b); out.push({ name: t.name, ok: true }); } catch (e) { out.push({ name: t.name || t.host, ok: false, message: e.message }); } }
   return { ok: true, sent: out };
 }
-// New versions go to the inbox the page empties (cfgbackup.js). Only for devices NetConfig has; the page can add the others.
+// New versions go to the inbox the page empties (cfgbackup.js). Only for devices LinkCore has; the page can add the others.
 const known = () => { const d = dep.loadData() || {}; return { dev: (id) => d[`netconfig/d/devices/${id}`], cfg: (id) => d[`netconfig/d/configs/${id}`] }; };
 function pull(all) { if (busy) return busy; busy = (async () => { const c0 = load(); try {
   if (c0.role === "viewer") return { ok: true, n: 0 }; const K = known(), waiting = new Set(dep.inbox.list().map((r) => r.id)); let after = all ? 0 : c0.after || 0, n = 0;
@@ -57,7 +57,7 @@ function pull(all) { if (busy) return busy; busy = (async () => { const c0 = loa
   store({ ...load(), after, last: new Date().toISOString(), err: "" }); return { ok: true, n }; }
   catch (e) { const c = load(); if (c) store({ ...c, err: e.message }); throw e; } })().finally(() => { busy = null; }); return busy; }
 const devices = async () => { const K = known(); return { ok: true, list: (await api("GET", at("/devices"))).map((d) => ({ id: d.id, name: d.name, host: d.host, vendor: d.vendor, lastOk: d.lastOk, lastError: d.lastError, here: !!K.dev(d.id) })) }; };
-async function off() { linking = null; const c = load(); let left = ""; if (c && c.tokenId) { try { await api("DELETE", `/tokens/${c.tokenId}`); } catch (e) { left = "The server couldn't be told. Delete this NetConfig there under API tokens."; } } if (busy) await busy.catch(() => {}); store(null); return { ...view(), message: left }; }
+async function off() { linking = null; const c = load(); let left = ""; if (c && c.tokenId) { try { await api("DELETE", `/tokens/${c.tokenId}`); } catch (e) { left = "The server couldn't be told. Delete this LinkCore there under API tokens."; } } if (busy) await busy.catch(() => {}); store(null); return { ...view(), message: left }; }
 
 // opt: { scheduler, loadData, inbox: { list, add } }
 function setup(isApp, opt) {

@@ -1,4 +1,4 @@
-// Reads one device's config in a process of its own (24 Dec 2026), with the same code the NetConfig app uses for scheduled backups
+// Reads one device's config in a process of its own (24 Dec 2026), with the same code the LinkCore app uses for scheduled backups
 // (electron/cfgbackup.js). Alone in a process, one customer's device can't disturb another's. It is told the SSH key the device
 // had before, and answers { ok, text, hostkey } or { ok: false, message }.
 const M = require("module"), fs = require("fs"), os = require("os"), path = require("path");

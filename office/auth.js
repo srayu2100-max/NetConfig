@@ -19,7 +19,7 @@ module.exports = function auth(D) {
   const actor = (u, t = null) => { const own = !!u.owner && !(t && t.customer), all = D.all("SELECT customer,role FROM rights WHERE user=?", u.id), mine = (c) => u.owner ? 3 : Math.max(0, ...all.filter((r) => r.customer === c).map((r) => rank(r.role)));
     // An API token never has more than the person who made it has now.
     const have = (c) => t && t.customer ? (t.customer === c ? Math.min(rank(t.role), mine(c)) : 0) : mine(c);
-    return { user: u, token: t, owner: own, name: t ? `${u.email} (${t.kind === "app" ? "NetConfig" : `token ${t.name}`})` : u.email, role: (c) => ROLES[have(c) - 1] || "", can: (c, role) => have(c) >= rank(role) }; };
+    return { user: u, token: t, owner: own, name: t ? `${u.email} (${t.kind === "app" ? "LinkCore" : `token ${t.name}`})` : u.email, role: (c) => ROLES[have(c) - 1] || "", can: (c, role) => have(c) >= rank(role) }; };
   const A = { ROLES, err, fresh,
     start: (user) => { const s = fresh(); D.run("DELETE FROM sessions WHERE ends<?", Date.now()); D.run("INSERT INTO sessions VALUES(?,?,?)", D.sha(s), user, Date.now() + DAY / 2); D.run("UPDATE users SET last=? WHERE id=?", D.now(), user); return s; },
     stop: (s) => D.run("DELETE FROM sessions WHERE hash=?", D.sha(s)),
@@ -35,10 +35,10 @@ module.exports = function auth(D) {
     checkPassword: (u, pw) => check(pw, u.pass),
     addToken: (o) => { const s = `nco_${fresh()}`, tid = D.id(); D.run("INSERT INTO tokens VALUES(?,?,?,?,?,?,?,?,NULL,?)", tid, D.sha(s), String(o.name || "token").slice(0, 80), o.kind || "api", o.user, o.customer || null, o.role || null, D.now(), o.days ? Date.now() + o.days * DAY : null); return { id: tid, token: s }; },
 
-    // ---- NetConfig on a Mac: it shows a code, the person confirms it here in the browser, and NetConfig gets a token ----
-    linkStart: (name) => { sweep(links); const secret = fresh(), code = Array.from(crypto.randomBytes(8), (b) => "BCDFGHJKLMNPQRSTVWXZ"[b % 20]).join(""); links.set(code, { hash: D.sha(secret), name: String(name || "NetConfig").slice(0, 60), ends: Date.now() + 600000 }); return { code: `${code.slice(0, 4)}-${code.slice(4)}`, secret }; },
+    // ---- LinkCore on a Mac: it shows a code, the person confirms it here in the browser, and LinkCore gets a token ----
+    linkStart: (name) => { sweep(links); const secret = fresh(), code = Array.from(crypto.randomBytes(8), (b) => "BCDFGHJKLMNPQRSTVWXZ"[b % 20]).join(""); links.set(code, { hash: D.sha(secret), name: String(name || "LinkCore").slice(0, 60), ends: Date.now() + 600000 }); return { code: `${code.slice(0, 4)}-${code.slice(4)}`, secret }; },
     linkSee: (code) => { sweep(links); const l = links.get(String(code || "").toUpperCase().replace(/[^A-Z]/g, "")); return l && !l.user ? l : null; },
-    linkOk: (code, user) => { const l = A.linkSee(code); if (!l) throw err(404, "That code is wrong or too old. Start again in NetConfig."); l.user = user; return l.name; },
+    linkOk: (code, user) => { const l = A.linkSee(code); if (!l) throw err(404, "That code is wrong or too old. Start again in LinkCore."); l.user = user; return l.name; },
     linkPoll: (secret) => { sweep(links); const h = D.sha(secret); for (const [k, l] of links) if (same(l.hash, h)) { if (!l.user) return { wait: true }; links.delete(k); return A.addToken({ name: l.name, kind: "app", user: l.user, days: 180 }); } throw err(404, "The code is too old. Start again."); },
 
     // ---- the company's own sign-in ----

@@ -17,7 +17,7 @@ function base(url, { http: plain = false } = {}) {
 function ask(o) {
   return new Promise((res, rej) => {
     const u = new URL(o.url), body = o.body == null ? null : Buffer.isBuffer(o.body) || typeof o.body === "string" ? Buffer.from(o.body) : Buffer.from(JSON.stringify(o.body));
-    const headers = { Accept: "application/json", "User-Agent": "NetConfig", ...(body ? { "Content-Type": "application/json", "Content-Length": body.length } : {}), ...(o.headers || {}) };
+    const headers = { Accept: "application/json", "User-Agent": "LinkCore", ...(body ? { "Content-Type": "application/json", "Content-Length": body.length } : {}), ...(o.headers || {}) };
     const opt = { method: o.method || "GET", headers, agent: false, ...(u.protocol === "https:" ? { ...(systemCas().length || o.ca ? { ca: [...systemCas(), ...(systemCas().length ? [] : tls.rootCertificates), ...(o.ca ? [o.ca] : [])] } : {}), cert: o.cert, key: o.key, pfx: o.pfx, passphrase: o.passphrase, ...(o.checkServerIdentity ? { checkServerIdentity: o.checkServerIdentity } : {}), ...(o.pin ? { rejectUnauthorized: false } : {}) } : {}) };
     const req = (u.protocol === "https:" ? https : http).request(u, opt, (r) => {
       const parts = []; let n = 0; const max = o.max || 20e6;

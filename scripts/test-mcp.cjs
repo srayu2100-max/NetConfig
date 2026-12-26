@@ -38,7 +38,7 @@ async function main() {
       audit: (x) => audit.push(x), propose: (j) => { proposed.push(j); return true; } } });
   const st = await mcp._test.apply();
   ok(st.running && st.url === `http://127.0.0.1:${port}/mcp`, "the server runs on 127.0.0.1");
-  ok(/claude mcp add --transport http netconfig/.test(st.claudeCode) && /Bearer test-token-123/.test(st.claudeCode), "the Claude Code command carries the address and token");
+  ok(/claude mcp add --transport http linkcore/.test(st.claudeCode) && /Bearer test-token-123/.test(st.claudeCode), "the Claude Code command carries the address and token");
 
   const post = (body, h = {}, p = "/mcp", method = "POST") => new Promise((res, rej) => {
     const data = body === undefined ? "" : JSON.stringify(body);

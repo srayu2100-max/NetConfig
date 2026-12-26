@@ -3,7 +3,7 @@
 //   R  the SSH server's port reaches this computer's port
 //   D  a SOCKS5 proxy on this computer's port: any address, reached from the SSH server
 // The SSH sign-in is the same as a session's (terminal.js dial: password, key file, agent, jump host).
-// Tunnels keep running while NetConfig is open, whichever screen is shown; closing the window stops them.
+// Tunnels keep running while LinkCore is open, whichever screen is shown; closing the window stops them.
 const { ipcMain } = require("electron");
 const net = require("net");
 

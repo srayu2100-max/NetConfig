@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// The NetConfig office server (24 Dec 2026): backs up devices day and night, for one company or for many customers kept apart, with
+// The LinkCore office server (24 Dec 2026): backs up devices day and night, for one company or for many customers kept apart, with
 // company sign-in, rights, collectors in networks it can't reach, and an API. It runs on a computer of the company, not in a cloud.
 //   node office/main.js serve [--data dir] [--port 8443] [--host name] [--cert file --key file] [--behind-proxy]
 //   node office/main.js collect …      (collect.js)
 const http = require("http"), https = require("https"), fs = require("fs"), path = require("path"), crypto = require("crypto");
-const [maj, min] = process.versions.node.split(".").map(Number); if (maj < 22 || (maj === 22 && min < 13)) { console.error("NetConfig office server needs Node.js 22.13 or newer."); process.exit(1); }
+const [maj, min] = process.versions.node.split(".").map(Number); if (maj < 22 || (maj === 22 && min < 13)) { console.error("LinkCore office server needs Node.js 22.13 or newer."); process.exit(1); }
 const PAGE = path.join(__dirname, "page"), FILES = { "/": ["index.html", "text/html; charset=utf-8"], "/app.js": ["app.js", "text/javascript; charset=utf-8"], "/style.css": ["style.css", "text/css; charset=utf-8"] };
 const args = (v) => { const o = {}; for (let i = 0; i < v.length; i++) if (v[i].startsWith("--")) { const [k, x] = v[i].slice(2).split(/=(.*)/s); o[k] = x !== undefined ? x : v[i + 1] && !v[i + 1].startsWith("--") ? v[++i] : true; } return o; };
 
@@ -41,7 +41,7 @@ async function serve(opt) {
       if (p === "/auth/back" && q.method === "GET") { try { if (Q.error) throw A.err(401, `The company sign-in said: ${String(Q.error_description || Q.error).slice(0, 200)}`); const t = await A.oidcEnd(String(Q.state || ""), String(Q.code || ""), ck["__Host-bind"]); return send(302, {}, { Location: "/", "Set-Cookie": [cookie("nco", t, 43200), cookie("bind", "", 0)] }); } catch (e) { return send(302, {}, { Location: `/#error=${encodeURIComponent(e.status ? e.message : "The company sign-in didn't work.")}`, "Set-Cookie": cookie("bind", "", 0) }); } }
       if (p === "/link/start" && post) { slowDown(ip); return send(200, A.linkStart((await json()).name)); }
       if (p === "/link/poll" && post) return send(200, A.linkPoll(String((await json()).secret || "")));
-      if (p === "/auth/link") { if (!me || me.token) throw A.err(401, "Sign in first."); if (q.method === "GET") { const l = A.linkSee(Q.code); if (!l) throw A.err(404, "That code is wrong or too old."); return send(200, { name: l.name }); } if (post) { slowDown(ip); const name = A.linkOk((await json()).code, me.user.id); D.audit(me.name, "", `Connected NetConfig on ${name}`); return send(200, { ok: true, name }); } }
+      if (p === "/auth/link") { if (!me || me.token) throw A.err(401, "Sign in first."); if (q.method === "GET") { const l = A.linkSee(Q.code); if (!l) throw A.err(404, "That code is wrong or too old."); return send(200, { name: l.name }); } if (post) { slowDown(ip); const name = A.linkOk((await json()).code, me.user.id); D.audit(me.name, "", `Connected LinkCore on ${name}`); return send(200, { ok: true, name }); } }
       if (p === "/api/v1/openapi.json" && q.method === "GET") return send(200, api.openapi());
       if (p.startsWith("/api/v1/")) return send(200, await api.call({ m: q.method, path: decodeURIComponent(p.slice(7)), q: Q, b: q.method === "GET" || q.method === "DELETE" ? {} : await json(), me }));
       throw A.err(404, "There is nothing at that address.");
@@ -54,7 +54,7 @@ async function main() { const cmd = process.argv[2], a = args(process.argv.slice
   if (cmd === "collect") return void (await require("./collect.js").collect({ dir, server: a.server, code: a.code, print: a.print }));
   if (cmd !== "serve") { console.log("Use: main.js serve   or   main.js collect --server … --code …"); process.exit(cmd ? 1 : 0); }
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); const proxy = !!(a["behind-proxy"] || process.env.OFFICE_BEHIND_PROXY), S = await serve({ dir, port: +(a.port || process.env.OFFICE_PORT || 8443), host: a.host || process.env.OFFICE_HOST, cert: a.cert || process.env.OFFICE_CERT, key: a.key || process.env.OFFICE_KEY, proxy, bind: a.bind || process.env.OFFICE_BIND });
-  console.log(`NetConfig office server is running: ${proxy ? `http on port ${S.port}, behind your proxy` : `https://${a.host || process.env.OFFICE_HOST || "localhost"}:${S.port}`}\nData: ${dir}`); if (S.print) console.log(`Certificate fingerprint (SHA-256): ${S.print}`); if (S.setup) console.log(`\nFirst start. Open the page and use this code to become its owner: ${S.setup}\n`);
+  console.log(`LinkCore office server is running: ${proxy ? `http on port ${S.port}, behind your proxy` : `https://${a.host || process.env.OFFICE_HOST || "localhost"}:${S.port}`}\nData: ${dir}`); if (S.print) console.log(`Certificate fingerprint (SHA-256): ${S.print}`); if (S.setup) console.log(`\nFirst start. Open the page and use this code to become its owner: ${S.setup}\n`);
   for (const g of ["SIGINT", "SIGTERM"]) process.on(g, () => { S.close(); process.exit(0); }); }
 if (require.main === module) { const w = process.emitWarning; process.emitWarning = (m, ...r) => /SQLite is an experimental/.test(String((m && m.message) || m)) ? undefined : w.call(process, m, ...r); main().catch((e) => { console.error(e.message); process.exit(1); }); }
 module.exports = { serve };

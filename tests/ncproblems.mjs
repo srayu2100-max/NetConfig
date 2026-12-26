@@ -7,7 +7,7 @@ const p = await (await b.newContext({ permissions: ["clipboard-read", "clipboard
 await p.addInitScript(`window.__SEED=${JSON.stringify(SEED)};window.__s=[];window.__p=[];window.__on=true;window.netconfigDesktop={app:"netconfig",
   trouble:{add:(o)=>window.__p.push(o),step:(t,k,m)=>window.__s.push([k,t,m||""].join("|")),openFolder:async()=>{window.__f=1;return{ok:true}},text:async(v)=>({ok:true,on:window.__on=v}),clear:async()=>{window.__c=1;return{ok:true}},
     report:async()=>({ok:true,text:"THE REPORT"}),save:async()=>({ok:true,path:"~/r.txt"}),
-    list:async(q)=>({ok:true,text:{on:window.__on,folder:"~/NetConfig Log"},rows:window.__c?[]:[{at:new Date().toISOString(),level:"warning",area:"Session",text:"The device refused the connection",fix:"Check the port number.",before:["10:00:00 Button Connect"],detail:"Call: term:open"},{at:new Date().toISOString(),level:"error",area:"SNMP",text:"boom",again:3}].filter(r=>!q.level||r.level===q.level)})}};`);
+    list:async(q)=>({ok:true,text:{on:window.__on,folder:"~/LinkCore Log"},rows:window.__c?[]:[{at:new Date().toISOString(),level:"warning",area:"Session",text:"The device refused the connection",fix:"Check the port number.",before:["10:00:00 Button Connect"],detail:"Call: term:open"},{at:new Date().toISOString(),level:"error",area:"SNMP",text:"boom",again:3}].filter(r=>!q.level||r.level===q.level)})}};`);
 await p.goto(APP); await W(1500);
 const steps = () => p.evaluate(() => window.__s), probs = () => p.evaluate(() => window.__p);
 await p.click('[data-rib="session"]'); await W(); await p.fill('#ncfEdit [aria-label="Remote Host / IP Address *"]', "secret-host-1"); await p.keyboard.press("Tab"); await W();
@@ -23,7 +23,7 @@ await p.click('[data-problem="warning"] button'); is(/Button Connect/.test(await
 if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT });
 await p.click("#ncfProbCopy"); await W(); is(await p.evaluate(() => navigator.clipboard.readText()) === "THE REPORT", "Copy report puts it on the clipboard");
 await p.click("#ncfProbText"); await W(); is(!(await p.isChecked("#ncfProbText")) && await p.evaluate(() => window.__on === false), "the daily text file can be turned off");
-await p.click("#ncfProbFolder"); is(await p.evaluate(() => window.__f === 1), "the NetConfig Log folder opens from the page");
+await p.click("#ncfProbFolder"); is(await p.evaluate(() => window.__f === 1), "the LinkCore Log folder opens from the page");
 await p.selectOption('[aria-label="Which problems"]', "error"); await W(); is(await p.locator("[data-problem]").count() === 1, "only errors can be shown");
 await p.click("#ncfProbClear"); await W(200); const kept = await p.evaluate(() => !window.__c); await p.click("#ncfProbClear"); await W(); is(kept && await p.locator("[data-problem]").count() === 0, "Empty the log asks for a second press");
 await p.evaluate(() => { window.__f = 0; }); await p.click('[data-rib="settings"]'); await p.click('[data-setpart="data"]'); await W(); await p.click("#ncfLogDir"); is(await p.evaluate(() => window.__f === 1), "and from Settings, Your data"); await p.keyboard.press("Escape"); await W();
@@ -31,6 +31,6 @@ await p.evaluate(() => { window.__f = 0; }); await p.fill("#ncfQuick", "log fold
 // One page fails while it is drawn: only its tab says so.
 await p.evaluate(() => { window.netconfigDesktop.audit = { get list() { throw new Error("audit page broke"); }, verify: async () => { throw new Error("x"); } }; Object.defineProperty(window.netconfigDesktop, "audit", { get() { throw new Error("audit page broke"); } }); });
 await p.click('[data-rib="tools"]'); await W(); await p.click('#ncfToolbox [data-tool="audit"]'); await W();
-is(/This page ran into a problem/.test(await p.locator("[data-broken]").innerText().catch(() => "")) && await p.locator("#ncfRail").isVisible(), "a page that fails says so in its own tab, and NetConfig stays open");
+is(/This page ran into a problem/.test(await p.locator("[data-broken]").innerText().catch(() => "")) && await p.locator("#ncfRail").isVisible(), "a page that fails says so in its own tab, and LinkCore stays open");
 await p.click('[data-tabk="problems"]'); await W(); is(await p.locator("#ncfProblems").isVisible() && (await probs()).some(x => /Audit log/.test(x.area) && /audit page broke/.test(x.text)), "the other tabs go on, and the failure is in the log");
 await b.close(); console.log(errors.length ? `\nFAIL — ${errors.length} problem(s)` : "\nPASS"); process.exit(errors.length ? 1 : 0);

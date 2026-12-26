@@ -1,7 +1,7 @@
-// NetConfig's local MCP server (the market report's engine E5 and Must 5, 21 Dec 2026): outside AI agents (Claude
-// Code, Claude Desktop, Cursor, VS Code and others) can read NetConfig's devices, device facts, config backups and
+// LinkCore's local MCP server (the market report's engine E5 and Must 5, 21 Dec 2026): outside AI agents (Claude
+// Code, Claude Desktop, Cursor, VS Code and others) can read LinkCore's devices, device facts, config backups and
 // their differences, the change jobs and the audit log, and can propose a change. They can never send anything to a
-// device: a proposed change arrives in AI change jobs as a draft, which a person must dry-run and approve in NetConfig.
+// device: a proposed change arrives in AI change jobs as a draft, which a person must dry-run and approve in LinkCore.
 //
 // It is off until it is turned on in Settings › AI › Local MCP server. Then it listens on this computer only
 // (http://127.0.0.1:<port>/mcp, Streamable HTTP), needs the token shown there (Authorization: Bearer …), refuses
@@ -19,7 +19,7 @@ const path = require("path");
 const NAME = "netconfig", VERSION = () => { try { return process.versions.electron ? require("electron").app.getVersion() : require("../package.json").version; } catch (e) { return "1.0.0"; } };
 const MODERN = ["2026-07-28"], LEGACY = ["2025-11-25", "2025-06-18", "2025-03-26"], SUPPORTED = [...MODERN, ...LEGACY];
 const DEFAULT_PORT = 47811;
-const INSTRUCTIONS = "NetConfig keeps network devices, their facts (model, software, serial), config backups and an audit log on this computer. Read with list_devices, get_device, get_config, diff_configs, search_configs and get_ip_plan. To change a device, call propose_change: it becomes a draft job that a person dry-runs and approves in NetConfig; follow it with get_job. Nothing here sends commands to a device. Passwords and keys in configs are shown as <hidden>.";
+const INSTRUCTIONS = "LinkCore keeps network devices, their facts (model, software, serial), config backups and an audit log on this computer. Read with list_devices, get_device, get_config, diff_configs, search_configs and get_ip_plan. To change a device, call propose_change: it becomes a draft job that a person dry-runs and approves in LinkCore; follow it with get_job. Nothing here sends commands to a device. Passwords and keys in configs are shown as <hidden>.";
 
 // ---- secrets out: the same rules as src/netconfig/grounding.ts (maskSecrets); scripts/test-mcp.cjs checks both agree ----
 const SECRET_LINES = [
@@ -36,7 +36,7 @@ const SECRET_LINES = [
 ];
 const mask = (t) => { t = String(t || ""); for (const [re, to] of SECRET_LINES) t = t.replace(re, to); return t; };
 
-// ---- NetConfig's records, as the page saved them ----
+// ---- LinkCore's records, as the page saved them ----
 const COL = { devices: "netconfig/d/devices", configs: "netconfig/d/configs", facts: "netconfig/d/facts", jobs: "netconfig/d/aijobs", vlans: "netconfig/d/vlans", prefixes: "netconfig/d/prefixes", ips: "netconfig/d/ips" };
 const rows = (data, col) => Object.entries(data || {}).filter(([k]) => k.slice(0, k.lastIndexOf("/")) === col).map(([k, v]) => ({ id: k.slice(k.lastIndexOf("/") + 1), ...v }));
 const newest = (a, b) => String(b.at).localeCompare(String(a.at));
@@ -59,7 +59,7 @@ const str = (description) => ({ type: "string", description });
 const arr = (description) => ({ type: "array", items: { type: "string" }, description });
 const RO = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 const TOOLS = [
-  { name: "list_devices", title: "List devices", description: "The network devices kept in NetConfig: name, management IP, role, CLI family (vendor), model, serial and software version.",
+  { name: "list_devices", title: "List devices", description: "The network devices kept in LinkCore: name, management IP, role, CLI family (vendor), model, serial and software version.",
     inputSchema: { type: "object", properties: { query: str("Only devices whose name, IP, model or role contains this text.") } }, annotations: RO },
   { name: "get_device", title: "Device and its facts", description: "One device with its facts read from the device itself (OS, version, model, serial, modules), its config backups (times only) and its change jobs.",
     inputSchema: { type: "object", properties: { device: str("The device's name, IP address or id.") }, required: ["device"] }, annotations: RO },
@@ -69,15 +69,15 @@ const TOOLS = [
     inputSchema: { type: "object", properties: { device: str("The device's name, IP address or id.") }, required: ["device"] }, annotations: RO },
   { name: "search_configs", title: "Search configs", description: "Search the newest config backup of every device for a text or a regular expression; answers the matching lines per device, secrets hidden.",
     inputSchema: { type: "object", properties: { pattern: str("The text to find, or a regular expression when regex is true."), regex: { type: "boolean", description: "Treat pattern as a regular expression (case-insensitive)." } }, required: ["pattern"] }, annotations: RO },
-  { name: "list_jobs", title: "Change jobs", description: "The change jobs in NetConfig (draft, dry run done, approved, done, failed, rejected), newest first.",
+  { name: "list_jobs", title: "Change jobs", description: "The change jobs in LinkCore (draft, dry run done, approved, done, failed, rejected), newest first.",
     inputSchema: { type: "object", properties: { device: str("Only this device's jobs (name, IP or id)."), status: { type: "string", enum: ["draft", "dryrun", "approved", "running", "done", "failed", "rejected"] } } }, annotations: RO },
   { name: "get_job", title: "One change job", description: "One change job in full: its commands, checks and rollback, the dry run's line-by-line result against the saved config, who approved it, what the device answered when it was sent, and every step taken. Use it to follow a change you proposed.",
     inputSchema: { type: "object", properties: { id: str("The job's id, as propose_change or list_jobs gave it.") }, required: ["id"] }, annotations: RO },
-  { name: "get_ip_plan", title: "IP plan", description: "NetConfig's IP plan: VLANs, subnets (with gateway and IPv6 prefix) and the addresses kept in each, with the free addresses counted. Use it to find a free address or check a VLAN before proposing a change.",
+  { name: "get_ip_plan", title: "IP plan", description: "LinkCore's IP plan: VLANs, subnets (with gateway and IPv6 prefix) and the addresses kept in each, with the free addresses counted. Use it to find a free address or check a VLAN before proposing a change.",
     inputSchema: { type: "object", properties: { vlan: { type: "integer", description: "Only this VLAN id." }, query: str("Only subnets or addresses whose name, IP or MAC contains this text.") } }, annotations: RO },
-  { name: "read_audit_log", title: "Audit log", description: "The newest entries of NetConfig's tamper-evident audit log: who connected to or sent what to which device, and when.",
+  { name: "read_audit_log", title: "Audit log", description: "The newest entries of LinkCore's tamper-evident audit log: who connected to or sent what to which device, and when.",
     inputSchema: { type: "object", properties: { query: str("Only entries containing this text."), limit: { type: "integer", minimum: 1, maximum: 200, description: "How many (default 50)." } } }, annotations: RO },
-  { name: "propose_change", title: "Propose a change", description: "Propose a config change for one device. It becomes a DRAFT job in NetConfig › Change with AI; a person must run its dry run against the saved config and approve it before anything is sent. This tool never sends anything to a device.",
+  { name: "propose_change", title: "Propose a change", description: "Propose a config change for one device. It becomes a DRAFT job in LinkCore › Change with AI; a person must run its dry run against the saved config and approve it before anything is sent. This tool never sends anything to a device.",
     inputSchema: { type: "object", properties: { device: str("The device's name, IP address or id."), title: str("A short title, e.g. Add VLAN 50 for cameras."), summary: str("What the change does and why, in one or two sentences."),
       commands: arr("The device commands, one per item, in order (enter and leave config mode and save as the device needs)."), verify: arr("Show commands that prove it worked."), rollback: arr("Commands that undo the change."),
       risk: { type: "string", enum: ["low", "medium", "high"] } }, required: ["device", "title", "commands"] },
@@ -99,7 +99,7 @@ function callTool(name, a, ctx) {
     return text({ device: devOut(d), facts: f ? { os: f.os, version: f.version, model: f.model, serial: f.serial, hostname: f.hostname, uptime: f.uptime, image: f.image, modules: (f.modules || []).slice(0, 100), readFrom: f.sources || [], at: f.at || f.updatedAt } : null,
       backups: cs.slice(0, 20).map((c) => ({ at: c.at, by: c.by, lines: c.lines })), jobs: rows(data, COL.jobs).filter((j) => j.device === d.id).length }); }
   if (name === "get_config") { const d = need(), cs = cfgs(d), c = a.which === "previous" ? cs[1] : cs[0];
-    if (!c) return fail(`${d.name} has no ${a.which === "previous" ? "earlier " : ""}config backup in NetConfig.`);
+    if (!c) return fail(`${d.name} has no ${a.which === "previous" ? "earlier " : ""}config backup in LinkCore.`);
     return text({ device: d.name, at: c.at, lines: c.lines, config: mask(c.text) }); }
   if (name === "diff_configs") { const d = need(), cs = cfgs(d); if (cs.length < 2) return fail(`${d.name} needs two config backups to compare; it has ${cs.length}.`);
     const df = lineDiff(cs[1].text, cs[0].text); return text({ device: d.name, from: cs[1].at, to: cs[0].at, added: df.added, removed: df.removed, diff: mask(df.text) }); }
@@ -137,8 +137,8 @@ function callTool(name, a, ctx) {
     const cmds = lines(a.commands); if (!cmds.length) return fail("Give the commands, one per item.");
     const job = { id: crypto.randomBytes(6).toString("hex"), device: d.id, deviceName: d.name, title: String(a.title || "Proposed change").slice(0, 120), request: String(a.title || "").slice(0, 500), summary: String(a.summary || "").slice(0, 4000),
       commands: cmds, verify: lines(a.verify), rollback: lines(a.rollback), risk: ["low", "medium", "high"].includes(a.risk) ? a.risk : "medium", client: ctx.client || "" };
-    if (!ctx.propose(job)) return fail("NetConfig's window isn't open, so the job can't be added. Open NetConfig and try again.");
-    return text({ job: job.id, status: "draft", device: d.name, message: "The change is a draft job in NetConfig › Change with AI. A person must run its dry run and approve it there; nothing has been sent to the device." }); }
+    if (!ctx.propose(job)) return fail("LinkCore's window isn't open, so the job can't be added. Open LinkCore and try again.");
+    return text({ job: job.id, status: "draft", device: d.name, message: "The change is a draft job in LinkCore › Change with AI. A person must run its dry run and approve it there; nothing has been sent to the device." }); }
   return null;
 }
 
@@ -153,12 +153,12 @@ function makeHandler(ctx) {
     const send = (status, body, extra = {}) => { const s = body === undefined ? "" : JSON.stringify(body); res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store", ...extra }); res.end(s); };
     const err = (status, id, code, message, data) => send(status, { jsonrpc: "2.0", id: id === undefined ? null : id, error: { code, message, ...(data ? { data } : {}) } });
     const port = ctx.port();
-    if (!localHost(req.headers.host, port) || !okOrigin(req.headers.origin)) return err(403, null, -32600, "Forbidden: NetConfig's MCP server only answers this computer.");
+    if (!localHost(req.headers.host, port) || !okOrigin(req.headers.origin)) return err(403, null, -32600, "Forbidden: LinkCore's MCP server only answers this computer.");
     const url = (req.url || "").split("?")[0];
     if (url !== "/mcp") return send(404, { error: "Not found. The MCP endpoint is /mcp." });
     if (req.method !== "POST") return send(405, { error: "Use POST." }, { allow: "POST" });
     const auth = String(req.headers.authorization || ""), tok = auth.replace(/^Bearer\s+/i, "");
-    if (!/^Bearer\s+/i.test(auth) || !same(tok, ctx.token())) { ctx.audit({ kind: "mcp", session: "MCP server", text: "refused: wrong or missing token" }); return err(401, null, -32001, "Unauthorized: send the token from NetConfig › Settings › AI › Local MCP server as Authorization: Bearer <token>.", undefined); }
+    if (!/^Bearer\s+/i.test(auth) || !same(tok, ctx.token())) { ctx.audit({ kind: "mcp", session: "MCP server", text: "refused: wrong or missing token" }); return err(401, null, -32001, "Unauthorized: send the token from LinkCore › Settings › AI › Local MCP server as Authorization: Bearer <token>.", undefined); }
     let body = "", big = false;
     req.on("data", (c) => { body += c; if (body.length > 1e6) { big = true; req.destroy(); } });
     req.on("end", () => {
@@ -179,7 +179,7 @@ function makeHandler(ctx) {
         if (req.headers["mcp-method"] !== m.method) return err(400, m.id, -32020, `Header mismatch: Mcp-Method ${req.headers["mcp-method"] ? `'${req.headers["mcp-method"]}'` : "is missing"}, the body says '${m.method}'.`);
         if (m.method === "tools/call" && b64(req.headers["mcp-name"]) !== params.name) return err(400, m.id, -32020, `Header mismatch: Mcp-Name ${req.headers["mcp-name"] ? `'${req.headers["mcp-name"]}'` : "is missing"}, the body says '${params.name}'.`);
       } else if (hv && !SUPPORTED.includes(hv)) return err(400, m.id, -32600, `Unsupported protocol version ${hv}.`, { supported: SUPPORTED, requested: hv });
-      const serverInfo = { name: NAME, title: "NetConfig", version: VERSION() };
+      const serverInfo = { name: NAME, title: "LinkCore", version: VERSION() };
       const ok = (result) => send(200, { jsonrpc: "2.0", id: m.id, result: modern ? { resultType: "complete", ...result, _meta: { ...(result._meta || {}), "io.modelcontextprotocol/serverInfo": serverInfo } } : result });
       const notFound = () => modern ? err(404, m.id, -32601, `Method not found: ${m.method}`) : err(200, m.id, -32601, `Method not found: ${m.method}`);
       switch (m.method) {
@@ -190,7 +190,7 @@ function makeHandler(ctx) {
         case "tools/list": return ok({ tools: TOOLS, ...(modern ? { ttlMs: 3600000, cacheScope: "private" } : {}) });
         case "tools/call": {
           const t = TOOLS.find((x) => x.name === params.name); if (!t) return err(modern ? 400 : 200, m.id, -32602, `Unknown tool: ${params.name}`);
-          let r; try { r = callTool(t.name, params.arguments, { ...ctx, client }); } catch (e) { r = e && e.tool ? fail(e.tool) : fail(`NetConfig couldn't do that: ${(e && e.message) || e}`); }
+          let r; try { r = callTool(t.name, params.arguments, { ...ctx, client }); } catch (e) { r = e && e.tool ? fail(e.tool) : fail(`LinkCore couldn't do that: ${(e && e.message) || e}`); }
           ctx.audit({ kind: "mcp", session: "MCP server", host: (params.arguments && params.arguments.device) || "", text: `${t.name}${r.isError ? " (error)" : ""}${client ? ` · ${client}` : ""}`.slice(0, 400), via: "MCP" });
           return ok(r); }
         default: return notFound();
@@ -213,8 +213,8 @@ function readConf() {
 function writeConf() { fs.mkdirSync(path.dirname(FILE()), { recursive: true }); fs.writeFileSync(FILE(), JSON.stringify({ on: conf.on, port: conf.port, token: opts.encrypt(conf.token) }), { mode: 0o600 }); }
 const url = () => `http://127.0.0.1:${readConf().port}/mcp`;
 function status() { const c = readConf(); return { on: c.on, running: !!(server && server.listening), port: c.port, url: url(), token: c.token, error: lastError,
-  claudeCode: `claude mcp add --transport http netconfig ${url()} --header "Authorization: Bearer ${c.token}"`,
-  json: JSON.stringify({ mcpServers: { netconfig: { type: "http", url: url(), headers: { Authorization: `Bearer ${c.token}` } } } }, null, 2) }; }
+  claudeCode: `claude mcp add --transport http linkcore ${url()} --header "Authorization: Bearer ${c.token}"`,
+  json: JSON.stringify({ mcpServers: { linkcore: { type: "http", url: url(), headers: { Authorization: `Bearer ${c.token}` } } } }, null, 2) }; }
 let lastError = "";
 function stop() { return new Promise((r) => { if (!server) return r(); const s = server; server = null; s.close(() => r()); s.closeAllConnections && s.closeAllConnections(); }); }
 function start() {

@@ -1,4 +1,4 @@
-// NetConfig's screen language (owner, 6 Dec 2026): Settings › General turns the screens into Lao,
+// LinkCore's screen language (owner, 6 Dec 2026): Settings › General turns the screens into Lao,
 // Thai, French or Chinese, is remembered on this computer, and English puts every word back.
 import { chromium } from "playwright"; import { APP } from "./_serve.mjs"; import path from "path"; import { SEED } from "./seed.mjs";
 const DIR = import.meta.dirname, ROOT = path.resolve(DIR, "..");
@@ -24,5 +24,5 @@ if (/ເຊສຊັນໃໝ່/.test(await bar())) ok("Lao: ເຊສຊັນ
 await p.selectOption("#ncfLang", "en"); await W(600);
 if (/New session/.test(await bar()) && /Settings/.test(await bar())) ok("English puts every word back"); else bad("back " + await bar());
 await b.close();
-console.log(errors.length ? `\nFAIL — ${errors.length} problem(s)` : "\nOK — NetConfig screen language");
+console.log(errors.length ? `\nFAIL — ${errors.length} problem(s)` : "\nOK — LinkCore screen language");
 process.exit(errors.length ? 1 : 0);

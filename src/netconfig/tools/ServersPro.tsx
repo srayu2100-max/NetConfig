@@ -84,7 +84,7 @@ export function FileServer({ setNote }) {
   const refresh = () => D && D.files.status().then(setSt).catch(() => {});
   useEffect(() => { if (!D) return; refresh(); const t = setInterval(refresh, 3000); const off = D.files.onEvent((e) => setLog((x) => [...x.slice(-500), e]));
     N() && N().interfaces().then((l) => setNets(l || [])).catch(() => {}); return () => { clearInterval(t); off(); }; }, []);
-  if (!D) return <p className="text-[11px] text-slate-400">The file server runs in the NetConfig desktop app.</p>;
+  if (!D) return <p className="text-[11px] text-slate-400">The file server runs in the LinkCore desktop app.</p>;
   const set = (k) => (val) => setC((x) => ({ ...x, [k]: val }));
   const on = st && st.running, ip = (c.address || (st && st.addresses && st.addresses[0]) || nets[0] && nets[0].ip || "this-computer");
   const pick = async () => { const r = await N().tftp.pickFolder("Choose the folder to share"); if (r && r.ok && r.path) set("root")(r.path); };

@@ -1,6 +1,6 @@
-// NetConfig's Wi-Fi and LAN test server (src/netconfig/WifiTest.tsx), for your own Cloudflare account (free plan).
+// LinkCore's Wi-Fi and LAN test server (src/netconfig/WifiTest.tsx), for your own Cloudflare account (free plan).
 // Deploy: Cloudflare dashboard › Workers & Pages › Create › Worker, paste this file, Deploy; then put its address
-// (https://<name>.<your-account>.workers.dev) in NetConfig › Tools › Wi-Fi and LAN test › Test server.
+// (https://<name>.<your-account>.workers.dev) in LinkCore › Tools › Wi-Fi and LAN test › Test server.
 //   GET  /__down?bytes=N   N bytes of zeros (at most 100 MB) for the download and video tests
 //   POST /__up             reads what is sent and says how many bytes arrived, for the upload test
 //   GET  /__ping           an empty answer, for latency
@@ -22,6 +22,6 @@ export default {
       if (r) for (;;) { const { value, done } = await r.read(); if (done) break; n += value.length; }
       return new Response(JSON.stringify({ bytes: n }), { headers: { ...CORS, "Content-Type": "application/json" } });
     }
-    return new Response("NetConfig test server", { headers: CORS });
+    return new Response("LinkCore test server", { headers: CORS });
   },
 };

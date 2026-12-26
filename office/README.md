@@ -1,4 +1,4 @@
-# NetConfig office server
+# LinkCore office server
 
 A small server for your office. It backs up network configs day and night, also when nobody's Mac is on. It keeps customers apart,
 gives each person their own rights, signs people in with their company account, reads other sites through collectors, and has an API.
@@ -8,7 +8,7 @@ You need one computer that is always on (Linux, a Mac, a NAS with Docker) and ca
 
 ## Install it
 
-Download `NetConfig-Office-….tar.gz` from the NetConfig release and unpack it.
+Download `LinkCore-Office-….tar.gz` from the LinkCore release and unpack it.
 
 **With Docker.** Set `OFFICE_HOST` and `TZ` in `compose.yml`, then:
 
@@ -53,9 +53,9 @@ To start it with the computer on Linux, make a user and a service:
 | `--behind-proxy` | `OFFICE_BEHIND_PROXY=1` | Plain HTTP for a reverse proxy that does HTTPS. The proxy must set `X-Forwarded-For`, and nobody else may reach the port |
 | | `OFFICE_KEY_FILE` | The master key somewhere else than in the data folder, such as a Docker secret |
 
-## Connect NetConfig
+## Connect LinkCore
 
-In NetConfig: Settings › Office server. Type the address, compare the fingerprint, and say yes in the browser. Choose the customer. New
+In LinkCore: Settings › Office server. Type the address, compare the fingerprint, and say yes in the browser. Choose the customer. New
 configs then come into Config backups by themselves, and an admin can send over the devices of a scheduled backup.
 
 ## Company sign-in

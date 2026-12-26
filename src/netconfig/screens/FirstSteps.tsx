@@ -12,7 +12,7 @@ export function FirstSteps({ devices, configs, connected, vault, onAdd, onConnec
     ["add", "Add your first device", "A switch, router, firewall or access point. You need its IP address.", devices.length > 0, onAdd],
     ["connect", "Connect to it", "Sign in with the device's own user name and password.", connected || configs.length > 0, onConnect],
     ["backup", "Save a copy of its settings", "If a change breaks something later, you can go back to this copy.", configs.length > 0, onBackup],
-    ["vault", "Protect your passwords", "Choose one master password. NetConfig then keeps the device passwords encrypted.", !!vault, onVault]];
+    ["vault", "Protect your passwords", "Choose one master password. LinkCore then keeps the device passwords encrypted.", !!vault, onVault]];
   const label = { add: "Add device", connect: "Connect", backup: "Back up", vault: "Set a master password" };
   const next = steps.findIndex(s => !s[3]), done = steps.filter(s => s[3]).length;
   if (hidden || next < 0 || vault === undefined) return null;

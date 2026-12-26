@@ -1,4 +1,4 @@
-// NetConfig › IP Scanner (owner, 28 Nov 2026: "ok add IP Scanner", both ways): (A) scan from the switch over the
+// LinkCore › IP Scanner (owner, 28 Nov 2026: "ok add IP Scanner", both ways): (A) scan from the switch over the
 // console cable, (B) paste a scan from your own computer. The result is checked against the IP plan: NEW and NO ANSWER.
 import { chromium } from "playwright"; import { APP } from "./_serve.mjs"; import fs from "fs"; import path from "path"; import { SEED } from "./seed.mjs";
 // Save & Launch and quick connect now connect by themselves (6 Dec 2026); a console cable still has its Connect button.

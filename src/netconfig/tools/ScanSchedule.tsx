@@ -1,4 +1,4 @@
-// NetConfig › IP Scanner › Rescan on a schedule (roadmap Must 10, 21 Dec 2026). The page only makes the job; the
+// LinkCore › IP Scanner › Rescan on a schedule (roadmap Must 10, 21 Dec 2026). The page only makes the job; the
 // desktop app's scheduler (electron/scheduler.js) runs it every so many minutes, even with the window closed when
 // "Keep running in the background" is on, and ipwatch.js scans, compares with the last run and sends the alert
 // (joined, left, MAC changed, duplicate IP) through the alert hub, to the channels set in Tools › Schedules and alerts.
@@ -31,7 +31,7 @@ export function ScanSchedule({ setNote, hotel, range = "", known = [] as string[
     <div className="flex flex-wrap items-center gap-2"><CalendarClock className="w-4 h-4 text-sky-300" /><b className="text-slate-200">Rescan on a schedule</b>
       <span className="text-slate-500">{jobs.length ? `${jobs.length} scheduled` : "and get an alert when a device joins, leaves or changes MAC address"}</span><span className="flex-1" />
       {ok !== false && <button type="button" id="ncfScanSchedNew" className={btn} onClick={() => setOpen(x => !x)}>{open ? "Cancel" : "New schedule"}</button>}</div>
-    {ok === false && <p className="text-amber-300" id="ncfScanSchedNone">Scheduled rescans need the scheduler and alerts, which come with the next NetConfig update.</p>}
+    {ok === false && <p className="text-amber-300" id="ncfScanSchedNone">Scheduled rescans need the scheduler and alerts, which come with the next LinkCore update.</p>}
     {open && <div className="flex flex-wrap items-end gap-2">
       <label className="space-y-1"><span className="text-slate-400 block">Ranges (empty: this computer's networks)</span><input id="ncfScanSchedWhat" className={`${inp} w-72`} value={what} placeholder="10.10.0.0/24, 10.20.0.0/22" onChange={(e) => setWhat(e.target.value)} /></label>
       <label className="space-y-1"><span className="text-slate-400 block">Every</span><select id="ncfScanSchedEvery" className={`${inp} w-36`} value={every} onChange={(e) => setEvery(+e.target.value)}>{EVERY.map(([m, l]) => <option key={m} value={m}>{l}</option>)}</select></label>

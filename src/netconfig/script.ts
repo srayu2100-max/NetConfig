@@ -38,7 +38,7 @@ const MORE = /(--\s?More\s?--|---- More ----|<--- More --->)\s*$/i, lastLine = (
 const stem = (l: string) => (l.trim().match(/^[^\s(#>$%]+/) || [""])[0];
 const atPrompt = (l: string, st: string) => /[#>$%\]]\s*$/.test(l) && l.length < 200 && (!st || l.trim().startsWith(st));
 
-// api: what a session gives NetConfig (screens/Session.tsx, reg). Answers the run; ended() hears how it went.
+// api: what a session gives LinkCore (screens/Session.tsx, reg). Answers the run; ended() hears how it went.
 export function runScript(sc: { name: string; code: string }, key: string, api: any, ended?: (r: Run) => void): Run {
   let buf = "", wake: null | (() => void) = null; const via = `script ${sc.name}`.slice(0, 40);
   const url = URL.createObjectURL(new Blob([PRELUDE, `(async(nc)=>{\n${sc.code}\n})(self.__nc(${JSON.stringify(api.name)},${JSON.stringify(api.host || "")})).then(()=>self.__end(""),e=>self.__end(String((e&&e.message)||e)));`], { type: "text/javascript" }));

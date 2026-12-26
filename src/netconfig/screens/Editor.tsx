@@ -12,7 +12,7 @@ export const deviceSession = (sessions, d) => d && d.ip ? sessions.find(s => s.h
 // ---------- add / edit dialog ----------
 export function Editor({ edit, setEdit, vault, sessions, setNote, workspaces = [], setWorkspaces = null, onConnect = null }: any) {
   const [v, setV] = useState({ ...edit.v }), [err, setErr] = useState(""), k = edit.kind, isNew = !edit.v.id;
-  // How NetConfig reaches a device, and its workspaces: both belong to a saved session, which is made with the device when
+  // How LinkCore reaches a device, and its workspaces: both belong to a saved session, which is made with the device when
   // something is chosen here (owner, 24 Dec 2026: "add device, need to allow to choose workspace also").
   const mine = k === "device" && edit.v.id && edit.v.ip ? deviceSession(sessions, edit.v) : null;
   const [con, setCon] = useState({ proto: "ssh", user: "", cred: "" }), [ws, setWs] = useState<string[]>(() => mine ? workspaces.filter(w => w.ids.includes(mine.id)).map(w => w.id) : []), [fresh, setFresh] = useState<Workspace[]>([]), [wsName, setWsName] = useState<string | null>(null);
@@ -25,7 +25,7 @@ export function Editor({ edit, setEdit, vault, sessions, setNote, workspaces = [
     if (k === "device" && !String(v.name || "").trim()) return setErr("Give the device a name.");
     if (k === "device" && v.ip && !C.subnet(`${v.ip}/32`)) return setErr("The management IP isn't a valid address.");
     const wsIds = k === "device" ? addWs() : [];
-    if (k === "device" && !v.ip && (connect || wsIds.length)) return setErr(connect ? "Type the management IP first. NetConfig connects to it." : "Type the management IP first. A workspace opens the connection to each of its devices.");
+    if (k === "device" && !v.ip && (connect || wsIds.length)) return setErr(connect ? "Type the management IP first. LinkCore connects to it." : "Type the management IP first. A workspace opens the connection to each of its devices.");
     if (k === "vlan") { const n = Number(v.vid); if (!(n >= 1 && n <= 4094)) return setErr("A VLAN ID is 1 to 4094."); v.vid = n; }
     if (k === "prefix") { const s = C.subnet(v.cidr); if (!s) return setErr("Type the subnet as 10.10.0.0/24."); v.cidr = s.cidr; if (v.vlan) v.vlan = Number(v.vlan); if (!v.gateway) v.gateway = s.first;
       // The DHCP range (report Should 34): both ends inside the subnet, or neither.
@@ -34,14 +34,14 @@ export function Editor({ edit, setEdit, vault, sessions, setNote, workspaces = [
       if (ds && de && (C.subnet(`${ds}/32`).netInt > C.subnet(`${de}/32`).netInt)) return setErr("The DHCP range starts after it ends.");
       if (v.ipv6 && !parse6(v.ipv6)) return setErr("The IPv6 prefix isn't valid. Type it like 2001:db8:1200:10::/64."); }
     if (k === "ip" && !C.subnet(`${v.ip}/32`)) return setErr("Type a valid IP address.");
-    const { id, ...data } = v, key = id || newId(); await put(col, key, { ...data, name: String(data.name || "").trim(), updatedAt: new Date().toISOString() }, `NetConfig ${k} ${data.name || data.cidr || data.ip || data.vid}`); 
+    const { id, ...data } = v, key = id || newId(); await put(col, key, { ...data, name: String(data.name || "").trim(), updatedAt: new Date().toISOString() }, `LinkCore ${k} ${data.name || data.cidr || data.ip || data.vid}`); 
     if (k !== "device") { setNote("Saved."); return setEdit(null); }
     let s = mine || (v.ip ? deviceSession(sessions, v) : null); const name = String(v.name).trim();
     if (!s && v.ip && (connect || wsIds.length || con.user.trim() || con.cred || con.proto !== "ssh")) { const rec = { name: name.slice(0, 60), proto: con.proto, host: v.ip, port: PORT[con.proto], user: con.user.trim(), cred: con.cred, hotel: Number(v.hotel) || 0, updatedAt: new Date().toISOString() };
-      s = { id: newId(), ...rec }; await put(COL.sessions, s.id, rec, `NetConfig session ${rec.name}`); }
+      s = { id: newId(), ...rec }; await put(COL.sessions, s.id, rec, `LinkCore session ${rec.name}`); }
     if (s && setWorkspaces) setWorkspaces(fresh.filter(w => wsIds.includes(w.id)), s.id, wsIds);
     setNote("Saved."); setEdit(null); if (connect && onConnect) onConnect({ ...data, id: key, name }, s); };
-  const remove = async () => { await del(col, v.id, `NetConfig ${k} ${v.name || v.cidr || v.ip || v.vid}`); setEdit(null); };
+  const remove = async () => { await del(col, v.id, `LinkCore ${k} ${v.name || v.cidr || v.ip || v.vid}`); setEdit(null); };
   return <div className="absolute inset-0 z-20 grid place-items-center p-4 bg-slate-900/50" role="dialog" aria-modal="true" aria-label={`${isNew ? "Add" : "Edit"} ${k}`} id="ncfEdit">
     <form className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl p-5 space-y-3 text-xs" style={{ background: P.panel, color: P.text }} onSubmit={(e) => { e.preventDefault(); save(); }}>
       <h2 className="font-bold text-base">{isNew ? "Add" : "Edit"} {k === "ip" ? "IP address" : k === "prefix" ? "subnet" : k === "vlan" ? "VLAN" : k}</h2>

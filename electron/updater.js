@@ -1,14 +1,14 @@
-// Automatic updates (electron-updater). NetConfig looks for a newer version on the GitHub Releases page named in
+// Automatic updates (electron-updater). LinkCore looks for a newer version on the GitHub Releases page named in
 // package.json (build.publish; releases.js reads it) a little after it starts, then every 10 minutes while it runs, when the computer wakes up
 // and when the network comes back, and downloads it in the background. When it is ready:
-//   - nothing is running (no connected session, tunnel, server, capture or transfer): NetConfig says it restarts in 30
-//     seconds and does, unless Not now is chosen (then it is installed the next time NetConfig closes);
-//   - something is running: it asks Restart now or Later, so no session is cut. Later installs it when NetConfig closes.
+//   - nothing is running (no connected session, tunnel, server, capture or transfer): LinkCore says it restarts in 30
+//     seconds and does, unless Not now is chosen (then it is installed the next time LinkCore closes);
+//   - something is running: it asks Restart now or Later, so no session is cut. Later installs it when LinkCore closes.
 // A new release is made by itself each time a change is merged into main (.github/workflows/build.yml).
 //   - Only the installed app checks (not `npm start`), and only when "Check for updates by itself" is on (Settings).
 //   - Windows (.exe) and Linux (.AppImage) update themselves through electron-updater. So does a Mac signed with an
 //     Apple Developer ID. An unsigned Mac app updates itself through macupdate.js instead; when it can't (it runs from
-//     the .dmg, or its folder can't be written) NetConfig offers to open the download page.
+//     the .dmg, or its folder can't be written) LinkCore offers to open the download page.
 //   - The Releases page must be public: a private repository answers "not found" to the app.
 //   - A copy installed from the Microsoft Store (process.windowsStore) never looks here: the Store updates it (STORE.md).
 const { app, dialog, ipcMain, shell, powerMonitor, BrowserWindow } = require("electron");
@@ -45,7 +45,7 @@ function load() {
   updater.on("checking-for-update", () => tell({ state: "checking" }));
   updater.on("update-not-available", (i) => {
     tell({ state: "none", version: (i && i.version) || "" });
-    if (manual) dialog.showMessageBox(win(), { type: "info", message: "NetConfig is up to date.", detail: `You have version ${app.getVersion()}, the newest.` });
+    if (manual) dialog.showMessageBox(win(), { type: "info", message: "LinkCore is up to date.", detail: `You have version ${app.getVersion()}, the newest.` });
     manual = false;
   });
   updater.on("update-available", (i) => {
@@ -61,8 +61,8 @@ function load() {
     // A Mac that isn't signed with a Developer ID can't install updates itself: offer the download page instead.
     if ((manual || was === "downloading") && PAGE) {
       const r = await dialog.showMessageBox(win(), { type: "warning", buttons: ["Open the download page", "Close"], defaultId: 0, cancelId: 1,
-        message: was === "downloading" ? "The new version couldn't be installed by itself." : "NetConfig couldn't check for updates.",
-        detail: "You can download the newest version from the NetConfig releases page and install it over this one. Your sessions and records are kept." });
+        message: was === "downloading" ? "The new version couldn't be installed by itself." : "LinkCore couldn't check for updates.",
+        detail: "You can download the newest version from the LinkCore releases page and install it over this one. Your sessions and records are kept." });
       if (r.response === 0) shell.openExternal(PAGE);
     }
     manual = false;
@@ -75,21 +75,21 @@ function restart() {
   else setImmediate(() => updater.quitAndInstall());
 }
 
-// The new version is downloaded. With nothing running, NetConfig restarts into it by itself after WAIT seconds (Not now
-// stops that); otherwise it asks once. Either way, not restarting now installs it the next time NetConfig closes.
+// The new version is downloaded. With nothing running, LinkCore restarts into it by itself after WAIT seconds (Not now
+// stops that); otherwise it asks once. Either way, not restarting now installs it the next time LinkCore closes.
 async function ready(version) {
   tell({ state: "ready", version });
   const byHand = manual;
   manual = false;
   if (asked) return; asked = true;
-  const name = `NetConfig ${version || ""}`.trim();
+  const name = `LinkCore ${version || ""}`.trim();
   let running = [];
   try { running = await busy(); } catch (e) {}
   if (!running.length && prefs().auto && !byHand) {
     const stop = new AbortController(), t = setTimeout(() => stop.abort(), WAIT * 1000);
     const r = await dialog.showMessageBox(win(), { type: "info", buttons: ["Restart now", "Not now"], defaultId: 0, cancelId: 1, signal: stop.signal,
-      message: `${name} is ready. NetConfig restarts in ${WAIT} seconds to install it.`,
-      detail: "It takes a few seconds and opens again by itself. Choose Not now to keep working: it is then installed the next time you close NetConfig." });
+      message: `${name} is ready. LinkCore restarts in ${WAIT} seconds to install it.`,
+      detail: "It takes a few seconds and opens again by itself. Choose Not now to keep working: it is then installed the next time you close LinkCore." });
     clearTimeout(t);
     if (r.response === 1 && !stop.signal.aborted) return;
     // Something may have started while the question was shown: then ask instead of cutting it.
@@ -99,7 +99,7 @@ async function ready(version) {
   const r = await dialog.showMessageBox(win(), { type: "info", buttons: ["Restart now", "Later"], defaultId: 0, cancelId: 1,
     message: `${name} is ready to install.`,
     detail: (running.length ? `Restarting stops what is still running:\n• ${running.join("\n• ")}\n\n` : "") +
-      "Restart now to use it, or choose Later and it is installed the next time you close NetConfig." });
+      "Restart now to use it, or choose Later and it is installed the next time you close LinkCore." });
   if (r.response === 0) restart();
 }
 
@@ -118,10 +118,10 @@ async function macDownload(info) {
       offered = v;
       const place = e && e.code === "place";
       const r = await dialog.showMessageBox(win(), { type: "info", buttons: ["Open the download page", "Close"], defaultId: 0, cancelId: 1,
-        message: `NetConfig ${v} is available.`.replace("  ", " "),
+        message: `LinkCore ${v} is available.`.replace("  ", " "),
         detail: place
-          ? "NetConfig can install updates by itself once it is in your Applications folder. Download the new version, drag NetConfig into Applications, and replace the old one. Your sessions and records are kept."
-          : "It couldn't be downloaded by itself. You can download it from the NetConfig releases page and install it over this one. Your sessions and records are kept." });
+          ? "LinkCore can install updates by itself once it is in your Applications folder. Download the new version, drag LinkCore into Applications, and replace the old one. Your sessions and records are kept."
+          : "It couldn't be downloaded by itself. You can download it from the LinkCore releases page and install it over this one. Your sessions and records are kept." });
       if (r.response === 0) shell.openExternal(PAGE);
     }
     manual = false;
@@ -130,7 +130,7 @@ async function macDownload(info) {
 
 async function check(byHand) {
   if (STORE) {
-    if (byHand) dialog.showMessageBox(win(), { type: "info", message: "The Microsoft Store updates NetConfig.", detail: "This copy came from the Microsoft Store, so the Store installs new versions by itself. To get one now, open the Store › Downloads › Get updates." });
+    if (byHand) dialog.showMessageBox(win(), { type: "info", message: "The Microsoft Store updates LinkCore.", detail: "This copy came from the Microsoft Store, so the Store installs new versions by itself. To get one now, open the Store › Downloads › Get updates." });
     return { ok: false, code: "store" };
   }
   if (!app.isPackaged) {
@@ -154,8 +154,8 @@ function schedule() {
 async function afterMacInstall() {
   if (mac.lastResult() !== "failed" || !PAGE) return;
   const r = await dialog.showMessageBox(win(), { type: "warning", buttons: ["Open the download page", "Close"], defaultId: 0, cancelId: 1,
-    message: "The update couldn't replace NetConfig.",
-    detail: "macOS may have blocked it: in System Settings › Privacy & Security › App Management, turn on NetConfig, and it works next time. Or download the newest version from the releases page and install it over this one. Your sessions and records are kept." });
+    message: "The update couldn't replace LinkCore.",
+    detail: "macOS may have blocked it: in System Settings › Privacy & Security › App Management, turn on LinkCore, and it works next time. Or download the newest version from the releases page and install it over this one. Your sessions and records are kept." });
   if (r.response === 0) shell.openExternal(PAGE);
 }
 
@@ -166,7 +166,7 @@ function register(isApp, whatIsBusy) {
   ipcMain.handle("app:updateCheck", (e) => (fromApp(e) ? check(true) : { ok: false }));
   ipcMain.handle("app:updateAuto", (e, on) => { if (!fromApp(e)) return { ok: false }; savePrefs({ ...prefs(), auto: !!on }); schedule(); return { ok: true, auto: !!on }; });
   schedule();
-  // Look again a little after the computer wakes up, and install a downloaded Mac update when NetConfig closes.
+  // Look again a little after the computer wakes up, and install a downloaded Mac update when LinkCore closes.
   try { powerMonitor.on("resume", () => { if (!STORE && app.isPackaged && prefs().auto) setTimeout(() => check(false), 30000); }); } catch (e) {}
   // And when the network comes back (a laptop joining Wi-Fi): the page tells the main process.
   ipcMain.on("app:online", (e) => { if (fromApp(e) && !STORE && app.isPackaged && prefs().auto && state.state !== "downloading") setTimeout(() => check(false), 5000); });

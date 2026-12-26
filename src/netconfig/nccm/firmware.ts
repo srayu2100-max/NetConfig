@@ -3,7 +3,7 @@
 // Cisco's download page and unpacks it; switchOver() activates it, waits for the switch, compares it with before and commits.
 // The switch's own timer ("auto-abort-timer") goes back to the old software if nobody commits. That needs a switch that starts:
 // one that doesn't start needs the console cable, and the page says so. What is staged is read from the switch each time,
-// so closing NetConfig half way loses nothing.
+// so closing LinkCore half way loses nothing.
 // Commands: Cisco's upgrade guides for the 9300 (doc 222280) and the 9000 family (doc 216231).
 
 export type State = "ok" | "fail" | "run";

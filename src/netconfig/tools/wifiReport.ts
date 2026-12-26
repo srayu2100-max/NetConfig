@@ -54,7 +54,7 @@ function pdf(): any { const w: any = window; if (!(w.jspdf && w.jspdf.jsPDF)) th
 const TEAL = [15, 118, 110], AMBER = [245, 158, 11], RED = [220, 38, 38], GREY = [107, 114, 128];
 function ctx(doc, meta, info: any = {}) {
   const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), L = 40, R = W - 40; const c: any = { doc, W, H, L, R, y: 0 }; const m = info;
-  c.page = (title) => { if (c.y) doc.addPage(); c.y = 46; doc.setTextColor(...TEAL); doc.setFont("helvetica", "bold"); doc.setFontSize(8); doc.text("NETCONFIG · WI-FI AND LAN TEST", L, c.y);
+  c.page = (title) => { if (c.y) doc.addPage(); c.y = 46; doc.setTextColor(...TEAL); doc.setFont("helvetica", "bold"); doc.setFontSize(8); doc.text("LINKCORE · WI-FI AND LAN TEST", L, c.y);
     doc.setTextColor(0); doc.setFontSize(17); c.y += 20; doc.text(title, L, c.y); doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.setTextColor(...GREY); c.y += 14; doc.text(meta, L, c.y);
     doc.setDrawColor(...TEAL); doc.setLineWidth(2); c.y += 8; doc.line(L, c.y, R, c.y); doc.setLineWidth(0.5); doc.setDrawColor(210); doc.setTextColor(0); c.y += 22; };
   c.need = (h, title) => { if (c.y + h > H - 40) c.page(title); };
@@ -70,10 +70,10 @@ function ctx(doc, meta, info: any = {}) {
     for (const [label, v, col] of items) { c.need(16, title); doc.setFontSize(8); doc.text(String(label).slice(0, 28), L, c.y); doc.setFillColor(...col); if (v) doc.rect(x0, c.y - 7, Math.max(1, sc(v) - x0), 8, "F"); doc.text(`${f1(v)} ${unit}`, x1 + 6, c.y); c.y += 13; }
     if (target) { const tx = sc(target); doc.setDrawColor(...RED); doc.setLineDashPattern([2, 2], 0); doc.line(tx, c.y - 13 * items.length - 9, tx, c.y - 4); doc.setLineDashPattern([], 0); doc.setDrawColor(210); } c.y += 6; };
   // The certification note at the bottom of the report (or of each place's page): a short box, not a page.
-  c.cert = (subject, lines, ok, no, date, title) => { const txt = doc.splitTextToSize(`This certifies that the network at ${subject} was tested with NetConfig on ${date} and ${ok ? "meets" : "does not meet"} the targets. ${lines.map(([k, v]) => `${k}: ${v}`).join(" · ")}.`, c.R - c.L - 190), h = Math.max(txt.length * 11 + 34, 58);
+  c.cert = (subject, lines, ok, no, date, title) => { const txt = doc.splitTextToSize(`This certifies that the network at ${subject} was tested with LinkCore on ${date} and ${ok ? "meets" : "does not meet"} the targets. ${lines.map(([k, v]) => `${k}: ${v}`).join(" · ")}.`, c.R - c.L - 190), h = Math.max(txt.length * 11 + 34, 58);
     c.need(h + 10, title); const y0 = c.y + 4;
     doc.setDrawColor(...TEAL); doc.setLineWidth(1); doc.roundedRect(c.L, y0, c.R - c.L, h, 4, 4); doc.setLineWidth(0.5);
-    doc.setFont("helvetica", "bold"); doc.setFontSize(9); doc.setTextColor(...TEAL); doc.text("CERTIFIED BY NETCONFIG", c.L + 10, y0 + 15);
+    doc.setFont("helvetica", "bold"); doc.setFontSize(9); doc.setTextColor(...TEAL); doc.text("CERTIFIED BY LINKCORE", c.L + 10, y0 + 15);
     doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.setTextColor(...GREY); doc.text(`Certificate no. ${no}`, c.L + 140, y0 + 15);
     doc.setFillColor(...(ok ? TEAL : RED)); doc.roundedRect(c.R - 130, y0 + 6, 120, 14, 3, 3, "F"); doc.setTextColor(255); doc.setFont("helvetica", "bold"); doc.text(ok ? "MEETS THE TARGETS" : "DOES NOT MEET TARGETS", c.R - 70, y0 + 16, { align: "center" });
     doc.setFont("helvetica", "normal"); doc.setTextColor(0); doc.setFontSize(9); doc.text(txt, c.L + 10, y0 + 30);
@@ -151,6 +151,6 @@ export function makeReport(rows, { mode = "summary", only = "", hotel = "", by =
         ["Network / port", [p.wifi && p.wifi.network, p.lan && p.lan.network].filter(Boolean).join(" · ") || "-"]], !fails(p), no(p.place + p.all.map(r => r.at).join()), tested(p.all), T); }
   }
   const n = doc.getNumberOfPages(); for (let i = 1; i <= n; i++) { doc.setPage(i); doc.setFontSize(8); doc.setTextColor(...GREY); doc.text(`Page ${i} of ${n}`, c.R, c.H - 12, { align: "right" });
-    doc.text("Tested and reported with NetConfig", c.L, c.H - 12); }
+    doc.text("Tested and reported with LinkCore", c.L, c.H - 12); }
   return doc.output("blob");
 }

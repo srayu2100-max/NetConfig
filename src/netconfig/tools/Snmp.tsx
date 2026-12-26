@@ -30,7 +30,7 @@ export const saveFile = async (name, text, type = "text/csv") => downloads.save(
 export const stamp = () => new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
 
 // ======================================================================================================================
-// The device: kept for every part of the tab. Communities and v3 passwords stay in memory only, until NetConfig closes.
+// The device: kept for every part of the tab. Communities and v3 passwords stay in memory only, until LinkCore closes.
 // ======================================================================================================================
 export type Target = { host: string; port: number; version: "1" | "2c" | "3"; community: string; timeout: number; retries: number;
   v3: { user: string; level: "noAuthNoPriv" | "authNoPriv" | "authPriv"; authProto: string; authPass: string; privProto: string; privPass: string; context: string } };
@@ -86,7 +86,7 @@ function TargetBar({ devices = [] as any[] }) {
       <Lbl l="Wait for an answer"><select aria-label="Timeout" className={fld} value={t.timeout} onChange={(e) => setT({ timeout: +e.target.value })}>{[[1000, "1 second"], [3000, "3 seconds"], [5000, "5 seconds"], [10000, "10 seconds"]].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Lbl>
       <Lbl l="Tries again"><select aria-label="Retries" className={fld} value={t.retries} onChange={(e) => setT({ retries: +e.target.value })}>{[0, 1, 2, 3].map(v => <option key={v} value={v}>{v}</option>)}</select></Lbl>
       {t.version === "3" && <Lbl l="Context name (optional)" w="w-44"><input aria-label="Context name" className={`${fld} mono`} value={t.v3.context} onChange={(e) => setT({ v3: { context: e.target.value } as any })} /></Lbl>}
-      <span className="text-[12px] pb-2.5" style={muted}>Communities and v3 passwords are kept only until NetConfig closes.</span></div>}
+      <span className="text-[12px] pb-2.5" style={muted}>Communities and v3 passwords are kept only until LinkCore closes.</span></div>}
     {info && (info.err ? <div className="flex gap-2 items-start" id="ncfSnmpInfo" style={{ color: "#fecaca" }}><CircleX className="w-4 h-4 mt-0.5 flex-none" style={{ color: G.bad }} />{info.err}</div>
       : <div className="flex flex-wrap gap-x-5 gap-y-1 items-center" id="ncfSnmpInfo"><span className="inline-flex items-center gap-1.5 font-semibold text-slate-100"><CircleCheck className="w-4 h-4" style={{ color: G.ok }} />{info.name || "(no name)"}</span>
         {info.maker && <span><span style={muted}>Maker </span>{info.maker}</span>}{typeof info.up === "number" && <span><span style={muted}>Up </span>{MIB.fmtTicks(info.up).replace(/ \d+s$/, "")}</span>}
@@ -127,7 +127,7 @@ function VbGrid({ grid, id = "" }) {
 function CopyBtn({ text, label: l = "Copy", id = "" }) { const [d, setD] = useState(false);
   return <button type="button" id={id} className="nc2-btn inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-[12px]" onClick={() => { copy(typeof text === "function" ? text() : text); setD(true); setTimeout(() => setD(false), 1200); }}>{d ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}{d ? "Copied" : l}</button>; }
 const Err = ({ m, id = "" }) => m ? <div className="flex gap-2 items-start" id={id} style={{ color: "#fecaca" }}><CircleX className="w-4 h-4 mt-0.5 flex-none" style={{ color: G.bad }} />{m}</div> : null;
-const NeedApp = () => <div className={`${panel} flex gap-3 items-start`} id="ncfSnmpNoApp"><Info className="w-5 h-5 flex-none" style={{ color: G.warn }} /><div><div className="font-semibold text-slate-100">Asking a device over SNMP runs in the NetConfig desktop app</div>
+const NeedApp = () => <div className={`${panel} flex gap-3 items-start`} id="ncfSnmpNoApp"><Info className="w-5 h-5 flex-none" style={{ color: G.warn }} /><div><div className="font-semibold text-slate-100">Asking a device over SNMP runs in the LinkCore desktop app</div>
   <div style={muted} className="mt-1">A web page can't send SNMP (UDP). The MIB browser still works here: browse the tree, search it and load MIB files.</div></div></div>;
 
 // ======================================================================================================================
@@ -207,7 +207,7 @@ function Browser({ start = "" }) {
               <Lbl l="New value" w="w-48"><input id="ncfMibSetValue" aria-label="New value" className={`${fld} mono`} value={sv} onChange={(e) => setSv(e.target.value)} placeholder={n.enums ? Object.keys(n.enums)[0] : ""} /></Lbl>
               <Lbl l="Type"><select aria-label="Set type" className={fld} value={stype} onChange={(e) => setStype(e.target.value)}>{["Integer", "OctetString", "Hex", "Gauge32", "TimeTicks", "IpAddress", "OID", "Counter32"].map(x => <option key={x}>{x}</option>)}</select></Lbl>
               <button type="button" id="ncfMibSet" disabled={!app || !!busy || sv === ""} onClick={() => act("set")} className="nc2-btn h-10 px-3.5 rounded-[10px] disabled:opacity-50" style={{ borderColor: a(G.warn, .5) }}>Set</button></>}</div>}
-          {!app && <p className="m-0 text-[12px]" style={muted}>Get, Walk and Set run in the NetConfig desktop app.</p>}
+          {!app && <p className="m-0 text-[12px]" style={muted}>Get, Walk and Set run in the LinkCore desktop app.</p>}
           <Err m={err} id="ncfMibErr" /></div> : <div className={panel} style={muted}>Pick an object in the tree.</div>}
         {rows.length > 0 && <><div className="flex flex-wrap items-center gap-2"><span className="font-semibold text-slate-100">{rows.length.toLocaleString()} value{rows.length === 1 ? "" : "s"}</span><span style={muted}>from {label(t)}</span><span className="flex-1" />
           <CopyBtn text={() => asText(rows)} label="Copy as text" /><button type="button" className="nc2-btn h-8 px-3 rounded-lg inline-flex items-center gap-1.5 text-[12px]" onClick={() => saveFile(`snmp ${t.host} ${stamp()}.csv`, asCsv(rows))}><Download className="w-3.5 h-3.5" />CSV</button></div>
@@ -261,7 +261,7 @@ function Walker({ start = "" }) {
 }
 
 // ======================================================================================================================
-// Trap receiver: keeps listening while NetConfig is open, even with the tab closed.
+// Trap receiver: keeps listening while LinkCore is open, even with the tab closed.
 // ======================================================================================================================
 const RKEY = "netconfig.snmpTraps";
 type V3User = { user: string; authProto: string; authPass: string; privProto: string; privPass: string };
@@ -309,7 +309,7 @@ function Traps() {
         {sent && <span style={muted}>{sent}</span>}<span className="flex-1" />
         <label className="flex items-center gap-1.5" style={muted}><input type="checkbox" checked={TR.alerts} onChange={(e) => { TR.alerts = e.target.checked; trSave(); if (TR.alerts && "Notification" in window) Notification.requestPermission().catch(() => {}); trEmit(); }} /><BellRing className="w-3.5 h-3.5" />Alert on each trap</label></div>
       <Err m={TR.err} id="ncfTrapErr" />
-      {addU && <div className="space-y-2 pt-2 border-t border-[#2a2e34]" id="ncfTrapUsers"><p className="m-0 text-[12px]" style={muted}>v3 traps are read with these users (the same names and passwords as on the devices). Passwords are kept only until NetConfig closes.{TR.running ? " Stop and start the receiver after a change." : ""}</p>
+      {addU && <div className="space-y-2 pt-2 border-t border-[#2a2e34]" id="ncfTrapUsers"><p className="m-0 text-[12px]" style={muted}>v3 traps are read with these users (the same names and passwords as on the devices). Passwords are kept only until LinkCore closes.{TR.running ? " Stop and start the receiver after a change." : ""}</p>
         {TR.users.map((u, i) => <div key={i} className="flex flex-wrap items-end gap-2" data-v3user={u.user}>
           <Lbl l="User" w="w-32"><input aria-label="Trap user" className={`${fld} mono`} value={u.user} onChange={(e) => setUser(i, { user: e.target.value })} /></Lbl>
           <Lbl l="Authentication"><select aria-label="Trap authentication" className={fld} value={u.authProto} onChange={(e) => setUser(i, { authProto: e.target.value })}>{["MD5", "SHA", "SHA-224", "SHA-256", "SHA-384", "SHA-512"].map(x => <option key={x} value={x}>{x === "SHA" ? "SHA-1" : x}</option>)}</select></Lbl>
@@ -514,8 +514,8 @@ function Graphs() {
             <td>{u != null && <span className="flex items-center gap-2"><span className="flex-1 h-1.5 rounded-full bg-[#24282e] overflow-hidden"><span className="block h-full rounded-full" style={{ width: `${Math.min(100, Math.max(u > 0 ? 2 : 0, u))}%`, background: u >= 80 ? G.bad : u >= 50 ? G.warn : SERIES[0] }} /></span><span className="mono text-[11.5px] w-10 text-right">{u.toFixed(u < 10 ? 1 : 0)}%</span></span>}</td>
             <td className="text-right mono" style={{ color: x.errRate ? G.bad : x.inErr + x.outErr ? "#cfd4da" : "#8a919b" }} title={`In ${x.inErr}, out ${x.outErr} since the counters started`}>{x.errRate ? `${x.errRate.toFixed(1)}/s` : (x.inErr + x.outErr).toLocaleString()}</td>
             <td className="mono text-[11.5px]" style={muted}>{x.mac}</td></tr>; })}</tbody></table></div></>}
-    {!GR.ifs.length && !GR.busy && !GR.err && <div className={`${panel} text-center`} style={muted}>Type the device at the top and press Start graphs. NetConfig reads every port's counters{GR.every ? ` every ${GR.every} seconds` : ""}, and the CPU and memory where the device gives them (Cisco, Juniper, Huawei, Fortinet, HP / Aruba, Net-SNMP and HOST-RESOURCES).</div>}
-    <p className="m-0 text-[12px]" style={muted}>The graphs keep the last {KEEP} readings and keep running while NetConfig is open, even with this tab closed.</p>
+    {!GR.ifs.length && !GR.busy && !GR.err && <div className={`${panel} text-center`} style={muted}>Type the device at the top and press Start graphs. LinkCore reads every port's counters{GR.every ? ` every ${GR.every} seconds` : ""}, and the CPU and memory where the device gives them (Cisco, Juniper, Huawei, Fortinet, HP / Aruba, Net-SNMP and HOST-RESOURCES).</div>}
+    <p className="m-0 text-[12px]" style={muted}>The graphs keep the last {KEEP} readings and keep running while LinkCore is open, even with this tab closed.</p>
   </div>;
 }
 

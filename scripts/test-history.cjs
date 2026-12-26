@@ -22,7 +22,7 @@ const sh = (d, c) => cp.execSync(`git -C "${d}" ${c}`, { encoding: "utf8" });
     ok(/-vlan 10\n\+vlan 20/.test(sh(d, "log -p -1 --format= Core-SW-01.cfg")), "git log -p shows what changed in a device's config");
   } else console.log("  (git isn't installed here: the repository checks are skipped)");
   const other = fs.mkdtempSync(path.join(os.tmpdir(), "own-")); fs.mkdirSync(path.join(other, ".git"));
-  let err = ""; try { G.exportVersions(other, v); } catch (e) { err = e.message; } ok(/didn't make/.test(err), "a Git repository NetConfig didn't make is never written to");
+  let err = ""; try { G.exportVersions(other, v); } catch (e) { err = e.message; } ok(/didn't make/.test(err), "a Git repository LinkCore didn't make is never written to");
   const full = fs.mkdtempSync(path.join(os.tmpdir(), "full-")); fs.writeFileSync(path.join(full, "notes.txt"), "x");
   err = ""; try { G.exportVersions(full, v); } catch (e) { err = e.message; } ok(/empty folder/.test(err), "a folder with other files in it is refused");
 

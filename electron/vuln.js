@@ -44,7 +44,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function getJson(url, headers = {}, ms = 60000) {
   const ac = new AbortController(), t = setTimeout(() => ac.abort(), ms);
   try {
-    const r = await fetch(url, { headers: { Accept: "application/json", "User-Agent": "NetConfig", ...headers }, signal: ac.signal });
+    const r = await fetch(url, { headers: { Accept: "application/json", "User-Agent": "LinkCore", ...headers }, signal: ac.signal });
     if (!r.ok) { const e = new Error(`HTTP ${r.status}`); e.status = r.status; throw e; }
     return await r.json();
   } finally { clearTimeout(t); }

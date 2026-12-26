@@ -1,6 +1,6 @@
-// NetConfig › Settings › Your data (1.0): Back up all data makes one file with every record and the page's settings,
+// LinkCore › Settings › Your data (1.0): Back up all data makes one file with every record and the page's settings,
 // and Restore from backup puts a backup's records back. Settings saved under the old "talio.netconfig." names move to
-// "netconfig." when NetConfig opens. (The desktop app's Save and Open dialogs and its daily copies are in main.js.)
+// "netconfig." when LinkCore opens. (The desktop app's Save and Open dialogs and its daily copies are in main.js.)
 import { chromium } from "playwright"; import { APP } from "./_serve.mjs"; import fs from "fs"; import { SEED } from "./seed.mjs";
 const DIR = import.meta.dirname;
 const errors = [], ok = (m) => console.log("  ✓ " + m), bad = (m) => { errors.push(m); console.log("  ✗ " + m); };
@@ -27,7 +27,7 @@ const before = await p.evaluate(() => window.__store.size);
 await p.click("#ncfBackup"); await W(400);
 const file = await p.evaluate(async () => ({ name: (window.__saves || []).slice(-1)[0], text: window.__lastBlob ? await window.__lastBlob.text() : "" }));
 let j = null; try { j = JSON.parse(file.text); } catch (e) {}
-if (j && j.kind === "netconfig-backup" && Object.keys(j.data).length === before && before > 0 && /NetConfig backup \d{4}-\d{2}-\d{2}\.json/.test(file.name)) ok(`the backup file holds all ${before} records (${file.name})`); else bad("backup " + file.name + " " + (file.text || "").slice(0, 120));
+if (j && j.kind === "netconfig-backup" && Object.keys(j.data).length === before && before > 0 && /LinkCore backup \d{4}-\d{2}-\d{2}\.json/.test(file.name)) ok(`the backup file holds all ${before} records (${file.name})`); else bad("backup " + file.name + " " + (file.text || "").slice(0, 120));
 if (j && j.local && /"fontSize":17/.test(j.local["netconfig.settings"] || "")) ok("and the page's settings"); else bad("local settings missing");
 if (/Backed up \d+ records/.test(await p.locator("#ncfDataNote").innerText().catch(() => ""))) ok("it says how many records were backed up"); else bad("note");
 
@@ -41,11 +41,11 @@ await p.setInputFiles("#ncfRestoreFile", "/tmp/nc-backup-test.json"); await W(50
   if (r.n === Object.keys(j.data).length && r.has && r.gone && /"fontSize":15/.test(r.set || "")) ok("Restore from backup replaces every record and the settings with the backup's"); else bad("restore " + JSON.stringify(r)); }
 fs.writeFileSync("/tmp/nc-not-backup.json", JSON.stringify({ hello: 1 }));
 await p.setInputFiles("#ncfRestoreFile", "/tmp/nc-not-backup.json"); await W(300);
-if (/isn't a NetConfig backup/.test(await p.locator("#ncfDataNote").innerText()) && await p.evaluate(() => window.__store.has("netconfig/d/devices/from-backup"))) ok("a file that isn't a backup is refused and nothing changes"); else bad("bad file");
+if (/isn't a LinkCore backup/.test(await p.locator("#ncfDataNote").innerText()) && await p.evaluate(() => window.__store.has("netconfig/d/devices/from-backup"))) ok("a file that isn't a backup is refused and nothing changes"); else bad("bad file");
 await p.keyboard.press("Escape"); await W(200);
 // Import and Export sessions moved here from the More menu (owner, 23 Dec 2026).
 await p.click('[data-rib="settings"]'); await p.click('[data-setpart="data"]'); await W(300); await p.click("#ncfData #ncfExport"); await W(400);
-if (/^NetConfig sessions .*\.json$/.test(await p.evaluate(() => (window.__saves || []).slice(-1)[0] || "")) && /is saved/.test(await p.locator("#ncfDataNote").innerText())) ok("Settings › Your data exports the sessions, and says so in the window"); else bad("export");
+if (/^LinkCore sessions .*\.json$/.test(await p.evaluate(() => (window.__saves || []).slice(-1)[0] || "")) && /is saved/.test(await p.locator("#ncfDataNote").innerText())) ok("Settings › Your data exports the sessions, and says so in the window"); else bad("export");
 await p.click("#ncfData #ncfImport"); await W(300);
 if (/Import sessions from PuTTY/.test(await p.locator("#ncfModal h3").innerText())) ok("and Import sessions opens from there"); else bad("import");
 await b.close();

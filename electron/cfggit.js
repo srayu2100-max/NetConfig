@@ -1,7 +1,7 @@
 // Config history as a Git repository (roadmap #26, 21 Dec 2026), like Oxidized: every kept config version becomes a
 // commit in a folder the person chooses, one file per device, with the time it was kept and who kept it. The folder
 // is a normal Git repository: `git log -p "Core-SW-01.cfg"` shows each change, and it can be pushed to GitLab, GitHub
-// or Gitea with the person's own git. NetConfig writes the Git objects itself (loose objects, zlib), so the computer
+// or Gitea with the person's own git. LinkCore writes the Git objects itself (loose objects, zlib), so the computer
 // doesn't need git installed.
 //
 // It only writes into an empty folder or one it made before (.git/netconfig-export.json), never into someone
@@ -41,12 +41,12 @@ function writeIndex(folder, git, files) {
   fs.writeFileSync(path.join(git, "index"), Buffer.concat([body, crypto.createHash("sha1").update(body).digest()]));
 }
 const when = (iso) => { const t = Date.parse(iso) || Date.now(); return `${Math.floor(t / 1000)} +0000`; };
-const person = (by) => `${String(by || "NetConfig").replace(/[<>\n]/g, "").slice(0, 80)} <netconfig@localhost>`;
+const person = (by) => `${String(by || "LinkCore").replace(/[<>\n]/g, "").slice(0, 80)} <netconfig@localhost>`;
 
 function open(folder) {
   const git = path.join(folder, ".git"), stateFile = path.join(git, "netconfig-export.json");
   if (fs.existsSync(git)) {
-    if (!fs.existsSync(stateFile)) throw new Error("That folder already holds a Git repository NetConfig didn't make. Choose an empty folder, or one NetConfig exported to before.");
+    if (!fs.existsSync(stateFile)) throw new Error("That folder already holds a Git repository LinkCore didn't make. Choose an empty folder, or one LinkCore exported to before.");
     return { git, stateFile, state: JSON.parse(fs.readFileSync(stateFile, "utf8")) };
   }
   const extra = fs.existsSync(folder) ? fs.readdirSync(folder).filter((f) => !f.startsWith(".")) : [];
@@ -54,7 +54,7 @@ function open(folder) {
   for (const d of ["objects", "refs/heads", "refs/tags"]) fs.mkdirSync(path.join(git, d), { recursive: true });
   fs.writeFileSync(path.join(git, "HEAD"), `ref: refs/heads/${BRANCH}\n`);
   fs.writeFileSync(path.join(git, "config"), "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n");
-  fs.writeFileSync(path.join(git, "description"), "NetConfig config history\n");
+  fs.writeFileSync(path.join(git, "description"), "LinkCore config history\n");
   return { git, stateFile, state: { exported: [], files: {}, head: "" } };
 }
 
@@ -69,7 +69,7 @@ function exportVersions(folder, versions) {
     if (Object.values(names).includes(n)) n = `${safe(v.name)} (${safe(v.device).slice(0, 8)}).cfg`; names[v.device] = n; return n; };
   let head = R.state.head || "";
   if (!R.state.files["README.md"]) {
-    const readme = "# Config history\n\nEach file is one device's configuration, as kept by NetConfig (Config backups and scheduled backups).\nEach commit is one version: `git log -p <device>.cfg` shows what changed and when.\n";
+    const readme = "# Config history\n\nEach file is one device's configuration, as kept by LinkCore (Config backups and scheduled backups).\nEach commit is one version: `git log -p <device>.cfg` shows what changed and when.\n";
     fs.writeFileSync(path.join(folder, "README.md"), readme); R.state.files["README.md"] = writeObject(R.git, "blob", Buffer.from(readme));
   }
   for (const v of todo) {
@@ -78,7 +78,7 @@ function exportVersions(folder, versions) {
     R.state.files[file] = writeObject(R.git, "blob", body);
     fs.writeFileSync(path.join(folder, file), body);
     const tree = writeTree(R.git, R.state.files), who = person(v.by), t = when(v.at);
-    const msg = `${v.name}: ${first ? "first version" : "config changed"}\n\nKept ${v.at} by ${String(v.by || "NetConfig").replace(/\n/g, " ")}.\nNetConfig version ID ${v.id}\n`;
+    const msg = `${v.name}: ${first ? "first version" : "config changed"}\n\nKept ${v.at} by ${String(v.by || "LinkCore").replace(/\n/g, " ")}.\nLinkCore version ID ${v.id}\n`;
     head = writeObject(R.git, "commit", Buffer.from(`tree ${tree}\n${head ? `parent ${head}\n` : ""}author ${who} ${t}\ncommitter ${who} ${t}\n\n${msg}`));
     R.state.exported.push(v.id);
   }

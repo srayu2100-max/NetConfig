@@ -93,7 +93,7 @@ srv.listen(0, "127.0.0.1", async () => {
     ok(!r.ok, "an address that isn't http or https is refused");
     require("../electron/ai.js")._test.reset();
     s = await handlers["ai:status"](ev());
-    ok(s.provider === "ollama" && s.ollamaModel === "qwen3:latest", "the choice is kept after NetConfig restarts");
+    ok(s.provider === "ollama" && s.ollamaModel === "qwen3:latest", "the choice is kept after LinkCore restarts");
     await handlers["ai:setProvider"](ev(), { provider: "claude" });
     s = await handlers["ai:status"](ev());
     ok(s.provider === "claude" && !s.on, "switching back to Claude with no key saved leaves AI off");
@@ -113,7 +113,7 @@ srv.listen(0, "127.0.0.1", async () => {
     r = await handlers["ai:ask"](ev(gs), "g1", "Set up a switch");
     ok(r.ok && r.text === "## Step 1: Name it\n```\nhostname SW1\n```" && gs.length === 2 && gs.at(-1)[2] === r.text, "Gemini's answer streams to the page and comes back whole, without its thinking");
     ok(last.url.startsWith("/gemini/v1beta/interactions") && last.key === GKEY && last.rev && last.body.model === "gemini-4-carbon" && last.body.stream === true && last.body.store === false && last.body.input === "Set up a switch" && /network engineer/.test(last.body.system_instruction),
-      "Gemini is asked with the key in its header, the chosen model, streaming, not stored, with NetConfig's instructions");
+      "Gemini is asked with the key in its header, the chosen model, streaming, not stored, with LinkCore's instructions");
     r = await handlers["ai:setProvider"](ev(), { geminiModel: "gemini-nope" });
     r = await handlers["ai:ask"](ev(), "g2", "hi");
     ok(!r.ok && r.code === "model" && /doesn't know that model/.test(r.message), "a model Gemini doesn't have says to choose another");
@@ -135,14 +135,14 @@ srv.listen(0, "127.0.0.1", async () => {
     r = await handlers["ai:ask"](ev(os2), "o1", "Set up a switch");
     ok(r.ok && r.text === "## Step 1: Name it\n```\nhostname SW1\n```" && os2.length === 2, "ChatGPT's answer streams to the page and comes back whole");
     ok(last.url === "/openai/v1/responses" && last.key === OKEY && last.body.model === "gpt-6.3-astra" && last.body.stream === true && last.body.store === false && last.body.input === "Set up a switch" && /network engineer/.test(last.body.instructions),
-      "ChatGPT is asked with a Bearer key, the chosen model, streaming, not stored, with NetConfig's instructions");
+      "ChatGPT is asked with a Bearer key, the chosen model, streaming, not stored, with LinkCore's instructions");
     await handlers["ai:setProvider"](ev(), { openaiModel: "gpt-fail" });
     r = await handlers["ai:ask"](ev(), "o2", "hi");
     ok(!r.ok && /ChatGPT couldn't answer: The model broke/.test(r.message), "a failed answer from ChatGPT says why");
     await handlers["ai:setProvider"](ev(), { openaiModel: "gpt-6-luna" });
     require("../electron/ai.js")._test.reset();
     s = await handlers["ai:status"](ev());
-    ok(s.provider === "openai" && s.openaiModel === "gpt-6-luna" && s.geminiModel === "gemini-4-neon" && s.keys.openai.hasKey && s.keys.gemini.hasKey, "the choice, both models and both keys are kept after NetConfig restarts");
+    ok(s.provider === "openai" && s.openaiModel === "gpt-6-luna" && s.geminiModel === "gemini-4-neon" && s.keys.openai.hasKey && s.keys.gemini.hasKey, "the choice, both models and both keys are kept after LinkCore restarts");
     fs.writeFileSync(path.join(DATA, "ai-key-openai.bin"), enc("sk-proj-" + "p".repeat(40))); require("../electron/ai.js")._test.reset();
     r = await handlers["ai:ask"](ev(), "o3", "hi");
     ok(!r.ok && r.code === "bad_key" && /ChatGPT didn't accept the API key/.test(r.message), "a key OpenAI refuses says so in plain words");
@@ -154,7 +154,7 @@ srv.listen(0, "127.0.0.1", async () => {
 
     require("../electron/ai.js").setup(() => false);
     s = await handlers["ai:status"](ev()); r = await handlers["ai:setKey"](ev(), KEY);
-    ok(!s.on && !r.ok, "a page that isn't NetConfig can't read or set the key");
+    ok(!s.on && !r.ok, "a page that isn't LinkCore can't read or set the key");
   } catch (e) { fail++; console.log("  ✗ " + (e && e.stack)); }
   srv.close(); console.log(fail ? `FAIL ${fail}` : "OK"); process.exit(fail ? 1 : 0);
 });

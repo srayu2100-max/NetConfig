@@ -1,5 +1,5 @@
 // "Encrypt saved data" (electron/datalock.js): the switch in Settings › Your data, and the page shown instead of
-// NetConfig when the Mac's keychain doesn't open the data and the recovery code is needed.
+// LinkCore when the Mac's keychain doesn't open the data and the recovery code is needed.
 import { useEffect, useState } from "react";
 import { Copy, LockKeyhole, LockOpen } from "lucide-react";
 import { desktop } from "../../lib/desktop";
@@ -27,13 +27,13 @@ export function EncryptData() {
     {note && <p className="text-emerald-300" id="ncfLockNote">{note}</p>}</div>;
 }
 
-// Shown instead of NetConfig: the data is there but locked, so it never opens as if it were empty.
+// Shown instead of LinkCore: the data is there but locked, so it never opens as if it were empty.
 export function Unlock() {
   const [code, setCode] = useState(""), [note, setNote] = useState(""), [busy, setBusy] = useState(false);
   const go = async (e) => { e.preventDefault(); setBusy(true); const r = await call("unlock", code); if (r.ok) return location.reload(); setBusy(false); setNote(r.message || "That didn't work."); };
   return <div className="min-h-screen grid place-items-center bg-slate-950 text-slate-200 p-6" id="ncfUnlock"><form onSubmit={go} className="max-w-md w-full rounded-2xl border border-slate-700 bg-slate-900 p-6 space-y-3 text-sm">
     <h1 className="text-xl font-semibold m-0 flex items-center gap-2"><LockKeyhole className="w-5 h-5 text-emerald-400" />Your data is locked</h1>
-    <p className="text-slate-300 m-0">This Mac's keychain didn't give NetConfig the key. Nothing is lost.</p>
+    <p className="text-slate-300 m-0">This Mac's keychain didn't give LinkCore the key. Nothing is lost.</p>
     <button type="button" id="ncfUnlockRetry" className="h-9 px-4 rounded border-0 bg-emerald-600 hover:bg-emerald-500 text-white font-medium" onClick={() => location.reload()}>Try the keychain again</button>
     <p className="text-slate-400 m-0">If macOS asks, type your Mac's password and choose Always Allow. Or type the recovery code:</p>
     <input id="ncfUnlockCode" aria-label="Recovery code" autoComplete="off" spellCheck={false} className="box-border w-full h-9 px-3 rounded bg-black/40 border border-solid border-slate-600 text-slate-100 font-mono" placeholder="XXXXX-XXXXX-XXXXX-XXXXX-XXXXX" value={code} onChange={(e) => setCode(e.target.value)} />

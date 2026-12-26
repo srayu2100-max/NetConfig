@@ -1,5 +1,5 @@
-// NetConfig › AI Config: the AI behind the switch setup helper and every other "ask AI" in NetConfig (owner, 20 Dec 2026:
-// "my AI NetConfig configuration assistant is missing"; "seting can have option connet AI with goodle gimini, chat GPT,
+// LinkCore › AI Config: the AI behind the switch setup helper and every other "ask AI" in LinkCore (owner, 20 Dec 2026:
+// "my AI LinkCore configuration assistant is missing"; "seting can have option connet AI with goodle gimini, chat GPT,
 // cloud"). One of four, chosen in Settings › AI:
 //   claude   Claude, asked with the person's own Anthropic API key.
 //   gemini   Google Gemini, asked with the person's own Gemini API key (Google AI Studio), Interactions API.
@@ -7,7 +7,7 @@
 //   ollama   a free model running in Ollama (https://ollama.com), on this computer or one on the network.
 // Each key is kept on this computer only, in its own file, encrypted with the computer's own key store (Electron
 // safeStorage), and never goes to the page: only its last four characters. The page asks, this file calls the AI and
-// streams the answer back. With none set up, the AI Config page shows NetConfig's own builder commands instead.
+// streams the answer back. With none set up, the AI Config page shows LinkCore's own builder commands instead.
 const { app, ipcMain, safeStorage } = require("electron");
 const path = require("path");
 const fs = require("fs");
@@ -27,7 +27,7 @@ const FILES = { claude: "ai-key.bin", gemini: "ai-key-gemini.bin", openai: "ai-k
 const FILE = (p = "claude") => path.join(app.getPath("userData"), FILES[p]);
 const PREFS = () => path.join(app.getPath("userData"), "ai.json");
 const OLLAMA = "http://127.0.0.1:11434";
-const SYSTEM = "You are a senior network engineer inside NetConfig, a desktop app for configuring network switches, routers and firewalls of every brand. You help IT staff, many with no experience of network devices, set them up safely. Answer in Markdown as asked, and never invent a command.";
+const SYSTEM = "You are a senior network engineer inside LinkCore, a desktop app for configuring network switches, routers and firewalls of every brand. You help IT staff, many with no experience of network devices, set them up safely. Answer in Markdown as asked, and never invent a command.";
 
 let keys = {};   // provider -> key, read once
 function readKey(p = "claude") {
@@ -82,7 +82,7 @@ async function ollamaModels(url) {
     if (!r.ok) return { ok: false, message: `Ollama answered ${r.status}.` };
     const j = await r.json(), models = (j.models || []).map((m) => m.name).filter(Boolean);
     return models.length ? { ok: true, models } : { ok: false, message: "Ollama has no models yet. Install one first, for example: ollama pull qwen3" };
-  } catch (e) { return { ok: false, message: `NetConfig couldn't reach Ollama at ${base}. Is Ollama installed and running?` }; }
+  } catch (e) { return { ok: false, message: `LinkCore couldn't reach Ollama at ${base}. Is Ollama installed and running?` }; }
 }
 async function askOllama(p, prompt, onText, signal) {
   const r = await fetch(`${p.ollamaUrl}/api/chat`, { method: "POST", signal, headers: { "content-type": "application/json" },
@@ -166,7 +166,7 @@ function why(e) {
   if (e instanceof AnthropicClient.AuthenticationError) return { code: "bad_key", message: "Claude didn't accept the API key. Check it in Settings › AI." };
   if (e instanceof AnthropicClient.PermissionDeniedError) return { code: "denied", message: "This API key isn't allowed to use Claude. Check the key's workspace in the Claude Console." };
   if (e instanceof AnthropicClient.RateLimitError) return { code: "rate_limited", message: "Claude is busy or the key's limit is reached. Try again in a minute." };
-  if (e instanceof AnthropicClient.APIConnectionError) return { code: "offline", message: "NetConfig couldn't reach Claude. Check the internet connection." };
+  if (e instanceof AnthropicClient.APIConnectionError) return { code: "offline", message: "LinkCore couldn't reach Claude. Check the internet connection." };
   if (e instanceof AnthropicClient.APIError) return { code: "api", message: `Claude couldn't answer (${e.status || "error"}). Try again.` };
   return { code: "error", message: (e && e.message) || "Claude couldn't answer." };
 }
@@ -220,7 +220,7 @@ function setup(fromApp) {
       const ac = new AbortController(); running.set(id, ac);
       try { return { ok: true, text: await askOllama(p, String(prompt || ""), send, ac.signal) }; }
       catch (err) { if (ac.signal.aborted) return { ok: false, code: "stopped", message: "Stopped." };
-        return { ok: false, code: (err && err.code) || "offline", message: (err && err.code && err.message) || `NetConfig couldn't reach Ollama at ${p.ollamaUrl}. Is Ollama running?` }; }
+        return { ok: false, code: (err && err.code) || "offline", message: (err && err.code && err.message) || `LinkCore couldn't reach Ollama at ${p.ollamaUrl}. Is Ollama running?` }; }
       finally { running.delete(id); }
     }
     if (p.provider === "gemini" || p.provider === "openai") {
@@ -229,7 +229,7 @@ function setup(fromApp) {
       const ac = new AbortController(); running.set(id, ac);
       try { return { ok: true, text: await (p.provider === "gemini" ? askGemini : askOpenai)(p, k, String(prompt || "").slice(0, 60000), send, ac.signal) }; }
       catch (err) { if (ac.signal.aborted) return { ok: false, code: "stopped", message: "Stopped." };
-        return { ok: false, code: (err && err.code) || "offline", message: (err && err.code && err.message) || `NetConfig couldn't reach ${who}. Check the internet connection.` }; }
+        return { ok: false, code: (err && err.code) || "offline", message: (err && err.code && err.message) || `LinkCore couldn't reach ${who}. Check the internet connection.` }; }
       finally { running.delete(id); }
     }
     const k = readKey();

@@ -1,4 +1,4 @@
-// NetConfig › the device list in the AI Config (owner, 28 Nov 2026: "list all devices and make
+// LinkCore › the device list in the AI Config (owner, 28 Nov 2026: "list all devices and make
 // it useful, you have device data from NetCraft", "this one also"). Every model of the shared catalogue plus the
 // site's own devices; choosing one shows how it is set up, and sets the builder's vendor.
 import { chromium } from "playwright"; import { APP } from "./_serve.mjs"; import fs from "fs"; import path from "path"; import { SEED } from "./seed.mjs";
@@ -23,7 +23,7 @@ if (/List all devices/.test(label) && total > 300) ok(`"List all devices" shows 
 { const n = await p.locator("#ncfAiTask option").count(), g = await p.locator("#ncfAiTask optgroup").count(), cur = await p.inputValue("#ncfAiTask");
   if (n > 40 && g === 8 && cur === "Initial setup and VLAN trunking") ok(`Task is a full list: ${n} tasks in ${g} groups, with the first one chosen`); else bad(`tasks ${n} ${g} ${cur}`);
   await p.selectOption("#ncfAiTask", "Site-to-site VPN between two sites"); await W(150); await p.click("#ncfAiGo"); await W(300);
-  if (await p.locator("#ncfAiNone").count()) ok("a job NetConfig has no commands for says so, and points to the Setup guide"); else bad("no-commands note missing");
+  if (await p.locator("#ncfAiNone").count()) ok("a job LinkCore has no commands for says so, and points to the Setup guide"); else bad("no-commands note missing");
   await p.selectOption("#ncfAiTask", "Initial setup and VLAN trunking"); await W(150); }
 if (!(await p.locator("#ncfDevList").count())) { await p.click("#ncfAi #ncfDevAll"); await W(300); }
 if (/Your devices \(1\)/.test(await p.locator("#ncfDevMine").innerText()) && await p.locator('#ncfDevList [data-dev^="Core-SW1"]').count()) ok("your own devices come first (Core-SW1, with its address)"); else bad("own devices missing");
@@ -38,7 +38,7 @@ if (/Fortinet/.test(v) && !(await p.locator("#ncfDevList").count())) ok(`choosin
 if (/Type\s+Firewall/.test(info) && /Commands\s+.*Forti/i.test(info) && /First login/.test(info)) ok("a card shows its type, its command family and the first login"); else bad("info: " + info);
 await p.click("#ncfAiGo"); await W(600);
 { const t = await p.locator("#ncfAiOut").innerText(), steps = await p.locator('#ncfAiOut section input[type="checkbox"]').count();
-  if (/FortiOS/.test(t) && steps >= 1) ok("the chosen FortiGate gets FortiOS steps from NetConfig's own builder"); else bad("forti steps: " + t.slice(0, 200)); }
+  if (/FortiOS/.test(t) && steps >= 1) ok("the chosen FortiGate gets FortiOS steps from LinkCore's own builder"); else bad("forti steps: " + t.slice(0, 200)); }
 await p.click("#ncfAi #ncfAiDev"); await W(300); if (await p.locator("#ncfDevList").count()) ok("clicking the device box opens the whole list"); else { bad("box click did not open the list"); await p.click("#ncfAi #ncfDevAll"); await W(200); }
 await p.fill("#ncfDevQ", "core-sw1"); await W(200); await p.locator('#ncfDevList [data-dev^="Core-SW1"]').click(); await W(300);
 const info2 = await p.locator("#ncfAi #ncfDevInfo").innerText();

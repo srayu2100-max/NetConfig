@@ -1,6 +1,6 @@
 // The background scheduler (roadmap engine E1, 21 Dec 2026): jobs that run by themselves, every N minutes or each day
-// at a set time, while NetConfig is open or kept running in the tray (main.js: "Keep running in the background").
-// Each part of NetConfig that needs something repeated defines a kind of job once, in the main process:
+// at a set time, while LinkCore is open or kept running in the tray (main.js: "Keep running in the background").
+// Each part of LinkCore that needs something repeated defines a kind of job once, in the main process:
 //
 //   const sch = require("./scheduler");
 //   sch.define("ip-rescan", { label: "IP scanner rescan", run: async (job, ctx) => ({ ok: true, summary: "3 new devices" }) });
@@ -92,7 +92,7 @@ async function runJob(j, why = "schedule") {
     const t0 = Date.now(), log = [], ac = new AbortController();
     const rec = { at: new Date(t0).toISOString(), why, ok: false, summary: "", ms: 0, log };
     broadcast({ kind: "started", job: view(j) });
-    if (!k) { rec.summary = "This kind of job isn't part of this NetConfig version."; }
+    if (!k) { rec.summary = "This kind of job isn't part of this LinkCore version."; }
     else {
       const ctx = { signal: ac.signal, log: (t) => { if (log.length < 400) log.push(`${new Date().toISOString().slice(11, 19)} ${clip(t, 1000)}`); },
         notify: (ev) => (alerts ? alerts.notify({ source: j.kind, ...ev }) : Promise.resolve({ ok: false, skipped: "no hub" })),
@@ -118,7 +118,7 @@ async function runJob(j, why = "schedule") {
 }
 async function runNow(id) { const j = get(id); if (!j) return { ok: false, summary: "That job is gone." }; return runJob(j, "run now"); }
 
-// Every 20 seconds: the jobs whose time has come. A job missed while NetConfig was closed runs once soon after it starts.
+// Every 20 seconds: the jobs whose time has come. A job missed while LinkCore was closed runs once soon after it starts.
 function tick() {
   const now = Date.now();
   for (const j of load()) if (j.enabled !== false && kinds.has(j.kind) && !running.has(j.id) && Date.parse(j.nextRun) <= now) runJob(j);

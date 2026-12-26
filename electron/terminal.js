@@ -1,4 +1,4 @@
-// NetConfig's SSH and Telnet sessions in the desktop app (owner, 4 Dec 2026: "on the Talio terminal, it need to proper
+// LinkCore's SSH and Telnet sessions in the desktop app (owner, 4 Dec 2026: "on the Talio terminal, it need to proper
 // terminal"). A web page can't open these connections; the app does it here and passes the text to and from the
 // terminal on the page (preload.js). SSH uses the open-source ssh2 library (MIT).
 //
@@ -58,7 +58,7 @@ function readKey(file, passphrase) {
   if (k instanceof Error) {
     if (/encrypted|passphrase/i.test(k.message) && !passphrase) return { error: { code: "need_passphrase", message: "This key file has a passphrase." } };
     if (/bad decrypt|integrity|passphrase/i.test(k.message)) return { error: { code: "bad_passphrase", message: "The passphrase for the key file is not right." } };
-    return { error: { code: "key_unreadable", message: `That file is not a private key NetConfig can use: ${k.message}` } };
+    return { error: { code: "key_unreadable", message: `That file is not a private key LinkCore can use: ${k.message}` } };
   }
   const bad = fips.on() && fips.weakKey((Array.isArray(k) ? k[0] : k).getPublicSSH()); if (bad) return { error: { code: "fips", message: `FIPS mode is on, and this key file can't be used: ${bad}. (Settings › Security and links › FIPS mode)` } };
   return { privateKey: buf, passphrase: passphrase || undefined };
@@ -229,7 +229,7 @@ function openTelnet(wc, id, o) {
 // A FIDO2 security key, an SSH certificate, a smart card (PKCS#11) or Kerberos: this computer's OpenSSH does the
 // sign-in (sysssh.js).
 const SYS = new Set(["fido", "cert", "pkcs11", "kerberos"]);
-const SYSNOTE = { fido: ": touch the security key when it blinks", cert: " and the SSH certificate", pkcs11: ": NetConfig asks for the smart card's PIN", kerberos: " and this computer's Kerberos ticket" };
+const SYSNOTE = { fido: ": touch the security key when it blinks", cert: " and the SSH certificate", pkcs11: ": LinkCore asks for the smart card's PIN", kerberos: " and this computer's Kerberos ticket" };
 async function openSys(wc, id, o) {
   const dec = new StringDecoder("utf8"); let S = null;
   const r = await require("./sysssh.js").open(o, app.getPath("userData"), (d) => { if (typeof d === "string") return send(wc, "term:data", id, d); S && S.bin ? send(wc, "term:bin", id, new Uint8Array(d)) : send(wc, "term:data", id, dec.write(d)); },
@@ -314,7 +314,7 @@ function register(isApp) {
 // A window closed: its connections are closed too.
 function closeFor(wc) { for (const [id, s] of sessions) if (s.wc === wc) { sessions.delete(id); try { s.close(); } catch (e) {} } }
 
-// What is open now, for the question before NetConfig closes (main.js).
+// What is open now, for the question before LinkCore closes (main.js).
 const busy = () => { const all = [...sessions.values()], loc = all.filter((s) => s.local).length, rem = all.length - loc;
   return [...(rem ? [`${rem} SSH/Telnet session${rem === 1 ? "" : "s"} connected`] : []), ...(loc ? [`${loc} terminal${loc === 1 ? "" : "s"} running`] : [])]; };
 

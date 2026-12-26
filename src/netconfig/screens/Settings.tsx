@@ -17,7 +17,7 @@ export function SuggestSettings({ cfg, saveCfg }: any) { const [n, setN] = useSt
   return <div className="space-y-1.5" id="ncfSetSuggest">
     <label className="flex items-center gap-2"><input type="checkbox" aria-label="Suggest commands" checked={on} onChange={(e) => saveCfg({ ...cfg, suggest: e.target.checked })} /><span>Suggest commands in grey while you type (Right arrow takes one)</span></label>
     <label className={`flex items-center gap-2 pl-5 ${on ? "" : "opacity-50"}`}><input type="checkbox" aria-label="Suggest with AI" disabled={!on} checked={on && !!cfg.suggestAi} onChange={(e) => saveCfg({ ...cfg, suggestAi: e.target.checked })} /><span>Also ask the AI when you haven't used a command before</span></label>
-    <p className="text-slate-500 pl-5">With AI on, the last lines on the screen go to the AI chosen in Set up with AI each time you pause, with the passwords and keys NetConfig recognises taken out. This uses your API key's credit.</p>
+    <p className="text-slate-500 pl-5">With AI on, the last lines on the screen go to the AI chosen in Set up with AI each time you pause, with the passwords and keys LinkCore recognises taken out. This uses your API key's credit.</p>
     <div className="pl-5 flex items-center gap-2 text-slate-400"><span data-cmdcount>{n} command{n === 1 ? "" : "s"} kept on this computer.</span>{n > 0 && <button type="button" data-cmdforget className={btnSm} onClick={() => { forgetCommands(); setN(0); }}>Forget them</button>}</div></div>; }
 // Only approved algorithms (electron/fips.js).
 export function FipsSettings() { const F = desktop() && desktop().fips, [on, setOn] = useState<boolean | null>(null); useEffect(() => { if (F) F.get().then((v) => setOn(v === true)); }, []);
@@ -25,13 +25,13 @@ export function FipsSettings() { const F = desktop() && desktop().fips, [on, set
   return <div className="space-y-1.5 pt-2 border-t border-slate-700" id="ncfSetFips"><h4 className="font-bold text-slate-300">FIPS mode</h4>
     <label className="flex items-center gap-2"><input type="checkbox" aria-label="FIPS mode" disabled={on === null} checked={!!on} onChange={async (e) => { const v = await F.set(e.target.checked); setOn(!!v); window.dispatchEvent(new CustomEvent("nc-fips", { detail: !!v })); }} /><span>Use only algorithms approved by NIST</span></label>
     <p className="text-slate-500">New connections use approved SSH methods and keys only. Telnet, FTP without TLS, VNC, Mosh, Remote Desktop inside the app, SNMP v1 and v2c, and post-quantum SSH are refused. Older devices may stop connecting.</p>
-    <p className="text-amber-300">This doesn't make NetConfig FIPS 140 validated: its encryption library has no certificate. If your rules ask for a validated module, this setting isn't enough.</p></div>; }
+    <p className="text-amber-300">This doesn't make LinkCore FIPS 140 validated: its encryption library has no certificate. If your rules ask for a validated module, this setting isn't enough.</p></div>; }
 // Links in other apps that open here (electron/links.js).
 export function LinkSettings() { const K = desktop() && desktop().links, [on, setOn] = useState<string[] | null>(null); useEffect(() => { if (K) K.get().then((v) => setOn(Array.isArray(v) ? v : []));  }, []);
   if (!K) return null;
   return <div className="space-y-1.5 pt-2 border-t border-slate-700" id="ncfSetLinks"><h4 className="font-bold text-slate-300">Links from other apps</h4>
-    <div className="flex flex-wrap gap-x-5 gap-y-1">{["ssh", "telnet", "sftp"].map((k) => <label key={k} className="flex items-center gap-2"><input type="checkbox" aria-label={`Open ${k} links in NetConfig`} disabled={!on} checked={!!on && on.includes(k)} onChange={async (e) => setOn(await K.set(k, e.target.checked))} /><span className="mono">{k}://</span></label>)}</div>
-    <p className="text-slate-500">Links of these kinds on web pages, in a wiki or in a ticket open in NetConfig. It always shows the address and asks before it connects.</p></div>; }
+    <div className="flex flex-wrap gap-x-5 gap-y-1">{["ssh", "telnet", "sftp"].map((k) => <label key={k} className="flex items-center gap-2"><input type="checkbox" aria-label={`Open ${k} links in LinkCore`} disabled={!on} checked={!!on && on.includes(k)} onChange={async (e) => setOn(await K.set(k, e.target.checked))} /><span className="mono">{k}://</span></label>)}</div>
+    <p className="text-slate-500">Links of these kinds on web pages, in a wiki or in a ticket open in LinkCore. It always shows the address and asks before it connects.</p></div>; }
 export function GeneralSettings(_: any) {
   const [lang, setL] = useState(getLang());
   return <div className="space-y-3" id="ncfSettings">
@@ -50,7 +50,7 @@ export function TerminalSettings({ cfg, saveCfg }: any) {
 }
 export function Help({ onProblems }: { onProblems: () => void }) {
   return <div className="space-y-3 leading-relaxed" id="ncfHelp">
-    <div className="rounded p-4 border border-slate-700" style={{ background: P.bg }}><h4 className="font-bold text-blue-400 mb-1">What NetConfig does</h4>
+    <div className="rounded p-4 border border-slate-700" style={{ background: P.bg }}><h4 className="font-bold text-blue-400 mb-1">What LinkCore does</h4>
       <ul className="list-disc list-inside space-y-1 text-slate-400"><li><b className="text-slate-200">Sessions</b>: console cable (USB serial), SSH (also through a jump host) and Telnet connect inside the app. SFTP and FTP open a file browser, VNC and Remote Desktop show the screen in their tab. Passwords come from the vault.</li>
         <li><b className="text-slate-200">Coloured output</b>: errors, warnings, IP and MAC addresses, interfaces and VLANs are coloured in every terminal. Add your own words or regular expressions in Settings › Terminal › Highlight rules, or press Highlight in a session to mark a word.</li>
         <li><b className="text-slate-200">Enterprise sign-in</b>: SSH certificates, FIDO2 security keys, PIV/CAC smart cards (PKCS#11) and Kerberos, through this computer's OpenSSH.</li>
@@ -65,9 +65,9 @@ export function Help({ onProblems }: { onProblems: () => void }) {
         <li><b className="text-slate-200">Servers</b>: TFTP, Syslog, DHCP, DNS and SNTP on this computer, for firmware upgrades and config backups.</li>
         <li><b className="text-slate-200">Import sessions</b> (Settings › Your data): from PuTTY, MobaXterm, SecureCRT or a CSV file, without passwords.</li></ul></div>
     <div className="rounded p-4 border border-slate-700" style={{ background: P.bg }}><h4 className="font-bold text-amber-400 mb-1">Your data</h4>
-      <p className="text-slate-400">Everything is kept in one file on this computer. There is no account and no cloud. A team can share its sessions, snippets, scripts, devices and IP plan through a folder of its own, encrypted (Settings › Team folder). Settings › Your data backs it all up into one file and restores it; NetConfig also keeps a copy by itself each day.</p></div>
+      <p className="text-slate-400">Everything is kept in one file on this computer. There is no account and no cloud. A team can share its sessions, snippets, scripts, devices and IP plan through a folder of its own, encrypted (Settings › Team folder). Settings › Your data backs it all up into one file and restores it; LinkCore also keeps a copy by itself each day.</p></div>
     <div className="rounded p-4 border border-slate-700" style={{ background: P.bg }}><h4 className="font-bold text-amber-400 mb-1">Something doesn't work?</h4>
-      <p className="text-slate-400 mb-2">The Problem log says what went wrong, what to try, and saves a report to send to whoever fixes NetConfig.</p>
+      <p className="text-slate-400 mb-2">The Problem log says what went wrong, what to try, and saves a report to send to whoever fixes LinkCore.</p>
       <button type="button" className={btn} id="ncfHelpProblems" onClick={onProblems}><Bug className="w-4 h-4" />Open the Problem log</button></div>
-    <p className="text-slate-500">Layout after the classic remote-session managers; NetConfig isn't related to any of them.</p></div>;
+    <p className="text-slate-500">Layout after the classic remote-session managers; LinkCore isn't related to any of them.</p></div>;
 }

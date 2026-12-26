@@ -1,6 +1,6 @@
 // Diagnostics and built-in servers, part two (owner, 20 Dec 2026: the market report's Must items 13 to 18, "build
 // everything more advanced"). Everything here runs in the desktop app's main process, with Node's own modules and the
-// ssh2 library NetConfig already ships; nothing to download.
+// ssh2 library LinkCore already ships; nothing to download.
 //
 //   MTR             a continuous path view like PingPlotter / WinMTR: the route is found with the computer's own
 //                   traceroute, then every hop is pinged once a round; the page keeps the history (src/.../mtrStats.ts)
@@ -128,7 +128,7 @@ const CT_OID = Buffer.from([0x06, 0x0a, 0x2b, 0x06, 0x01, 0x04, 0x01, 0xd6, 0x79
 const MUST_STAPLE = Buffer.from([0x06, 0x08, 0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x01, 0x18]);             // 1.3.6.1.5.5.7.1.24 TLS feature
 function hsts(host, port) {
   return new Promise((resolve) => {
-    const req = https.request({ host, port, path: "/", method: "GET", servername: isIp(host) ? undefined : host, rejectUnauthorized: false, timeout: 7000, headers: { "User-Agent": "NetConfig TLS check" } }, (res) => {
+    const req = https.request({ host, port, path: "/", method: "GET", servername: isIp(host) ? undefined : host, rejectUnauthorized: false, timeout: 7000, headers: { "User-Agent": "LinkCore TLS check" } }, (res) => {
       const h = res.headers["strict-transport-security"]; res.resume();
       if (!h) return resolve({ on: false, status: res.statusCode, redirect: res.headers.location || "" });
       const age = +((String(h).match(/max-age\s*=\s*"?(\d+)/i) || [])[1] || 0);
@@ -227,7 +227,7 @@ const der = (tag, body) => { const n = body.length; const len = n < 128 ? [n] : 
 const seq = (...x) => der(0x30, Buffer.concat(x)), set = (...x) => der(0x31, Buffer.concat(x));
 const oid = (s) => { const p = s.split(".").map(Number), out = [40 * p[0] + p[1]]; for (const n of p.slice(2)) { const b = [n & 127]; let x = Math.floor(n / 128); while (x > 0) { b.unshift((x & 127) | 128); x = Math.floor(x / 128); } out.push(...b); } return der(0x06, Buffer.from(out)); };
 const utc = (d) => der(0x17, Buffer.from(d.toISOString().replace(/[-:T]/g, "").slice(2, 14) + "Z"));
-const name = (cn) => seq(set(seq(oid("2.5.4.3"), der(0x0c, Buffer.from(cn)))), set(seq(oid("2.5.4.10"), der(0x0c, Buffer.from("NetConfig")))));
+const name = (cn) => seq(set(seq(oid("2.5.4.3"), der(0x0c, Buffer.from(cn)))), set(seq(oid("2.5.4.10"), der(0x0c, Buffer.from("LinkCore")))));
 function selfSigned(cn, names = [], keyPem = null) {
   const key = keyPem ? crypto.createPrivateKey(keyPem) : crypto.generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey;
   const spki = crypto.createPublicKey(key).export({ type: "spki", format: "der" });
@@ -271,7 +271,7 @@ function sshFingerprint(pem) {
 function startSsh(port, address) {
   const { Server, utils } = require("ssh2"); const { STATUS_CODE: SC, OPEN_MODE: OM } = utils.sftp;
   return new Promise((resolve) => {
-    const srv = new Server({ ...(require("./fips").on() ? { algorithms: { ...require("./fips").SSH, serverHostKey: undefined } } : {}), hostKeys: [localKey()], ident: "NetConfig_FileServer" }, (client, info) => {
+    const srv = new Server({ ...(require("./fips").on() ? { algorithms: { ...require("./fips").SSH, serverHostKey: undefined } } : {}), hostKeys: [localKey()], ident: "LinkCore_FileServer" }, (client, info) => {
       const from = info && info.ip ? info.ip : "?";
       client.on("authentication", (ctx) => {
         if (ctx.method === "password" && safeEq(ctx.username, fsrv.user) && safeEq(ctx.password, fsrv.pass)) { flog({ proto: "ssh", from, text: `${ctx.username} signed in` }); return ctx.accept(); }
@@ -358,15 +358,15 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&
 function listing(dir, rel) {
   const list = fs.readdirSync(dir, { withFileTypes: true }).map((d) => { try { const st = fs.statSync(path.join(dir, d.name)); return { n: d.name, dir: d.isDirectory(), size: st.size, at: st.mtime }; } catch (e) { return null; } }).filter(Boolean).sort((a, b) => (b.dir - a.dir) || a.n.localeCompare(b.n));
   const up = rel !== "/" ? `<tr><td><a href="${esc(path.posix.dirname(rel.replace(/\/$/, "")) || "/")}">..</a></td><td></td><td></td></tr>` : "";
-  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>NetConfig files ${esc(rel)}</title><style>body{font:14px system-ui;background:#111315;color:#e5e7eb;margin:24px}a{color:#60a5fa}table{border-collapse:collapse;width:100%;max-width:900px}td,th{padding:6px 10px;border-bottom:1px solid #2a2e34;text-align:left}td:nth-child(2){text-align:right;font-family:monospace}.u{margin:16px 0;padding:12px;border:1px dashed #475569;border-radius:10px;max-width:880px}</style></head><body>
-<h2>NetConfig file server: ${esc(rel)}</h2><table><tr><th>Name</th><th>Size</th><th>Changed</th></tr>${up}${list.map((f) => `<tr><td><a href="${esc(path.posix.join(rel, encodeURIComponent(f.n)))}${f.dir ? "/" : ""}">${esc(f.n)}${f.dir ? "/" : ""}</a></td><td>${f.dir ? "" : fmtBytes(f.size)}</td><td>${f.at.toISOString().slice(0, 16).replace("T", " ")}</td></tr>`).join("")}</table>
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>LinkCore files ${esc(rel)}</title><style>body{font:14px system-ui;background:#111315;color:#e5e7eb;margin:24px}a{color:#60a5fa}table{border-collapse:collapse;width:100%;max-width:900px}td,th{padding:6px 10px;border-bottom:1px solid #2a2e34;text-align:left}td:nth-child(2){text-align:right;font-family:monospace}.u{margin:16px 0;padding:12px;border:1px dashed #475569;border-radius:10px;max-width:880px}</style></head><body>
+<h2>LinkCore file server: ${esc(rel)}</h2><table><tr><th>Name</th><th>Size</th><th>Changed</th></tr>${up}${list.map((f) => `<tr><td><a href="${esc(path.posix.join(rel, encodeURIComponent(f.n)))}${f.dir ? "/" : ""}">${esc(f.n)}${f.dir ? "/" : ""}</a></td><td>${f.dir ? "" : fmtBytes(f.size)}</td><td>${f.at.toISOString().slice(0, 16).replace("T", " ")}</td></tr>`).join("")}</table>
 ${fsrv.readOnly ? "" : `<div class="u"><input type="file" id="f" multiple> <button onclick="up()">Upload</button> <span id="s"></span></div><script>async function up(){const fl=document.getElementById('f').files,s=document.getElementById('s');for(const f of fl){s.textContent='Sending '+f.name+'…';const r=await fetch(location.pathname.replace(/\\/?$/,'/')+encodeURIComponent(f.name),{method:'PUT',body:f});s.textContent=r.ok?'Sent '+f.name:'Failed: '+r.status;}location.reload();}</script>`}</body></html>`;
 }
 function httpHandler(proto) {
   return (req, res) => {
     const from = (req.socket.remoteAddress || "").replace(/^::ffff:/, "");
     if (fsrv.pass) { const a = String(req.headers.authorization || ""), m = a.match(/^Basic\s+(.+)$/i), up = m ? Buffer.from(m[1], "base64").toString().split(":") : [];
-      if (!(up.length >= 2 && safeEq(up[0], fsrv.user) && safeEq(up.slice(1).join(":"), fsrv.pass))) { res.writeHead(401, { "WWW-Authenticate": 'Basic realm="NetConfig"' }); return res.end("Sign in with the file server's user name and password."); } }
+      if (!(up.length >= 2 && safeEq(up[0], fsrv.user) && safeEq(up.slice(1).join(":"), fsrv.pass))) { res.writeHead(401, { "WWW-Authenticate": 'Basic realm="LinkCore"' }); return res.end("Sign in with the file server's user name and password."); } }
     let rel; try { rel = decodeURIComponent((req.url || "/").split("?")[0]); } catch (e) { res.writeHead(400); return res.end(); }
     const full = inRoot(rel); if (!full) { res.writeHead(403); return res.end(); }
     if (req.method === "PUT" || req.method === "POST") {
@@ -498,7 +498,7 @@ function syslogExtrasStop() { for (const k of ["tcp", "tls"]) if (sx[k]) { try {
 // ======================================================================================================================
 // Uptime monitor: a status page other people on the network can open, and alerts through the hub
 // ======================================================================================================================
-const stp = { srv: null, port: 0, snap: { title: "NetConfig status", checks: [], at: 0 } };
+const stp = { srv: null, port: 0, snap: { title: "LinkCore status", checks: [], at: 0 } };
 function statusHtml(s) {
   const col = { up: "#34D399", down: "#F87171", flaky: "#FBBF24", blocked: "#94A3B8", wait: "#94A3B8", paused: "#94A3B8" }, word = { up: "Up", down: "Down", flaky: "Missed a check", blocked: "Unreachable (parent down)", wait: "Checking", paused: "Paused" };
   const down = s.checks.filter((c) => c.state === "down").length, all = s.checks.length;
@@ -508,7 +508,7 @@ function statusHtml(s) {
 <h1 style="margin:0;font-size:22px">${esc(s.title)}</h1>
 <div class="b" style="background:${down ? "#3b1a1a" : "#0f2a1f"};color:${down ? "#fecaca" : "#a7f3d0"}">${down ? `${down} of ${all} ${down === 1 ? "is" : "are"} down` : all ? "Everything is up" : "Nothing is watched yet"}</div>
 ${s.groups && s.groups.length ? "" : ""}${s.checks.map((c) => `<div class="c"><span class="d" style="background:${col[c.state] || "#94A3B8"}"></span><div class="n"><b>${esc(c.name)}</b><small>${esc(word[c.state] || c.state)}${c.parent ? ` · depends on ${esc(c.parent)}` : ""}${c.detail ? ` · ${esc(c.detail)}` : ""}</small></div><span class="h">${bars(c.hist)}</span><span class="u">${c.uptime == null ? "-" : `${c.uptime}%`}</span></div>`).join("")}
-<footer>Updated ${new Date(s.at || Date.now()).toLocaleString()} · refreshes every 15 seconds · NetConfig uptime monitor</footer></main></body></html>`;
+<footer>Updated ${new Date(s.at || Date.now()).toLocaleString()} · refreshes every 15 seconds · LinkCore uptime monitor</footer></main></body></html>`;
 }
 async function statusStart(o) {
   statusStop(); const port = Math.max(1, Math.min(65535, +o.port || 8099));

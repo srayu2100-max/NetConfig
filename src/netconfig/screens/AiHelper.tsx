@@ -1,11 +1,11 @@
-// NetConfig › AI Config: the switch setup assistant (owner, 4 Dec 2026: "not look good … not useful … help the IT with
-// no work experience configure network switches of all brands"; 20 Dec 2026: "my AI NetConfig configuration assistant
+// LinkCore › AI Config: the switch setup assistant (owner, 4 Dec 2026: "not look good … not useful … help the IT with
+// no work experience configure network switches of all brands"; 20 Dec 2026: "my AI LinkCore configuration assistant
 // is missing", so the AI is back). Three numbered steps on the left (your device, the job in plain words, the details
 // you know) and, on the right, the answer laid out as steps: each step's commands in their own box with Copy and Send
 // to console, a tick to mark it done, how to check it worked and how to undo it. Under the answer, paste an error or
 // ask a question and the AI answers with the earlier answer in mind. The AI is Claude, Google Gemini or ChatGPT with
 // the person's own API key, or a free local model in Ollama (Settings › AI, lib/ai.ts); with none, the commands
-// NetConfig's own builder knows are shown instead.
+// LinkCore's own builder knows are shown instead.
 import { useEffect, useState } from "react";
 import { S } from "../../lib/live";
 import { AI, aiReady, aiWhyNot, aiAvailable, aiName, aiLocal, askAi, stopAi, setAiKey, setAiProvider, listOllamaModels, providerName, type AiProvider } from "../../lib/ai";
@@ -108,7 +108,7 @@ export function AiHelper({ sendTo, setNote, devices = [], openSettings = () => {
   const facts = known ? factsOf(known) : "";
   const given = FIELDS.filter(([k]) => String(o[k] || "").trim()).map(([k, l]) => `${l}: ${String(o[k]).trim()}`).join("; ");
   const fail = (e) => (e && e.message) || `${Who} couldn't answer.`;
-  // NetConfig's own commands for this job: shown without AI, and given to Claude as a reference with it.
+  // LinkCore's own commands for this job: shown without AI, and given to Claude as a reference with it.
   const builder = () => { const cli = known ? known.cli : null, tasks = OFFLINE[o.task];
     if (!cli || !C.VENDORS[cli] || C.APP_VENDORS.includes(cli) || !tasks) return null;
     const vl = parseVlans(o.vlans), opt = { hostname: o.hostname, mgmtVlan: o.mgmtVlan, mgmtIp: o.mgmtIp, mgmtGw: o.mgmtGw, vlans: vl.length ? vl : [{ id: 10, name: "Staff" }, { id: 20, name: "Guest" }], port: "", allowed: vl.map(v => v.id), user: "netadmin", dns: "8.8.8.8" };
@@ -117,13 +117,13 @@ export function AiHelper({ sendTo, setNote, devices = [], openSettings = () => {
   const local = () => { const b = builder();
     if (!b) return "";
     const { cli, steps } = b;
-    return [`## Before you start`, `- Connect the console cable and log in. ${known.login || ""}`.trim(), `- These are ${C.VENDORS[cli]} commands from NetConfig's own builder. Change the example values (names, addresses, ports) to yours before you send them.`, `- Back up the configuration first (Backups, or the device's own copy command).`,
+    return [`## Before you start`, `- Connect the console cable and log in. ${known.login || ""}`.trim(), `- These are ${C.VENDORS[cli]} commands from LinkCore's own builder. Change the example values (names, addresses, ports) to yours before you send them.`, `- Back up the configuration first (Backups, or the device's own copy command).`,
       ...steps.flatMap(([t, c], i) => [`## Step ${i + 1}: ${t}`, "```", String(c).trim(), "```"]), `## If something goes wrong`, `- If the device refuses a command, check the model and software version on its label and in the Setup guide.`].join("\n"); };
   const go = async () => {
     setChat([]);
     if (!aiReady()) { const l = local(); setOffline(true); setOut(l); setNone(!l); return; }
     setOffline(false); setNone(false); setBusy(true); setOut("");
-    const b = builder(), ref = b ? `\nNetConfig's own command builder gives these ${C.VENDORS[b.cli]} commands for this job (example values where no detail was given). Use the same command syntax, keep every part of them the job needs, and correct anything that is wrong for this exact model:\n${b.steps.map(([t, c]) => `[${t}]\n${String(c).trim()}`).join("\n\n")}\n` : "";
+    const b = builder(), ref = b ? `\nLinkCore's own command builder gives these ${C.VENDORS[b.cli]} commands for this job (example values where no detail was given). Use the same command syntax, keep every part of them the job needs, and correct anything that is wrong for this exact model:\n${b.steps.map(([t, c]) => `[${t}]\n${String(c).trim()}`).join("\n\n")}\n` : "";
     try { const r = await askAi(`Help an IT person ${o.new ? "with no experience of network switches" : "who knows the basics"}. Device: ${o.vendor}. ${facts ? `${facts}. ` : ""}Task: ${o.task}. ${given ? `Details: ${given}. ` : ""}${o.extra ? `Requirements: ${o.extra}.` : ""}
 ${ref}
 Accuracy rules:
@@ -152,7 +152,7 @@ Use the vendor's current CLI syntax. If this device is set up in a web page or a
   const allCode = [out, ...chat.map(x => x.a)].join("\n").match(/```[^\n]*\n[\s\S]*?```/g) || [];
   const head = (n, t, sub = "") => <div className="flex items-center gap-2"><span className="w-5 h-5 rounded-full grid place-items-center text-[11px] font-bold" style={{ background: P.accent, color: "#0b1220" }}>{n}</span><b className="text-[13px]">{t}</b>{sub && <span className="text-[11px]" style={{ color: P.muted }}>{sub}</span>}</div>;
   const card = { background: P.panel, border: `1px solid ${P.line}` };
-  const keyHint = <p className="text-[11px] flex gap-2 items-start" id="ncfAiKeyHint" style={{ color: P.muted }}><CircleAlert className="w-4 h-4 shrink-0 text-amber-300" /><span>{aiWhyNot()} Without it you get NetConfig's own commands, without the explanations. {aiAvailable() && <button type="button" id="ncfAiOpenSettings" className="underline text-cyan-300 inline-flex items-center gap-1" onClick={openSettings}><Settings className="w-3 h-3" />Open Settings</button>}</span></p>;
+  const keyHint = <p className="text-[11px] flex gap-2 items-start" id="ncfAiKeyHint" style={{ color: P.muted }}><CircleAlert className="w-4 h-4 shrink-0 text-amber-300" /><span>{aiWhyNot()} Without it you get LinkCore's own commands, without the explanations. {aiAvailable() && <button type="button" id="ncfAiOpenSettings" className="underline text-cyan-300 inline-flex items-center gap-1" onClick={openSettings}><Settings className="w-3 h-3" />Open Settings</button>}</span></p>;
   return <div className="p-4 grid gap-4 lg:grid-cols-[24rem_1fr]" id="ncfAi">
     <div className="space-y-3 text-xs min-w-0">
       <section className="rounded-lg p-3 space-y-2" style={card}>{head(1, "Your device", "switch, router or firewall")}
@@ -182,11 +182,11 @@ Use the vendor's current CLI syntax. If this device is set up in a web page or a
       <div id="ncfAiOut" className="rounded-lg min-h-[16rem]" style={{ background: P.inp, border: `1px solid ${P.line}`, padding: out ? 10 : 0 }}>
         {out ? <Answer text={out} sendTo={sendTo} setNote={setNote} idp="main" />
           : busy ? <p className="p-4 text-xs" style={{ color: P.muted }}>{Who} is writing your steps…</p>
-          : none ? <div className="p-4 text-xs space-y-2" id="ncfAiNone"><p className="flex gap-2 text-amber-300"><CircleAlert className="w-4 h-4 shrink-0" />NetConfig has no commands for this job on this device yet.</p><p style={{ color: P.muted }}>Choose your device from the list (Cisco, Aruba, MikroTik, FortiGate, Juniper and others have commands), open the Setup guide for the steps by model, or set up AI in Settings › AI (your Claude, Gemini or ChatGPT API key, or a free local model) so the AI writes the steps for any device.</p><button type="button" id="ncfAiToGuide" className={btn} onClick={onGuide}><BookOpen className="w-4 h-4" />Setup guide</button></div>
+          : none ? <div className="p-4 text-xs space-y-2" id="ncfAiNone"><p className="flex gap-2 text-amber-300"><CircleAlert className="w-4 h-4 shrink-0" />LinkCore has no commands for this job on this device yet.</p><p style={{ color: P.muted }}>Choose your device from the list (Cisco, Aruba, MikroTik, FortiGate, Juniper and others have commands), open the Setup guide for the steps by model, or set up AI in Settings › AI (your Claude, Gemini or ChatGPT API key, or a free local model) so the AI writes the steps for any device.</p><button type="button" id="ncfAiToGuide" className={btn} onClick={onGuide}><BookOpen className="w-4 h-4" />Setup guide</button></div>
           : <ol className="p-5 space-y-3 text-[12.5px]" style={{ color: P.muted }}>
               {[["Choose your device", "Pick it from the list so the commands fit it. It also shows which cable to use and how to log in."], ["Choose the job", "Press one of the buttons, or choose from the full list."], ["Press Show me the steps", "You get each step with its commands. Copy them, or send them to the switch over the console cable, and tick each step when it's done."]].map(([t, d], i) =>
                 <li key={t} className="flex gap-3"><span className="w-6 h-6 rounded-full grid place-items-center text-[11px] font-bold shrink-0" style={{ border: `1px solid ${P.line}`, color: P.accent }}>{i + 1}</span><span><b className="block text-slate-200">{t}</b>{d}</span></li>)}</ol>}</div>
-      {offline && out && <p className="text-[11px] text-amber-300" id="ncfAiOffline">These are NetConfig's own commands, without the explanations. Set up AI in Settings › AI for explained steps and answers to errors.</p>}
+      {offline && out && <p className="text-[11px] text-amber-300" id="ncfAiOffline">These are LinkCore's own commands, without the explanations. Set up AI in Settings › AI for explained steps and answers to errors.</p>}
       {chat.map((x, i) => <div key={i} className="space-y-2" data-follow={i}><p className="flex gap-2 text-xs rounded-md p-2" style={{ background: "#1e293b" }}><MessageSquare className="w-4 h-4 shrink-0 text-cyan-300" /><span className="whitespace-pre-wrap">{x.q}</span></p>
         {x.a ? <Answer text={x.a} sendTo={sendTo} setNote={setNote} idp={`f${i}`} /> : <p className="text-xs" style={{ color: P.muted }}>{Who} is reading it…</p>}</div>)}
       {out && !offline && <div className="rounded-lg p-3 space-y-2" style={card} id="ncfAiMore"><b className="text-xs">A command gave an error, or you have a question?</b>
@@ -213,7 +213,7 @@ function KeyBox({ prov, say }: { prov: Keyed; say: (r: { ok: boolean; message?: 
   const id = prov === "claude" ? "" : prov === "gemini" ? "Gemini" : "Openai";   // Claude's ids are the ones it always had
   return <div className="space-y-2" id={`ncfAi${prov === "claude" ? "Claude" : id}Box`}>
     <p className="text-slate-400">{info.where}</p>
-    <p className="text-slate-400" id={`ncfAi${id}KeyState`}>{st.hasKey ? `A key is saved (${st.hint}). It is kept encrypted on this computer only.` : "No key is saved: Set up with AI shows NetConfig's own commands, without AI."}</p>
+    <p className="text-slate-400" id={`ncfAi${id}KeyState`}>{st.hasKey ? `A key is saved (${st.hint}). It is kept encrypted on this computer only.` : "No key is saved: Set up with AI shows LinkCore's own commands, without AI."}</p>
     <div className="flex gap-2"><input type="password" id={`ncfAi${id}KeyIn`} aria-label={`${name} API key`} autoComplete="off" spellCheck={false} className="nc2-in h-8 rounded px-2.5 text-xs flex-1 mono" value={k} onChange={(e) => setK(e.target.value)} placeholder={info.ph} />
       <button type="button" className={btn} id={`ncfAi${id}KeySave`} disabled={!k.trim()} onClick={() => save(k)}><KeyRound className="w-4 h-4" />Save key</button>
       {st.hasKey && <button type="button" className={btn} id={`ncfAi${id}KeyDel`} onClick={() => save("")}>Remove</button>}</div>
@@ -246,7 +246,7 @@ export function AiKeySettings() {
     ["openai", "ncfAiProvOpenai", KEY_INFO.openai.label, KEY_INFO.openai.says],
     ["ollama", "ncfAiProvOllama", "A free local model, with Ollama", "No cost and nothing leaves your network, but small models get commands wrong more often."]];
   return <div className="space-y-2 pt-3 border-t border-slate-700" id="ncfAiKey"><b className="text-slate-200">Set up with AI</b>
-    {!aiAvailable() ? <p className="text-slate-400">AI needs the NetConfig desktop app.</p> : <>
+    {!aiAvailable() ? <p className="text-slate-400">AI needs the LinkCore desktop app.</p> : <>
       <p className="text-slate-400">Set up with AI asks an AI to write the steps for any switch, router or firewall, explain them, and read the errors you paste. Choose which AI:</p>
       <div className="space-y-1.5" role="radiogroup" aria-label="Which AI">{choices.map(([p, id, label, says]) =>
         <label key={p} className="flex items-start gap-2 cursor-pointer"><input type="radio" name="ncfAiProv" id={id} checked={prov === p} onChange={async () => say(await setAiProvider({ provider: p }), `Set up with AI now uses ${p === "ollama" ? "Ollama" : providerName(p)}.`)} />

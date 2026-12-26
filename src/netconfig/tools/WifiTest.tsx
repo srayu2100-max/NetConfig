@@ -51,7 +51,7 @@ const fmtS = (ms) => ms == null ? "-" : ms < 1000 ? `${Math.round(ms)} ms` : `${
 
 // ---------- the test servers (owner: "WiFi test can choose server") ----------
 // Cloudflare's public speed test answers the same paths as server/speedtest-worker.js (/__down and /__up) and is free.
-// Your own servers are added in the list and kept with NetConfig's settings. There is no "This app" server: in the
+// Your own servers are added in the list and kept with LinkCore's settings. There is no "This app" server: in the
 // desktop app the page is read from this computer's disk, so it measured the disk, not the network (test, 6 Dec 2026).
 export const BUILTIN = [{ name: "Cloudflare speed test (public, free)", url: CF, sv: { ...PUBLIC_SERVERS[0], name: "Cloudflare speed test (public, free)" } }];
 // The public web speed test servers around the world (LibreSpeed's, speedServerList.ts; owner, 20 Dec 2026: "test server
@@ -225,7 +225,7 @@ export function WifiTest({ cfg, saveCfg, setNote }) {
   // An iperf3 server: the desktop app runs iperf3 both ways and 10 pings (as the Floor heatmap does). A public one busy on
   // one port is tried on the next (3 ports at most).
   const runIperf = async (r, sv) => { const N = desktopNet(), A = N && N.wifi; r.downData = null; r.bloat = "";
-    if (!A || !A.speed) { r.err = "An iperf3 server needs the NetConfig desktop app, which runs iperf3. In a browser, choose a web server (Automatic, Cloudflare or one around the world)."; return r; }
+    if (!A || !A.speed) { r.err = "An iperf3 server needs the LinkCore desktop app, which runs iperf3. In a browser, choose a web server (Automatic, Cloudflare or one around the world)."; return r; }
     const n = sv.ports ? sv.ports[1] - sv.ports[0] + 1 : 1, s0 = Math.floor(Math.random() * n), ports = sv.ports ? [0, 1, 2].slice(0, Math.min(3, n)).map(i => sv.ports[0] + (s0 + i) % n) : [+sv.port || 5201];
     for (const port of ports) { setBusy("Download"); setLive({ v: null, label: "Download" });
       const x = await A.speed({ host: sv.host, port, seconds: 8, streams: 4 });
@@ -273,7 +273,7 @@ export function WifiTest({ cfg, saveCfg, setNote }) {
   const save = async (quiet = false) => { if (!res.down && !res.web && !res.video && !res.stream) { setNote("Run a test first."); return null; }
     const rec = { hotel: S.adminScope ?? 0, kind, place: place.trim(), network: net.trim(), at: new Date().toISOString(), by: me(), server: res.server || (chosen ? chosen.name : BUILTIN[0].name),
       down: res.down ?? null, up: res.up ?? null, ping: res.ping ?? null, jitter: res.jitter ?? null, bloat: res.bloat || null, downPing: res.downPing ?? null, upPing: res.upPing ?? null, web: res.web || null, video: res.video ? Object.fromEntries(Object.entries(res.video).map(([k, v]: any) => [k, v && !v.err ? { rate: v.rate, initial: v.initial, buffering: v.buffering, data: v.data } : v])) : null,
-      stream: res.stream ? (({ title, url, initial, buffering, stalls, played, rate, top, main, mbps, data, err }) => ({ title, url, initial, buffering, stalls, played, rate, top, main, mbps: mbps ?? null, data, err: err || null }))(res.stream) : null }; await put(WIFITESTS, newId(), rec, `NetConfig ${kind === "lan" ? "LAN" : "Wi-Fi"} test ${place || ""}`.trim()); setDone(false); if (!quiet) setNote("The result is saved in the history below."); return rec; };
+      stream: res.stream ? (({ title, url, initial, buffering, stalls, played, rate, top, main, mbps, data, err }) => ({ title, url, initial, buffering, stalls, played, rate, top, main, mbps: mbps ?? null, data, err: err || null }))(res.stream) : null }; await put(WIFITESTS, newId(), rec, `LinkCore ${kind === "lan" ? "LAN" : "Wi-Fi"} test ${place || ""}`.trim()); setDone(false); if (!quiet) setNote("The result is saved in the history below."); return rec; };
   // The reports (wifiReport.ts): the summary, or a page for each place (or only the chosen one), saved in My Documents.
   const places: string[] = [...new Set<string>(rows.map(r => String((r.place || "Not named")).trim() || "Not named"))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
   const [rp, setRp] = useState("summary");
@@ -281,7 +281,7 @@ export function WifiTest({ cfg, saveCfg, setNote }) {
     const mode = pick === "summary" ? "summary" : "places", only = pick.startsWith("p:") ? pick.slice(2) : "";
     const name = `${mode === "summary" ? "Wi-Fi and LAN summary report" : only ? `Wi-Fi and LAN report ${only}` : "Wi-Fi and LAN report by location"} ${new Date().toISOString().slice(0, 10)}.pdf`.replace(/[\\/:*?"<>|]/g, "_");
     try { const blob = makeReport(all, { mode, only, hotel: (S.HOTELS || [])[S.adminScope ?? 0] || "", by: me() });
-      const r = await saveDocAsk(new File([blob], name, { type: "application/pdf" }), { tool: "NetConfig" }); setNote(r ? `${r.name} is saved in your Downloads folder.` : `${name} wasn't saved.`); }
+      const r = await saveDocAsk(new File([blob], name, { type: "application/pdf" }), { tool: "LinkCore" }); setNote(r ? `${r.name} is saved in your Downloads folder.` : `${name} wasn't saved.`); }
     catch (e) { setNote((e && e.message) || "The report couldn't be made."); } };
   const saveAndReport = async () => { const rec = await save(true); if (rec) await report(rec, rec.place ? `p:${rec.place}` : "summary"); };
   const Tab = ({ k, I, l }) => <button type="button" data-wt={k} onClick={() => setTab(k)} className="flex items-center gap-1.5 px-3 py-1.5 rounded-t text-xs" style={tab === k ? { background: P.panel, border: `1px solid ${P.line}`, borderBottom: "none", color: "#4ADE80", fontWeight: 600 } : { color: "#94A3B8" }}><I className="w-3.5 h-3.5" />{l}</button>;
@@ -400,6 +400,6 @@ export function WifiTest({ cfg, saveCfg, setNote }) {
             <td className={cell}>{f1(r.down)}</td><td className={cell}>{f1(r.up)}</td><td className={cell}>{r.ping != null ? `${f1(r.ping)} ms` : "-"}</td>
             {VIDEO.map(([k]) => <td key={k} className={cell}>{r.video && r.video[k] && r.video[k].rate != null ? `${r.video[k].rate}%` : "-"}</td>)}
             <td className={cell} title={r.stream && r.stream.title || ""}>{r.stream ? r.stream.err ? "didn't play" : `${qLabel(r.stream.top)}${r.stream.stalls ? `, ${r.stream.stalls} stop${r.stream.stalls > 1 ? "s" : ""}` : ""}` : "-"}</td>
-            <td className={cell}><button type="button" aria-label="Delete this result" onClick={() => del(WIFITESTS, r.id, "NetConfig Wi-Fi test")} className="text-slate-500 hover:text-red-400"><Trash2 className="w-3.5 h-3.5" /></button></td></tr>)}</tbody></table></div></div>
+            <td className={cell}><button type="button" aria-label="Delete this result" onClick={() => del(WIFITESTS, r.id, "LinkCore Wi-Fi test")} className="text-slate-500 hover:text-red-400"><Trash2 className="w-3.5 h-3.5" /></button></td></tr>)}</tbody></table></div></div>
   </div>;
 }

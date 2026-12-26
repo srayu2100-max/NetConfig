@@ -13,7 +13,7 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 rm -rf "$OUT"; mkdir -p "$OUT"
 
-[ "$(uname -s)" = "Darwin" ] || { echo "NetConfig is made for macOS only: run this on a Mac"; exit 1; }
+[ "$(uname -s)" = "Darwin" ] || { echo "LinkCore is made for macOS only: run this on a Mac"; exit 1; }
 curl -fsSL --retry 4 -o "$WORK/iperf.tgz" "https://downloads.es.net/pub/iperf/iperf-${VER}.tar.gz"
 echo "$SHA  $WORK/iperf.tgz" | shasum -a 256 -c -
 tar -xzf "$WORK/iperf.tgz" -C "$WORK"

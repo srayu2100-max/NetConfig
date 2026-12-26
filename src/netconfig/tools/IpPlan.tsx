@@ -35,7 +35,7 @@ export function Ipam({ vlans, prefixes, ips, setEdit, setNote = (m: string) => {
   const seen = last ? last.rows.map(r => r.ip).filter(Boolean) : null;
   const ov = useMemo(() => overlaps(PF), [PF]), ovSet = new Set(ov.flatMap(o => [o.a.cidr, o.b.cidr]));
   const starter = async () => { const plan = [[10, "Staff", "10.10.0.0/24"], [20, "Guest Wi-Fi", "10.20.0.0/22"], [30, "POS", "10.30.0.0/24"], [40, "PMS", "10.40.0.0/24"], [50, "Voice", "10.50.0.0/24"], [60, "IPTV", "10.60.0.0/23"], [70, "CCTV", "10.70.0.0/24"], [80, "Building / IoT", "10.80.0.0/24"], [99, "Management", "10.99.0.0/24"]];
-    for (const [vid, name, cidr] of plan) { if (V.some(v => v.vid === vid)) continue; const id = newId(); await put(COL.vlans, id, { hotel: +h, vid, name }, `NetConfig VLAN ${vid}`); const s = C.subnet(cidr); await put(COL.prefixes, newId(), { hotel: +h, cidr: s.cidr, vlan: vid, name, gateway: s.first }, `NetConfig ${s.cidr}`); } };
+    for (const [vid, name, cidr] of plan) { if (V.some(v => v.vid === vid)) continue; const id = newId(); await put(COL.vlans, id, { hotel: +h, vid, name }, `LinkCore VLAN ${vid}`); const s = C.subnet(cidr); await put(COL.prefixes, newId(), { hotel: +h, cidr: s.cidr, vlan: vid, name, gateway: s.first }, `LinkCore ${s.cidr}`); } };
   // Next free subnet of a size inside a range (phpIPAM's "first free subnet").
   const [within, setWithin] = useState(""), [bits, setBits] = useState("24"), [blk, setBlk] = useState(null);
   const guessWithin = () => { const s = PF.map(p => C.subnet(p.cidr)).filter(Boolean); if (!s.length) return "10.0.0.0/8"; const o = s[0].netInt >>> 24; return o === 10 ? "10.0.0.0/8" : o === 172 ? "172.16.0.0/12" : o === 192 ? "192.168.0.0/16" : `${s[0].network}/8`; };
@@ -46,9 +46,9 @@ export function Ipam({ vlans, prefixes, ips, setEdit, setNote = (m: string) => {
   const readFile = async (f) => { if (!f) return; if (/\.xlsx?$/i.test(f.name)) return setNote("Save the spreadsheet as CSV first (File › Save As › CSV), then import the CSV.");
     const text = await f.text(), parsed = importPlan(text); setImp({ name: f.name, ...importPreview(parsed, V, PF, IP) }); };
   const doImport = async () => { if (!imp) return; const now = new Date().toISOString();
-    for (const v of imp.vlans) await put(COL.vlans, newId(), { hotel: +h, vid: v.vid, name: v.name }, `NetConfig VLAN ${v.vid} (import)`);
-    for (const p of imp.prefixes) await put(COL.prefixes, newId(), { hotel: +h, cidr: p.cidr, vlan: p.vlan, name: p.name, gateway: p.gateway }, `NetConfig ${p.cidr} (import)`);
-    for (const i of imp.ips) await put(COL.ips, newId(), { hotel: +h, ip: i.ip, name: i.name, mac: i.mac, updatedAt: now }, `NetConfig ip ${i.ip} (import)`);
+    for (const v of imp.vlans) await put(COL.vlans, newId(), { hotel: +h, vid: v.vid, name: v.name }, `LinkCore VLAN ${v.vid} (import)`);
+    for (const p of imp.prefixes) await put(COL.prefixes, newId(), { hotel: +h, cidr: p.cidr, vlan: p.vlan, name: p.name, gateway: p.gateway }, `LinkCore ${p.cidr} (import)`);
+    for (const i of imp.ips) await put(COL.ips, newId(), { hotel: +h, ip: i.ip, name: i.name, mac: i.mac, updatedAt: now }, `LinkCore ip ${i.ip} (import)`);
     setNote(`Imported ${imp.vlans.length} VLAN${imp.vlans.length === 1 ? "" : "s"}, ${imp.prefixes.length} subnet${imp.prefixes.length === 1 ? "" : "s"} and ${imp.ips.length} address${imp.ips.length === 1 ? "" : "es"}.`); setImp(null); };
   const stamp = () => new Date().toISOString().slice(0, 10);
   const exportCsv = async () => { const n = `IP plan ${stamp()}.csv`; await saveFile(n, planToCsv(V, PF, IP), "text/csv"); setNote(`${n} is in your downloads.`); };
@@ -66,7 +66,7 @@ export function Ipam({ vlans, prefixes, ips, setEdit, setNote = (m: string) => {
   const [v6, setV6] = useState({ base: "", size: "64", mode: "vlan", count: 16 }), [v6Out, setV6Out] = useState(null);
   const doV6 = () => setV6Out(v6.mode === "vlan" ? plan6(v6.base, v6.size, { vlans: V.map(v => v.vid) }) : plan6(v6.base, v6.size, { count: +v6.count || 16 }));
   const assign6 = async () => { if (!v6Out || !v6Out.out) return; let n = 0;
-    for (const x of v6Out.out) for (const p of PF.filter(p => +p.vlan === x.vlan)) { const { id, ...d } = p; await put(COL.prefixes, id, { ...d, ipv6: x.cidr }, `NetConfig ${p.cidr} IPv6 ${x.cidr}`); n++; }
+    for (const x of v6Out.out) for (const p of PF.filter(p => +p.vlan === x.vlan)) { const { id, ...d } = p; await put(COL.prefixes, id, { ...d, ipv6: x.cidr }, `LinkCore ${p.cidr} IPv6 ${x.cidr}`); n++; }
     setNote(`${n} subnet${n === 1 ? "" : "s"} now have an IPv6 prefix.`); };
   const [dnsRes, setDnsRes] = useState(null), [dnsBusy, setDnsBusy] = useState(false);
   const doDns = async () => { setDnsBusy(true); setDnsRes(null);
@@ -76,7 +76,7 @@ export function Ipam({ vlans, prefixes, ips, setEdit, setNote = (m: string) => {
     <button type="button" className={btn} onClick={() => setEdit({ kind: "ip", v: { hotel: +h } })}><Plus className="w-4 h-4" />IP address</button>
     {!V.length && <button type="button" id="ncfStarter" className={btn} onClick={starter}>Start from a standard plan</button>}
     <span className="flex-1" />
-    <button type="button" id="ncfIpamImport" className={btn} onClick={pickFile} title="CSV from NetConfig, phpIPAM, NetBox or a spreadsheet, or NetConfig's JSON"><Upload className="w-4 h-4" />Import CSV or JSON</button>
+    <button type="button" id="ncfIpamImport" className={btn} onClick={pickFile} title="CSV from LinkCore, phpIPAM, NetBox or a spreadsheet, or LinkCore's JSON"><Upload className="w-4 h-4" />Import CSV or JSON</button>
     <input ref={fileR} type="file" accept=".csv,.txt,.tsv,.json,.xls,.xlsx" className="hidden" id="ncfIpamFile" onChange={(e) => { readFile(e.target.files && e.target.files[0]); e.target.value = ""; }} />
     <button type="button" id="ncfIpamCsv" className={btn} disabled={!V.length && !PF.length && !IP.length} onClick={exportCsv}><Download className="w-4 h-4" />Export CSV</button>
     <button type="button" id="ncfIpamJson" className={btn} disabled={!V.length && !PF.length && !IP.length} onClick={exportJson}><Download className="w-4 h-4" />Export JSON</button></div>

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Makes NetConfig licence keys for Talio Enterprise (electron/license.js and src/lib/license.ts check them).
+// Makes LinkCore licence keys for Talio Enterprise (electron/license.js and src/lib/license.ts check them).
 //
 //   node scripts/license-make.cjs --new-keys talio-license-private.pem
 //       makes a new signing key pair: the private key goes in that file (keep it safe and out of git); the public key

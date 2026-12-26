@@ -1,12 +1,13 @@
-// NetConfig for macOS.
+// LinkCore for macOS.
 //
-// The window shows NetConfig (dist/, built from src/ by `vite build`). Its files are served at
+// The window shows LinkCore (dist/, built from src/ by `vite build`). Its files are served at
 // https://netconfig.invalid/ from inside the app, so the page has a fixed secure address (the console cable and the
 // MAC vendor list need one) and nothing is downloaded. (".invalid" is a name that never exists on the internet.)
-// There is no sign-in and no cloud: NetConfig's records are kept on this computer, in one file in the app's own
+// There is no sign-in and no cloud: LinkCore's records are kept on this computer, in one file in the app's own
 // folder (owner, 5 Dec 2026: "No cloud, keep data on each PC"). SSH and Telnet sessions connect for real
 // (terminal.js), and the network tools (ping, traceroute, port and LAN scans, TFTP, Syslog, DHCP, DNS and SNTP
 // servers, the WiFi analyzer) run from this computer (nettools.js).
+require("./identity");   // first: the data folder and the keychain entry keep the app's old name
 const { app, BrowserWindow, protocol, net, session, shell, dialog, ipcMain, Tray, Menu, nativeImage, safeStorage } = require("electron");
 const path = require("path");
 const fs = require("fs");
@@ -68,13 +69,13 @@ async function serveLocal(url) {
   }
 }
 
-// ---- NetConfig's records on this computer ----
+// ---- LinkCore's records on this computer ----
 const DATA = () => path.join(app.getPath("userData"), "netconfig-data.json");
 function loadData() {
   try { const o = lock.open(fs.readFileSync(DATA())), d = JSON.parse(o.text); lock.follow(o); return d; } catch (e) {
     // Encrypted, and the keychain didn't give the key: not empty and not damaged. Nothing is saved until it is opened.
     if (e.code === "LOCKED") { lock.setStuck(); return {}; }
-    if (e.code !== "ENOENT") trouble.problem("Your data", e, { text: `NetConfig's data file couldn't be read, so it opened empty. ${e instanceof SyntaxError ? "The file is damaged; a copy of it is kept beside it." : e.message} Settings › Your data can restore a daily copy.` });
+    if (e.code !== "ENOENT") trouble.problem("Your data", e, { text: `LinkCore's data file couldn't be read, so it opened empty. ${e instanceof SyntaxError ? "The file is damaged; a copy of it is kept beside it." : e.message} Settings › Your data can restore a daily copy.` });
     // A damaged file is kept beside the new one, so nothing is lost.
     try { if (fs.existsSync(DATA())) fs.copyFileSync(DATA(), `${DATA()}.damaged-${Date.now()}`); } catch (x) {}
     return {};
@@ -82,7 +83,7 @@ function loadData() {
 }
 let writing = Promise.resolve();
 function saveData(obj) {
-  if (lock.isStuck()) return Promise.resolve({ ok: false, message: "NetConfig's data is locked." });
+  if (lock.isStuck()) return Promise.resolve({ ok: false, message: "LinkCore's data is locked." });
   const text = JSON.stringify(obj);
   writing = writing.then(async () => {
     const tmp = `${DATA()}.tmp`;
@@ -90,14 +91,14 @@ function saveData(obj) {
     await fs.promises.writeFile(tmp, lock.seal(text), { mode: 0o600 });
     await fs.promises.rename(tmp, DATA());   // the old file stays whole until the new one is written
     return { ok: true };
-  }).catch((e) => { trouble.problem("Your data", e, { text: `NetConfig couldn't save your data: ${e.message}` }); return { ok: false }; });
+  }).catch((e) => { trouble.problem("Your data", e, { text: `LinkCore couldn't save your data: ${e.message}` }); return { ok: false }; });
   return writing;
 }
 
-// ---- Backup and restore of all of NetConfig's data ----
+// ---- Backup and restore of all of LinkCore's data ----
 // A backup file holds every record (sessions, devices, IP plan, config backups, the vault as it is stored, encrypted
 // with its master password, Wi-Fi tests) and the settings kept in the page (language, terminal, servers).
-// NetConfig also keeps a copy of its data by itself in the backups folder once a day (the newest 14 are kept), and
+// LinkCore also keeps a copy of its data by itself in the backups folder once a day (the newest 14 are kept), and
 // one just before a restore, so a restore can be undone.
 const BACKUPS = () => path.join(app.getPath("userData"), "backups");
 const KIND = "netconfig-backup";
@@ -119,14 +120,14 @@ async function autoCopy() {
     for (const f of old) await fs.promises.unlink(path.join(BACKUPS(), f)).catch(() => {});
   } catch (e) { /* the next start tries again */ }
 }
-// Records are saved at "collection/id" keys under netconfig/; anything else in a file is not NetConfig's.
+// Records are saved at "collection/id" keys under netconfig/; anything else in a file is not LinkCore's.
 const isData = (d) => d && typeof d === "object" && !Array.isArray(d) && Object.entries(d).every(([k, v]) => k.startsWith("netconfig/") && v && typeof v === "object");
 async function backup(e, local) {
   await writing; if (lock.isStuck()) return { ok: false };
   const data = loadData(), w = BrowserWindow.fromWebContents(e.sender);
   const keep = {}; for (const [k, v] of Object.entries(local && typeof local === "object" ? local : {})) if (/^netconfig\./.test(k) && typeof v === "string") keep[k] = v;
   const file = { kind: KIND, v: 1, app: app.getVersion(), made: new Date().toISOString(), records: Object.keys(data).length, data, local: keep };
-  const r = await dialog.showSaveDialog(w, { title: "Back up all NetConfig data", defaultPath: path.join(app.getPath("documents"), `NetConfig backup ${day()}.json`), filters: [{ name: "NetConfig backup", extensions: ["json"] }] });
+  const r = await dialog.showSaveDialog(w, { title: "Back up all LinkCore data", defaultPath: path.join(app.getPath("documents"), `LinkCore backup ${day()}.json`), filters: [{ name: "LinkCore backup", extensions: ["json"] }] });
   if (r.canceled || !r.filePath) return { ok: false };
   await fs.promises.writeFile(r.filePath, lock.seal(JSON.stringify(file)));
   return { ok: true, name: path.basename(r.filePath), records: file.records, locked: lock.on() };
@@ -134,22 +135,22 @@ async function backup(e, local) {
 let waitCode = "";   // an encrypted backup chosen on a computer whose keychain can't open it: the page asks for its code
 async function restore(e, code) {
   const w = BrowserWindow.fromWebContents(e.sender);
-  if (lock.isStuck()) return { ok: false, message: "NetConfig's data is locked." };
-  const r = code && waitCode ? { canceled: false, filePaths: [waitCode] } : await dialog.showOpenDialog(w, { title: "Restore NetConfig from a backup", defaultPath: app.getPath("documents"), properties: ["openFile"], filters: [{ name: "NetConfig backup", extensions: ["json"] }] });
+  if (lock.isStuck()) return { ok: false, message: "LinkCore's data is locked." };
+  const r = code && waitCode ? { canceled: false, filePaths: [waitCode] } : await dialog.showOpenDialog(w, { title: "Restore LinkCore from a backup", defaultPath: app.getPath("documents"), properties: ["openFile"], filters: [{ name: "LinkCore backup", extensions: ["json"] }] });
   if (r.canceled || !r.filePaths[0]) return { ok: false };
   let file;
   waitCode = "";
   try { file = JSON.parse(lock.open(await fs.promises.readFile(r.filePaths[0]), code).text); } catch (x) {
     if (x.code === "LOCKED") { waitCode = r.filePaths[0]; return { ok: false, needCode: true, message: code ? x.message : "This backup is encrypted. Type its recovery code to open it." }; }
-    return { ok: false, message: "That file isn't a NetConfig backup." };
+    return { ok: false, message: "That file isn't a LinkCore backup." };
   }
-  // A backup made with Back up all data, or one of the copies NetConfig keeps by itself (the data file as it is).
+  // A backup made with Back up all data, or one of the copies LinkCore keeps by itself (the data file as it is).
   const data = file && file.kind === KIND ? file.data : file, local = file && file.kind === KIND && file.local && typeof file.local === "object" ? file.local : {};
-  if (!isData(data)) return { ok: false, message: "That file isn't a NetConfig backup." };
+  if (!isData(data)) return { ok: false, message: "That file isn't a LinkCore backup." };
   const n = Object.keys(data).length, when = file.made ? new Date(file.made).toLocaleString() : "";
   const ask = await dialog.showMessageBox(w, { type: "warning", buttons: ["Replace my data", "Cancel"], defaultId: 1, cancelId: 1,
-    message: `Replace all of NetConfig's data with this backup?`,
-    detail: `${path.basename(r.filePaths[0])}${when ? `, made ${when}` : ""}: ${n} record${n === 1 ? "" : "s"}.\nWhat NetConfig holds now is saved first in its backups folder, so this can be undone. Open sessions are closed.` });
+    message: `Replace all of LinkCore's data with this backup?`,
+    detail: `${path.basename(r.filePaths[0])}${when ? `, made ${when}` : ""}: ${n} record${n === 1 ? "" : "s"}.\nWhat LinkCore holds now is saved first in its backups folder, so this can be undone. Open sessions are closed.` });
   if (ask.response !== 0) return { ok: false };
   const before = await copyNow("before-restore");
   await saveData(data); team.afterRestore();
@@ -169,7 +170,7 @@ async function lockOn(last) {
 }
 async function lockOff() {
   if (!lock.on()) return { ok: false, message: "Encryption is not on." };
-  await writing; const data = loadData(); if (lock.isStuck()) return { ok: false, message: "NetConfig's data is locked." };
+  await writing; const data = loadData(); if (lock.isStuck()) return { ok: false, message: "LinkCore's data is locked." };
   // The copies first, while their key is still at hand; the data file last, so a stop halfway leaves encryption on.
   const files = await lockedFiles(), back = lock.pause(), left = await lock.sweep(files);
   const s = await saveData(data); if (!s.ok) { back.undo(); return { ok: false, message: "The data couldn't be saved, so encryption is still on." }; }
@@ -182,7 +183,7 @@ function unlock(code) {
 }
 
 // ---- Keep running in the background (the scheduler, 21 Dec 2026) ----
-// With "Keep running in the background" on, closing the window hides it and NetConfig stays in the tray (the menu bar
+// With "Keep running in the background" on, closing the window hides it and LinkCore stays in the tray (the menu bar
 // on a Mac), so scheduled backups, rescans and alerts go on; Quit in the tray menu ends it. "Start with the computer"
 // opens it hidden in the tray when the person signs in.
 const BG = () => path.join(app.getPath("userData"), "background.json");
@@ -202,10 +203,10 @@ function makeTray() {
     let img = nativeImage.createFromPath(path.join(ROOT, "icon.png"));
     if (img.isEmpty()) img = nativeImage.createFromPath(path.join(__dirname, "..", "build", "icon.png"));
     tray = new Tray(img.isEmpty() ? img : img.resize({ width: 18, height: 18 }));
-    tray.setToolTip("NetConfig: scheduled jobs and alerts keep running");
-    const menu = () => Menu.buildFromTemplate([{ label: "Open NetConfig", click: showWin },
+    tray.setToolTip("LinkCore: scheduled jobs and alerts keep running");
+    const menu = () => Menu.buildFromTemplate([{ label: "Open LinkCore", click: showWin },
       { label: `${scheduler.count()} scheduled job${scheduler.count() === 1 ? "" : "s"} on`, enabled: false }, { type: "separator" },
-      { label: "Quit NetConfig", click: () => { quitting = true; app.quit(); } }]);
+      { label: "Quit LinkCore", click: () => { quitting = true; app.quit(); } }]);
     tray.setContextMenu(menu()); tray.on("click", showWin); tray.on("right-click", () => tray.setContextMenu(menu()));
   } catch (e) { tray = null; }
 }
@@ -232,10 +233,10 @@ function register() {
     if (what === "begin") return lock.begin(); if (what === "on") return lockOn(v); if (what === "off") return lockOff(); if (what === "unlock") return unlock(v);
     return { ok: true, on: lock.on(), stuck: lock.isStuck(), can: lock.hasKeychain() }; });
   ipcMain.handle("store:save", (e, obj) => (fromApp(e) && obj && typeof obj === "object" ? saveData(obj) : { ok: false }));
-  // Save a file NetConfig made: the computer's own Save dialog, in Downloads by default.
+  // Save a file LinkCore made: the computer's own Save dialog, in Downloads by default.
   ipcMain.handle("file:save", async (e, name, bytes) => {
     if (!fromApp(e)) return { ok: false };
-    const safe = String(name || "NetConfig file").replace(/[\\/:*?"<>|\u0000-\u001f]+/g, "_").slice(0, 150);
+    const safe = String(name || "LinkCore file").replace(/[\\/:*?"<>|\u0000-\u001f]+/g, "_").slice(0, 150);
     const w = BrowserWindow.fromWebContents(e.sender);
     const r = await dialog.showSaveDialog(w, { defaultPath: path.join(app.getPath("downloads"), safe) });
     if (r.canceled || !r.filePath) return { ok: false };
@@ -262,7 +263,7 @@ function register() {
 }
 
 // What is still running (connected sessions, tunnels, servers, a capture, a console cable or file transfer in the
-// page): closing NetConfig, or restarting it for an update, would stop these.
+// page): closing LinkCore, or restarting it for an update, would stop these.
 async function busyNow(wc) {
   let page = [];
   if (wc && !wc.isDestroyed()) {
@@ -275,7 +276,7 @@ app.on("before-quit", () => { quitting = true; });
 
 function createWindow() {
   win = new BrowserWindow({
-    width: 1400, height: 900, minWidth: 900, minHeight: 600, title: "NetConfig", backgroundColor: "#1e1e1e", autoHideMenuBar: true,
+    width: 1400, height: 900, minWidth: 900, minHeight: 600, title: "LinkCore", backgroundColor: "#1e1e1e", autoHideMenuBar: true,
     icon: path.join(ROOT, "icon.png"),
     webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false, devTools: !app.isPackaged, preload: path.join(__dirname, "preload.js") },
   });
@@ -292,7 +293,7 @@ function createWindow() {
     if (!quitting && bgGet().keep) { makeTray(); win.hide(); return; }
     const list = await busyNow(wc);
     if (!list.length) return done();
-    const { response } = await dialog.showMessageBox(win, { type: "warning", message: "Close NetConfig?", detail: `Still running:\n• ${list.join("\n• ")}\n\nClosing NetConfig stops all of them.`, buttons: ["Keep NetConfig open", "Close NetConfig"], defaultId: 0, cancelId: 0, noLink: true });
+    const { response } = await dialog.showMessageBox(win, { type: "warning", message: "Close LinkCore?", detail: `Still running:\n• ${list.join("\n• ")}\n\nClosing LinkCore stops all of them.`, buttons: ["Keep LinkCore open", "Close LinkCore"], defaultId: 0, cancelId: 0, noLink: true });
     if (response === 1) done(); else quitting = false;
   });
   wc.on("destroyed", () => { recording.closeFor(wc); terminal.closeFor(wc); tunnels.closeFor(wc); sftp.closeFor(wc); vnc.closeFor(wc); rdp.closeFor(wc); nettools.closeFor(wc); lookups.closeFor(wc); diag.closeFor(wc); listener.closeFor(wc); snmp.closeFor(wc); toolkit.closeFor(wc); });
@@ -368,7 +369,7 @@ app.whenReady().then(() => {
   createWindow();
   if (process.argv.includes("--hidden") && bgGet().keep && win) win.once("ready-to-show", () => win.hide());
   app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
-}).catch((e) => { trouble.problem("NetConfig", e, { text: `NetConfig couldn't start: ${e.message}` }); console.error(e); trouble.tell("NetConfig couldn't start properly.", updater.PAGE); });
+}).catch((e) => { trouble.problem("LinkCore", e, { text: `LinkCore couldn't start: ${e.message}` }); console.error(e); trouble.tell("LinkCore couldn't start properly.", updater.PAGE); });
 
 app.on("window-all-closed", () => { if (process.platform !== "darwin" && !(bgGet().keep && !quitting)) app.quit(); });
 app.on("will-quit", () => { recording.stopAll(); scheduler.stop(); });

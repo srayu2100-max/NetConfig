@@ -25,13 +25,23 @@ if (asar) {
   // The address the unsigned Mac update downloads from (macupdate.js, with Electron stood in for).
   const Module = require("module"), load = Module._load;
   Module._load = (n, ...a) => (n === "electron" ? { app: {}, net: {} } : load(n, ...a));
-  const { zipOf } = require("../electron/macupdate");
+  const { zipOf, placeFor, SCRIPT } = require("../electron/macupdate");
   Module._load = load;
-  const info = { version: "1.2.3", files: [{ url: "NetConfig-1.2.3-mac.zip", sha512: "x" }] };
-  is("update file", zipOf(info, r.owner, r.repo).url, "https://github.com/someone/NetConfig-Downloads/releases/download/v1.2.3/NetConfig-1.2.3-mac.zip");
+  const info = { version: "1.2.3", files: [{ url: "LinkCore-1.2.3-mac.zip", sha512: "x" }] };
+  is("update file", zipOf(info, r.owner, r.repo).url, "https://github.com/someone/NetConfig-Downloads/releases/download/v1.2.3/LinkCore-1.2.3-mac.zip");
   let said = "";
   try { zipOf(info, "", ""); } catch (e) { said = e.message; }
-  is("no address is said plainly", said, "NetConfig doesn't know where its releases are");
+  is("no address is said plainly", said, "LinkCore doesn't know where its releases are");
+  // The swap itself: NetConfig.app becomes LinkCore.app, and any other name stays.
+  is("NetConfig.app becomes", placeFor("/Applications/NetConfig.app", "/x/new/LinkCore.app", () => false), "/Applications/LinkCore.app");
+  is("with a LinkCore.app there already", placeFor("/Applications/NetConfig.app", "/x/new/LinkCore.app", () => true), "/Applications/NetConfig.app");
+  is("LinkCore.app stays", placeFor("/Applications/LinkCore.app", "/x/new/LinkCore.app", () => true), "/Applications/LinkCore.app");
+  const apps = path.join(root, "Applications"), old = path.join(apps, "NetConfig.app"), to = path.join(apps, "LinkCore.app"), sh = path.join(root, "install.sh"), out = path.join(root, "result");
+  fs.writeFileSync(sh, SCRIPT);
+  const swap = (fresh) => { fs.rmSync(apps, { recursive: true, force: true }); fs.mkdirSync(old, { recursive: true }); fs.writeFileSync(path.join(old, "v"), "old"); if (fresh) { fs.mkdirSync(fresh); fs.writeFileSync(path.join(fresh, "v"), "new"); }
+    require("child_process").spawnSync("/bin/sh", [sh, "999999999", old, fresh || path.join(root, "none"), "", out, to]); return `${fs.readFileSync(out, "utf8").trim()}: ${fs.readdirSync(apps).map((n) => `${n} ${fs.readFileSync(path.join(apps, n, "v"), "utf8")}`).join(", ")}`; };
+  is("the swap", swap(path.join(root, "LinkCore.app")), "ok: LinkCore.app new");
+  is("a swap that fails puts the old one back", swap(""), "failed: NetConfig.app old");
   const dev = require("../electron/releases").releases(path.join(root, "nowhere"));
   is("npm start", `${dev.owner}/${dev.repo}`, ["owner", "repo"].map((k) => require("../package.json").build.publish[0][k]).join("/"));
   fs.rmSync(root, { recursive: true, force: true });

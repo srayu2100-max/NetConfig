@@ -1,4 +1,4 @@
-// NetConfig's one look (clean-up, 20 Dec 2026): every screen and tool takes its colours and its button and box styles
+// LinkCore's one look (clean-up, 20 Dec 2026): every screen and tool takes its colours and its button and box styles
 // from here, instead of each file keeping its own copy (13 files had one, in two different sets of greys).
 export const P = {
   bg: "#121417",      // the page

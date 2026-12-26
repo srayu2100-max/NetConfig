@@ -1,6 +1,6 @@
-// Talio Enterprise licence activation server for NetConfig (electron/license.js), for your own Cloudflare account
+// Talio Enterprise licence activation server for LinkCore (electron/license.js), for your own Cloudflare account
 // (free plan is enough). It counts the computers each licence key is used on, so one key can't be shared past its
-// seats, and signs a short activation for each computer (30 days; NetConfig renews it by itself when online).
+// seats, and signs a short activation for each computer (30 days; LinkCore renews it by itself when online).
 //
 // Deploy (once):
 //   1. Cloudflare dashboard › Storage › KV › Create a namespace, named "netconfig-licenses".

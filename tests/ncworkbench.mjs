@@ -1,4 +1,4 @@
-// NetConfig redesign (owner, 6 Dec 2026: "apply all the good functions of every app"): coloured words in device output,
+// LinkCore redesign (owner, 6 Dec 2026: "apply all the good functions of every app"): coloured words in device output,
 // Find in the scrollback, the paste warning with line-by-line paste, and Import sessions from PuTTY, SecureCRT and CSV.
 import { chromium } from "playwright";
 import fs from "fs";

@@ -93,7 +93,7 @@ const SAY: Record<string, string> = { overview: "All your devices at a glance: w
 
 // ---------- Before the first device ----------
 const Start = ({ addDevice }) => <div className="px-4" id="ncfBackupStart"><Card className="max-w-xl"><b className="text-base">Start with one device</b>
-  <ol className="my-3 space-y-2 text-[13px] list-decimal pl-5"><li>Add a switch, router or firewall.</li><li>Connect to it and sign in.</li><li>Press Back up now. NetConfig saves a copy of its settings here.</li></ol>
+  <ol className="my-3 space-y-2 text-[13px] list-decimal pl-5"><li>Add a switch, router or firewall.</li><li>Connect to it and sign in.</li><li>Press Back up now. LinkCore saves a copy of its settings here.</li></ol>
   <button type="button" className={pri} id="ncfBackupAdd" onClick={addDevice}>Add device</button></Card></div>;
 
 // ---------- Overview ----------
@@ -131,7 +131,7 @@ function Overview({ rows, comp, fw, findings, drift, offGold, vuln, configs, ope
 function Security({ findings, wv, setWv, devices, toSafe }) {
   const [only, setOnly] = useState(""), [form, setForm] = useState(null);
   const list = findings.filter(f => !only || f.device === only);
-  const csv = () => download("netconfig-security-findings.csv", ["level,finding,device,line,text,fix,workaround,until"].concat(list.map(f => [f.sev, f.title, f.deviceName, f.line, f.text, f.fix, f.w ? f.w.control : "", f.w ? f.w.until : ""].map(v => `"${String(v).replace(/"/g, '""')}"`).join(","))).join("\n"));
+  const csv = () => download("linkcore-security-findings.csv", ["level,finding,device,line,text,fix,workaround,until"].concat(list.map(f => [f.sev, f.title, f.deviceName, f.line, f.text, f.fix, f.w ? f.w.control : "", f.w ? f.w.until : ""].map(v => `"${String(v).replace(/"/g, '""')}"`).join(","))).join("\n"));
   const saveW = () => { if (!form.control.trim()) return; const rest = wv.filter(w => !(w.device === form.device && w.id === form.id));
     setWv([...rest, { device: form.device, id: form.id, control: form.control.trim(), until: form.until, by: me(), at: new Date().toISOString() }]); setForm(null); };
   const high = list.filter(f => !f.w && f.sev === "high").length, med = list.filter(f => !f.w && f.sev === "medium").length;
@@ -162,12 +162,12 @@ function Compliance({ comp, fw, setFw, dr, own, devices, toSafe }) {
   const [only, setOnly] = useState(""), shown = fw === "stig" && only ? comp.rows.filter(r => r.cells.includes(only)) : comp.rows, manual = comp.rows.reduce((n, r) => n + r.cells.filter(c => c === "manual").length, 0);
   const [sel, setSel] = useState(null), row = comp.rows.find(r => r.control.id === sel) || comp.rows.find(r => r.failing.length) || comp.rows[0];
   const fwOf = FRAMEWORKS.find(f => f.id === fw) || FRAMEWORKS[0], fwName = fwOf.name, skipped = fw === "stig" ? dr.map(d => ({ name: d.name, why: fits(d.vendor, d.text) })).filter(x => x.why) : [];
-  const json = () => download("netconfig-compliance.json", JSON.stringify({ framework: fwName, at: new Date().toISOString(), score: comp.score, controls: comp.rows.map(r => ({ control: r.code, title: r.control.title, devices: Object.fromEntries(dr.map((d, i) => [d.name, r.cells[i]])), failing: r.failing, manual: r.manual })) }, null, 2), "application/json");
+  const json = () => download("linkcore-compliance.json", JSON.stringify({ framework: fwName, at: new Date().toISOString(), score: comp.score, controls: comp.rows.map(r => ({ control: r.code, title: r.control.title, devices: Object.fromEntries(dr.map((d, i) => [d.name, r.cells[i]])), failing: r.failing, manual: r.manual })) }, null, 2), "application/json");
   const fixLines: string[] = row ? [...new Set<string>(row.failing.flatMap(f => f.fix))].filter(l => !/^Schedule backups|^Move|^Use|^Set the|^Turn|^Keep|^Allow|^Back up/.test(l)) : [];
   return <div className="p-4 space-y-3" id="ncfComplianceTab">
     <div className="flex flex-wrap items-center gap-2 text-xs"><span style={{ color: P.muted }}>Framework</span>{FRAMEWORKS.map(f => <button key={f.id} type="button" data-fw={f.id} className={btn} style={fw === f.id ? { borderColor: "#22c55e" } : undefined} onClick={() => { setFw(f.id); setSel(null); }}>{f.name}</button>)}
       <span className="flex-1" />{fw === "stig" && <select aria-label="Show" className={`${inpText} !w-44`} value={only} onChange={(e) => setOnly(e.target.value)}><option value="">All requirements</option><option value="fail">Not met</option><option value="manual">To look at by hand</option></select>}
-      <button type="button" className={btn} onClick={() => download(`netconfig-compliance-${fw}.csv`, reportCsv(fw, dr, own))}><Download className="w-4 h-4" />Report CSV</button><button type="button" className={btn} onClick={json}>JSON</button></div>
+      <button type="button" className={btn} onClick={() => download(`linkcore-compliance-${fw}.csv`, reportCsv(fw, dr, own))}><Download className="w-4 h-4" />Report CSV</button><button type="button" className={btn} onClick={json}>JSON</button></div>
     {!comp.rows.length ? <p className="text-xs" style={{ color: P.muted }}>{fw === "own" ? "No rules of your own yet: add them under History › Your own rules." : "Nothing to check yet: back up a device first."}</p> :
     <div className="grid gap-3 xl:grid-cols-[1fr_420px]">
       <Card className="!p-1 overflow-x-auto"><table className="w-full text-xs" id="ncfMatrix"><thead><tr><th>Control</th><th>What is checked</th>{dr.map(d => <th key={d.id} className="text-center text-[10px]">{d.name}</th>)}</tr></thead>
@@ -250,7 +250,7 @@ function Safe({ devices, configs, live, setNote, preset }) {
       L("Back up first", "run", "Reading the config…"); const before = C.clean(await read(c, d));
       if (!before) { L("Back up first", "fail", "The device sent no config back: nothing was changed."); return false; }
       const vs = configs.filter(x => x.device === d.id).sort((a, b) => String(b.at).localeCompare(String(a.at))), h = await C.hash(before);
-      if (!vs[0] || vs[0].hash !== h) await put(COL.configs, newId(), { device: d.id, hotel: d.hotel, at: new Date().toISOString(), by: me(), text: before.slice(0, 200000), hash: h, lines: before.split("\n").length, why: "before safe change" }, `NetConfig backup ${d.name}`);
+      if (!vs[0] || vs[0].hash !== h) await put(COL.configs, newId(), { device: d.id, hotel: d.hotel, at: new Date().toISOString(), by: me(), text: before.slice(0, 200000), hash: h, lines: before.split("\n").length, why: "before safe change" }, `LinkCore backup ${d.name}`);
       L("Back up first", "ok", `Kept as the version to go back to (${before.split("\n").length} lines).`);
       if (stop.current) { L("Stopped", "fail", "Stopped before sending anything."); return false; }
       L("Send the change", "run", p.timer ? p.note : "Sending…"); let out = "";
@@ -276,7 +276,7 @@ function Safe({ devices, configs, live, setNote, preset }) {
     try { for (const wave of waves(chosen, first, batch)) { const ok = await Promise.all(wave.map(one)); if (ok.some(x => !x) || stop.current) { setNote("Safe change stopped: the devices after this one were not changed."); break; } } }
     finally { setRunning(false);
       // The ticket made here gets the result, unless its number was taken out of the reason.
-      if (ticket && reason.includes(ticket.key)) { const w = { ok: "done", fail: "FAILED", run: "not finished", wait: "waiting" }; ticketNote(ticket, `NetConfig safe change, ${new Date().toLocaleString("en-GB")}, by ${me()}, approved by ${by}\n${told.current.map(x => `${x.name} · ${x.step}: ${w[x.state]}. ${x.text}`).join("\n")}`)
+      if (ticket && reason.includes(ticket.key)) { const w = { ok: "done", fail: "FAILED", run: "not finished", wait: "waiting" }; ticketNote(ticket, `LinkCore safe change, ${new Date().toLocaleString("en-GB")}, by ${me()}, approved by ${by}\n${told.current.map(x => `${x.name} · ${x.step}: ${w[x.state]}. ${x.text}`).join("\n")}`)
         .then((r) => setNote(r && r.ok ? `The result is on ${ticket.key}.` : `The result couldn't be written on ${ticket.key}: ${(r && r.message) || "no answer"}`)).catch(() => {}); } } };
   const icon = (s) => s === "ok" ? "✓" : s === "fail" ? "✕" : s === "run" ? "…" : "○";
   return <div className="p-4 grid gap-3 xl:grid-cols-[1fr_480px]" id="ncfSafe">

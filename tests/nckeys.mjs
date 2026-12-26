@@ -1,6 +1,6 @@
 // SSH sign-in with a key file or the SSH agent, logon actions, and reconnecting by itself when the link drops
 // (owner, 6 Dec 2026: "Please start" on the plan's Phase 1). The desktop app is stood in for by window.netconfigDesktop,
-// which records what NetConfig asks it to do and lets the test send text or end the connection.
+// which records what LinkCore asks it to do and lets the test send text or end the connection.
 import { chromium } from "playwright"; import { APP } from "./_serve.mjs"; import fs from "fs"; import { SEED } from "./seed.mjs";
 // Save & Launch and quick connect now connect by themselves (6 Dec 2026); a console cable still has its Connect button.
 const connectIfNeeded = async (p, sel) => { const l = p.locator(sel); if (await l.count()) await l.first().click(); };

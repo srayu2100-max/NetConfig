@@ -1,5 +1,5 @@
-// NetConfig › IP Scanner rescans on a schedule (roadmap Must 10, 21 Dec 2026): the scheduler (scheduler.js) runs an
-// "ip-rescan" job every so many minutes, even with the window closed when NetConfig keeps running in the tray. Each run
+// LinkCore › IP Scanner rescans on a schedule (roadmap Must 10, 21 Dec 2026): the scheduler (scheduler.js) runs an
+// "ip-rescan" job every so many minutes, even with the window closed when LinkCore keeps running in the tray. Each run
 // scans the job's ranges with the same scan as the IP Scanner (nettools.scanRange), compares it with the job's last
 // run, and sends one alert through the alert hub (alerts.js) for the devices that joined, left, changed MAC address or
 // moved to another address, and for any address answered by two MAC addresses. The last 30 runs are kept per job in

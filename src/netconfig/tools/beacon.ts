@@ -1,4 +1,4 @@
-// NetConfig › Wi-Fi beacon details (roadmap Must 19, 21 Dec 2026): what each access point says about itself in its
+// LinkCore › Wi-Fi beacon details (roadmap Must 19, 21 Dec 2026): what each access point says about itself in its
 // beacon, decoded from the raw information elements (IEs): the Wi-Fi generation and channel width, WPA2/WPA3 and
 // protected management frames (PMF), fast roaming (802.11k neighbour reports, 802.11v BSS transition, 802.11r fast
 // transition), BSS colour, channel load (BSS Load), and for Wi-Fi 7 the multi-link (MLO) view: every link of the access

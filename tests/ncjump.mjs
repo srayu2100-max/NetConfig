@@ -1,6 +1,6 @@
-// NetConfig in the desktop app (owner, 6 Dec 2026: "Yes, change that repo"): an SSH session can go through a jump
+// LinkCore in the desktop app (owner, 6 Dec 2026: "Yes, change that repo"): an SSH session can go through a jump
 // host, can turn old SSH methods off for that device, and the TFTP server can be limited to an allow-list.
-// The desktop app is stood in for by window.netconfigDesktop, which records what NetConfig asks it to do.
+// The desktop app is stood in for by window.netconfigDesktop, which records what LinkCore asks it to do.
 import { chromium } from "playwright"; import { APP } from "./_serve.mjs"; import fs from "fs"; import path from "path"; import { SEED } from "./seed.mjs";
 // Save & Launch and quick connect now connect by themselves (6 Dec 2026); a console cable still has its Connect button.
 const connectIfNeeded = async (p, sel) => { const l = p.locator(sel); if (await l.count()) await l.first().click(); };

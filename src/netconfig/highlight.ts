@@ -62,7 +62,7 @@ export function compile(r: Partial<Rule>): RegExp | { error: string } {
   const p = String(r.pattern || ""); if (!p.trim()) return { error: "Type a word or a pattern." };
   if (p.length > 400) return { error: "The pattern is too long (400 characters at most)." };
   let src = r.regex ? p : escRe(p); if (r.word) src = `(?<![\\w])(?:${src})(?![\\w])`;
-  let re: RegExp; try { re = new RegExp(src, r.caseSensitive ? "g" : "gi"); } catch (e) { return { error: `That is not a regular expression NetConfig can use: ${(e as Error).message}` }; }
+  let re: RegExp; try { re = new RegExp(src, r.caseSensitive ? "g" : "gi"); } catch (e) { return { error: `That is not a regular expression LinkCore can use: ${(e as Error).message}` }; }
   if (re.test("")) return { error: "The pattern matches empty text, so it would colour nothing. Make it match at least one character." };
   return re;
 }

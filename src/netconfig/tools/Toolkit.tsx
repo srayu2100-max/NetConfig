@@ -17,7 +17,7 @@ const goStyle = (c) => ({ "--c": c, "--c10": a(c, .1), "--c15": a(c, .15), "--c2
 const copy = (t) => { try { navigator.clipboard.writeText(t); } catch (e) {} };
 const fmtB = (n) => n >= 1e12 ? `${(n / 1e12).toFixed(2)} TB` : n >= 1e9 ? `${(n / 1e9).toFixed(2)} GB` : n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : n >= 1e3 ? `${(n / 1e3).toFixed(1)} KB` : `${n} B`;
 const fmtBps = (n) => n >= 1e9 ? `${(n / 1e9).toFixed(2)} Gbps` : n >= 1e6 ? `${(n / 1e6).toFixed(1)} Mbps` : n >= 1e3 ? `${(n / 1e3).toFixed(0)} kbps` : `${Math.round(n)} bps`;
-const NoApp = ({ what }) => <div className={panel} style={muted}>{what} runs in the NetConfig desktop app: a web page can't open network connections of its own.</div>;
+const NoApp = ({ what }) => <div className={panel} style={muted}>{what} runs in the LinkCore desktop app: a web page can't open network connections of its own.</div>;
 function Seg({ value, set, items, c, id = "" }) {
   return <div className="inline-flex gap-1 rounded-xl p-1 border border-[#2a2e34]" role="tablist" id={id} style={{ background: "#181b1f" }}>{items.map(([k, l]) => <button key={k} type="button" role="tab" data-seg={k} aria-selected={value === k} onClick={() => set(k)} className="h-8 px-3 rounded-lg text-[12.5px] font-medium" style={value === k ? { background: a(c, .15), color: "#fff", boxShadow: `inset 0 0 0 1px ${a(c, .45)}` } : { color: "#b9bec6" }}>{l}</button>)}</div>;
 }
@@ -27,7 +27,7 @@ function Bytes({ x, show }) { return <pre className="mono text-[12px] m-0 whites
 // Packet sender and listener
 // ======================================================================================================================
 const PK_C = "#F472B6", PK_KEY = "netconfig.packet";
-const SAMPLES = [["Telnet banner", "tcp", "23", "", "text"], ["HTTP GET", "tcp", "80", "GET / HTTP/1.0\\r\\n\\r\\n", "text"], ["SMTP hello", "tcp", "25", "EHLO netconfig\\r\\n", "text"], ["Syslog test", "udp", "514", "<14>NetConfig test message", "text"], ["DNS query (example.com A)", "udp", "53", "12 34 01 00 00 01 00 00 00 00 00 00 07 65 78 61 6d 70 6c 65 03 63 6f 6d 00 00 01 00 01", "hex"], ["SNMP get sysName (public)", "udp", "161", "30 29 02 01 01 04 06 70 75 62 6c 69 63 a0 1c 02 04 00 00 00 01 02 01 00 02 01 00 30 0e 30 0c 06 08 2b 06 01 02 01 01 05 00 05 00", "hex"]];
+const SAMPLES = [["Telnet banner", "tcp", "23", "", "text"], ["HTTP GET", "tcp", "80", "GET / HTTP/1.0\\r\\n\\r\\n", "text"], ["SMTP hello", "tcp", "25", "EHLO netconfig\\r\\n", "text"], ["Syslog test", "udp", "514", "<14>LinkCore test message", "text"], ["DNS query (example.com A)", "udp", "53", "12 34 01 00 00 01 00 00 00 00 00 00 07 65 78 61 6d 70 6c 65 03 63 6f 6d 00 00 01 00 01", "hex"], ["SNMP get sysName (public)", "udp", "161", "30 29 02 01 01 04 06 70 75 62 6c 69 63 a0 1c 02 04 00 00 00 01 02 01 00 02 01 00 30 0e 30 0c 06 08 2b 06 01 02 01 01 05 00 05 00", "hex"]];
 export function PacketTool() {
   const T = TK(), saved = (() => { try { return JSON.parse(localStorage.getItem(PK_KEY) || "{}"); } catch (e) { return {}; } })();
   const [mode, setMode] = useState("send"), [f, setF] = useState({ proto: "tcp", host: "", port: "23", data: "", kind: "text", eol: "", wait: "2000", ...saved.f }), [res, setRes] = useState<any[]>([]), [busy, setBusy] = useState(false), [show, setShow] = useState("text");
@@ -159,7 +159,7 @@ export function FlowTool() {
           <tbody>{s.apps.map((x, i) => <tr key={i}><td>{x.app}</td><td className="mono text-right">{fmtB(x.bytes)}</td><td><div className="h-2 rounded" style={{ width: `${Math.max(1, (x.bytes / Math.max(1, s.bytes)) * 100)}%`, background: FL_C }} /></td></tr>)}</tbody></table>}
         {!s.flows && <div className="p-6 text-center" style={muted}>{on ? "Waiting for flows… Point a router's NetFlow, IPFIX or sFlow export at this computer." : "Start collecting, then point a router at this computer."}</div>}</div>
     </>}
-    {!s && !err && <div className={panel} style={muted}>See who uses the bandwidth: routers, firewalls and switches send a summary of every conversation (NetFlow, IPFIX or sFlow), and NetConfig adds them up by address, conversation and application.</div>}
+    {!s && !err && <div className={panel} style={muted}>See who uses the bandwidth: routers, firewalls and switches send a summary of every conversation (NetFlow, IPFIX or sFlow), and LinkCore adds them up by address, conversation and application.</div>}
   </div>;
 }
 
@@ -171,7 +171,7 @@ export function IperfServer({ setNote }) {
   useEffect(() => { if (!T) return; T.iperf.status().then((s) => setOn(!!(s && s.running))).catch(() => {}); const off = T.iperf.onEvent((e) => { setLog((x) => [...x.slice(-800), e]); if (e.end) setOn(false); });
     desktop().net && desktop().net.interfaces().then((l) => setIps((l || []).map((i) => i.ip))).catch(() => {}); return off; }, []);
   useEffect(() => { if (box.current) box.current.scrollTop = box.current.scrollHeight; }, [log]);
-  if (!T) return <p className="text-[11px] text-slate-400">The iperf3 server runs in the NetConfig desktop app.</p>;
+  if (!T) return <p className="text-[11px] text-slate-400">The iperf3 server runs in the LinkCore desktop app.</p>;
   const start = async () => { const r = await T.iperf.start({ port: +port || 5201 }); if (!r.ok) return setNote(r.message); setOn(true); setNote(`iperf3 server is listening on port ${r.port}.`); };
   return <div className="rounded p-4 space-y-3 border border-slate-700 text-[11px]" style={{ background: P.bg }} id="ncfIperfSrv">
     <div className="flex flex-wrap items-center gap-2"><span className="font-bold text-slate-200 mr-auto text-xs inline-flex items-center gap-1.5"><Gauge className="w-4 h-4" />iperf3 server on this computer</span>

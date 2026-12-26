@@ -27,7 +27,7 @@ async function open(lic) {
 const W = (p, ms = 400) => p.waitForTimeout(ms);
 
 let p = await open({});
-if (/Welcome to NetConfig/.test(await p.locator("#ncLicGate").innerText().catch(() => ""))) ok("the first start asks for the licensee, with a 39-day trial"); else bad("no first-start window");
+if (/Welcome to LinkCore/.test(await p.locator("#ncLicGate").innerText().catch(() => ""))) ok("the first start asks for the licensee, with a 39-day trial"); else bad("no first-start window");
 await p.click("#ncLicTrial"); await W(p);
 if (/Type the licensee/.test(await p.locator("#ncLicErr").innerText().catch(() => ""))) ok("the trial needs the licensee"); else bad("trial without licensee");
 await p.fill("#ncLicName", "Acme Hotels Co., Ltd."); await p.click("#ncLicTrial"); await W(p);
@@ -46,16 +46,16 @@ await p.context().close();
 p = await open({ first: Date.now() - 40 * DAY, licensee: "Acme Hotels Co., Ltd." });
 if (/Your free trial has ended/.test(await p.locator("#ncLicGate").innerText().catch(() => "")) && !(await p.locator("#ncLicTrial").count())) ok("after 39 days: the trial has ended, no new trial"); else bad("ended");
 for (const [name, key, want, what] of [["Someone Else", KEY, /someone else/, "another licensee"], ["Acme Hotels Co., Ltd.", KEY.replace(/\.([^.])/, (m, c) => "." + (c === "e" ? "f" : "e")), /isn't valid|damaged/, "a changed key"],
-  ["Acme Hotels Co., Ltd.", make({ expires: "2020-01-01" }), /ended on 2020-01-01/, "an expired key"], ["Acme Hotels Co., Ltd.", "hello", /isn't a NetConfig licence key/, "something that isn't a key"]]) {
+  ["Acme Hotels Co., Ltd.", make({ expires: "2020-01-01" }), /ended on 2020-01-01/, "an expired key"], ["Acme Hotels Co., Ltd.", "hello", /isn't a LinkCore licence key/, "something that isn't a key"]]) {
   await p.fill("#ncLicName", name); await p.fill("#ncLicKey", key); await p.click("#ncLicActivate"); await W(p, 500);
   if (want.test(await p.locator("#ncLicErr").innerText().catch(() => "")) && await p.locator("#ncLicGate").count()) ok("refused: " + what); else bad("not refused: " + what);
 }
 await p.fill("#ncLicName", "acme hotels co., ltd."); await p.fill("#ncLicKey", KEY); await p.click("#ncLicActivate"); await W(p, 800);
-if (!(await p.locator("#ncLicGate").count())) ok("the right licensee and key open NetConfig"); else bad("right key");
+if (!(await p.locator("#ncLicGate").count())) ok("the right licensee and key open LinkCore"); else bad("right key");
 await p.click('[data-rib="settings"]'); await W(p, 500);
 if (/Licensed to\s*Acme Hotels Co\., Ltd\.[\s\S]*10 seats/.test(await p.locator("#ncLicSettings").innerText())) ok("Settings › General › Licence: licensee, edition and seats"); else bad("settings");
 await p.click("#ncLicRemove"); await p.click("#ncLicRemoveYes"); await W(p, 800);
-if (await p.locator("#ncLicGate").count()) ok("Remove the key: the trial was used, so NetConfig asks again"); else bad("remove");
+if (await p.locator("#ncLicGate").count()) ok("Remove the key: the trial was used, so LinkCore asks again"); else bad("remove");
 await p.context().close();
 
 console.log("\nTalio Enterprise licence file");
@@ -63,10 +63,10 @@ p = await open({ first: Date.now() - 40 * DAY, licensee: "" });
 await p.setInputFiles("#ncLicFileIn", { name: "TAL-2026-000001.lic", mimeType: "application/octet-stream", buffer: Buffer.from(LIC({ apps: ["pms"] })) }); await W(p);
 if (await p.inputValue("#ncLicName") === "Lotus Hotel" && /TAL-2026-000001\.lic/.test(await p.locator("#ncLicFileName").innerText())) ok("choosing the .lic file fills in its customer as the licensee"); else bad("file pick");
 await p.click("#ncLicActivate"); await W(p, 600);
-if (/doesn't include NetConfig/.test(await p.locator("#ncLicErr").innerText().catch(() => ""))) ok("a Talio licence without NetConfig is refused"); else bad("no-netconfig");
+if (/doesn't include LinkCore/.test(await p.locator("#ncLicErr").innerText().catch(() => ""))) ok("a Talio licence without LinkCore is refused"); else bad("no-netconfig");
 await p.setInputFiles("#ncLicFileIn", { name: "TAL-2026-000001.lic", mimeType: "application/octet-stream", buffer: Buffer.from(LIC()) }); await W(p);
 await p.click("#ncLicActivate"); await W(p, 800);
-if (!(await p.locator("#ncLicGate").count())) ok("the right Talio licence file opens NetConfig"); else bad("talio activate " + await p.locator("#ncLicErr").innerText().catch(() => ""));
+if (!(await p.locator("#ncLicGate").count())) ok("the right Talio licence file opens LinkCore"); else bad("talio activate " + await p.locator("#ncLicErr").innerText().catch(() => ""));
 await p.click('[data-rib="settings"]'); await p.click('[data-setpart="about"]'); await W(p);
 if (/Licensed to Lotus Hotel · Talio Enterprise Suite, Enterprise plan, licence TAL-2026-000001/.test(await p.locator("#aboutLicense").innerText())) ok("About: Licensed to Lotus Hotel, Talio Enterprise plan and licence id"); else bad("about talio " + await p.locator("#aboutLicense").innerText());
 await p.context().close();
@@ -76,7 +76,7 @@ await p.context().close();
 p = await open({ first: Date.now() - 400 * DAY, licensee: "Lotus Hotel", key: LIC({ expires: ymd(Date.now() - 2 * DAY) }) });
 if (/Licence ended/.test(await p.locator("#ncLicRenew").innerText().catch(() => "")) && !(await p.locator("#ncLicGate").count())) ok("ended 2 days ago: still open in the grace days, with a red reminder"); else bad("grace chip");
 await p.click('[data-rib="settings"]'); await W(p, 500);
-if (/NetConfig locks in [56] days/.test(await p.locator("#ncLicWarn").innerText().catch(() => ""))) ok("Settings › General › Licence: NetConfig locks in 5 days"); else bad("grace settings");
+if (/LinkCore locks in [56] days/.test(await p.locator("#ncLicWarn").innerText().catch(() => ""))) ok("Settings › General › Licence: LinkCore locks in 5 days"); else bad("grace settings");
 await p.context().close();
 p = await open({ first: Date.now() - 400 * DAY, licensee: "Lotus Hotel", key: LIC({ expires: ymd(Date.now() - 9 * DAY) }) });
 if (/ended on/.test(await p.locator("#ncLicGate").innerText().catch(() => ""))) ok("past the grace days: locked, asking for the renewed file"); else bad("expired lock");

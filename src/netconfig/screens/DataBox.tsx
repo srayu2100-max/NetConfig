@@ -1,5 +1,5 @@
-// Settings › Your data and Updates (1.0): import and export the sessions, back up everything NetConfig holds into one file, restore it on this or
-// another computer, open the folder of copies NetConfig keeps by itself, and the app's version and automatic updates.
+// Settings › Your data and Updates (1.0): import and export the sessions, back up everything LinkCore holds into one file, restore it on this or
+// another computer, open the folder of copies LinkCore keeps by itself, and the app's version and automatic updates.
 // In the desktop app the computer's own Save and Open dialogs are used (electron/main.js store:backup and
 // store:restore); opened as a plain page (the tests) the file is downloaded and opened with the page's file picker.
 import { useEffect, useRef, useState } from "react";
@@ -21,7 +21,7 @@ export async function backupAll(): Promise<string> {
     return r && r.ok ? `Backed up ${r.records} records to ${r.name}.${r.locked ? " It is encrypted: another computer needs your recovery code to open it." : ""}` : "";
   }
   const data = allRecords(), file = { kind: KIND, v: 1, made: new Date().toISOString(), records: Object.keys(data).length, data, local: pageSettings() };
-  const name = await downloads.save({ filename: `NetConfig backup ${day()}.json`, data: new Blob([JSON.stringify(file)], { type: "application/json" }) });
+  const name = await downloads.save({ filename: `LinkCore backup ${day()}.json`, data: new Blob([JSON.stringify(file)], { type: "application/json" }) });
   return name ? `Backed up ${file.records} records to ${name}.` : "";
 }
 
@@ -38,15 +38,15 @@ export async function restoreAll(code = "", needCode: (on: boolean) => void = ()
   if (!r || !r.ok) { holdSaving(false); return r && r.message ? r.message : ""; }
   putPageSettings(r.local || {});
   setTimeout(() => location.reload(), 50);
-  return `Restored ${r.records} records. NetConfig is reloading.`;
+  return `Restored ${r.records} records. LinkCore is reloading.`;
 }
 
 // The same, opened as a plain page: the file chosen with the page's own file picker.
 export async function restoreFromText(text: string): Promise<string> {
-  let f: any; try { f = JSON.parse(text); } catch (e) { return "That file isn't a NetConfig backup."; }
+  let f: any; try { f = JSON.parse(text); } catch (e) { return "That file isn't a LinkCore backup."; }
   const data = f && f.kind === KIND ? f.data : f;
-  if (!data || typeof data !== "object" || Array.isArray(data) || !Object.keys(data).every(k => k.startsWith("netconfig/"))) return "That file isn't a NetConfig backup.";
-  if (!confirm(`Replace all of NetConfig's data with this backup (${Object.keys(data).length} records)?`)) return "";
+  if (!data || typeof data !== "object" || Array.isArray(data) || !Object.keys(data).every(k => k.startsWith("netconfig/"))) return "That file isn't a LinkCore backup.";
+  if (!confirm(`Replace all of LinkCore's data with this backup (${Object.keys(data).length} records)?`)) return "";
   replaceAll(data); putPageSettings((f && f.local) || {});
   return `Restored ${Object.keys(data).length} records.`;
 }
@@ -59,7 +59,7 @@ export function DataAndUpdates({ onImport, onExport }: { onImport: () => void; o
     return () => { on = false; off && off(); }; }, []);
   const say = (p: Promise<string>) => p.then((t) => { if (t) setNote(t); }).catch((e) => setNote((e && e.message) || "That didn't work."));
   const u = info && info.update, upd = !u ? "" : u.state === "checking" ? "Looking for a new version…" : u.state === "downloading" ? `Downloading version ${u.version}${u.percent ? ` (${u.percent} %)` : ""}…`
-    : u.state === "ready" ? `Version ${u.version} is ready: it is installed when NetConfig restarts.` : u.state === "none" ? "This is the newest version." : u.state === "error" ? "The last check for updates didn't work." : "";
+    : u.state === "ready" ? `Version ${u.version} is ready: it is installed when LinkCore restarts.` : u.state === "none" ? "This is the newest version." : u.state === "error" ? "The last check for updates didn't work." : "";
   return <div className="space-y-3" id="ncfData">
     <div className="space-y-2 pt-3 border-t border-slate-700"><b className="text-slate-200">Your data</b>
       <p className="text-slate-400">One backup file holds every session, device, IP plan, config backup, Wi-Fi test and setting. The vault stays encrypted with its master password.</p>
@@ -74,13 +74,13 @@ export function DataAndUpdates({ onImport, onExport }: { onImport: () => void; o
       <div className="flex flex-wrap gap-2">
         <button type="button" className={btn} id="ncfImport" onClick={onImport}><FileInput className="w-4 h-4" />Import sessions</button>
         <button type="button" className={btn} id="ncfExport" onClick={() => say(onExport())}><FileOutput className="w-4 h-4" />Export sessions</button></div>
-      {d && d.trouble && <><p className="text-slate-400">Each day's clicks and problems are text files in the NetConfig Log folder.</p>
-        <button type="button" className={btn} id="ncfLogDir" onClick={() => say(d.trouble.openFolder().then((r) => (r && !r.ok && r.message) || ""))}><FolderOpen className="w-4 h-4" />Open the NetConfig Log folder</button></>}
-      {d && <p className="text-slate-500">NetConfig also keeps a copy of its data by itself each day (the newest 14) and one before each restore, in the copies folder.</p>}
+      {d && d.trouble && <><p className="text-slate-400">Each day's clicks and problems are text files in the LinkCore Log folder.</p>
+        <button type="button" className={btn} id="ncfLogDir" onClick={() => say(d.trouble.openFolder().then((r) => (r && !r.ok && r.message) || ""))}><FolderOpen className="w-4 h-4" />Open the LinkCore Log folder</button></>}
+      {d && <p className="text-slate-500">LinkCore also keeps a copy of its data by itself each day (the newest 14) and one before each restore, in the copies folder.</p>}
       {note && <p className="text-emerald-300" id="ncfDataNote">{note}</p>}</div>
     <EncryptData />
     {info && info.version && <div className="space-y-2 pt-3 border-t border-slate-700" id="ncfUpdates"><b className="text-slate-200">Updates</b>
-      <p className="text-slate-400">NetConfig version {info.version}. {info.store ? "" : upd}</p>
+      <p className="text-slate-400">LinkCore version {info.version}. {info.store ? "" : upd}</p>
       {info.store ? <p className="text-slate-400" id="ncfUpdStore">This copy came from the Microsoft Store, which installs new versions by itself.</p> : <>
       <label className="flex items-center gap-2"><input type="checkbox" id="ncfUpdAuto" checked={info.auto !== false} onChange={(e) => { const on = e.target.checked; setInfo((x) => ({ ...x, auto: on })); d.about.setAuto(on); }} /><span>Update by itself: look for a new version every 10 minutes, and restart into it when no session is running</span></label>
       <button type="button" className={btn} id="ncfUpdCheck" onClick={() => d.about.checkUpdates()}><RefreshCw className="w-4 h-4" />Check for updates now</button></>}</div>}

@@ -4,16 +4,16 @@
 // - cert: an OpenSSH user certificate (key-cert.pub signed by the company's SSH CA, as Teleport, Vault, step-ca and
 //   Smallstep issue), next to its private key, or in the SSH agent.
 // - pkcs11: a smart card or token through its PKCS#11 library (PIV/CAC cards, YubiKey PIV, SafeNet/Thales eToken);
-//   OpenSC's library is found by itself. The card's PIN is asked in NetConfig. A certificate for the card's key can go
+//   OpenSC's library is found by itself. The card's PIN is asked in LinkCore. A certificate for the card's key can go
 //   with it.
 // - kerberos: GSSAPI with the Kerberos ticket this computer already has (kinit on Mac and Linux, the Windows domain
 //   sign-in), optionally passing the ticket on to the device.
 // OpenSSH talks to the key, card or ticket itself; every question it has (a PIN, "touch your key", a password, a
-// one-time code) goes through SSH_ASKPASS to a small helper that asks NetConfig's terminal. Without a local
+// one-time code) goes through SSH_ASKPASS to a small helper that asks LinkCore's terminal. Without a local
 // pseudo-terminal the window size is fixed at the start.
 const { spawn } = require("child_process"), net = require("net"), fs = require("fs"), path = require("path"), os = require("os");
 
-const HELPER = `// NetConfig's SSH_ASKPASS helper: passes OpenSSH's question to NetConfig and prints the answer.
+const HELPER = `// LinkCore's SSH_ASKPASS helper: passes OpenSSH's question to LinkCore and prints the answer.
 const net = require("net"), kind = process.env.SSH_ASKPASS_PROMPT || "";
 const c = net.connect(process.env.NC_ASKPASS_SOCK, () => c.write(JSON.stringify({ prompt: process.argv[2] || "", kind }) + "\\n"));
 let b = ""; c.on("data", (d) => { b += d; }); c.on("error", () => process.exit(1));

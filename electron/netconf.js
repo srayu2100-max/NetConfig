@@ -1,6 +1,6 @@
 // NETCONF over SSH (24 Dec 2026, RFC 6241 and 6242), for Junos, IOS XE and other devices. Reading, and a careful change:
 // lock the candidate, load, validate, compare with running, and "commit confirmed", which the device undoes by itself
-// unless NetConfig confirms it over a second, new connection. A device without a candidate store can only be read here.
+// unless LinkCore confirms it over a second, new connection. A device without a candidate store can only be read here.
 const { dial } = require("./terminal.js");
 const NS = "urn:ietf:params:xml:ns:netconf:base:1.0", CAP = "urn:ietf:params:netconf:capability:", END = "]]>]]>", MAX = 60e6;
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -59,7 +59,7 @@ async function change(o, step = () => {}) {
   const cfg = async (x) => inner(await s.rpc(`<get-config><source><${x}/></source>${f}</get-config>`), "data").replace(/\s(?:xmlns:junos|junos:[\w-]+)="[^"]*"/g, "");
   try {
     if (!s.has("candidate")) throw new Error("This device has no candidate store, so a change can't be checked first. IOS XE: netconf-yang feature candidate-datastore. Or use Safe change.");
-    if (!o.dry && !s.has("confirmed-commit")) throw new Error("This device can't undo a change by itself (no confirmed commit), so NetConfig doesn't send it here. Use Safe change.");
+    if (!o.dry && !s.has("confirmed-commit")) throw new Error("This device can't undo a change by itself (no confirmed commit), so LinkCore doesn't send it here. Use Safe change.");
     step("Lock the candidate config"); await s.rpc("<lock><target><candidate/></target></lock>"); locked = true;
     const before = await cfg("running"), start = await cfg("candidate"); if (start !== before) throw new Error("The candidate already has changes by somebody else that aren't committed. Finish or discard them first.");
     step("Load the change"); loaded = true; await s.rpc(`<edit-config><target><candidate/></target><default-operation>merge</default-operation>${s.has("rollback-on-error") ? "<error-option>rollback-on-error</error-option>" : ""}<config>${clean(o.config)}</config></edit-config>`);
