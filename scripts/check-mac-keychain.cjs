@@ -11,7 +11,7 @@ app.whenReady().then(() => {
   ok(app.getName() === "LinkCore", `the app's name is ${app.getName()}`);
   ok(path.basename(app.getPath("userData")) === "NetConfig", `the data folder is ${app.getPath("userData")}`);
   const m = Menu.getApplicationMenu(), labels = m ? m.items.flatMap((i) => (i.submenu ? i.submenu.items.map((x) => x.label) : [])) : [];
-  ok(!labels.some((l) => /NetConfig/.test(l)), "the menu bar doesn't say NetConfig");
+  ok(!labels.some((l) => /NetConfig/.test(l)), `the menu bar doesn't say NetConfig: ${labels.filter(Boolean).slice(0, 6).join(", ")}`);
   if (process.platform === "darwin") {
     ok(labels.includes("Quit LinkCore"), "the menu bar says Quit LinkCore");
     ok(safeStorage.decryptString(safeStorage.encryptString("secret")) === "secret", "the keychain locks and opens a password");
